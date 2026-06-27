@@ -1,3 +1,5 @@
+const mcpUrl = import.meta.env.VITE_BASE_MCP_URL as string;
+
 type Step = {
   label: string;
   code?: string;
@@ -23,7 +25,7 @@ const platforms: Platform[] = [
       },
       {
         label: "Paste the server URL",
-        code: "https://YOUR_SERVER/mcp",
+        code: mcpUrl,
       },
       {
         label: "Start chatting",
@@ -42,7 +44,7 @@ const platforms: Platform[] = [
       },
       {
         label: "Paste the server URL",
-        code: "https://YOUR_SERVER/mcp",
+        code: mcpUrl,
       },
       {
         label: "Start chatting",
@@ -61,7 +63,7 @@ const platforms: Platform[] = [
   "servers": {
     "therapy": {
       "type": "http",
-      "url": "https://YOUR_SERVER/mcp"
+      "url": "${mcpUrl}"
     }
   }
 }`,
