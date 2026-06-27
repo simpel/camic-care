@@ -5,8 +5,7 @@ on:
     branches:
       - main
 
-# apps/web is deployed automatically by the Cloudflare Pages GitHub integration.
-# This workflow handles the two Cloudflare Workers (api + mcp-remote).
+# This workflow deploys all three apps: web (Cloudflare Pages) + two Workers (api + mcp-remote).
 
 jobs:
   deploy-workers:
@@ -27,6 +26,13 @@ jobs:
 
       - name: Build workspace packages
         run: pnpm turbo run build --filter='./packages/*'
+
+      - name: Deploy therapy-web
+        working-directory: apps/web
+        run: pnpm deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy therapy-api
         working-directory: apps/api
