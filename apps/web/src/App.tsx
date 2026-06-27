@@ -27,6 +27,13 @@ const tools: Tool[] = [
       "A simple greeting tool that responds with a personalised hello message.",
     examplePrompt: "Say hello to Ada",
   },
+  {
+    id: "reframing",
+    name: "Cognitive Reframing",
+    description:
+      "Guides you through a CBT-based reframing session — examine automatic negative thoughts, spot cognitive distortions, and build a more balanced perspective.",
+    examplePrompt: "Help me reframe a situation I'm struggling with",
+  },
 ];
 
 function GradientBackground() {
