@@ -1,22 +1,12 @@
-import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { registerAllTools } from "@therapy/mcp-tools";
 
-const API_BASE = process.env["API_BASE_URL"] ?? "http://localhost:3001";
+type Bindings = { API_BASE_URL?: string };
 
-const mcpServer = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
-registerAllTools(mcpServer, API_BASE);
-
-const transport = new WebStandardStreamableHTTPServerTransport({
-  sessionIdGenerator: undefined, // stateless — no session tracking needed for tool calls
-});
-
-await mcpServer.connect(transport);
-
-const app = new Hono();
+const app = new Hono<{ Bindings: Bindings }>();
 
 app.use(
   "/mcp",
@@ -28,7 +18,16 @@ app.use(
   })
 );
 
-app.all("/mcp", (c) => transport.handleRequest(c.req.raw));
+app.all("/mcp", async (c) => {
+  const apiBase = c.env.API_BASE_URL ?? "http://localhost:3001";
+  const mcpServer = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
+  registerAllTools(mcpServer, apiBase);
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+  });
+  await mcpServer.connect(transport);
+  return transport.handleRequest(c.req.raw);
+});
 
 app.get("/", (c) =>
   c.json({
@@ -39,7 +38,4 @@ app.get("/", (c) =>
   })
 );
 
-const PORT = Number(process.env["PORT"] ?? 3002);
-serve({ fetch: app.fetch, port: PORT }, () => {
-  console.log(`MCP HTTP server on http://localhost:${PORT}/mcp`);
-});
+export default app;
