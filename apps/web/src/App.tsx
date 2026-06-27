@@ -1,15 +1,106 @@
 const features = [
   {
     title: "MCP Native",
-    body: "Built on the Model Context Protocol standard. Works with Claude, Cursor, and any MCP-compatible AI client.",
+    body: "Built on the Model Context Protocol standard. Works with Claude, ChatGPT, Copilot, Cursor, and any MCP-compatible client.",
   },
   {
     title: "Extensible API",
-    body: "Tools are defined once in the API catalogue and exposed to any connection client — MCP today, more tomorrow.",
+    body: "Tools are defined once in the API catalogue and exposed to any connection client — MCP, Custom GPT Actions, and more.",
   },
   {
     title: "TypeScript First",
-    body: "Fully typed end-to-end. Shared types between API and MCP mean zero runtime surprises.",
+    body: "Fully typed end-to-end. Shared types between API and all clients mean zero runtime surprises.",
+  },
+];
+
+type Platform = {
+  id: string;
+  name: string;
+  badge: string;
+  description: string;
+  steps: { label: string; code: string; note?: string }[];
+};
+
+const platforms: Platform[] = [
+  {
+    id: "remote-mcp",
+    name: "Remote MCP",
+    badge: "Claude.ai · ChatGPT · Copilot · Cursor · Windsurf",
+    description:
+      "One HTTP endpoint works with any MCP-compatible AI app. Deploy the MCP remote server and share the URL — no local install needed for your users.",
+    steps: [
+      {
+        label: "Start the API + MCP remote server",
+        code: `pnpm --filter @therapy/api dev
+pnpm --filter @therapy/mcp-remote dev`,
+      },
+      {
+        label: "Connect in your AI app",
+        code: `# Claude.ai → Settings → MCP Servers → Add
+# ChatGPT  → Settings → MCP Servers → Add
+# Copilot  → .vscode/mcp.json:
+
+{
+  "servers": {
+    "therapy": {
+      "type": "http",
+      "url": "http://localhost:3002/mcp"
+    }
+  }
+}
+
+# Cursor / Windsurf → Settings → MCP → Add Server
+# URL: http://localhost:3002/mcp`,
+      },
+    ],
+  },
+  {
+    id: "chatgpt-gpt",
+    name: "ChatGPT Custom GPT",
+    badge: "chat.openai.com",
+    description:
+      "Create a Custom GPT that uses the therapy tool catalogue as an Action. No MCP support required — works directly with the OpenAPI spec.",
+    steps: [
+      {
+        label: "Start the API",
+        code: `pnpm --filter @therapy/api dev`,
+      },
+      {
+        label: "Create a Custom GPT → Configure → Add Action",
+        code: `# Schema URL (import from URL):
+http://localhost:3001/openapi.json
+
+# For production, replace with your deployed API URL.`,
+        note: "ChatGPT will import the spec and make your tools available in the GPT.",
+      },
+    ],
+  },
+  {
+    id: "claude-desktop",
+    name: "Claude Desktop",
+    badge: "Local install",
+    description:
+      "Run the MCP server as a local process. Claude Desktop launches it automatically and communicates via stdio.",
+    steps: [
+      {
+        label: "Build the MCP server + start the API",
+        code: `pnpm --filter @therapy/mcp build
+pnpm --filter @therapy/api dev`,
+      },
+      {
+        label: "Edit claude_desktop_config.json",
+        code: `{
+  "mcpServers": {
+    "therapy": {
+      "command": "node",
+      "args": ["/absolute/path/to/therapy/apps/mcp/dist/index.js"],
+      "env": { "API_BASE_URL": "http://localhost:3001" }
+    }
+  }
+}`,
+        note: 'macOS: ~/Library/Application Support/Claude/claude_desktop_config.json',
+      },
+    ],
   },
 ];
 
@@ -31,6 +122,7 @@ export function App() {
       </header>
 
       <main>
+        {/* Hero */}
         <section className="px-6 py-24 text-center">
           <div className="mx-auto max-w-2xl">
             <span className="inline-block rounded-full bg-brand-50 px-4 py-1 text-sm font-medium text-brand-600 mb-6">
@@ -40,16 +132,15 @@ export function App() {
               Give your AI the tools it needs.
             </h1>
             <p className="text-xl text-gray-500 mb-10">
-              Therapy is an MCP server that connects AI assistants to a curated
-              catalogue of real-world tools — extensible, typed, and
-              production-ready.
+              Therapy is a tool catalogue that connects AI assistants to real-world
+              capabilities — across Claude, ChatGPT, Copilot, Cursor, and more.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="#get-started"
+                href="#connect"
                 className="rounded-lg bg-brand-500 px-6 py-3 text-white font-semibold hover:bg-brand-600 transition-colors"
               >
-                Get Started
+                Connect your AI app
               </a>
               <a
                 href="https://github.com/simpel/therapy"
@@ -63,6 +154,7 @@ export function App() {
           </div>
         </section>
 
+        {/* Features */}
         <section className="px-6 pb-24">
           <div className="mx-auto max-w-5xl grid gap-8 sm:grid-cols-3">
             {features.map((f) => (
@@ -74,67 +166,56 @@ export function App() {
           </div>
         </section>
 
-        <section id="get-started" className="bg-gray-50 px-6 py-24">
-          <div className="mx-auto max-w-2xl">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-gray-900 mb-4">Connect to Claude Desktop</h2>
-              <p className="text-gray-500">
-                Three steps to give Claude access to your tool catalogue.
+        {/* Connect */}
+        <section id="connect" className="bg-gray-50 px-6 py-24">
+          <div className="mx-auto max-w-4xl">
+            <div className="text-center mb-14">
+              <h2 className="text-3xl font-bold text-gray-900 mb-4">
+                Connect your AI app
+              </h2>
+              <p className="text-gray-500 max-w-xl mx-auto">
+                Three integration paths depending on your AI app.
               </p>
             </div>
 
-            <ol className="space-y-8">
-              <li className="flex gap-4">
-                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">1</span>
-                <div className="flex-1 pt-1">
-                  <p className="font-semibold text-gray-900 mb-2">Start the API</p>
-                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
-                    <code>{`pnpm install
-pnpm --filter @therapy/api dev`}</code>
-                  </pre>
-                </div>
-              </li>
+            <div className="space-y-8">
+              {platforms.map((platform) => (
+                <div key={platform.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                  <div className="px-6 pt-6 pb-4">
+                    <div className="flex items-center gap-3 mb-1">
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        {platform.name}
+                      </h3>
+                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                        {platform.badge}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-500">{platform.description}</p>
+                  </div>
 
-              <li className="flex gap-4">
-                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">2</span>
-                <div className="flex-1 pt-1">
-                  <p className="font-semibold text-gray-900 mb-2">Build the MCP server</p>
-                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
-                    <code>{`pnpm --filter @therapy/mcp build`}</code>
-                  </pre>
+                  <div className="px-6 pb-6 space-y-4">
+                    {platform.steps.map((step, i) => (
+                      <div key={i} className="flex gap-4">
+                        <span className="flex-shrink-0 mt-0.5 w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center text-xs font-bold">
+                          {i + 1}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-700 mb-2">
+                            {step.label}
+                          </p>
+                          <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-xs overflow-x-auto">
+                            <code>{step.code}</code>
+                          </pre>
+                          {step.note && (
+                            <p className="mt-2 text-xs text-gray-400">{step.note}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </li>
-
-              <li className="flex gap-4">
-                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">3</span>
-                <div className="flex-1 pt-1">
-                  <p className="font-semibold text-gray-900 mb-2">
-                    Add to{" "}
-                    <code className="text-sm bg-gray-100 px-1.5 py-0.5 rounded">claude_desktop_config.json</code>
-                  </p>
-                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
-                    <code>{`{
-  "mcpServers": {
-    "therapy": {
-      "command": "node",
-      "args": ["/path/to/therapy/apps/mcp/dist/index.js"],
-      "env": {
-        "API_BASE_URL": "http://localhost:3001"
-      }
-    }
-  }
-}`}</code>
-                  </pre>
-                  <p className="mt-2 text-sm text-gray-400">
-                    Config location: <code className="bg-gray-100 px-1 rounded">~/Library/Application Support/Claude/claude_desktop_config.json</code> on macOS
-                  </p>
-                </div>
-              </li>
-            </ol>
-
-            <p className="mt-10 text-center text-sm text-gray-400">
-              Restart Claude Desktop and the <strong className="text-gray-600">hello-world</strong> tool will appear in the tool picker.
-            </p>
+              ))}
+            </div>
           </div>
         </section>
       </main>

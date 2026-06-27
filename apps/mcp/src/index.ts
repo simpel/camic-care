@@ -1,13 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { registerHelloWorldTool } from "./tools/hello-world.js";
+import { registerAllTools } from "@therapy/mcp-tools";
 
-const server = new McpServer({
-  name: "therapy-mcp",
-  version: "0.0.1",
-});
+const API_BASE = process.env["API_BASE_URL"] ?? "http://localhost:3001";
 
-registerHelloWorldTool(server);
+const server = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
+registerAllTools(server, API_BASE);
 
 async function main() {
   const transport = new StdioServerTransport();
