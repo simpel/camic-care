@@ -1,6 +1,3 @@
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
-
 const mcpUrl = import.meta.env.VITE_BASE_MCP_URL as string;
 
 type Step = {
@@ -84,56 +81,24 @@ const platforms: Platform[] = [
 ];
 
 function GradientBackground() {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      const els = Array.from(containerRef.current!.children) as HTMLElement[];
-      const durations = [24, 30, 20];
-      const delays = [0, 8, 16];
-      // Each bar travels a different x range so they cross and separate organically
-      const ranges = [
-        [-180, 140],
-        [-140, 200],
-        [-200, 100],
-      ] as const;
-
-      els.forEach((el, i) => {
-        gsap.to(el, {
-          x: `random(${ranges[i][0]}, ${ranges[i][1]})`,
-          duration: durations[i],
-          ease: "sine.inOut",
-          repeat: -1,
-          yoyo: true,
-          repeatRefresh: true,
-          delay: delays[i],
-        });
-      });
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, []);
-
   return (
     <div
-      ref={containerRef}
       className="fixed inset-0 overflow-hidden pointer-events-none"
       style={{ zIndex: 0 }}
     >
-      {/* Brand green — left third */}
+      {/* Brand green — left */}
       <div
         className="absolute"
         style={{
           top: 0,
           left: "5%",
           width: "28vw",
-          height: "120vh",
+          height: "100vh",
           borderRadius: "9999px",
           background:
             "linear-gradient(180deg, rgba(34,197,94,0.22) 0%, rgba(16,185,129,0.28) 40%, rgba(52,211,153,0.18) 75%, rgba(34,197,94,0.08) 100%)",
           filter: "blur(80px)",
+          animation: "bar-drift-1 22s ease-in-out infinite alternate",
           willChange: "transform",
         }}
       />
@@ -144,26 +109,30 @@ function GradientBackground() {
           top: 0,
           left: "35%",
           width: "26vw",
-          height: "120vh",
+          height: "100vh",
           borderRadius: "9999px",
           background:
             "linear-gradient(180deg, rgba(99,102,241,0.18) 0%, rgba(79,70,229,0.26) 45%, rgba(129,140,248,0.2) 75%, rgba(99,102,241,0.08) 100%)",
           filter: "blur(80px)",
+          animation: "bar-drift-2 28s ease-in-out infinite alternate",
+          animationDelay: "-10s",
           willChange: "transform",
         }}
       />
-      {/* Violet — right third */}
+      {/* Violet — right */}
       <div
         className="absolute"
         style={{
           top: 0,
           left: "62%",
           width: "30vw",
-          height: "120vh",
+          height: "100vh",
           borderRadius: "9999px",
           background:
             "linear-gradient(180deg, rgba(139,92,246,0.16) 0%, rgba(167,139,250,0.24) 40%, rgba(196,181,253,0.18) 75%, rgba(139,92,246,0.07) 100%)",
           filter: "blur(80px)",
+          animation: "bar-drift-3 20s ease-in-out infinite alternate",
+          animationDelay: "-7s",
           willChange: "transform",
         }}
       />
