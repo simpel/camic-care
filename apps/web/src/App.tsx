@@ -1,82 +1,31 @@
+import { ExternalLink, Zap } from "lucide-react";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+
 const mcpUrl = import.meta.env.VITE_BASE_MCP_URL as string;
 
-type Step = {
-  label: string;
-  code?: string;
-  detail?: string;
-};
-
-type Platform = {
+type Tool = {
   id: string;
   name: string;
-  maker: string;
-  steps: Step[];
+  description: string;
+  examplePrompt: string;
 };
 
-const platforms: Platform[] = [
+const tools: Tool[] = [
   {
-    id: "claude",
-    name: "Claude",
-    maker: "Anthropic",
-    steps: [
-      {
-        label: "Open Settings",
-        detail: "In Claude.ai go to Settings → Integrations → Add integration",
-      },
-      {
-        label: "Paste the server URL",
-        code: mcpUrl,
-      },
-      {
-        label: "Start chatting",
-        detail: "Therapy tools are now available in your conversations.",
-      },
-    ],
-  },
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    maker: "OpenAI",
-    steps: [
-      {
-        label: "Open Settings",
-        detail: "In ChatGPT go to Settings → Connections → Connect apps",
-      },
-      {
-        label: "Paste the server URL",
-        code: mcpUrl,
-      },
-      {
-        label: "Start chatting",
-        detail: "Therapy tools will be available in supported models.",
-      },
-    ],
-  },
-  {
-    id: "copilot",
-    name: "Microsoft Copilot",
-    maker: "Microsoft",
-    steps: [
-      {
-        label: "Add .vscode/mcp.json to your project",
-        code: `{
-  "servers": {
-    "therapy": {
-      "type": "http",
-      "url": "${mcpUrl}"
-    }
-  }
-}`,
-      },
-      {
-        label: "Reload VS Code",
-        detail: "Cmd+Shift+P → Reload Window",
-      },
-      {
-        label: "Open Copilot Chat",
-        detail: "Switch to Agent mode — therapy tools will be available.",
-      },
-    ],
+    id: "hello-world",
+    name: "Hello World",
+    description:
+      "A simple greeting tool that responds with a personalised hello message.",
+    examplePrompt: "Say hello to Ada",
   },
 ];
 
@@ -140,12 +89,29 @@ function GradientBackground() {
   );
 }
 
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-xs font-medium tracking-widest uppercase text-gray-400 mb-8 text-center">
+      {children}
+    </p>
+  );
+}
+
+const cardStyle = {
+  backdropFilter: "blur(12px)",
+};
+
+const cardClass = "bg-white/80 border-white/70";
+
 export function App() {
+  const vsCodePayload = JSON.stringify({ name: "therapy", url: mcpUrl });
+  const cursorPayload = btoa(JSON.stringify({ url: mcpUrl }));
+
   return (
     <div className="min-h-screen bg-gray-50 font-sans relative">
       <GradientBackground />
 
-      <div className="relative" style={{ zIndex: 1 }}>
+      <div className="relative z-10">
         <header className="px-6 pt-16 pb-14 text-center">
           <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-3">
             therapy
@@ -157,54 +123,150 @@ export function App() {
         </header>
 
         <main className="px-6 pb-24">
-          <div className="mx-auto max-w-4xl">
-            <p className="text-xs font-medium tracking-widest uppercase text-gray-400 mb-8 text-center">
-              Install instructions
-            </p>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              {platforms.map((platform) => (
-                <div
-                  key={platform.id}
-                  className="rounded-xl border border-white/70 bg-white/80 p-5 shadow-sm"
-                  style={{ backdropFilter: "blur(12px)" }}
-                >
-                  <div className="mb-5">
-                    <p className="text-xs text-gray-400 mb-0.5">
-                      {platform.maker}
+          <div className="mx-auto max-w-4xl space-y-16">
+            {/* Install section */}
+            <section>
+              <SectionLabel>Connect your AI assistant</SectionLabel>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                {/* Claude */}
+                <Card className={cardClass} style={cardStyle}>
+                  <CardHeader>
+                    <p className="text-xs text-gray-400">Anthropic</p>
+                    <CardTitle>Claude</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-sm text-gray-600 space-y-3">
+                    <p>
+                      Go to Settings → Integrations → Add integration and paste
+                      the server URL below.
                     </p>
-                    <h2 className="text-base font-semibold text-gray-900">
-                      {platform.name}
-                    </h2>
-                  </div>
+                    <p className="text-xs text-gray-400">Paste this URL:</p>
+                    <code className="block text-xs bg-gray-50/90 border border-gray-100 rounded-lg p-2 font-mono break-all">
+                      {mcpUrl}
+                    </code>
+                  </CardContent>
+                  <CardFooter>
+                    <Button asChild className="w-full">
+                      <a
+                        href="https://claude.ai/settings/connectors"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Open connector settings →
+                      </a>
+                    </Button>
+                  </CardFooter>
+                </Card>
 
-                  <ol className="space-y-4">
-                    {platform.steps.map((step, i) => (
-                      <li key={i} className="flex gap-3">
-                        <span className="flex-shrink-0 mt-0.5 w-5 h-5 rounded-full border border-gray-200 text-gray-400 flex items-center justify-center text-[10px] font-medium">
-                          {i + 1}
+                {/* ChatGPT */}
+                <Card className={cardClass} style={cardStyle}>
+                  <CardHeader>
+                    <p className="text-xs text-gray-400">OpenAI</p>
+                    <CardTitle>ChatGPT</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-sm text-gray-600 space-y-3">
+                    <p>
+                      Enable Developer Mode first (Settings → Advanced →
+                      Developer Mode), then go to Settings to add the URL.
+                    </p>
+                    <p className="text-xs text-gray-400">Paste this URL:</p>
+                    <code className="block text-xs bg-gray-50/90 border border-gray-100 rounded-lg p-2 font-mono break-all">
+                      {mcpUrl}
+                    </code>
+                  </CardContent>
+                  <CardFooter>
+                    <Button asChild className="w-full">
+                      <a
+                        href="https://chatgpt.com/settings"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Open connector settings →
+                      </a>
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                {/* VS Code */}
+                <Card className={cardClass} style={cardStyle}>
+                  <CardHeader>
+                    <p className="text-xs text-gray-400">Microsoft</p>
+                    <CardTitle>VS Code</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-sm text-gray-600">
+                    <p>
+                      Click the button to install the MCP server directly into
+                      VS Code or VS Code Insiders.
+                    </p>
+                  </CardContent>
+                  <CardFooter className="flex gap-2 flex-wrap">
+                    <Button asChild size="sm" className="flex-1">
+                      <a
+                        href={`vscode:mcp/install?${encodeURIComponent(vsCodePayload)}`}
+                      >
+                        <Zap className="w-4 h-4" />
+                        Install in VS Code
+                      </a>
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                      <a
+                        href={`vscode-insiders:mcp/install?${encodeURIComponent(vsCodePayload)}`}
+                      >
+                        Insiders
+                      </a>
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                {/* Cursor */}
+                <Card className={cardClass} style={cardStyle}>
+                  <CardHeader>
+                    <p className="text-xs text-gray-400">Anysphere</p>
+                    <CardTitle>Cursor</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-sm text-gray-600">
+                    <p>
+                      Click the button to install the MCP server directly into
+                      Cursor.
+                    </p>
+                  </CardContent>
+                  <CardFooter>
+                    <Button asChild className="w-full">
+                      <a
+                        href={`cursor://anysphere.cursor-deeplink/mcp/install?name=therapy&config=${cursorPayload}`}
+                      >
+                        <Zap className="w-4 h-4" />
+                        Install in Cursor
+                      </a>
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </div>
+            </section>
+
+            {/* Tools section */}
+            <section>
+              <SectionLabel>Available tools</SectionLabel>
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {tools.map((tool) => (
+                  <Card key={tool.id} className={cardClass} style={cardStyle}>
+                    <CardHeader>
+                      <CardTitle>{tool.name}</CardTitle>
+                      <CardDescription>{tool.description}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex items-start gap-2 flex-wrap">
+                        <Badge variant="secondary">Example prompt</Badge>
+                        <span className="text-sm text-gray-400 italic">
+                          {tool.examplePrompt}
                         </span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-gray-700 mb-1.5">
-                            {step.label}
-                          </p>
-                          {step.code && (
-                            <pre className="bg-gray-50/90 border border-gray-100 rounded-lg p-3 text-xs text-gray-700 overflow-x-auto font-mono leading-relaxed">
-                              <code>{step.code}</code>
-                            </pre>
-                          )}
-                          {step.detail && (
-                            <p className="text-xs text-gray-400 leading-relaxed">
-                              {step.detail}
-                            </p>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ))}
-            </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
           </div>
         </main>
 
