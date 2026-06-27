@@ -41,3 +41,6 @@ next-env.d.ts
 # Build outputs (monorepo)
 apps/*/dist/
 packages/*/dist/
+
+# Wrangler (Cloudflare Workers)
+**/.wrangler/

@@ -4,21 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "dev": "tsx watch src/index.ts",
+    "build": "wrangler deploy --dry-run --outdir .wrangler/output",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist",
-    "start": "node dist/index.js"
+    "clean": "rm -rf .wrangler"
   },
   "dependencies": {
-    "@hono/node-server": "^1.0.0",
     "@modelcontextprotocol/sdk": "^1.0.0",
     "@therapy/mcp-tools": "workspace:*",
     "hono": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.0.0",
+    "wrangler": "^3.0.0"
   }
 }
