@@ -1,5 +1,14 @@
 {
 	"name": "therapy-web",
 	"compatibility_date": "2025-06-05",
-	"assets": { "directory": "./dist" }
+	"assets": { "directory": "./dist" },
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		}
+	}
 }
