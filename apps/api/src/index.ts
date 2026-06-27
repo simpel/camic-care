@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 
 import "./tools/hello-world.js";
+import "./tools/reframing.js";
 
 import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
