@@ -56,7 +56,7 @@ jobs:
 
       - name: Deploy therapy-web
         working-directory: apps/web
-        run: pnpm deploy
+        run: pnpm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -82,6 +82,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: built-packages
+          path: packages
 
       - name: Deploy therapy-api
         working-directory: apps/api
@@ -111,6 +112,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: built-packages
+          path: packages
 
       - name: Deploy therapy-mcp-remote
         working-directory: apps/mcp-remote
