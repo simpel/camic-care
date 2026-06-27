@@ -162,7 +162,7 @@ export function App() {
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600 space-y-3">
                     <p>
-                      Go to Settings → Integrations → Add integration and paste
+                      Go to Organization settings → Connectors → Add and paste
                       the server URL below.
                     </p>
                     <p className="text-xs text-gray-400">Paste this URL:</p>
