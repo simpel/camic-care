@@ -75,21 +75,66 @@ export function App() {
         </section>
 
         <section id="get-started" className="bg-gray-50 px-6 py-24">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">Quick Start</h2>
-            <p className="text-gray-500 mb-8">
-              Add Therapy to your MCP client in seconds.
+          <div className="mx-auto max-w-2xl">
+            <div className="text-center mb-12">
+              <h2 className="text-3xl font-bold text-gray-900 mb-4">Connect to Claude Desktop</h2>
+              <p className="text-gray-500">
+                Three steps to give Claude access to your tool catalogue.
+              </p>
+            </div>
+
+            <ol className="space-y-8">
+              <li className="flex gap-4">
+                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">1</span>
+                <div className="flex-1 pt-1">
+                  <p className="font-semibold text-gray-900 mb-2">Start the API</p>
+                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
+                    <code>{`pnpm install
+pnpm --filter @therapy/api dev`}</code>
+                  </pre>
+                </div>
+              </li>
+
+              <li className="flex gap-4">
+                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">2</span>
+                <div className="flex-1 pt-1">
+                  <p className="font-semibold text-gray-900 mb-2">Build the MCP server</p>
+                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
+                    <code>{`pnpm --filter @therapy/mcp build`}</code>
+                  </pre>
+                </div>
+              </li>
+
+              <li className="flex gap-4">
+                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center text-sm font-bold">3</span>
+                <div className="flex-1 pt-1">
+                  <p className="font-semibold text-gray-900 mb-2">
+                    Add to{" "}
+                    <code className="text-sm bg-gray-100 px-1.5 py-0.5 rounded">claude_desktop_config.json</code>
+                  </p>
+                  <pre className="bg-gray-900 text-green-400 rounded-xl p-4 text-sm overflow-x-auto">
+                    <code>{`{
+  "mcpServers": {
+    "therapy": {
+      "command": "node",
+      "args": ["/path/to/therapy/apps/mcp/dist/index.js"],
+      "env": {
+        "API_BASE_URL": "http://localhost:3001"
+      }
+    }
+  }
+}`}</code>
+                  </pre>
+                  <p className="mt-2 text-sm text-gray-400">
+                    Config location: <code className="bg-gray-100 px-1 rounded">~/Library/Application Support/Claude/claude_desktop_config.json</code> on macOS
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <p className="mt-10 text-center text-sm text-gray-400">
+              Restart Claude Desktop and the <strong className="text-gray-600">hello-world</strong> tool will appear in the tool picker.
             </p>
-            <pre className="bg-gray-900 text-green-400 rounded-xl p-6 text-sm text-left overflow-x-auto">
-              <code>{`# Install dependencies
-pnpm install
-
-# Start the API
-pnpm --filter @therapy/api dev
-
-# In another terminal, test the MCP server
-pnpm --filter @therapy/mcp dev`}</code>
-            </pre>
           </div>
         </section>
       </main>
