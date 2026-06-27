@@ -97,11 +97,30 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
+const brand = {
+  anthropic: "#C15F3C",
+  openai: "#10A37F",
+  vscode: "#007ACC",
+  cursor: "#14120B",
+};
+
 const cardStyle = {
   backdropFilter: "blur(12px)",
 };
 
 const cardClass = "bg-white/80 border-white/70";
+
+function brandedCard(color: string): React.CSSProperties {
+  return { ...cardStyle, borderTop: `2px solid ${color}` };
+}
+
+function ProviderLabel({ color, children }: { color: string; children: React.ReactNode }) {
+  return (
+    <p className="text-xs font-medium" style={{ color }}>
+      {children}
+    </p>
+  );
+}
 
 export function App() {
   const vsCodePayload = JSON.stringify({ name: "therapy", url: mcpUrl });
@@ -129,9 +148,9 @@ export function App() {
               <SectionLabel>Connect your AI assistant</SectionLabel>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 {/* Claude */}
-                <Card className={cardClass} style={cardStyle}>
+                <Card className={cardClass} style={brandedCard(brand.anthropic)}>
                   <CardHeader>
-                    <p className="text-xs text-gray-400">Anthropic</p>
+                    <ProviderLabel color={brand.anthropic}>Anthropic</ProviderLabel>
                     <CardTitle>Claude</CardTitle>
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600 space-y-3">
@@ -159,9 +178,9 @@ export function App() {
                 </Card>
 
                 {/* ChatGPT */}
-                <Card className={cardClass} style={cardStyle}>
+                <Card className={cardClass} style={brandedCard(brand.openai)}>
                   <CardHeader>
-                    <p className="text-xs text-gray-400">OpenAI</p>
+                    <ProviderLabel color={brand.openai}>OpenAI</ProviderLabel>
                     <CardTitle>ChatGPT</CardTitle>
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600 space-y-3">
@@ -189,9 +208,9 @@ export function App() {
                 </Card>
 
                 {/* VS Code */}
-                <Card className={cardClass} style={cardStyle}>
+                <Card className={cardClass} style={brandedCard(brand.vscode)}>
                   <CardHeader>
-                    <p className="text-xs text-gray-400">Microsoft</p>
+                    <ProviderLabel color={brand.vscode}>Microsoft</ProviderLabel>
                     <CardTitle>VS Code</CardTitle>
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600">
@@ -220,9 +239,9 @@ export function App() {
                 </Card>
 
                 {/* Cursor */}
-                <Card className={cardClass} style={cardStyle}>
+                <Card className={cardClass} style={brandedCard(brand.cursor)}>
                   <CardHeader>
-                    <p className="text-xs text-gray-400">Anysphere</p>
+                    <ProviderLabel color={brand.cursor}>Anysphere</ProviderLabel>
                     <CardTitle>Cursor</CardTitle>
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600">
