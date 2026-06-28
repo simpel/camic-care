@@ -162,8 +162,8 @@ export function App() {
                   </CardHeader>
                   <CardContent className="text-sm text-gray-600 space-y-3">
                     <p>
-                      Go to Organization settings → Connectors → Add and paste
-                      the server URL below.
+                      Go to Customize → Connectors → Add and paste the server
+                      URL below.
                     </p>
                     <p className="text-xs text-gray-400">Paste this URL:</p>
                     <code className="block text-xs bg-gray-50/90 border border-gray-100 rounded-lg p-2 font-mono break-all">
@@ -173,7 +173,7 @@ export function App() {
                   <CardFooter>
                     <Button asChild className="w-full">
                       <a
-                        href="https://claude.ai/settings/connectors"
+                        href="https://claude.ai/customize/connectors"
                         target="_blank"
                         rel="noopener noreferrer"
                       >
