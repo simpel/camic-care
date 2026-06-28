@@ -2,9 +2,9 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { tools } from '../../db/schema'
-import { initDb } from '../../db/drizzle'
+import { getDb } from '../../db/drizzle'
 
-type Bindings = { DB?: D1Database }
+type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
 
 const toolSchema = z.object({
@@ -17,7 +17,7 @@ const toolSchema = z.object({
 
 router.get('/', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
     const allTools = await db.select().from(tools).all()
     return c.json(allTools)
   } catch (error) {
@@ -31,7 +31,7 @@ router.post('/', async (c) => {
     const body = await c.req.json()
     const data = toolSchema.parse(body)
 
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
     await db.insert(tools).values({
       id: data.id,
       name: data.name,
@@ -53,15 +53,13 @@ router.put('/:id', async (c) => {
     const body = await c.req.json()
     const data = toolSchema.partial().parse(body)
 
-    const db = initDb(c.env.DB)
-    const updateData: Record<string, any> = {
-      ...data,
-      enabled: data.enabled !== undefined ? (data.enabled ? 1 : 0) : undefined,
-    }
-
+    const db = getDb(c.env.DB)
     await db
       .update(tools)
-      .set(updateData)
+      .set({
+        ...data,
+        enabled: data.enabled !== undefined ? (data.enabled ? 1 : 0) : undefined,
+      })
       .where(eq(tools.id, id))
 
     return c.json({ success: true })
@@ -74,7 +72,7 @@ router.put('/:id', async (c) => {
 router.patch('/:id/toggle', async (c) => {
   try {
     const id = c.req.param('id')
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
 
     const tool = await db.select().from(tools).where(eq(tools.id, id)).get()
     if (!tool) {
@@ -96,7 +94,7 @@ router.patch('/:id/toggle', async (c) => {
 router.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id')
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
 
     await db.delete(tools).where(eq(tools.id, id))
     return c.json({ success: true })

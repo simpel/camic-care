@@ -26,7 +26,7 @@ import analyticsRouter from "./routes/admin/analytics.js";
 import { authGuard } from "./middleware/authGuard.js";
 import { createAuth } from "./auth.js";
 
-type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
+export type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 

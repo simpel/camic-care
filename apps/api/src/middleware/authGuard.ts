@@ -1,4 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
+import { eq, and, gt } from 'drizzle-orm'
+import { getDb } from '../db/drizzle.js'
+import { session, user } from '../db/schema.js'
 
 export function authGuard(): MiddlewareHandler {
   return async (c: Context, next) => {
@@ -11,12 +14,13 @@ export function authGuard(): MiddlewareHandler {
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
 
-    const row = await c.env.DB.prepare(
-      `SELECT u.role FROM session s JOIN "user" u ON u.id = s.userId
-       WHERE s.token = ? AND s.expiresAt > unixepoch() * 1000 LIMIT 1`,
-    )
-      .bind(token)
-      .first<{ role: string }>()
+    const db = getDb(c.env.DB)
+    const [row] = await db
+      .select({ role: user.role })
+      .from(session)
+      .innerJoin(user, eq(session.userId, user.id))
+      .where(and(eq(session.token, token), gt(session.expiresAt, Date.now())))
+      .limit(1)
 
     if (!row || row.role !== 'admin') return c.json({ error: 'Unauthorized' }, 401)
 
