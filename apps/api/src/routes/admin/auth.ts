@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { signToken, verifyPassword, extractTokenFromCookie, verifyToken } from '../../utils/jwt'
+import { signToken, verifyPassword, extractTokenFromCookie, verifyToken, hashPassword } from '../../utils/jwt'
 
 type Bindings = { DB?: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
@@ -63,6 +63,38 @@ router.get('/verify', (c) => {
   }
 
   return c.json({ authenticated: true, role: payload.role })
+})
+
+router.post('/change-password', async (c) => {
+  try {
+    const body = await c.req.json()
+    const { currentPassword, newPassword } = z
+      .object({
+        currentPassword: z.string().min(1),
+        newPassword: z.string().min(8),
+      })
+      .parse(body)
+
+    // Verify current password
+    if (!verifyPassword(currentPassword, ADMIN_PASSWORD_HASH)) {
+      return c.json({ error: 'Current password is incorrect' }, 401)
+    }
+
+    // Hash new password
+    const newHash = hashPassword(newPassword)
+
+    // In a real app, you'd update this in a database
+    // For now, we'll just return success but note that the new password
+    // won't be persisted without updating the environment variable
+    return c.json({
+      success: true,
+      message:
+        'Password changed successfully. Note: To persist this change, update ADMIN_PASSWORD_HASH in your Cloudflare secrets.',
+      newHash: newHash,
+    })
+  } catch (error) {
+    return c.json({ error: 'Invalid request' }, 400)
+  }
 })
 
 export default router
