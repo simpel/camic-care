@@ -1,49 +1,34 @@
 import { Hono } from 'hono'
-import { sql } from 'drizzle-orm'
-import { initDb } from '../../db/drizzle'
+import { count, countDistinct, max, sql, desc, eq, gt } from 'drizzle-orm'
+import { getDb } from '@therapy/db'
+import { mcpSessions, toolInvocations } from '@therapy/db'
 
-type Bindings = { DB?: D1Database }
+type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
 
 router.get('/overview', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
 
-    // Total sessions
-    const sessionsCount = (await db.all(
-      sql`SELECT COUNT(DISTINCT id) as count FROM sessions`
-    )) as Array<Record<string, unknown>>
-    const totalSessions = (sessionsCount[0]?.count as number) || 0
-
-    // Active sessions (last 30 days)
-    const activeCount = (await db.all(
-      sql`SELECT COUNT(DISTINCT id) as count FROM sessions WHERE expires_at > datetime('now')`
-    )) as Array<Record<string, unknown>>
-    const activeSessions = (activeCount[0]?.count as number) || 0
-
-    // Total invocations
-    const invocCount = (await db.all(
-      sql`SELECT COUNT(*) as count FROM tool_invocations`
-    )) as Array<Record<string, unknown>>
-    const totalInvocations = (invocCount[0]?.count as number) || 0
-
-    // Most used tools
-    const topTools = (await db.all(
-      sql`
-        SELECT tool_id, COUNT(*) as count
-        FROM tool_invocations
-        WHERE invoked_at >= datetime('now', '-30 days')
-        GROUP BY tool_id
-        ORDER BY count DESC
-        LIMIT 5
-      `
-    )) as Array<Record<string, unknown>>
+    const [totalRow] = await db.select({ count: countDistinct(mcpSessions.id) }).from(mcpSessions)
+    const [activeRow] = await db
+      .select({ count: countDistinct(mcpSessions.id) })
+      .from(mcpSessions)
+      .where(gt(mcpSessions.expiresAt, sql`datetime('now')`))
+    const [invocRow] = await db.select({ count: count() }).from(toolInvocations)
+    const topTools = await db
+      .select({ toolId: toolInvocations.toolId, count: count() })
+      .from(toolInvocations)
+      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-30 days')`))
+      .groupBy(toolInvocations.toolId)
+      .orderBy(desc(count()))
+      .limit(5)
 
     return c.json({
-      totalSessions,
-      activeSessions,
-      totalInvocations,
-      topTools: topTools || [],
+      totalSessions: totalRow?.count ?? 0,
+      activeSessions: activeRow?.count ?? 0,
+      totalInvocations: invocRow?.count ?? 0,
+      topTools: topTools.map((r) => ({ tool_id: r.toolId, count: r.count })),
     })
   } catch (error) {
     console.error('Error fetching overview:', error)
@@ -53,34 +38,30 @@ router.get('/overview', async (c) => {
 
 router.get('/sessions', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
     const page = parseInt(c.req.query('page') || '1')
     const limit = 50
     const offset = (page - 1) * limit
 
-    const sessions = (await db.all(
-      sql`
-        SELECT
-          s.id,
-          s.created_at as createdAt,
-          s.expires_at as expiresAt,
-          COUNT(ti.id) as toolCount
-        FROM sessions s
-        LEFT JOIN tool_invocations ti ON s.id = ti.session_id
-        GROUP BY s.id
-        ORDER BY s.created_at DESC
-        LIMIT ${limit} OFFSET ${offset}
-      `
-    )) as Array<Record<string, unknown>>
+    const sessions = await db
+      .select({
+        id: mcpSessions.id,
+        createdAt: mcpSessions.createdAt,
+        expiresAt: mcpSessions.expiresAt,
+        toolCount: count(toolInvocations.id),
+      })
+      .from(mcpSessions)
+      .leftJoin(toolInvocations, eq(toolInvocations.sessionId, mcpSessions.id))
+      .groupBy(mcpSessions.id)
+      .orderBy(desc(mcpSessions.createdAt))
+      .limit(limit)
+      .offset(offset)
 
-    const countResult = (await db.all(
-      sql`SELECT COUNT(*) as count FROM sessions`
-    )) as Array<Record<string, unknown>>
-    const total = (countResult[0]?.count as number) || 0
+    const [totalRow] = await db.select({ count: count() }).from(mcpSessions)
 
     return c.json({
-      sessions: sessions || [],
-      total,
+      sessions,
+      total: totalRow?.count ?? 0,
       page,
       limit,
     })
@@ -92,27 +73,22 @@ router.get('/sessions', async (c) => {
 
 router.get('/invocations', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
     const days = parseInt(c.req.query('days') || '30')
 
-    const invocations = await db.all(
-      sql`
-        SELECT
-          tool_id,
-          school,
-          COUNT(*) as count,
-          MAX(invoked_at) as lastUsed
-        FROM tool_invocations
-        WHERE invoked_at >= datetime('now', '-${days} days')
-        GROUP BY tool_id
-        ORDER BY count DESC
-      `
-    )
+    const invocations = await db
+      .select({
+        toolId: toolInvocations.toolId,
+        school: toolInvocations.school,
+        count: count(),
+        lastUsed: max(toolInvocations.invokedAt),
+      })
+      .from(toolInvocations)
+      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
+      .groupBy(toolInvocations.toolId, toolInvocations.school)
+      .orderBy(desc(count()))
 
-    return c.json({
-      invocations: invocations || [],
-      days,
-    })
+    return c.json({ invocations, days })
   } catch (error) {
     console.error('Error fetching invocations:', error)
     return c.json({ error: 'Failed to fetch invocations' }, 500)
@@ -121,26 +97,20 @@ router.get('/invocations', async (c) => {
 
 router.get('/daily', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
     const days = parseInt(c.req.query('days') || '30')
 
-    const dailyData = await db.all(
-      sql`
-        SELECT
-          DATE(created_at) as date,
-          COUNT(DISTINCT id) as sessions,
-          COUNT(*) as checkIns
-        FROM sessions
-        WHERE created_at >= datetime('now', '-${days} days')
-        GROUP BY DATE(created_at)
-        ORDER BY date ASC
-      `
-    )
+    const daily = await db
+      .select({
+        date: sql<string>`DATE(${mcpSessions.createdAt})`,
+        sessions: countDistinct(mcpSessions.id),
+      })
+      .from(mcpSessions)
+      .where(gt(mcpSessions.createdAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
+      .groupBy(sql`DATE(${mcpSessions.createdAt})`)
+      .orderBy(sql`DATE(${mcpSessions.createdAt})`)
 
-    return c.json({
-      daily: dailyData || [],
-      days,
-    })
+    return c.json({ daily, days })
   } catch (error) {
     console.error('Error fetching daily data:', error)
     return c.json({ error: 'Failed to fetch daily data' }, 500)
@@ -149,23 +119,16 @@ router.get('/daily', async (c) => {
 
 router.get('/schools', async (c) => {
   try {
-    const db = initDb(c.env.DB)
+    const db = getDb(c.env.DB)
 
-    const schools = await db.all(
-      sql`
-        SELECT
-          school,
-          COUNT(*) as count
-        FROM tool_invocations
-        WHERE invoked_at >= datetime('now', '-30 days')
-        GROUP BY school
-        ORDER BY count DESC
-      `
-    )
+    const schools = await db
+      .select({ school: toolInvocations.school, count: count() })
+      .from(toolInvocations)
+      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-30 days')`))
+      .groupBy(toolInvocations.school)
+      .orderBy(desc(count()))
 
-    return c.json({
-      schools: schools || [],
-    })
+    return c.json({ schools })
   } catch (error) {
     console.error('Error fetching schools data:', error)
     return c.json({ error: 'Failed to fetch schools data' }, 500)

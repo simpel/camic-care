@@ -21,23 +21,26 @@ import "./tools/explain-technique.js";
 import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
 import { methodsRouter } from "./routes/methods.js";
-import authRouter from "./routes/admin/auth.js";
 import toolsAdminRouter from "./routes/admin/tools.js";
 import analyticsRouter from "./routes/admin/analytics.js";
 import { authGuard } from "./middleware/authGuard.js";
+import { createAuth } from "./auth.js";
 
-type Bindings = { DB?: D1Database };
+export type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
 app.use("*", logger());
-app.use("*", cors());
+app.use("*", cors({ origin: (origin) => origin, credentials: true }));
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/tools", toolsRouter);
 app.route("/openapi.json", openapiRouter);
 app.route("/methods", methodsRouter);
-app.route("/api/admin/auth", authRouter);
+app.on(["GET", "POST"], "/auth/*", (c) => {
+  const baseURL = new URL(c.req.url).origin;
+  return createAuth(c.env, baseURL).handler(c.req.raw);
+});
 app.use("/api/admin/tools", authGuard());
 app.route("/api/admin/tools", toolsAdminRouter);
 app.use("/api/admin/analytics", authGuard());

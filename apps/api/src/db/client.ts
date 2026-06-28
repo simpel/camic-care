@@ -1,107 +1,104 @@
-interface D1Result {
-  results: Record<string, unknown>[];
-}
+import { eq, and, gt, sql } from 'drizzle-orm'
+import { getDb, mcpSessions, toolInvocations, checkIns } from '@therapy/db'
 
-interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  run(): Promise<{ meta: { last_row_id: number } }>;
-  all<T = Record<string, unknown>>(): Promise<D1Result & { results: T[] }>;
-}
-
-interface D1Database {
-  prepare(query: string): D1Statement;
-  exec(query: string): Promise<unknown>;
-}
-
-function getDb(env: Record<string, unknown>): D1Database | undefined {
-  return env["DB"] as D1Database | undefined;
+function getD1(env: Record<string, unknown>): D1Database | undefined {
+  return env['DB'] as D1Database | undefined
 }
 
 export async function recordInvocation(
   env: Record<string, unknown>,
   sessionId: string,
   toolId: string,
-  school: string
+  school: string,
 ): Promise<void> {
-  const db = getDb(env);
-  if (!db) return;
+  const d1 = getD1(env)
+  if (!d1) return
 
   try {
-    // Upsert session (creates with 30-day TTL if new; ignores if already exists)
-    await db
-      .prepare(
-        `INSERT OR IGNORE INTO sessions (id, created_at, expires_at)
-         VALUES (?, datetime('now'), datetime('now', '+30 days'))`
-      )
-      .bind(sessionId)
-      .run();
+    const db = getDb(d1)
 
-    // Record invocation metadata only — no content
     await db
-      .prepare(
-        `INSERT INTO tool_invocations (session_id, tool_id, school, invoked_at)
-         SELECT ?, ?, ?, datetime('now')
-         WHERE EXISTS (
-           SELECT 1 FROM sessions WHERE id = ? AND expires_at > datetime('now')
-         )`
-      )
-      .bind(sessionId, toolId, school, sessionId)
-      .run();
+      .insert(mcpSessions)
+      .values({
+        id: sessionId,
+        createdAt: sql`datetime('now')`,
+        expiresAt: sql`datetime('now', '+30 days')`,
+      })
+      .onConflictDoNothing()
+
+    // Only record invocation if the session exists and hasn't expired
+    const [active] = await db
+      .select({ id: mcpSessions.id })
+      .from(mcpSessions)
+      .where(and(eq(mcpSessions.id, sessionId), gt(mcpSessions.expiresAt, sql`datetime('now')`)))
+      .limit(1)
+
+    if (active) {
+      await db.insert(toolInvocations).values({ sessionId, toolId, school })
+    }
   } catch {
-    // D1 errors never fail the tool response
+    // DB errors never fail the tool response
   }
 }
 
 export interface InvocationRecord {
-  tool_id: string;
-  school: string;
-  invoked_at: string;
+  tool_id: string
+  school: string
+  invoked_at: string
 }
 
 export async function getSessionHistory(
   env: Record<string, unknown>,
-  sessionId: string
+  sessionId: string,
 ): Promise<InvocationRecord[]> {
-  const db = getDb(env);
-  if (!db) return [];
+  const d1 = getD1(env)
+  if (!d1) return []
 
   try {
-    const { results } = await db
-      .prepare(
-        `SELECT ti.tool_id, ti.school, ti.invoked_at
-         FROM tool_invocations ti
-         JOIN sessions s ON s.id = ti.session_id
-         WHERE ti.session_id = ? AND s.expires_at > datetime('now')
-         ORDER BY ti.invoked_at ASC`
+    const db = getDb(d1)
+    const rows = await db
+      .select({
+        tool_id: toolInvocations.toolId,
+        school: toolInvocations.school,
+        invoked_at: toolInvocations.invokedAt,
+      })
+      .from(toolInvocations)
+      .innerJoin(mcpSessions, eq(toolInvocations.sessionId, mcpSessions.id))
+      .where(
+        and(
+          eq(toolInvocations.sessionId, sessionId),
+          gt(mcpSessions.expiresAt, sql`datetime('now')`),
+        ),
       )
-      .bind(sessionId)
-      .all<InvocationRecord>();
-    return results;
+      .orderBy(toolInvocations.invokedAt)
+
+    return rows
   } catch {
-    return [];
+    return []
   }
 }
 
 export async function recordCheckIn(
   env: Record<string, unknown>,
-  sessionId: string
+  sessionId: string,
 ): Promise<number | null> {
-  const db = getDb(env);
-  if (!db) return null;
+  const d1 = getD1(env)
+  if (!d1) return null
 
   try {
-    const result = await db
-      .prepare(
-        `INSERT INTO check_ins (session_id, checked_in_at)
-         SELECT ?, datetime('now')
-         WHERE EXISTS (
-           SELECT 1 FROM sessions WHERE id = ? AND expires_at > datetime('now')
-         )`
-      )
-      .bind(sessionId, sessionId)
-      .run();
-    return result.meta.last_row_id ?? null;
+    const db = getDb(d1)
+
+    const [active] = await db
+      .select({ id: mcpSessions.id })
+      .from(mcpSessions)
+      .where(and(eq(mcpSessions.id, sessionId), gt(mcpSessions.expiresAt, sql`datetime('now')`)))
+      .limit(1)
+
+    if (!active) return null
+
+    const result = await db.insert(checkIns).values({ sessionId }).returning({ id: checkIns.id })
+    return result[0]?.id ?? null
   } catch {
-    return null;
+    return null
   }
 }

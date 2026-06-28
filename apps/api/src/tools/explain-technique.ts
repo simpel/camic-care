@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { getMethodsDb } from '../db/drizzle.js'
-import { methods } from '../db/schema.js'
+import { getDb } from '@therapy/db'
+import { methods } from '@therapy/db'
 import { registry } from './registry.js'
 
 function buildExplanation(row: typeof methods.$inferSelect): string {
@@ -84,8 +84,8 @@ registry.register(
       }
     }
 
-    const db = getMethodsDb(request.env ?? {})
-    if (!db) {
+    const d1 = (request.env ?? {})['DB'] as D1Database | undefined
+    if (!d1) {
       return {
         toolId: 'explain-technique',
         success: false,
@@ -93,6 +93,7 @@ registry.register(
         error: 'Database is not available.',
       }
     }
+    const db = getDb(d1)
 
     const rows = await db
       .select()

@@ -1,5 +1,6 @@
 import { ReactNode, useState } from 'react'
 import { LogOut, Key } from 'lucide-react'
+import { authClient } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
 import { AdminNav } from './AdminNav'
 import { ChangePasswordModal } from './ChangePasswordModal'
@@ -12,8 +13,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false)
 
   const handleLogout = async () => {
-    await fetch('/api/admin/auth/logout', { method: 'POST' })
-    window.location.href = '/admin'
+    await authClient.signOut()
+    window.location.href = '/login'
   }
 
   return (

@@ -1,21 +1,30 @@
-import { Context, MiddlewareHandler } from 'hono'
-import { verifyToken, extractTokenFromCookie } from '../utils/jwt'
+import type { Context, MiddlewareHandler } from 'hono'
+import { eq, and, gt } from 'drizzle-orm'
+import { getDb } from '@therapy/db'
+import { session, user } from '@therapy/db'
 
 export function authGuard(): MiddlewareHandler {
   return async (c: Context, next) => {
-    const cookieHeader = c.req.header('cookie')
-    const token = extractTokenFromCookie(cookieHeader)
+    const cookieHeader = c.req.header('cookie') ?? ''
+    const token = cookieHeader
+      .split(';')
+      .map((s) => s.trim())
+      .find((s) => s.startsWith('better-auth.session_token='))
+      ?.substring('better-auth.session_token='.length)
 
-    if (!token) {
-      return c.json({ error: 'Unauthorized' }, 401)
-    }
+    if (!token) return c.json({ error: 'Unauthorized' }, 401)
 
-    const payload = verifyToken(token)
-    if (!payload) {
-      return c.json({ error: 'Invalid token' }, 401)
-    }
+    const db = getDb(c.env.DB)
+    const [row] = await db
+      .select({ role: user.role })
+      .from(session)
+      .innerJoin(user, eq(session.userId, user.id))
+      .where(and(eq(session.token, token), gt(session.expiresAt, Date.now())))
+      .limit(1)
 
-    c.set('admin', payload)
+    if (!row || row.role !== 'admin') return c.json({ error: 'Unauthorized' }, 401)
+
+    c.set('admin', { role: row.role })
     await next()
   }
 }

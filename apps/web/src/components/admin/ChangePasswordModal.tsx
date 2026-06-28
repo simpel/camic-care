@@ -1,9 +1,8 @@
-'use client'
-
-import { useTransition } from 'react'
+import { useTransition, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { authClient } from '@/lib/auth-client'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,7 +28,7 @@ interface ChangePasswordModalProps {
 
 export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProps) {
   const [isPending, startTransition] = useTransition()
-  const [successMessage, setSuccessMessage] = 'string' ? '' : ''
+  const [successMessage, setSuccessMessage] = useState('')
 
   const form = useForm<ChangePasswordFormValues>({
     resolver: zodResolver(changePasswordSchema),
@@ -40,34 +39,24 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
     },
   })
 
-  const onSubmit = async (data: ChangePasswordFormValues) => {
+  const onSubmit = (data: ChangePasswordFormValues) => {
     startTransition(async () => {
-      try {
-        const response = await fetch('/api/admin/auth/change-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            currentPassword: data.currentPassword,
-            newPassword: data.newPassword,
-          }),
-        })
+      const { error } = await authClient.changePassword({
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+      })
 
-        if (!response.ok) {
-          const error = await response.json()
-          form.setError('root', { message: error.error || 'Failed to change password' })
-          return
-        }
-
-        setSuccessMessage('Password changed successfully!')
-        form.reset()
-
-        setTimeout(() => {
-          onClose()
-          setSuccessMessage('')
-        }, 1500)
-      } catch (error) {
-        form.setError('root', { message: 'An error occurred. Please try again.' })
+      if (error) {
+        form.setError('root', { message: error.message ?? 'Failed to change password' })
+        return
       }
+
+      setSuccessMessage('Password changed successfully!')
+      form.reset()
+      setTimeout(() => {
+        onClose()
+        setSuccessMessage('')
+      }, 1500)
     })
   }
 
