@@ -9,6 +9,31 @@
   --color-brand-600: #16a34a;
   --color-brand-900: #14532d;
   --font-family-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --animate-sheet-in: sheet-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-sheet-out: sheet-out 220ms ease-in;
+  --animate-overlay-in: overlay-in 200ms ease-out;
+  --animate-overlay-out: overlay-out 180ms ease-in;
+}
+
+@keyframes sheet-in {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes sheet-out {
+  from { transform: translateX(0); }
+  to   { transform: translateX(100%); }
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes overlay-out {
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }
 
 @keyframes bar-drift-1 {
