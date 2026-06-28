@@ -12,14 +12,13 @@
   },
   "dependencies": {
     "@therapy/shared": "workspace:*",
+    "better-auth": "^1.6.11",
     "drizzle-orm": "^0.44.2",
     "hono": "^4.0.0",
-    "jsonwebtoken": "^9.0.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",
-    "@types/jsonwebtoken": "^9.0.0",
     "@types/node": "^20.0.0",
     "drizzle-kit": "^0.31.1",
     "typescript": "^5.0.0",

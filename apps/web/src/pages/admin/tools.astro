@@ -1,17 +1,14 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { AuthGuard } from '@/components/admin/AuthGuard'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
 import { ToolManagementSection } from '@/components/admin/ToolManagementSection'
 ---
 
 <Base title="Admin Tools">
-  <AuthGuard client:load>
-    <DashboardLayout client:load>
-      <div class="space-y-6">
-        <h1 class="text-3xl font-bold text-slate-900">Tool Management</h1>
-        <ToolManagementSection client:load />
-      </div>
-    </DashboardLayout>
-  </AuthGuard>
+  <DashboardLayout client:load>
+    <div class="space-y-6">
+      <h1 class="text-3xl font-bold text-slate-900">Tool Management</h1>
+      <ToolManagementSection client:load />
+    </div>
+  </DashboardLayout>
 </Base>

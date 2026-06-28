@@ -1,8 +1,4 @@
 ---
-import Base from '@/layouts/Base.astro'
-import { LoginForm } from '@/components/admin/LoginForm'
+// Middleware protects /admin/* — if we reach here the user is an authenticated admin.
+return Astro.redirect('/admin/dashboard')
 ---
-
-<Base title="Admin Login">
-  <LoginForm client:load />
-</Base>

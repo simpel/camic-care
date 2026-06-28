@@ -1,18 +1,15 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { AuthGuard } from '@/components/admin/AuthGuard'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
 import { OverviewCards } from '@/components/admin/OverviewCards'
 import { SessionsTable } from '@/components/admin/SessionsTable'
 ---
 
 <Base title="Admin Dashboard">
-  <AuthGuard client:load>
-    <DashboardLayout client:load>
-      <div class="space-y-6">
-        <OverviewCards client:load />
-        <SessionsTable client:load />
-      </div>
-    </DashboardLayout>
-  </AuthGuard>
+  <DashboardLayout client:load>
+    <div class="space-y-6">
+      <OverviewCards client:load />
+      <SessionsTable client:load />
+    </div>
+  </DashboardLayout>
 </Base>
