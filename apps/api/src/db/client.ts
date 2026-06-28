@@ -1,6 +1,5 @@
 import { eq, and, gt, sql } from 'drizzle-orm'
-import { getDb } from './drizzle.js'
-import { mcpSessions, toolInvocations, checkIns } from './schema.js'
+import { getDb, mcpSessions, toolInvocations, checkIns } from '@therapy/db'
 
 function getD1(env: Record<string, unknown>): D1Database | undefined {
   return env['DB'] as D1Database | undefined

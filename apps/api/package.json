@@ -13,6 +13,7 @@
   "dependencies": {
     "@therapy/shared": "workspace:*",
     "@better-auth/drizzle-adapter": "^1.6.22",
+    "@therapy/db": "workspace:*",
     "better-auth": "^1.6.22",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.0.0",

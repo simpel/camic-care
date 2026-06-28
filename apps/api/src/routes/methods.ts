@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
-import { getDb } from '../db/drizzle.js'
-import { methods } from '../db/schema.js'
+import { getDb } from '@therapy/db'
+import { methods } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 export const methodsRouter = new Hono<{ Bindings: Bindings }>()

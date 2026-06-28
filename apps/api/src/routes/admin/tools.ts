@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { tools } from '../../db/schema'
-import { getDb } from '../../db/drizzle'
+import { tools } from '@therapy/db'
+import { getDb } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { getDb } from '../db/drizzle.js'
-import { methods } from '../db/schema.js'
+import { getDb } from '@therapy/db'
+import { methods } from '@therapy/db'
 import { registry } from './registry.js'
 
 function buildExplanation(row: typeof methods.$inferSelect): string {

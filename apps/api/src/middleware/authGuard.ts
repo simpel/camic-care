@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { eq, and, gt } from 'drizzle-orm'
-import { getDb } from '../db/drizzle.js'
-import { session, user } from '../db/schema.js'
+import { getDb } from '@therapy/db'
+import { session, user } from '@therapy/db'
 
 export function authGuard(): MiddlewareHandler {
   return async (c: Context, next) => {

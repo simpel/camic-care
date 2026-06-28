@@ -1,8 +1,8 @@
 import { betterAuth } from 'better-auth'
 import { admin } from 'better-auth/plugins'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
-import { getDb } from './db/drizzle.js'
-import { user, session, account, verification } from './db/schema.js'
+import { getDb } from '@therapy/db'
+import { user, session, account, verification } from '@therapy/db'
 
 type Env = {
   DB: D1Database

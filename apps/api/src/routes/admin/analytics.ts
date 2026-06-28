@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { count, countDistinct, max, sql, desc, eq, gt } from 'drizzle-orm'
-import { getDb } from '../../db/drizzle.js'
-import { mcpSessions, toolInvocations } from '../../db/schema.js'
+import { getDb } from '@therapy/db'
+import { mcpSessions, toolInvocations } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
