@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react'
+import { Trash2, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/toggle'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ToolFormModal, ToolFormData } from './ToolFormModal'
+
+interface Tool {
+  id: string
+  name: string
+  description: string
+  category?: string
+  enabled: number
+}
+
+export function ToolManagementSection() {
+  const [tools, setTools] = useState<Tool[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [editingTool, setEditingTool] = useState<Tool | null>(null)
+
+  useEffect(() => {
+    fetchTools()
+  }, [])
+
+  const fetchTools = async () => {
+    try {
+      const response = await fetch('/api/admin/tools')
+      const result = await response.json()
+      setTools(result || [])
+    } catch (error) {
+      console.error('Failed to fetch tools:', error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleAddTool = async (data: ToolFormData) => {
+    const response = await fetch('/api/admin/tools', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+
+    if (!response.ok) throw new Error('Failed to create tool')
+    setIsModalOpen(false)
+    await fetchTools()
+  }
+
+  const handleToggleTool = async (toolId: string) => {
+    const response = await fetch(`/api/admin/tools/${toolId}/toggle`, {
+      method: 'PATCH',
+    })
+
+    if (!response.ok) throw new Error('Failed to toggle tool')
+    await fetchTools()
+  }
+
+  const handleDeleteTool = async (toolId: string) => {
+    if (!confirm('Are you sure you want to delete this tool?')) return
+
+    const response = await fetch(`/api/admin/tools/${toolId}`, {
+      method: 'DELETE',
+    })
+
+    if (!response.ok) throw new Error('Failed to delete tool')
+    await fetchTools()
+  }
+
+  if (isLoading) {
+    return <div className='text-center text-slate-500'>Loading tools...</div>
+  }
+
+  return (
+    <>
+      <Card>
+        <CardHeader className='flex flex-row items-center justify-between'>
+          <CardTitle>Manage Tools</CardTitle>
+          <Button onClick={() => setIsModalOpen(true)} className='flex items-center gap-2'>
+            <Plus className='h-4 w-4' />
+            Add Tool
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {tools.length === 0 ? (
+            <p className='text-slate-500 text-center py-8'>No tools yet. Create one to get started.</p>
+          ) : (
+            <div className='space-y-3'>
+              {tools.map((tool) => (
+                <div key={tool.id} className='flex items-center justify-between p-4 border border-slate-200 rounded-lg'>
+                  <div className='flex-1'>
+                    <h3 className='font-medium text-slate-900'>{tool.name}</h3>
+                    <p className='text-sm text-slate-600'>{tool.description}</p>
+                    {tool.category && <p className='text-xs text-slate-500 mt-1'>{tool.category}</p>}
+                  </div>
+                  <div className='flex items-center gap-4'>
+                    <div className='flex items-center gap-2'>
+                      <label className='text-sm text-slate-600'>Enabled</label>
+                      <Switch
+                        checked={tool.enabled === 1}
+                        onCheckedChange={() => handleToggleTool(tool.id)}
+                      />
+                    </div>
+                    <Button
+                      variant='destructive'
+                      size='sm'
+                      onClick={() => handleDeleteTool(tool.id)}
+                      className='flex items-center gap-2'
+                    >
+                      <Trash2 className='h-4 w-4' />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <ToolFormModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false)
+          setEditingTool(null)
+        }}
+        onSubmit={handleAddTool}
+        initialData={editingTool || undefined}
+      />
+    </>
+  )
+}

@@ -21,6 +21,10 @@ import "./tools/explain-technique.js";
 import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
 import { methodsRouter } from "./routes/methods.js";
+import authRouter from "./routes/admin/auth.js";
+import toolsAdminRouter from "./routes/admin/tools.js";
+import analyticsRouter from "./routes/admin/analytics.js";
+import { authGuard } from "./middleware/authGuard.js";
 
 type Bindings = { DB?: D1Database };
 
@@ -33,5 +37,10 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/tools", toolsRouter);
 app.route("/openapi.json", openapiRouter);
 app.route("/methods", methodsRouter);
+app.route("/api/admin/auth", authRouter);
+app.use("/api/admin/tools", authGuard());
+app.route("/api/admin/tools", toolsAdminRouter);
+app.use("/api/admin/analytics", authGuard());
+app.route("/api/admin/analytics", analyticsRouter);
 
 export default app;
