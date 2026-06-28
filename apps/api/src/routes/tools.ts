@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { registry } from "../tools/registry.js";
 
-export const toolsRouter = new Hono();
+type Bindings = { DB?: D1Database };
+
+export const toolsRouter = new Hono<{ Bindings: Bindings }>();
 
 toolsRouter.get("/", (c) => {
   return c.json({ tools: registry.list() });
@@ -19,7 +21,9 @@ toolsRouter.get("/:id", (c) => {
 toolsRouter.post("/:id/invoke", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json<{ args?: Record<string, unknown> }>();
-  const result = await registry.invoke(id, { args: body.args ?? {} });
+  const env: Record<string, unknown> = {};
+  if (c.env.DB) env["DB"] = c.env.DB;
+  const result = await registry.invoke(id, { args: body.args ?? {}, env });
   const status = result.success ? 200 : 400;
   return c.json(result, status);
 });

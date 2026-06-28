@@ -25,22 +25,125 @@ type Tool = {
   name: string
   description: string
   examplePrompt: string
+  school?: string
+  isMeta?: boolean
 }
 
 const tools: Tool[] = [
+  // — Meta —
   {
-    id: "hello-world",
-    name: "Hello World",
+    id: "therapy-orchestrator",
+    name: "Therapy Orchestrator",
     description:
-      "A simple greeting tool that responds with a personalised hello message.",
-    examplePrompt: "Say hello to Ada",
+      "Not sure where to start? Describe what you're struggling with and the orchestrator recommends the right method — and warns if any tools in your session shouldn't be mixed.",
+    examplePrompt: "I keep spiralling into negative thoughts about work — what should I try?",
+    isMeta: true,
   },
+  {
+    id: "progress-check-in",
+    name: "Progress Check-In",
+    description:
+      "Reviews your session so far and gives a structured progress assessment with a recommended next step.",
+    examplePrompt: "How am I doing? I feel a bit calmer but still uncertain about next steps.",
+    isMeta: true,
+  },
+  // — CBT —
   {
     id: "reframing",
     name: "Cognitive Reframing",
     description:
-      "Guides you through a CBT-based reframing session — examine automatic negative thoughts, spot cognitive distortions, and build a more balanced perspective.",
+      "Examine automatic negative thoughts, spot cognitive distortions, and build a more balanced perspective using CBT's thought record framework.",
     examplePrompt: "Help me reframe a situation I'm struggling with",
+    school: "CBT",
+  },
+  {
+    id: "behavioral-activation",
+    name: "Behavioural Activation",
+    description:
+      "Break the low-mood withdrawal cycle by scheduling small activities across pleasure, achievement, social, physical, and meaningful categories.",
+    examplePrompt: "I've been flat and withdrawn — help me get moving again",
+    school: "CBT",
+  },
+  // — Psychodynamic —
+  {
+    id: "free-association",
+    name: "Free Association",
+    description:
+      "Surface unconscious patterns through uncensored stream-of-consciousness, starting from a word, image, or dream fragment.",
+    examplePrompt: "I keep ending up in the same relationship patterns — let's try free association starting from 'abandon'",
+    school: "Psychodynamic",
+  },
+  // — Humanistic —
+  {
+    id: "empty-chair",
+    name: "Empty Chair",
+    description:
+      "Work through unfinished business with another person, a past self, or an inner part via a structured Gestalt two-chair dialogue.",
+    examplePrompt: "There's something I never said to my father — can we do the empty chair?",
+    school: "Humanistic",
+  },
+  // — ACT —
+  {
+    id: "values-clarification",
+    name: "Values Clarification",
+    description:
+      "Distinguish genuine values from goals and 'should' rules, then identify one committed action in an area of life that matters to you.",
+    examplePrompt: "I feel directionless — help me figure out what actually matters to me",
+    school: "ACT",
+  },
+  // — DBT —
+  {
+    id: "radical-acceptance",
+    name: "Radical Acceptance",
+    description:
+      "Stop fighting an unchangeable reality and reduce suffering through the DBT 'turning the mind' practice and body-based acceptance.",
+    examplePrompt: "I can't stop resisting what happened — help me practise radical acceptance",
+    school: "DBT",
+  },
+  // — Behavioral —
+  {
+    id: "systematic-desensitization",
+    name: "Systematic Desensitisation",
+    description:
+      "Gradually reduce a specific fear or phobia by building a 10-step anxiety hierarchy and pairing it with Progressive Muscle Relaxation.",
+    examplePrompt: "I have a fear of flying — let's build a desensitisation plan",
+    school: "Behavioral",
+  },
+  // — Mindfulness —
+  {
+    id: "body-scan",
+    name: "Body Scan",
+    description:
+      "A guided mindfulness body scan that moves attention systematically through the body to develop present-moment awareness. Available in short, medium, and long formats.",
+    examplePrompt: "Guide me through a 15-minute body scan",
+    school: "Mindfulness",
+  },
+  // — Somatic —
+  {
+    id: "grounding-techniques",
+    name: "Grounding Techniques",
+    description:
+      "Re-establish safety and reduce anxiety with somatic grounding — technique selected automatically based on your current activation level.",
+    examplePrompt: "I'm feeling really anxious right now, my anxiety is about an 8 out of 10",
+    school: "Somatic",
+  },
+  // — Narrative —
+  {
+    id: "externalization",
+    name: "Externalization",
+    description:
+      "Separate yourself from the problem — map its influence, find exceptions where it didn't win, and begin co-authoring an alternative story.",
+    examplePrompt: "I feel like I am my depression — help me externalize it",
+    school: "Narrative",
+  },
+  // — SFBT —
+  {
+    id: "miracle-question",
+    name: "Miracle Question",
+    description:
+      "Envision a preferred future, find existing exceptions to the problem, and identify the next small step using the SFBT miracle question.",
+    examplePrompt: "I feel hopeless and stuck — ask me the miracle question",
+    school: "SFBT",
   },
 ]
 
@@ -384,10 +487,15 @@ export function App() {
             {/* Tools section */}
             <section>
               <SectionLabel>Available tools</SectionLabel>
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {tools.map((tool) => (
-                  <Card key={tool.id} className={cardClass} style={cardStyle}>
+
+              {/* Meta tools — orchestrator + check-in */}
+              <div className="grid gap-4 sm:grid-cols-2 mb-6">
+                {tools.filter((t) => t.isMeta).map((tool) => (
+                  <Card key={tool.id} className={cardClass} style={{ ...cardStyle, borderTop: "2px solid #6366f1" }}>
                     <CardHeader>
+                      <div className="flex items-center gap-2 mb-1">
+                        <Badge variant="secondary" className="text-xs">Start here</Badge>
+                      </div>
                       <CardTitle>{tool.name}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -396,14 +504,50 @@ export function App() {
                       </p>
                       <div className="flex items-start gap-2 flex-wrap">
                         <Badge variant="secondary">Example prompt</Badge>
-                        <span className="text-sm text-gray-400 italic">
-                          {tool.examplePrompt}
-                        </span>
+                        <span className="text-sm text-gray-400 italic">{tool.examplePrompt}</span>
                       </div>
                     </CardContent>
                   </Card>
                 ))}
               </div>
+
+              {/* Therapy tools grouped by school */}
+              {[
+                { school: "CBT", label: "Cognitive Behavioural Therapy" },
+                { school: "Psychodynamic", label: "Psychodynamic" },
+                { school: "Humanistic", label: "Humanistic / Gestalt" },
+                { school: "ACT", label: "Acceptance & Commitment Therapy" },
+                { school: "DBT", label: "Dialectical Behaviour Therapy" },
+                { school: "Behavioral", label: "Behavioural Therapy" },
+                { school: "Mindfulness", label: "Mindfulness-Based" },
+                { school: "Somatic", label: "Somatic" },
+                { school: "Narrative", label: "Narrative Therapy" },
+                { school: "SFBT", label: "Solution-Focused Brief Therapy" },
+              ].map(({ school, label }) => {
+                const schoolTools = tools.filter((t) => t.school === school);
+                if (schoolTools.length === 0) return null;
+                return (
+                  <div key={school} className="mb-6">
+                    <p className="text-xs font-medium tracking-wide uppercase text-gray-400 mb-3">{label}</p>
+                    <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                      {schoolTools.map((tool) => (
+                        <Card key={tool.id} className={cardClass} style={cardStyle}>
+                          <CardHeader>
+                            <CardTitle>{tool.name}</CardTitle>
+                            <p className="text-sm text-muted-foreground">{tool.description}</p>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="flex items-start gap-2 flex-wrap">
+                              <Badge variant="secondary">Example prompt</Badge>
+                              <span className="text-sm text-gray-400 italic">{tool.examplePrompt}</span>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </section>
           </div>
         </main>

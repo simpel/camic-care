@@ -4,11 +4,25 @@ import { logger } from "hono/logger";
 
 import "./tools/hello-world.js";
 import "./tools/reframing.js";
+import "./tools/behavioral-activation.js";
+import "./tools/free-association.js";
+import "./tools/empty-chair.js";
+import "./tools/values-clarification.js";
+import "./tools/radical-acceptance.js";
+import "./tools/systematic-desensitization.js";
+import "./tools/body-scan.js";
+import "./tools/grounding-techniques.js";
+import "./tools/externalization.js";
+import "./tools/miracle-question.js";
+import "./tools/therapy-orchestrator.js";
+import "./tools/progress-check-in.js";
 
 import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
 
-const app = new Hono();
+type Bindings = { DB?: D1Database };
+
+const app = new Hono<{ Bindings: Bindings }>();
 
 app.use("*", logger());
 app.use("*", cors());
