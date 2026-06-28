@@ -16,9 +16,11 @@ import "./tools/externalization.js";
 import "./tools/miracle-question.js";
 import "./tools/therapy-orchestrator.js";
 import "./tools/progress-check-in.js";
+import "./tools/explain-technique.js";
 
 import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
+import { methodsRouter } from "./routes/methods.js";
 
 type Bindings = { DB?: D1Database };
 
@@ -30,5 +32,6 @@ app.use("*", cors());
 app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/tools", toolsRouter);
 app.route("/openapi.json", openapiRouter);
+app.route("/methods", methodsRouter);
 
 export default app;

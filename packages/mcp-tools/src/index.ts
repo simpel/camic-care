@@ -13,6 +13,7 @@ import { registerExternalizationTool } from "./tools/externalization.js";
 import { registerMiracleQuestionTool } from "./tools/miracle-question.js";
 import { registerTherapyOrchestratorTool } from "./tools/therapy-orchestrator.js";
 import { registerProgressCheckInTool } from "./tools/progress-check-in.js";
+import { registerExplainTechniqueTool } from "./tools/explain-technique.js";
 
 export function registerAllTools(server: McpServer, apiBaseUrl: string): void {
   registerHelloWorldTool(server, apiBaseUrl);
@@ -29,6 +30,7 @@ export function registerAllTools(server: McpServer, apiBaseUrl: string): void {
   registerGroundingTechniquesTool(server, apiBaseUrl);
   registerExternalizationTool(server, apiBaseUrl);
   registerMiracleQuestionTool(server, apiBaseUrl);
+  registerExplainTechniqueTool(server, apiBaseUrl);
 }
 
 export {
@@ -46,4 +48,5 @@ export {
   registerMiracleQuestionTool,
   registerTherapyOrchestratorTool,
   registerProgressCheckInTool,
+  registerExplainTechniqueTool,
 };

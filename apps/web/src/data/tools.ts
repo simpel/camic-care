@@ -25,6 +25,13 @@ export const tools: Tool[] = [
     examplePrompt: "How am I doing? I feel a bit calmer but still uncertain about next steps.",
     isMeta: true,
   },
+  {
+    id: "explain-technique",
+    name: "Explain a Technique",
+    description: "Explains what a therapy method is, how it works, and when to use it — before or instead of invoking it.",
+    examplePrompt: "What is cognitive reframing and when should I use it?",
+    isMeta: true,
+  },
   // — CBT —
   {
     id: "reframing",
