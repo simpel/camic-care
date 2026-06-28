@@ -177,6 +177,9 @@ registry.register(
         required: false,
       },
     ],
+    school: "CBT",
+    intensity: "medium",
+    sessionPhase: "intervention",
   },
   async (request) => {
     const situation = (request.args["situation"] as string | undefined) ?? "";
