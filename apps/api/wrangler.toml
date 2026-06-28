@@ -12,7 +12,7 @@ database_id = "f9a2c975-8fc9-429a-980c-6f2ee3d23bb1"
 migrations_dir = "migrations"
 
 [env.development]
-vars = { ADMIN_USERNAME = "admin", JWT_SECRET = "dev-secret-change-in-production" }
+vars = { ADMIN_USERNAME = "admin", JWT_SECRET = "38b130aaa28644c7677db005e319a7d46fafb29fa8e787ebe003b799c8f037f9df0d2f3f1687d6d18382ed69daafe73c" }
 
 [env.production]
 vars = { ADMIN_USERNAME = "admin" }
