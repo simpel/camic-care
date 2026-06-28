@@ -1,4 +1,4 @@
-import { ExternalLink, Zap } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -107,8 +107,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 const brand = {
   anthropic: "#C15F3C",
   openai: "#10A37F",
-  vscode: "#007ACC",
-  cursor: "#14120B",
+  microsoft: "#0078D4",
 };
 
 const cardStyle = {
@@ -130,9 +129,6 @@ function ProviderLabel({ color, children }: { color: string; children: React.Rea
 }
 
 export function App() {
-  const vsCodePayload = JSON.stringify({ name: "therapy", url: mcpUrl });
-  const cursorPayload = btoa(JSON.stringify({ url: mcpUrl }));
-
   return (
     <div className="min-h-screen bg-gray-50 font-sans relative">
       <GradientBackground />
@@ -153,7 +149,7 @@ export function App() {
             {/* Install section */}
             <section>
               <SectionLabel>Connect your AI assistant</SectionLabel>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {/* Claude */}
                 <Card className={cardClass} style={brandedCard(brand.anthropic)}>
                   <CardHeader>
@@ -214,56 +210,32 @@ export function App() {
                   </CardFooter>
                 </Card>
 
-                {/* VS Code */}
-                <Card className={cardClass} style={brandedCard(brand.vscode)}>
+                {/* Microsoft Copilot */}
+                <Card className={cardClass} style={brandedCard(brand.microsoft)}>
                   <CardHeader>
-                    <ProviderLabel color={brand.vscode}>Microsoft</ProviderLabel>
-                    <CardTitle>VS Code</CardTitle>
+                    <ProviderLabel color={brand.microsoft}>Microsoft</ProviderLabel>
+                    <CardTitle>Copilot Studio</CardTitle>
                   </CardHeader>
-                  <CardContent className="text-sm text-gray-600">
+                  <CardContent className="text-sm text-gray-600 space-y-3">
                     <p>
-                      Click the button to install the MCP server directly into
-                      VS Code or VS Code Insiders.
+                      Open your agent in Copilot Studio, go to Tools → Add a
+                      tool → Model Context Protocol and paste the server URL
+                      below.
                     </p>
-                  </CardContent>
-                  <CardFooter className="flex gap-2 flex-wrap">
-                    <Button asChild size="sm" className="flex-1">
-                      <a
-                        href={`vscode:mcp/install?${encodeURIComponent(vsCodePayload)}`}
-                      >
-                        <Zap className="w-4 h-4" />
-                        Install in VS Code
-                      </a>
-                    </Button>
-                    <Button asChild variant="outline" size="sm">
-                      <a
-                        href={`vscode-insiders:mcp/install?${encodeURIComponent(vsCodePayload)}`}
-                      >
-                        Insiders
-                      </a>
-                    </Button>
-                  </CardFooter>
-                </Card>
-
-                {/* Cursor */}
-                <Card className={cardClass} style={brandedCard(brand.cursor)}>
-                  <CardHeader>
-                    <ProviderLabel color={brand.cursor}>Anysphere</ProviderLabel>
-                    <CardTitle>Cursor</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm text-gray-600">
-                    <p>
-                      Click the button to install the MCP server directly into
-                      Cursor.
-                    </p>
+                    <p className="text-xs text-gray-400">Paste this URL:</p>
+                    <code className="block text-xs bg-gray-50/90 border border-gray-100 rounded-lg p-2 font-mono break-all">
+                      {mcpUrl}
+                    </code>
                   </CardContent>
                   <CardFooter>
                     <Button asChild className="w-full">
                       <a
-                        href={`cursor://anysphere.cursor-deeplink/mcp/install?name=therapy&config=${cursorPayload}`}
+                        href="https://copilotstudio.microsoft.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        <Zap className="w-4 h-4" />
-                        Install in Cursor
+                        <ExternalLink className="w-4 h-4" />
+                        Open Copilot Studio →
                       </a>
                     </Button>
                   </CardFooter>
