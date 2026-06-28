@@ -13,6 +13,7 @@ registry.register(
         required: true,
       },
     ],
+    public: false,
   },
   async (request) => {
     const name = (request.args["name"] as string | undefined) ?? "World";

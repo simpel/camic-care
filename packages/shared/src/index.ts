@@ -28,6 +28,8 @@ export interface ToolDefinition {
   school?: TherapySchool;
   intensity?: "low" | "medium" | "high";
   sessionPhase?: "opening" | "exploration" | "intervention" | "consolidation";
+  /** When false the tool is internal — invocable but hidden from public listings. Defaults to true. */
+  public?: boolean;
 }
 
 export interface ToolResult {

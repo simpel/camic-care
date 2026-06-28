@@ -1,39 +1,52 @@
 ---
 import Base from "@/layouts/Base.astro"
 import { Badge } from "@/components/ui/badge"
+import { tools } from "@/data/tools"
 
-type Method = {
+type ToolParam = {
+  name: string
+  type: string
+  description: string
+  required: boolean
+}
+
+type ToolDef = {
   id: string
   name: string
-  school: string
-  headline: string
-  concept: string
-  howItWorks: string
-  whenToUse: string[]
-  useCases: string[]
-  examplePrompts: string[]
-  notSuitableWhen: string | null
+  description: string
+  parameters: ToolParam[]
+  school?: string
+  intensity?: string
+  sessionPhase?: string
+  public?: boolean
 }
 
 const { slug } = Astro.params
 
-let method: Method
+let tool: ToolDef
 
 try {
-  const res = await fetch(`${import.meta.env.PUBLIC_BASE_API_URL}/methods/${slug}`)
+  const res = await fetch(`${import.meta.env.PUBLIC_BASE_API_URL}/tools/${slug}`)
   if (!res.ok) {
     return new Response("Not Found", { status: 404 })
   }
-  method = await res.json()
+  tool = await res.json()
 } catch {
   return new Response("Not Found", { status: 404 })
 }
 
-const conceptParagraphs = method.concept.split("\n\n")
-const howItWorksParagraphs = method.howItWorks.split("\n\n")
+if (tool.public === false) {
+  return new Response("Not Found", { status: 404 })
+}
+
+const webTool = tools.find((t) => t.id === slug)
+const examplePrompts = webTool ? [webTool.examplePrompt] : []
+const descriptionParagraphs = tool.description.split("\n\n")
+const requiredParams = tool.parameters.filter((p) => p.required)
+const optionalParams = tool.parameters.filter((p) => !p.required)
 ---
 
-<Base title={method.name}>
+<Base title={tool.name}>
   <div class="min-h-screen bg-gray-50 font-sans relative">
     {/* Animated gradient blob background */}
     <div
@@ -101,80 +114,93 @@ const howItWorksParagraphs = method.howItWorks.split("\n\n")
           </a>
 
           {/* School badge */}
-          <div class="mb-3">
-            <Badge variant="secondary">{method.school}</Badge>
-          </div>
+          {tool.school && (
+            <div class="mb-3">
+              <Badge variant="secondary">{tool.school}</Badge>
+            </div>
+          )}
 
           {/* Title */}
           <h1 class="text-3xl font-semibold tracking-tight text-gray-900 mb-3">
-            {method.name}
+            {tool.name}
           </h1>
 
-          {/* Headline */}
-          <p class="text-base text-gray-500 italic mb-8 leading-relaxed">
-            {method.headline}
-          </p>
-
-          {/* The concept */}
-          <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">The concept</h2>
-          {conceptParagraphs.map((para) => (
-            <p class="text-gray-700 mb-3 leading-relaxed">{para}</p>
-          ))}
-
-          {/* How it works */}
-          <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">How it works</h2>
-          {howItWorksParagraphs.map((para) => (
-            <p class="text-gray-700 mb-3 leading-relaxed">{para}</p>
-          ))}
-
-          {/* When to use it */}
-          <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">When to use it</h2>
-          <ul class="list-disc list-inside space-y-1 pl-1">
-            {method.whenToUse.map((item) => (
-              <li class="text-gray-700 mb-1">{item}</li>
-            ))}
-          </ul>
-
-          {/* Example use cases */}
-          <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">Example use cases</h2>
-          <ul class="list-disc list-inside space-y-1 pl-1">
-            {method.useCases.map((item) => (
-              <li class="text-gray-700 mb-1">{item}</li>
-            ))}
-          </ul>
-
-          {/* Try it */}
-          <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">Try it</h2>
-          <div class="space-y-3">
-            {method.examplePrompts.map((prompt, i) => (
-              <div
-                class="bg-white/80 border border-white/70 rounded-lg p-4 backdrop-blur flex items-start gap-3"
-              >
-                <p
-                  class="text-sm text-gray-700 flex-1"
-                  data-prompt={prompt}
-                >
-                  {prompt}
-                </p>
-                <button
-                  data-copy-btn
-                  data-index={i}
-                  class="shrink-0 text-xs text-gray-400 hover:text-gray-700 border border-gray-200 rounded px-2 py-1 transition-colors"
-                  aria-label="Copy prompt"
-                >
-                  Copy
-                </button>
-              </div>
+          {/* Description */}
+          <div class="mt-2 mb-8">
+            {descriptionParagraphs.map((para) => (
+              <p class="text-gray-700 mb-3 leading-relaxed">{para}</p>
             ))}
           </div>
 
-          {/* Not suitable when */}
-          {method.notSuitableWhen && (
-            <div class="mt-8 rounded-lg border border-amber-200 bg-amber-50/80 backdrop-blur p-4">
-              <p class="text-sm text-amber-800">
-                <span class="font-semibold">Not suitable when:</span>{" "}
-                {method.notSuitableWhen}
-              </p>
+          {/* Parameters */}
+          {tool.parameters.length > 0 && (
+            <>
+              <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">What you provide</h2>
+              <div class="space-y-3">
+                {requiredParams.map((param) => (
+                  <div class="bg-white/80 border border-white/70 rounded-lg p-4 backdrop-blur">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="text-sm font-medium text-gray-800">{param.name}</span>
+                      <Badge variant="secondary" className="text-xs">required</Badge>
+                    </div>
+                    <p class="text-sm text-gray-500">{param.description}</p>
+                  </div>
+                ))}
+                {optionalParams.map((param) => (
+                  <div class="bg-white/80 border border-white/70 rounded-lg p-4 backdrop-blur">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="text-sm font-medium text-gray-800">{param.name}</span>
+                      <Badge variant="outline" className="text-xs">optional</Badge>
+                    </div>
+                    <p class="text-sm text-gray-500">{param.description}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Try it */}
+          {examplePrompts.length > 0 && (
+            <>
+              <h2 class="text-lg font-semibold text-gray-900 mt-8 mb-3">Try it</h2>
+              <div class="space-y-3">
+                {examplePrompts.map((prompt, i) => (
+                  <div
+                    class="bg-white/80 border border-white/70 rounded-lg p-4 backdrop-blur flex items-start gap-3"
+                  >
+                    <p
+                      class="text-sm text-gray-700 flex-1"
+                      data-prompt={prompt}
+                    >
+                      {prompt}
+                    </p>
+                    <button
+                      data-copy-btn
+                      data-index={i}
+                      class="shrink-0 text-xs text-gray-400 hover:text-gray-700 border border-gray-200 rounded px-2 py-1 transition-colors"
+                      aria-label="Copy prompt"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Metadata */}
+          {(tool.intensity || tool.sessionPhase) && (
+            <div class="mt-8 flex gap-2 flex-wrap">
+              {tool.intensity && (
+                <Badge variant="outline" className="text-xs capitalize">
+                  Intensity: {tool.intensity}
+                </Badge>
+              )}
+              {tool.sessionPhase && (
+                <Badge variant="outline" className="text-xs capitalize">
+                  Phase: {tool.sessionPhase}
+                </Badge>
+              )}
             </div>
           )}
 

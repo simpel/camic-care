@@ -6,7 +6,9 @@ type Bindings = { DB?: D1Database };
 export const toolsRouter = new Hono<{ Bindings: Bindings }>();
 
 toolsRouter.get("/", (c) => {
-  return c.json({ tools: registry.list() });
+  const onlyPublic = c.req.query("public") === "true";
+  const tools = onlyPublic ? registry.listPublic() : registry.list();
+  return c.json({ tools });
 });
 
 toolsRouter.get("/:id", (c) => {

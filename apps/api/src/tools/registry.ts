@@ -21,6 +21,10 @@ class ToolRegistry {
     return Array.from(this.tools.values()).map((t) => t.definition);
   }
 
+  listPublic(): ToolDefinition[] {
+    return this.list().filter((d) => d.public !== false);
+  }
+
   get(id: string): RegisteredTool | undefined {
     return this.tools.get(id);
   }
