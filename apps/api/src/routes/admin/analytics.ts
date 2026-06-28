@@ -1,33 +1,34 @@
 import { Hono } from 'hono'
-import { sql, desc, asc } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { initDb } from '../../db/drizzle'
 
-const router = new Hono()
+type Bindings = { DB?: D1Database }
+const router = new Hono<{ Bindings: Bindings }>()
 
 router.get('/overview', async (c) => {
   try {
     const db = initDb(c.env.DB)
 
     // Total sessions
-    const sessionsCount = await db.all(
+    const sessionsCount = (await db.all(
       sql`SELECT COUNT(DISTINCT id) as count FROM sessions`
-    )
-    const totalSessions = (sessionsCount as any)[0]?.count || 0
+    )) as Array<Record<string, unknown>>
+    const totalSessions = (sessionsCount[0]?.count as number) || 0
 
     // Active sessions (last 30 days)
-    const activeCount = await db.all(
+    const activeCount = (await db.all(
       sql`SELECT COUNT(DISTINCT id) as count FROM sessions WHERE expires_at > datetime('now')`
-    )
-    const activeSessions = (activeCount as any)[0]?.count || 0
+    )) as Array<Record<string, unknown>>
+    const activeSessions = (activeCount[0]?.count as number) || 0
 
     // Total invocations
-    const invocCount = await db.all(
+    const invocCount = (await db.all(
       sql`SELECT COUNT(*) as count FROM tool_invocations`
-    )
-    const totalInvocations = (invocCount as any)[0]?.count || 0
+    )) as Array<Record<string, unknown>>
+    const totalInvocations = (invocCount[0]?.count as number) || 0
 
     // Most used tools
-    const topTools = await db.all(
+    const topTools = (await db.all(
       sql`
         SELECT tool_id, COUNT(*) as count
         FROM tool_invocations
@@ -36,7 +37,7 @@ router.get('/overview', async (c) => {
         ORDER BY count DESC
         LIMIT 5
       `
-    )
+    )) as Array<Record<string, unknown>>
 
     return c.json({
       totalSessions,
@@ -57,7 +58,7 @@ router.get('/sessions', async (c) => {
     const limit = 50
     const offset = (page - 1) * limit
 
-    const sessions = await db.all(
+    const sessions = (await db.all(
       sql`
         SELECT
           s.id,
@@ -70,10 +71,12 @@ router.get('/sessions', async (c) => {
         ORDER BY s.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `
-    )
+    )) as Array<Record<string, unknown>>
 
-    const countResult = await db.all(sql`SELECT COUNT(*) as count FROM sessions`)
-    const total = (countResult as any)[0]?.count || 0
+    const countResult = (await db.all(
+      sql`SELECT COUNT(*) as count FROM sessions`
+    )) as Array<Record<string, unknown>>
+    const total = (countResult[0]?.count as number) || 0
 
     return c.json({
       sessions: sessions || [],

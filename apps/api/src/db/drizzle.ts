@@ -6,3 +6,8 @@ export function getMethodsDb(env: Record<string, unknown>) {
   if (!db) return null
   return drizzle(db, { schema })
 }
+
+export function initDb(db: D1Database | undefined) {
+  if (!db) throw new Error('Database not configured')
+  return drizzle(db, { schema })
+}

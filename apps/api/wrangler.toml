@@ -10,3 +10,9 @@ binding = "DB"
 database_name = "therapy-sessions"
 database_id = "f9a2c975-8fc9-429a-980c-6f2ee3d23bb1"
 migrations_dir = "migrations"
+
+[env.development]
+vars = { ADMIN_USERNAME = "admin", JWT_SECRET = "dev-secret-change-in-production" }
+
+[env.production]
+vars = { ADMIN_USERNAME = "admin" }

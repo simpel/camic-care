@@ -4,7 +4,8 @@ import { eq } from 'drizzle-orm'
 import { tools } from '../../db/schema'
 import { initDb } from '../../db/drizzle'
 
-const router = new Hono()
+type Bindings = { DB?: D1Database }
+const router = new Hono<{ Bindings: Bindings }>()
 
 const toolSchema = z.object({
   id: z.string().min(1),

@@ -1,8 +1,13 @@
 import { sign, verify } from 'jsonwebtoken'
-import { createHash, pbkdf2Sync } from 'crypto'
+import { pbkdf2Sync } from 'node:crypto'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-in-production'
+let JWT_SECRET = 'default-secret-change-in-production'
 const JWT_EXPIRES_IN = '24h'
+
+// Set JWT_SECRET from environment if available
+if (typeof process !== 'undefined' && process.env?.JWT_SECRET) {
+  JWT_SECRET = process.env.JWT_SECRET
+}
 
 export interface JWTPayload {
   role: 'admin'

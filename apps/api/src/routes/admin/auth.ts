@@ -2,10 +2,16 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { signToken, verifyPassword, extractTokenFromCookie, verifyToken } from '../../utils/jwt'
 
-const router = new Hono()
+type Bindings = { DB?: D1Database }
+const router = new Hono<{ Bindings: Bindings }>()
 
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin'
-const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || ''
+let ADMIN_USERNAME = 'admin'
+let ADMIN_PASSWORD_HASH = ''
+
+if (typeof process !== 'undefined') {
+  ADMIN_USERNAME = process.env?.ADMIN_USERNAME || 'admin'
+  ADMIN_PASSWORD_HASH = process.env?.ADMIN_PASSWORD_HASH || ''
+}
 
 const loginSchema = z.object({
   username: z.string().min(1),
