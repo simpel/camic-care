@@ -3,7 +3,7 @@ import { Trash2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/toggle'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ToolFormModal, ToolFormData } from './ToolFormModal'
+import { ToolFormModal, type ToolFormData } from './ToolFormModal'
 
 interface Tool {
   id: string
