@@ -1,0 +1,7 @@
+name = "therapy-mcp-remote"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Set this to your deployed therapy-api Workers URL after deploying apps/api
+API_BASE_URL = "https://therapy-api.me-887.workers.dev"
