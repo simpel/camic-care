@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 export const methods = sqliteTable('methods', {
@@ -16,4 +16,24 @@ export const methods = sqliteTable('methods', {
   updatedAt: text('updated_at').notNull().default(sql`datetime('now')`),
 })
 
+export const tools = sqliteTable('tools', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull(),
+  enabled: integer('enabled').default(1).notNull(),
+  category: text('category'),
+  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
+  updatedAt: text('updated_at').notNull().default(sql`datetime('now')`),
+})
+
+export const adminSessions = sqliteTable('admin_sessions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
+  lastAccessedAt: text('last_accessed_at'),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+})
+
 export type Method = typeof methods.$inferSelect
+export type Tool = typeof tools.$inferSelect
+export type AdminSession = typeof adminSessions.$inferSelect
