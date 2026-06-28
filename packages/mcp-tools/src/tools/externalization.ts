@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerExternalizationTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "externalization",
@@ -30,7 +32,7 @@ export function registerExternalizationTool(
     async ({ problemName, situation, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/externalization/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { problemName, situation, sessionId } }),
       });
 

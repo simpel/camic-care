@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerExplainTechniqueTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "explain-technique",
@@ -24,7 +26,7 @@ export function registerExplainTechniqueTool(
     async ({ techniqueId, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/explain-technique/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { techniqueId, sessionId } }),
       });
 

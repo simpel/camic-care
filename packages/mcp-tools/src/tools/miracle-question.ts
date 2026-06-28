@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerMiracleQuestionTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "miracle-question",
@@ -25,7 +27,7 @@ export function registerMiracleQuestionTool(
     async ({ currentChallenge, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/miracle-question/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { currentChallenge, sessionId } }),
       });
 

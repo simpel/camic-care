@@ -1,0 +1,131 @@
+---
+import Base from "@/layouts/Base.astro"
+---
+
+<Base title="Privacy — therapy">
+  <div class="min-h-screen bg-gray-50 px-6 py-16">
+    <div class="mx-auto max-w-2xl space-y-12">
+      <header>
+        <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Privacy</h1>
+        <p class="mt-2 text-sm text-gray-500">
+          Plain-language explanation of what therapy stores, why, and how to delete it.
+        </p>
+      </header>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-gray-900">What we store</h2>
+        <p class="text-sm text-gray-600 leading-relaxed">
+          When you use a therapy tool through Claude, we store the inputs you provided (your
+          situation, thoughts, or feelings) and the guidance that was returned. This is what makes
+          it possible for Claude to recall past sessions — for example, saying "last time we worked
+          on reframing your thought about work, here's what we explored."
+        </p>
+        <p class="text-sm text-gray-600 leading-relaxed">
+          We do not store your name, email, or any other identifying information unless you choose
+          to create an account. Anonymous sessions are identified only by a randomly generated
+          key that lives on your device.
+        </p>
+        <p class="text-sm text-gray-600 leading-relaxed">
+          No data is shared with third parties. No data is used for training AI models.
+        </p>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-gray-900">Anonymous vs. authenticated</h2>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <table class="w-full text-sm">
+            <thead class="border-b border-gray-200 bg-gray-50">
+              <tr>
+                <th class="px-4 py-3 text-left font-medium text-gray-700">Feature</th>
+                <th class="px-4 py-3 text-left font-medium text-gray-700">Anonymous</th>
+                <th class="px-4 py-3 text-left font-medium text-indigo-700">Authenticated</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr>
+                <td class="px-4 py-3 text-gray-700">Session history</td>
+                <td class="px-4 py-3 text-gray-500">✓ stored 90 days</td>
+                <td class="px-4 py-3 text-gray-700">✓ stored indefinitely</td>
+              </tr>
+              <tr class="bg-gray-50/50">
+                <td class="px-4 py-3 text-gray-700">Recall past sessions</td>
+                <td class="px-4 py-3 text-gray-500">✓</td>
+                <td class="px-4 py-3 text-gray-700">✓</td>
+              </tr>
+              <tr>
+                <td class="px-4 py-3 text-gray-700">View history in dashboard</td>
+                <td class="px-4 py-3 text-gray-400">—</td>
+                <td class="px-4 py-3 text-gray-700">✓</td>
+              </tr>
+              <tr class="bg-gray-50/50">
+                <td class="px-4 py-3 text-gray-700">Delete all history</td>
+                <td class="px-4 py-3 text-gray-500">✓ (rotate your key)</td>
+                <td class="px-4 py-3 text-gray-700">✓ (dashboard or account deletion)</td>
+              </tr>
+              <tr>
+                <td class="px-4 py-3 text-gray-700">Linked to email</td>
+                <td class="px-4 py-3 text-gray-400">✗ never</td>
+                <td class="px-4 py-3 text-gray-700">✓</td>
+              </tr>
+              <tr class="bg-gray-50/50">
+                <td class="px-4 py-3 text-gray-700">Survives lost key</td>
+                <td class="px-4 py-3 text-gray-400">✗ history is lost</td>
+                <td class="px-4 py-3 text-gray-700">✓ (log in again)</td>
+              </tr>
+              <tr>
+                <td class="px-4 py-3 text-gray-700">No sign-up required</td>
+                <td class="px-4 py-3 text-gray-500">✓</td>
+                <td class="px-4 py-3 text-gray-400">✗</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-gray-900">How to delete your data</h2>
+
+        <div class="space-y-3">
+          <div class="rounded-lg border border-gray-200 bg-white p-4">
+            <h3 class="text-sm font-medium text-gray-800">Anonymous users</h3>
+            <p class="mt-1 text-sm text-gray-500">
+              Your data is tied to a random key stored in your Claude configuration. To delete your
+              history, ask Claude: "Delete all my therapy history." This calls the API on your
+              behalf using your token. Alternatively, remove and re-add the therapy MCP server in
+              Claude — this generates a new key and your old data expires automatically after 90
+              days.
+            </p>
+          </div>
+
+          <div class="rounded-lg border border-gray-200 bg-white p-4">
+            <h3 class="text-sm font-medium text-gray-800">Authenticated users</h3>
+            <p class="mt-1 text-sm text-gray-500">
+              Go to the admin dashboard → your profile → Delete history. You can also delete your
+              entire account, which removes all stored data permanently.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-base font-semibold text-gray-900">Questions</h2>
+        <p class="text-sm text-gray-500">
+          Open an issue on{" "}
+          <a
+            href="https://github.com/simpel/therapy/issues"
+            class="text-indigo-600 hover:underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          {" "}if you have questions about how your data is handled.
+        </p>
+      </section>
+
+      <div class="border-t border-gray-100 pt-4">
+        <a href="/" class="text-xs text-gray-400 hover:text-gray-600">← Back to home</a>
+      </div>
+    </div>
+  </div>
+</Base>

@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerRadicalAcceptanceTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "radical-acceptance",
@@ -31,7 +33,7 @@ export function registerRadicalAcceptanceTool(
     async ({ situation, resistanceLevel, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/radical-acceptance/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { situation, resistanceLevel, sessionId } }),
       });
 

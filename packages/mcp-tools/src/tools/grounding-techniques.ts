@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerGroundingTechniquesTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "grounding-techniques",
@@ -27,7 +29,7 @@ export function registerGroundingTechniquesTool(
     async ({ anxietyLevel, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/grounding-techniques/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { anxietyLevel, sessionId } }),
       });
 

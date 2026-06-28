@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
-export function registerHelloWorldTool(server: McpServer, apiBaseUrl: string): void {
+export function registerHelloWorldTool(server: McpServer, apiBaseUrl: string, identity?: IdentityOptions): void {
   server.tool(
     "hello-world",
     "A simple hello world tool that greets the provided name.",
@@ -11,7 +12,7 @@ export function registerHelloWorldTool(server: McpServer, apiBaseUrl: string): v
     async ({ name }) => {
       const response = await fetch(`${apiBaseUrl}/tools/hello-world/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { name } }),
       });
 

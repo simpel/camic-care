@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerReframingTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "reframing",
@@ -35,7 +37,7 @@ export function registerReframingTool(
     async ({ situation, automaticThought, emotions }) => {
       const response = await fetch(`${apiBaseUrl}/tools/reframing/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { situation, automaticThought, emotions } }),
       });
 
