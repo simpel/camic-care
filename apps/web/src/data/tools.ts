@@ -5,6 +5,8 @@ export type Tool = {
   examplePrompt: string
   school?: string
   isMeta?: boolean
+  /** When false the tool is hidden from public listings. Defaults to true. */
+  public?: boolean
 }
 
 export const tools: Tool[] = [

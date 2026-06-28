@@ -9,7 +9,9 @@ import {
   CardFooter
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { tools, providers } from "@/data/tools"
+import { tools as allTools, providers } from "@/data/tools"
+
+const tools = allTools.filter((t) => t.public !== false)
 
 const mcpUrl = import.meta.env.PUBLIC_BASE_MCP_URL || "http://localhost:3000"
 
