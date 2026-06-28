@@ -1,0 +1,15 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:15037) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+{"message":"Enabling image processing with Cloudflare Images for production with the \"IMAGES\" Images binding.","label":"@astrojs/cloudflare","level":"info"}
+{"message":"Enabling sessions with Cloudflare KV with the \"SESSION\" KV binding.","label":"@astrojs/cloudflare","level":"info"}
+Using secrets defined in .env
+{"message":"Unable to fetch the `Request.cf` object! Falling back to a default placeholder...\nError: Request was cancelled.\n    at new DOMException (node:internal/per_context/domexception:76:18)\n    at makeAppropriateNetworkError (/home/user/therapy/node_modules/.pnpm/undici@7.28.0/node_modules/undici/lib/web/fetch/response.js:488:38)\n    at httpNetworkFetch (/home/user/therapy/node_modules/.pnpm/undici@7.28.0/node_modules/undici/lib/web/fetch/index.js:1971:14)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async httpNetworkOrCacheFetch (/home/user/therapy/node_modules/.pnpm/undici@7.28.0/node_modules/undici/lib/web/fetch/index.js:1600:29)\n    at async httpFetch (/home/user/therapy/node_modules/.pnpm/undici@7.28.0/node_modules/undici/lib/web/fetch/index.js:1142:33)\n    at async mainFetch (/home/user/therapy/node_modules/.pnpm/undici@7.28.0/node_modules/undici/lib/web/fetch/index.js:596:20)","label":"vite","level":"warn"}
+{"message":"connected.","label":"vite","level":"info"}
+{"message":"Re-optimizing dependencies because vite config has changed","label":"vite","level":"info"}
+{"message":"Generated 1ms","label":"types","level":"info"}
+{"message":"Re-optimizing dependencies because vite config has changed","label":"vite","level":"info"}
+{"message":" astro  v7.0.3 ready in 6699 ms\n┃ Local    http://localhost:4321/\n┃ Network  use --host to expose","label":"SKIP_FORMAT","level":"info"}
+{"message":"watching for file changes...","label":null,"level":"info"}
