@@ -1,25 +1,179 @@
-# Therapy — Claude Code Guidelines
+# Therapy — Development Guidelines
 
-## Adding new tools
+## Project Overview
 
-When you add a new MCP tool, you must also document it on the start page (`apps/web/src/App.tsx`).
+**Therapy** is a monorepo containing three distinct applications:
 
-Add an entry to the `tools` array with:
+- **API** — Core service that defines and executes all therapeutic tools
+- **MCP** — Protocol adapter that exposes the API as an MCP server for Claude Desktop
+- **Web** — Public landing page and admin dashboard (Astro + React)
 
-- **`id`** — kebab-case identifier matching the tool's registered name
-- **`name`** — human-readable display name
-- **`description`** — one sentence describing what the tool does
-- **`examplePrompt`** — a concrete example prompt the user can copy-paste to try the tool
+## Development Workflow
 
-Example:
+### Running the project
 
-```ts
-{
-  id: "send-email",
-  name: "Send Email",
-  description: "Sends an email on your behalf via your connected mail account.",
-  examplePrompt: "Send a meeting summary to alice@example.com",
+```bash
+# Install once
+pnpm install
+
+# Run all apps in parallel
+pnpm dev
+
+# Or run individual apps
+pnpm --filter @therapy/api dev
+pnpm --filter @therapy/web dev
+```
+
+### Type checking
+
+```bash
+pnpm typecheck
+```
+
+### Building for production
+
+```bash
+pnpm build
+```
+
+## Adding a New Tool
+
+Tools are defined once in the API and automatically exposed via MCP and the web dashboard. Follow these three steps:
+
+### Step 1: Create the API tool
+
+Create `apps/api/src/tools/my-tool.ts`:
+
+```typescript
+import { registry } from "./registry.js";
+import { z } from "zod";
+
+export const myTool = registry.tool({
+  id: "my-tool",
+  name: "My Tool",
+  description: "One sentence describing what the tool does",
+  schema: z.object({
+    input: z.string().describe("Description of input"),
+  }),
+  execute: async (input) => {
+    // Implement the tool logic here
+    return {
+      success: true,
+      message: "Result of executing the tool",
+    };
+  },
+});
+```
+
+Then add the import to `apps/api/src/index.ts`:
+
+```typescript
+import "./tools/my-tool.js";
+```
+
+### Step 2: Register the tool in MCP
+
+Create `apps/mcp/src/tools/my-tool.ts`:
+
+```typescript
+import { server } from "../index.js";
+import { apiClient } from "../client.js";
+
+export function registerMyTool() {
+  server.tool(
+    "my-tool",
+    "One sentence describing what the tool does",
+    {
+      input: {
+        type: "string",
+        description: "Description of input",
+      },
+    },
+    async (input) => {
+      const result = await apiClient.post("/tools/my-tool", {
+        input: input.input,
+      });
+      return result;
+    }
+  );
 }
 ```
 
-The tools section on the start page is the primary discovery surface for users, so every tool must appear there before it ships.
+Then call it in `apps/mcp/src/index.ts`:
+
+```typescript
+import { registerMyTool } from "./tools/my-tool.js";
+
+// In the server initialization:
+registerMyTool();
+```
+
+### Step 3: Document on the web
+
+Add the tool to the tools catalogue shown on the landing page. The web app discovers tools from the API, so update `apps/web/src/pages/index.astro` or the relevant component to ensure the tool appears in:
+
+- The tools grid on the home page
+- The admin tools management section
+
+Each tool entry should include:
+- **id** — kebab-case identifier matching the tool's registered name
+- **name** — human-readable display name
+- **description** — one sentence describing what the tool does
+- **examplePrompt** — a concrete example prompt users can copy-paste to try the tool
+
+Example:
+
+```typescript
+{
+  id: "my-tool",
+  name: "My Tool",
+  description: "Helps users accomplish X by doing Y.",
+  examplePrompt: "Use my tool to demonstrate its capabilities",
+}
+```
+
+The tools section is the primary discovery surface for users, so every tool must be documented before shipping.
+
+## Architecture Principles
+
+### Why three apps?
+
+Each app has a single responsibility:
+
+1. **API** is the source of truth — all business logic lives here. Clients can call it directly without understanding MCP or the web UI.
+
+2. **MCP** is a protocol adapter — it translates between Claude's MCP protocol and the API. No tool logic lives here; it only routes calls to the API.
+
+3. **Web** is a public interface — it documents, discovers, and demonstrates tools. It can be deployed independently without affecting the API or MCP.
+
+This separation ensures:
+- Tools are implemented once and reused by multiple clients
+- Each app can be deployed, scaled, and versioned independently
+- No protocol-specific code leaks into the business logic layer
+
+### Environment variables
+
+- `API_BASE_URL` — The API endpoint the MCP server calls (default: `http://localhost:3001`). Used when connecting Claude Desktop to a running API instance.
+
+## Code Style
+
+- Use TypeScript throughout; avoid `any`
+- Prefer descriptive variable names over comments
+- Keep functions small and focused
+- Use Zod for runtime validation of tool inputs
+- No console.logs in production code; use structured logging if needed
+
+## Testing
+
+Currently there is no test suite. When adding tests:
+- Unit tests for tool execution logic
+- Integration tests for API endpoints
+- E2E tests for the web UI flows
+
+## Deployment
+
+- **API**: Runs on port 3001; can be deployed to any Node.js host
+- **Web**: Builds to static HTML with Astro; can be deployed to CDN or static hosting
+- **MCP**: Builds to a single `dist/index.js` file; add the path to Claude Desktop config
+
+See README.md for detailed deployment instructions.
