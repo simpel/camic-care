@@ -132,6 +132,100 @@ export const tools: Tool[] = [
     examplePrompt: "I feel hopeless and stuck — ask me the miracle question",
     school: "SFBT",
   },
+  {
+    id: "strengths-identification",
+    name: "Strengths Identification",
+    description:
+      "Uncover the capacities you already have — mined from difficulties you've survived, roles you've held, and values you've lived under pressure.",
+    examplePrompt: "I've lost sight of what I'm good at — help me identify my strengths",
+    school: "SFBT",
+  },
+  // — Psychodynamic —
+  {
+    id: "inner-child",
+    name: "Inner Child Work",
+    description:
+      "Make contact with the younger, vulnerable part of yourself that still carries early wounds — and offer what was missing at the time.",
+    examplePrompt: "I want to work with the part of me that still feels like a scared child",
+    school: "Psychodynamic",
+  },
+  // — Humanistic —
+  {
+    id: "two-chair",
+    name: "Two-Chair Dialogue",
+    description:
+      "Give voice to both sides of an internal conflict — the critic and the criticised — and discover what each part actually needs.",
+    examplePrompt: "I have a harsh inner critic — let's do a two-chair dialogue",
+    school: "Humanistic",
+  },
+  {
+    id: "life-review",
+    name: "Life Review",
+    description:
+      "Look back at a significant period of your life with fresh eyes — finding meaning, patterns, and what still needs tending.",
+    examplePrompt: "Help me review my twenties — I think a lot started there",
+    school: "Humanistic",
+  },
+  // — CBT (new) —
+  {
+    id: "worry-postponement",
+    name: "Worry Postponement",
+    description:
+      "Break the all-day worry loop by scheduling a dedicated worry period — moving rumination from everywhere to a contained daily window.",
+    examplePrompt: "I worry constantly and can't turn it off — help me with worry postponement",
+    school: "CBT",
+  },
+  {
+    id: "cost-benefit-analysis",
+    name: "Cost-Benefit Analysis",
+    description:
+      "Map the full picture of a decision or persistent behaviour — advantages and disadvantages of both options, weighted against what you value.",
+    examplePrompt: "Help me do a cost-benefit analysis of staying in my current job",
+    school: "CBT",
+  },
+  {
+    id: "positive-data-log",
+    name: "Positive Data Log",
+    description:
+      "Challenge a negative core belief by systematically collecting evidence that contradicts it — and examining why you usually dismiss that evidence.",
+    examplePrompt: "I want to challenge my core belief that I'm a failure using a positive data log",
+    school: "CBT",
+  },
+  // — DBT (new) —
+  {
+    id: "dbt-dear-man",
+    name: "DEAR MAN",
+    description:
+      "Prepare for a difficult interpersonal conversation using the DBT DEAR MAN framework: ask clearly, express honestly, stay focused, negotiate.",
+    examplePrompt: "Help me prepare a DEAR MAN for a conversation with my manager",
+    school: "DBT",
+  },
+  {
+    id: "wise-mind",
+    name: "Wise Mind",
+    description:
+      "Access the integrated knowing that sits between pure emotion and pure logic — grounded in values, informed by both feeling and fact.",
+    examplePrompt: "Help me access my Wise Mind about a decision I'm facing",
+    school: "DBT",
+  },
+  // — Somatic (new) —
+  {
+    id: "safe-place",
+    name: "Safe Place Visualisation",
+    description:
+      "Build a vivid internal refuge through all five senses and anchor it with a word and a physical touch — a resource to return to anytime.",
+    examplePrompt: "Guide me through building a safe place I can use when I'm overwhelmed",
+    school: "Somatic",
+  },
+  // — Mindfulness (new) —
+  {
+    id: "self-compassion-break",
+    name: "Self-Compassion Break",
+    description:
+      "A brief three-step practice: acknowledge the pain, recognise you're not alone in it, and offer yourself the kindness you'd give a good friend.",
+    examplePrompt: "I'm being really hard on myself right now — guide me through a self-compassion break",
+    school: "Mindfulness",
+  },
 ]
 
 export type Step = {

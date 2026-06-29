@@ -1,12 +1,15 @@
+import { eq } from "drizzle-orm";
 import { registry } from "./registry.js";
 import { getSchoolRelationship } from "./compatibility/school-rules.js";
-import type { TherapySchool } from "@therapy/shared";
+import { getDb, methods as methodsTable } from "@therapy/db";
+import type { TherapySchool, ToolDefinition } from "@therapy/shared";
 
 const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   CBT: [
     "thought", "thinking", "negative", "belief", "distortion", "automatic",
     "cognitive", "worry", "rumination", "anxious", "overthinking", "pattern",
-    "mindset", "assumption", "interpret",
+    "mindset", "assumption", "interpret", "pros and cons", "cost benefit",
+    "weigh", "data log", "evidence", "core belief",
   ],
   ACT: [
     "stuck", "avoidance", "values", "meaning", "purpose", "acceptance",
@@ -16,27 +19,31 @@ const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   DBT: [
     "emotion", "intense", "crisis", "overwhelmed", "self-harm", "regulate",
     "dysregulation", "borderline", "interpersonal", "impulsive", "rage",
-    "emotional flood", "out of control",
+    "emotional flood", "out of control", "wise mind", "dear man", "ask for",
+    "set a limit", "assertive", "interpersonal",
   ],
   Mindfulness: [
     "present", "moment", "calm", "meditation", "awareness", "focus",
     "stress", "breathe", "peace", "scattered", "distracted", "racing mind",
-    "can't slow down",
+    "can't slow down", "self-compassion", "compassion", "kind to myself",
+    "harsh on myself",
   ],
   Somatic: [
     "body", "physical", "tense", "panic", "trauma", "grounded", "shake",
     "freeze", "nervous", "chest tight", "heart racing", "numb", "dissociat",
-    "activated", "on edge",
+    "activated", "on edge", "safe place", "calm place", "resource",
   ],
   Psychodynamic: [
     "childhood", "past", "pattern", "relationship", "unconscious",
     "attachment", "parent", "early", "history", "repeat", "always end up",
-    "why do I keep", "deep", "roots",
+    "why do I keep", "deep", "roots", "inner child", "younger self",
+    "wound", "early wound", "reparent",
   ],
   Humanistic: [
     "authentic", "growth", "potential", "genuine", "unfinished",
     "something left unsaid", "never told", "gestalt", "who I am",
-    "conflict inside", "dialogue", "my real self",
+    "conflict inside", "dialogue", "my real self", "life review",
+    "looking back", "inner critic", "self-critical", "two chair",
   ],
   Behavioral: [
     "habit", "fear", "phobia", "avoid", "compulsion", "exposure",
@@ -51,7 +58,8 @@ const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   SFBT: [
     "goal", "future", "solution", "hope", "small step", "exception",
     "what works", "miracle", "better", "moving forward", "where do I start",
-    "hopeless", "can't see a way",
+    "hopeless", "can't see a way", "strengths", "what am I good at",
+    "resources", "what I bring",
   ],
   Meta: [],
 };
@@ -109,10 +117,45 @@ registry.register(
 
     const problemLower = presentingProblem.toLowerCase();
 
-    // All registered therapy tools (exclude Meta tools and already-used ones)
-    const allTools = registry.list().filter(
-      (t) => t.school && t.school !== "Meta"
-    );
+    // All registered therapy tools (exclude Meta tools)
+    const registryTools = registry.list().filter((t) => t.school && t.school !== "Meta");
+
+    // DB-driven methods with guide templates
+    let dbTools: ToolDefinition[] = [];
+    const db = request.env?.["DB"] as D1Database | undefined;
+    if (db) {
+      try {
+        const rows = await getDb(db)
+          .select({
+            id: methodsTable.id,
+            name: methodsTable.name,
+            school: methodsTable.school,
+            intensity: methodsTable.intensity,
+            sessionPhase: methodsTable.sessionPhase,
+            mcpDescription: methodsTable.mcpDescription,
+            enabled: methodsTable.enabled,
+            guide: methodsTable.guide,
+          })
+          .from(methodsTable)
+          .where(eq(methodsTable.enabled, 1));
+        dbTools = rows
+          .filter((r) => r.guide && r.school && r.school !== "Meta")
+          .filter((r) => !registryTools.some((rt) => rt.id === r.id))
+          .map((r) => ({
+            id: r.id,
+            name: r.name,
+            description: r.mcpDescription ?? r.name,
+            school: r.school as TherapySchool,
+            intensity: (r.intensity ?? undefined) as ToolDefinition["intensity"],
+            sessionPhase: (r.sessionPhase ?? undefined) as ToolDefinition["sessionPhase"],
+            parameters: [],
+          }));
+      } catch {
+        // DB unavailable — continue with registry tools only
+      }
+    }
+
+    const allTools = [...registryTools, ...dbTools];
 
     // Determine schools that have already been used
     const usedToolDefs = allTools.filter((t) => toolsAlreadyUsed.includes(t.id));
