@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Trash2, Plus } from 'lucide-react'
+import { Trash2, Plus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/toggle'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -101,6 +101,12 @@ export function ToolManagementSection() {
                         onCheckedChange={() => handleToggleTool(tool.id)}
                       />
                     </div>
+                    <a href={`/admin/tools/${tool.id}`}>
+                      <Button variant='outline' size='sm' className='flex items-center gap-1'>
+                        <Pencil className='h-3.5 w-3.5' />
+                        Edit Content
+                      </Button>
+                    </a>
                     <Button
                       variant='destructive'
                       size='sm'

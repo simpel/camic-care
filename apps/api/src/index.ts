@@ -22,6 +22,7 @@ import { toolsRouter } from "./routes/tools.js";
 import { openapiRouter } from "./routes/openapi.js";
 import { methodsRouter } from "./routes/methods.js";
 import toolsAdminRouter from "./routes/admin/tools.js";
+import methodsAdminRouter from "./routes/admin/methods.js";
 import analyticsRouter from "./routes/admin/analytics.js";
 import mcpAuthRouter from "./routes/mcp-auth.js";
 import historyRouter from "./routes/history.js";
@@ -47,6 +48,8 @@ app.on(["GET", "POST"], "/auth/*", (c) => {
 });
 app.use("/api/admin/tools", authGuard());
 app.route("/api/admin/tools", toolsAdminRouter);
+app.use("/api/admin/methods", authGuard());
+app.route("/api/admin/methods", methodsAdminRouter);
 app.use("/api/admin/analytics", authGuard());
 app.route("/api/admin/analytics", analyticsRouter);
 

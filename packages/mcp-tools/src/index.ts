@@ -14,11 +14,24 @@ import { registerMiracleQuestionTool } from "./tools/miracle-question.js";
 import { registerTherapyOrchestratorTool } from "./tools/therapy-orchestrator.js";
 import { registerProgressCheckInTool } from "./tools/progress-check-in.js";
 import { registerExplainTechniqueTool } from "./tools/explain-technique.js";
+import { registerDbMethodTool } from "./tools/db-method.js";
 import type { IdentityOptions } from "./client.js";
 
 export { type IdentityOptions } from "./client.js";
 
-export function registerAllTools(server: McpServer, apiBaseUrl: string, identity?: IdentityOptions): void {
+// IDs registered as TypeScript tools — exclude from dynamic DB registration
+const STATIC_TOOL_IDS = new Set([
+  "hello-world", "therapy-orchestrator", "progress-check-in", "reframing",
+  "behavioral-activation", "free-association", "empty-chair", "values-clarification",
+  "radical-acceptance", "systematic-desensitization", "body-scan",
+  "grounding-techniques", "externalization", "miracle-question", "explain-technique",
+]);
+
+export async function registerAllTools(
+  server: McpServer,
+  apiBaseUrl: string,
+  identity?: IdentityOptions
+): Promise<void> {
   registerHelloWorldTool(server, apiBaseUrl, identity);
   registerTherapyOrchestratorTool(server, apiBaseUrl, identity);
   registerProgressCheckInTool(server, apiBaseUrl, identity);
@@ -34,6 +47,26 @@ export function registerAllTools(server: McpServer, apiBaseUrl: string, identity
   registerExternalizationTool(server, apiBaseUrl, identity);
   registerMiracleQuestionTool(server, apiBaseUrl, identity);
   registerExplainTechniqueTool(server, apiBaseUrl, identity);
+
+  // Dynamically register DB-driven methods that have guide templates
+  try {
+    const res = await fetch(`${apiBaseUrl}/methods`);
+    if (res.ok) {
+      const { methods } = (await res.json()) as { methods: Array<{
+        id: string; name: string; guide?: string | null;
+        mcpDescription?: string | null; enabled?: number;
+        parameters?: Array<{ name: string; label: string; type: string;
+          description: string | null; required: number; placeholder: string | null }>;
+      }> };
+      for (const method of methods) {
+        if (!method.guide || method.enabled === 0) continue;
+        if (STATIC_TOOL_IDS.has(method.id)) continue;
+        registerDbMethodTool(server, apiBaseUrl, identity, method);
+      }
+    }
+  } catch {
+    // API unavailable at registration time — DB tools will not be exposed
+  }
 }
 
 export {

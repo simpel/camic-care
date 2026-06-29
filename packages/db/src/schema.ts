@@ -14,8 +14,26 @@ export const methods = sqliteTable('methods', {
   useCases: text('use_cases').notNull(),
   examplePrompts: text('example_prompts').notNull(),
   notSuitableWhen: text('not_suitable_when'),
+  guide: text('guide'),
+  intensity: text('intensity'),
+  sessionPhase: text('session_phase'),
+  mcpDescription: text('mcp_description'),
+  enabled: integer('enabled').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`datetime('now')`),
   updatedAt: text('updated_at').notNull().default(sql`datetime('now')`),
+})
+
+export const methodParameters = sqliteTable('method_parameters', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  methodId: text('method_id').notNull().references(() => methods.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  label: text('label').notNull(),
+  type: text('type').notNull().default('string'),
+  description: text('description'),
+  required: integer('required').notNull().default(0),
+  placeholder: text('placeholder'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
 })
 
 export const tools = sqliteTable('tools', {
@@ -172,9 +190,18 @@ export const toolHistoryRelations = relations(toolHistory, ({ one }) => ({
   user: one(user, { fields: [toolHistory.userId], references: [user.id] }),
 }))
 
+export const methodsRelations = relations(methods, ({ many }) => ({
+  parameters: many(methodParameters),
+}))
+
+export const methodParametersRelations = relations(methodParameters, ({ one }) => ({
+  method: one(methods, { fields: [methodParameters.methodId], references: [methods.id] }),
+}))
+
 // ─── Inferred types ───────────────────────────────────────────────────────────
 
 export type Method = typeof methods.$inferSelect
+export type MethodParameter = typeof methodParameters.$inferSelect
 export type Tool = typeof tools.$inferSelect
 export type AdminSession = typeof adminSessions.$inferSelect
 export type McpSession = typeof mcpSessions.$inferSelect

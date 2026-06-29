@@ -1,0 +1,11 @@
+---
+import Base from '@/layouts/Base.astro'
+import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { MethodEditor } from '@/components/admin/MethodEditor'
+---
+
+<Base title="Edit Method">
+  <DashboardLayout client:load>
+    <MethodEditor methodId={Astro.params.id!} client:load />
+  </DashboardLayout>
+</Base>
