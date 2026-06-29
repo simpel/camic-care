@@ -139,7 +139,7 @@ registry.register(
           .from(methodsTable)
           .where(eq(methodsTable.enabled, 1));
         dbTools = rows
-          .filter((r) => r.guide && r.schoolId && r.schoolId !== "Meta")
+          .filter((r) => r.guide && r.schoolId && r.schoolId !== "meta")
           .filter((r) => !registryTools.some((rt) => rt.id === r.id))
           .map((r) => ({
             id: r.id,

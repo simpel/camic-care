@@ -39,6 +39,8 @@ router.put('/:id', async (c) => {
     const id = c.req.param('id')
     const { name } = updateSchema.parse(await c.req.json())
     const db = getDb(c.env.DB)
+    const [existing] = await db.select({ id: schools.id }).from(schools).where(eq(schools.id, id))
+    if (!existing) return c.json({ error: 'Not found' }, 404)
     await db.update(schools).set({ name }).where(eq(schools.id, id))
     return c.json({ success: true })
   } catch {

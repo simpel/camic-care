@@ -3,12 +3,26 @@ import { getDb } from '@therapy/db'
 import { methods } from '@therapy/db'
 import { registry } from './registry.js'
 
+const SCHOOL_NAMES: Record<string, string> = {
+  cbt: 'CBT',
+  psychodynamic: 'Psychodynamic',
+  humanistic: 'Humanistic',
+  act: 'ACT',
+  dbt: 'DBT',
+  behavioral: 'Behavioral',
+  mindfulness: 'Mindfulness',
+  somatic: 'Somatic',
+  narrative: 'Narrative',
+  sfbt: 'SFBT',
+  meta: 'Meta',
+}
+
 function buildExplanation(row: typeof methods.$inferSelect): string {
   const whenToUse: string[] = JSON.parse(row.whenToUse)
   const useCases: string[] = JSON.parse(row.useCases)
   const examplePrompts: string[] = JSON.parse(row.examplePrompts)
 
-  return `# ${row.name} — ${row.schoolId ?? ''}
+  return `# ${row.name} — ${row.schoolId ? (SCHOOL_NAMES[row.schoolId] ?? row.schoolId) : 'Unknown'}
 
 > ${row.headline}
 
