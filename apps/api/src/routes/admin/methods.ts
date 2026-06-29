@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { getDb, methods, methodParameters } from '@therapy/db'
+import { getDb, methods, methodParameters, schools, methodCategories } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
@@ -22,6 +22,7 @@ const methodSchema = z.object({
   sessionPhase: z.string().nullable().optional(),
   mcpDescription: z.string().nullable().optional(),
   enabled: z.boolean().optional(),
+  categoryIds: z.array(z.string()).optional(),
 })
 
 const paramSchema = z.object({
@@ -41,16 +42,29 @@ function toJsonStr(val: unknown): string {
 async function getMethodWithParams(db: ReturnType<typeof getDb>, id: string) {
   const [row] = await db.select().from(methods).where(eq(methods.id, id))
   if (!row) return null
+
   const params = await db
     .select()
     .from(methodParameters)
     .where(eq(methodParameters.methodId, id))
     .orderBy(methodParameters.sortOrder)
+
+  const [schoolRow] = row.schoolId
+    ? await db.select().from(schools).where(eq(schools.id, row.schoolId))
+    : []
+
+  const catRows = await db
+    .select({ categoryId: methodCategories.categoryId })
+    .from(methodCategories)
+    .where(eq(methodCategories.methodId, id))
+
   return {
     ...row,
     whenToUse: JSON.parse(row.whenToUse) as string[],
     useCases: JSON.parse(row.useCases) as string[],
     examplePrompts: JSON.parse(row.examplePrompts) as string[],
+    schoolName: schoolRow?.name ?? null,
+    categoryIds: catRows.map((r) => r.categoryId),
     parameters: params,
   }
 }
@@ -117,7 +131,7 @@ router.put('/:id', async (c) => {
 
     const updates: Partial<typeof methods.$inferInsert> = {}
     if (data.name !== undefined) updates.name = data.name
-    if (data.schoolId !== undefined) updates.schoolId = data.schoolId ?? null
+    if ('schoolId' in data) updates.schoolId = data.schoolId ?? null
     if (data.headline !== undefined) updates.headline = data.headline
     if (data.concept !== undefined) updates.concept = data.concept
     if (data.howItWorks !== undefined) updates.howItWorks = data.howItWorks
@@ -131,7 +145,19 @@ router.put('/:id', async (c) => {
     if ('mcpDescription' in data) updates.mcpDescription = data.mcpDescription ?? null
     if (data.enabled !== undefined) updates.enabled = data.enabled ? 1 : 0
 
-    await db.update(methods).set(updates).where(eq(methods.id, id))
+    if (Object.keys(updates).length > 0) {
+      await db.update(methods).set(updates).where(eq(methods.id, id))
+    }
+
+    if (data.categoryIds !== undefined) {
+      await db.delete(methodCategories).where(eq(methodCategories.methodId, id))
+      if (data.categoryIds.length > 0) {
+        await db.insert(methodCategories).values(
+          data.categoryIds.map((catId) => ({ methodId: id, categoryId: catId }))
+        )
+      }
+    }
+
     return c.json({ success: true })
   } catch (err) {
     console.error('Error updating method:', err)
