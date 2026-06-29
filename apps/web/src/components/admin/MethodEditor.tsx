@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { actions } from 'astro:actions'
 import { ArrowLeft, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +18,8 @@ import { ParameterTable, type MethodParam } from './ParameterTable'
 interface Method {
   id: string
   name: string
-  school: string
+  schoolId: string | null
+  schoolName: string | null
   headline: string
   concept: string
   howItWorks: string
@@ -30,23 +32,25 @@ interface Method {
   sessionPhase?: string | null
   mcpDescription?: string | null
   enabled: number
+  categoryIds: string[]
   parameters: MethodParam[]
 }
 
+interface LookupItem { id: string; name: string }
+
 interface MethodEditorProps {
   methodId: string
+  initialMethod?: Method
 }
 
-const SCHOOLS = [
-  'CBT', 'Psychodynamic', 'Humanistic', 'ACT', 'DBT',
-  'Behavioral', 'Mindfulness', 'Somatic', 'Narrative', 'SFBT', 'Meta',
-]
 const INTENSITIES = ['low', 'medium', 'high']
 const PHASES = ['opening', 'exploration', 'intervention', 'consolidation']
 
-export function MethodEditor({ methodId }: MethodEditorProps) {
-  const [method, setMethod] = useState<Method | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+export function MethodEditor({ methodId, initialMethod }: MethodEditorProps) {
+  const [method, setMethod] = useState<Method | null>(initialMethod ?? null)
+  const [schools, setSchools] = useState<LookupItem[]>([])
+  const [categories, setCategories] = useState<LookupItem[]>([])
+  const [isLoading, setIsLoading] = useState(!initialMethod)
   const [error, setError] = useState('')
   const [showPreview, setShowPreview] = useState(false)
 
@@ -56,60 +60,60 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
   const [guideError, setGuideError] = useState('')
 
   useEffect(() => {
-    fetch(`/api/admin/methods/${methodId}`)
-      .then((r) => r.json())
-      .then((data: Method) => {
-        setMethod(data)
-        setIsLoading(false)
-      })
-      .catch(() => {
-        setError('Failed to load method')
-        setIsLoading(false)
-      })
+    const loadRefs = async () => {
+      const [s, c] = await Promise.all([
+        actions.schools.list(),
+        actions.categories.list(),
+      ])
+      if (!s.error) setSchools((s.data as { schools: LookupItem[] }).schools ?? [])
+      if (!c.error) setCategories((c.data as { categories: LookupItem[] }).categories ?? [])
+    }
+    loadRefs()
+
+    if (initialMethod) return
+    const loadMethod = async () => {
+      const { data, error: err } = await actions.methods.get({ id: methodId })
+      if (err) { setError('Failed to load method'); setIsLoading(false); return }
+      setMethod(data as Method)
+      setIsLoading(false)
+    }
+    loadMethod()
   }, [methodId])
 
   const patchMeta = async () => {
     if (!method) return
     setMetaSaving(true)
     setMetaError('')
-    try {
-      const res = await fetch(`/api/admin/methods/${methodId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: method.name,
-          school: method.school,
-          headline: method.headline,
-          intensity: method.intensity,
-          sessionPhase: method.sessionPhase,
-          mcpDescription: method.mcpDescription,
-          enabled: method.enabled === 1,
-        }),
-      })
-      if (!res.ok) throw new Error()
-    } catch {
-      setMetaError('Failed to save metadata')
-    } finally {
-      setMetaSaving(false)
-    }
+    const { error: err } = await actions.methods.updateMeta({
+      id: methodId,
+      name: method.name,
+      schoolId: method.schoolId,
+      categoryIds: method.categoryIds,
+      headline: method.headline,
+      intensity: method.intensity,
+      sessionPhase: method.sessionPhase,
+      mcpDescription: method.mcpDescription,
+      enabled: method.enabled === 1,
+    })
+    if (err) setMetaError('Failed to save metadata')
+    setMetaSaving(false)
   }
 
   const patchGuide = async () => {
     if (!method) return
     setGuideSaving(true)
     setGuideError('')
-    try {
-      const res = await fetch(`/api/admin/methods/${methodId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guide: method.guide }),
-      })
-      if (!res.ok) throw new Error()
-    } catch {
-      setGuideError('Failed to save guide')
-    } finally {
-      setGuideSaving(false)
-    }
+    const { error: err } = await actions.methods.updateGuide({ id: methodId, guide: method.guide ?? null })
+    if (err) setGuideError('Failed to save guide')
+    setGuideSaving(false)
+  }
+
+  const toggleCategory = (catId: string) => {
+    setMethod((m) => {
+      if (!m) return null
+      const has = m.categoryIds.includes(catId)
+      return { ...m, categoryIds: has ? m.categoryIds.filter((c) => c !== catId) : [...m.categoryIds, catId] }
+    })
   }
 
   if (isLoading) return <div className='text-slate-500 p-8'>Loading…</div>
@@ -137,30 +141,51 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
               <label className='text-xs font-medium text-slate-600'>Name</label>
               <Input
                 value={method.name}
-                onChange={(e) => setMethod((m) => m && { ...m, name: e.target.value })}
+                onChange={(e) => setMethod((m) => m ? { ...m, name: e.target.value } : null)}
               />
             </div>
 
             <div className='space-y-1'>
               <label className='text-xs font-medium text-slate-600'>School</label>
               <Select
-                value={method.school}
-                onValueChange={(v) => setMethod((m) => m && { ...m, school: v })}
+                value={method.schoolId ?? ''}
+                onValueChange={(v) => setMethod((m) => m ? { ...m, schoolId: v || null } : null)}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder='Select school…' />
                 </SelectTrigger>
                 <SelectContent>
-                  {SCHOOLS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  {schools.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className='space-y-1'>
+              <label className='text-xs font-medium text-slate-600'>Categories</label>
+              {categories.length === 0 ? (
+                <p className='text-xs text-slate-400'>No categories yet. Add some in Settings.</p>
+              ) : (
+                <div className='space-y-1'>
+                  {categories.map((cat) => (
+                    <label key={cat.id} className='flex items-center gap-2 cursor-pointer'>
+                      <input
+                        type='checkbox'
+                        checked={method.categoryIds.includes(cat.id)}
+                        onChange={() => toggleCategory(cat.id)}
+                        className='h-4 w-4 rounded border-slate-300'
+                      />
+                      <span className='text-sm text-slate-700'>{cat.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className='space-y-1'>
               <label className='text-xs font-medium text-slate-600'>Intensity</label>
               <Select
                 value={method.intensity ?? ''}
-                onValueChange={(v) => setMethod((m) => m && { ...m, intensity: v || null })}
+                onValueChange={(v) => setMethod((m) => m ? { ...m, intensity: v || null } : null)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder='Select…' />
@@ -175,7 +200,7 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
               <label className='text-xs font-medium text-slate-600'>Session Phase</label>
               <Select
                 value={method.sessionPhase ?? ''}
-                onValueChange={(v) => setMethod((m) => m && { ...m, sessionPhase: v || null })}
+                onValueChange={(v) => setMethod((m) => m ? { ...m, sessionPhase: v || null } : null)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder='Select…' />
@@ -193,7 +218,7 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
                 rows={4}
                 value={method.mcpDescription ?? ''}
                 onChange={(e) =>
-                  setMethod((m) => m && { ...m, mcpDescription: e.target.value || null })
+                  setMethod((m) => m ? { ...m, mcpDescription: e.target.value || null } : null)
                 }
               />
             </div>
@@ -201,7 +226,7 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
             <div className='flex items-center gap-2'>
               <Switch
                 checked={method.enabled === 1}
-                onCheckedChange={(v) => setMethod((m) => m && { ...m, enabled: v ? 1 : 0 })}
+                onCheckedChange={(v) => setMethod((m) => m ? { ...m, enabled: v ? 1 : 0 } : null)}
               />
               <label className='text-sm text-slate-600'>Enabled</label>
             </div>
@@ -234,7 +259,7 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
               <textarea
                 className='w-full font-mono text-xs border border-slate-200 rounded-md px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-slate-900 h-[600px]'
                 value={method.guide ?? ''}
-                onChange={(e) => setMethod((m) => m && { ...m, guide: e.target.value })}
+                onChange={(e) => setMethod((m) => m ? { ...m, guide: e.target.value } : null)}
                 placeholder={'Use {{variableName}} for substitution\n{{#if variableName}}...{{/if}} for conditionals'}
               />
             )}
@@ -262,7 +287,7 @@ export function MethodEditor({ methodId }: MethodEditorProps) {
             <ParameterTable
               methodId={methodId}
               params={method.parameters}
-              onChange={(params) => setMethod((m) => m && { ...m, parameters: params })}
+              onChange={(params) => setMethod((m) => m ? { ...m, parameters: params } : null)}
             />
           </CardContent>
         </Card>

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { actions } from 'astro:actions'
 import { Trash2, Plus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/toggle'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ToolFormModal, type ToolFormData } from './ToolFormModal'
 
-interface Tool {
+export interface Tool {
   id: string
   name: string
   description: string
@@ -13,62 +14,49 @@ interface Tool {
   enabled: number
 }
 
-export function ToolManagementSection() {
-  const [tools, setTools] = useState<Tool[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+interface Props {
+  initialTools: Tool[]
+}
+
+export function ToolManagementSection({ initialTools }: Props) {
+  const [tools, setTools] = useState<Tool[]>(initialTools)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTool, setEditingTool] = useState<Tool | null>(null)
 
-  useEffect(() => {
-    fetchTools()
-  }, [])
-
   const fetchTools = async () => {
-    try {
-      const response = await fetch('/api/admin/tools')
-      const result = await response.json()
-      setTools(result || [])
-    } catch (error) {
-      console.error('Failed to fetch tools:', error)
-    } finally {
-      setIsLoading(false)
-    }
+    const { data, error } = await actions.methods.list()
+    if (error) { console.error('Failed to fetch tools:', error); return }
+    setTools(
+      ((data as Record<string, unknown>[]) ?? []).map((m) => ({
+        id: m.id as string,
+        name: m.name as string,
+        description: (m.headline ?? m.concept ?? '') as string,
+        category: (m.schoolName as string | undefined) ?? undefined,
+        enabled: m.enabled as number,
+      }))
+    )
   }
 
   const handleAddTool = async (data: ToolFormData) => {
-    const response = await fetch('/api/admin/tools', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-
-    if (!response.ok) throw new Error('Failed to create tool')
+    const { error } = await actions.methods.updateMeta({ id: data.id, name: data.name })
+    if (error) throw new Error('Failed to create tool')
     setIsModalOpen(false)
     await fetchTools()
   }
 
   const handleToggleTool = async (toolId: string) => {
-    const response = await fetch(`/api/admin/tools/${toolId}/toggle`, {
-      method: 'PATCH',
-    })
-
-    if (!response.ok) throw new Error('Failed to toggle tool')
+    const tool = tools.find((t) => t.id === toolId)
+    const { error } = await actions.methods.toggle({ id: toolId, enabled: tool?.enabled === 0 })
+    if (error) throw new Error('Failed to toggle tool')
     await fetchTools()
   }
 
   const handleDeleteTool = async (toolId: string) => {
     if (!confirm('Are you sure you want to delete this tool?')) return
 
-    const response = await fetch(`/api/admin/tools/${toolId}`, {
-      method: 'DELETE',
-    })
-
-    if (!response.ok) throw new Error('Failed to delete tool')
+    const { error } = await actions.methods.delete({ id: toolId })
+    if (error) throw new Error('Failed to delete tool')
     await fetchTools()
-  }
-
-  if (isLoading) {
-    return <div className='text-center text-slate-500'>Loading tools...</div>
   }
 
   return (
