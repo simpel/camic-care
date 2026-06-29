@@ -24,12 +24,14 @@ import { methodsRouter } from "./routes/methods.js";
 import toolsAdminRouter from "./routes/admin/tools.js";
 import methodsAdminRouter from "./routes/admin/methods.js";
 import analyticsRouter from "./routes/admin/analytics.js";
+import schoolsAdminRouter from "./routes/admin/schools.js";
+import categoriesAdminRouter from "./routes/admin/categories.js";
 import mcpAuthRouter from "./routes/mcp-auth.js";
 import historyRouter from "./routes/history.js";
 import { authGuard } from "./middleware/authGuard.js";
 import { createAuth } from "./auth.js";
 
-export type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
+export type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; RESEND_API_KEY: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -42,7 +44,7 @@ app.route("/openapi.json", openapiRouter);
 app.route("/methods", methodsRouter);
 app.route("/history", historyRouter);
 app.route("/auth/mcp", mcpAuthRouter);
-app.on(["GET", "POST"], "/auth/*", (c) => {
+app.on(["GET", "POST"], ["/auth/*", "/api/auth/*"], (c) => {
   const baseURL = new URL(c.req.url).origin;
   return createAuth(c.env, baseURL).handler(c.req.raw);
 });
@@ -52,5 +54,9 @@ app.use("/api/admin/methods", authGuard());
 app.route("/api/admin/methods", methodsAdminRouter);
 app.use("/api/admin/analytics", authGuard());
 app.route("/api/admin/analytics", analyticsRouter);
+app.use("/api/admin/schools", authGuard());
+app.route("/api/admin/schools", schoolsAdminRouter);
+app.use("/api/admin/categories", authGuard());
+app.route("/api/admin/categories", categoriesAdminRouter);
 
 export default app;
