@@ -6,7 +6,7 @@ import { sql, relations } from 'drizzle-orm'
 export const methods = sqliteTable('methods', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  schoolId: text('school_id'),
+  schoolId: text('school_id').references(() => schools.id),
   headline: text('headline').notNull(),
   concept: text('concept').notNull(),
   howItWorks: text('how_it_works').notNull(),
