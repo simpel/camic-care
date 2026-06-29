@@ -1,0 +1,33 @@
+---
+import Base from '@/layouts/Base.astro'
+import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { SettingsSection, type LookupItem } from '@/components/admin/SettingsSection'
+
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+let initialSchools: LookupItem[] = []
+let initialCategories: LookupItem[] = []
+
+try {
+  const [schoolsRes, categoriesRes] = await Promise.all([
+    fetch(`${API_BASE}/api/admin/schools`, { headers: { cookie } }),
+    fetch(`${API_BASE}/api/admin/categories`, { headers: { cookie } }),
+  ])
+  if (schoolsRes.ok) initialSchools = (await schoolsRes.json()).schools ?? []
+  if (categoriesRes.ok) initialCategories = (await categoriesRes.json()).categories ?? []
+} catch {}
+---
+
+<Base title="Admin Settings">
+  <DashboardLayout client:load>
+    <div class="space-y-6">
+      <h1 class="text-3xl font-bold text-slate-900">Settings</h1>
+      <SettingsSection
+        initialSchools={initialSchools}
+        initialCategories={initialCategories}
+        client:load
+      />
+    </div>
+  </DashboardLayout>
+</Base>

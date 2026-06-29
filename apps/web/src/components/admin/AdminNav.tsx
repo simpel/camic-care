@@ -1,45 +1,48 @@
-import { BarChart3, Settings, Activity } from 'lucide-react'
+import { BarChart3, Settings, Activity, SlidersHorizontal } from 'lucide-react'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar'
+
+const links = [
+  { href: '/admin/dashboard', label: 'Dashboard', icon: BarChart3 },
+  { href: '/admin/tools', label: 'Tools', icon: Settings },
+  { href: '/admin/analytics', label: 'Analytics', icon: Activity },
+  { href: '/admin/settings', label: 'Settings', icon: SlidersHorizontal },
+]
 
 export function AdminNav() {
-  const getCurrentPage = () => {
-    if (typeof window !== 'undefined') {
-      return window.location.pathname
-    }
-    return '/admin/dashboard'
-  }
-
-  const currentPage = getCurrentPage()
-
-  const links = [
-    { href: '/admin/dashboard', label: 'Dashboard', icon: BarChart3 },
-    { href: '/admin/tools', label: 'Tools', icon: Settings },
-    { href: '/admin/analytics', label: 'Analytics', icon: Activity },
-  ]
+  const currentPage = typeof window !== 'undefined' ? window.location.pathname : '/admin/dashboard'
 
   return (
-    <nav className='w-64 bg-white border-r border-slate-200 p-6'>
-      <div className='mb-8'>
-        <h2 className='text-lg font-bold text-slate-900'>Therapy Admin</h2>
-      </div>
-      <ul className='space-y-2'>
-        {links.map((link) => {
-          const Icon = link.icon
-          const isActive = currentPage === link.href
-          return (
-            <li key={link.href}>
-              <a
-                href={link.href}
-                className={`flex items-center gap-3 px-4 py-2 rounded-md transition-colors ${
-                  isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className='h-5 w-5' />
-                <span>{link.label}</span>
-              </a>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
+    <Sidebar>
+      <SidebarHeader className='px-4 py-4'>
+        <span className='text-lg font-bold'>Therapy Admin</span>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {links.map(({ href, label, icon: Icon }) => (
+                <SidebarMenuItem key={href}>
+                  <SidebarMenuButton render={<a href={href} />} isActive={currentPage === href}>
+                    <Icon />
+                    <span>{label}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
   )
 }
