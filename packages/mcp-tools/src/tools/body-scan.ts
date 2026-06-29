@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerBodyScanTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "body-scan",
@@ -26,7 +28,7 @@ export function registerBodyScanTool(
     async ({ duration, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/body-scan/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { duration, sessionId } }),
       });
 

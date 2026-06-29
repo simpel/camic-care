@@ -14,23 +14,26 @@ import { registerMiracleQuestionTool } from "./tools/miracle-question.js";
 import { registerTherapyOrchestratorTool } from "./tools/therapy-orchestrator.js";
 import { registerProgressCheckInTool } from "./tools/progress-check-in.js";
 import { registerExplainTechniqueTool } from "./tools/explain-technique.js";
+import type { IdentityOptions } from "./client.js";
 
-export function registerAllTools(server: McpServer, apiBaseUrl: string): void {
-  registerHelloWorldTool(server, apiBaseUrl);
-  registerTherapyOrchestratorTool(server, apiBaseUrl);
-  registerProgressCheckInTool(server, apiBaseUrl);
-  registerReframingTool(server, apiBaseUrl);
-  registerBehavioralActivationTool(server, apiBaseUrl);
-  registerFreeAssociationTool(server, apiBaseUrl);
-  registerEmptyChairTool(server, apiBaseUrl);
-  registerValuesClarificationTool(server, apiBaseUrl);
-  registerRadicalAcceptanceTool(server, apiBaseUrl);
-  registerSystematicDesensitizationTool(server, apiBaseUrl);
-  registerBodyScanTool(server, apiBaseUrl);
-  registerGroundingTechniquesTool(server, apiBaseUrl);
-  registerExternalizationTool(server, apiBaseUrl);
-  registerMiracleQuestionTool(server, apiBaseUrl);
-  registerExplainTechniqueTool(server, apiBaseUrl);
+export { type IdentityOptions } from "./client.js";
+
+export function registerAllTools(server: McpServer, apiBaseUrl: string, identity?: IdentityOptions): void {
+  registerHelloWorldTool(server, apiBaseUrl, identity);
+  registerTherapyOrchestratorTool(server, apiBaseUrl, identity);
+  registerProgressCheckInTool(server, apiBaseUrl, identity);
+  registerReframingTool(server, apiBaseUrl, identity);
+  registerBehavioralActivationTool(server, apiBaseUrl, identity);
+  registerFreeAssociationTool(server, apiBaseUrl, identity);
+  registerEmptyChairTool(server, apiBaseUrl, identity);
+  registerValuesClarificationTool(server, apiBaseUrl, identity);
+  registerRadicalAcceptanceTool(server, apiBaseUrl, identity);
+  registerSystematicDesensitizationTool(server, apiBaseUrl, identity);
+  registerBodyScanTool(server, apiBaseUrl, identity);
+  registerGroundingTechniquesTool(server, apiBaseUrl, identity);
+  registerExternalizationTool(server, apiBaseUrl, identity);
+  registerMiracleQuestionTool(server, apiBaseUrl, identity);
+  registerExplainTechniqueTool(server, apiBaseUrl, identity);
 }
 
 export {

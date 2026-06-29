@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerSystematicDesensitizationTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "systematic-desensitization",
@@ -33,7 +35,7 @@ export function registerSystematicDesensitizationTool(
         `${apiBaseUrl}/tools/systematic-desensitization/invoke`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildHeaders(identity),
           body: JSON.stringify({ args: { fearTarget, currentAnxietyLevel, sessionId } }),
         }
       );

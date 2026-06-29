@@ -107,6 +107,37 @@ export const verification = sqliteTable('verification', {
   updatedAt: integer('updatedAt'),
 })
 
+// ─── MCP auth and history tables ─────────────────────────────────────────────
+
+export const mcpAuthCodes = sqliteTable('mcp_auth_codes', {
+  code: text('code').primaryKey(),
+  type: text('type').notNull(),
+  userId: text('user_id'),
+  anonymousId: text('anonymous_id'),
+  redirectUri: text('redirect_uri').notNull(),
+  expiresAt: text('expires_at').notNull(),
+})
+
+export const mcpTokens = sqliteTable('mcp_tokens', {
+  token: text('token').primaryKey(),
+  type: text('type').notNull(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+  anonymousId: text('anonymous_id'),
+  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
+  expiresAt: text('expires_at'),
+})
+
+export const toolHistory = sqliteTable('tool_history', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+  anonymousId: text('anonymous_id'),
+  toolId: text('tool_id').notNull(),
+  args: text('args').notNull(),
+  result: text('result').notNull(),
+  invokedAt: text('invoked_at').notNull().default(sql`datetime('now')`),
+  expiresAt: text('expires_at'),
+})
+
 // ─── Relations ────────────────────────────────────────────────────────────────
 
 export const mcpSessionsRelations = relations(mcpSessions, ({ many }) => ({
@@ -125,10 +156,20 @@ export const checkInsRelations = relations(checkIns, ({ one }) => ({
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
+  mcpTokens: many(mcpTokens),
+  toolHistory: many(toolHistory),
 }))
 
 export const sessionRelations = relations(session, ({ one }) => ({
   user: one(user, { fields: [session.userId], references: [user.id] }),
+}))
+
+export const mcpTokensRelations = relations(mcpTokens, ({ one }) => ({
+  user: one(user, { fields: [mcpTokens.userId], references: [user.id] }),
+}))
+
+export const toolHistoryRelations = relations(toolHistory, ({ one }) => ({
+  user: one(user, { fields: [toolHistory.userId], references: [user.id] }),
 }))
 
 // ─── Inferred types ───────────────────────────────────────────────────────────
@@ -140,3 +181,6 @@ export type McpSession = typeof mcpSessions.$inferSelect
 export type ToolInvocation = typeof toolInvocations.$inferSelect
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
+export type McpAuthCode = typeof mcpAuthCodes.$inferSelect
+export type McpToken = typeof mcpTokens.$inferSelect
+export type ToolHistory = typeof toolHistory.$inferSelect

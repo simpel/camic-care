@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerBehavioralActivationTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "behavioral-activation",
@@ -33,7 +35,7 @@ export function registerBehavioralActivationTool(
         `${apiBaseUrl}/tools/behavioral-activation/invoke`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildHeaders(identity),
           body: JSON.stringify({ args: { currentMood, recentActivities, sessionId } }),
         }
       );

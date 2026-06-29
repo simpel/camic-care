@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildHeaders, type IdentityOptions } from "../client.js";
 
 export function registerValuesClarificationTool(
   server: McpServer,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  identity?: IdentityOptions
 ): void {
   server.tool(
     "values-clarification",
@@ -25,7 +27,7 @@ export function registerValuesClarificationTool(
     async ({ lifeArea, sessionId }) => {
       const response = await fetch(`${apiBaseUrl}/tools/values-clarification/invoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(identity),
         body: JSON.stringify({ args: { lifeArea, sessionId } }),
       });
 

@@ -23,6 +23,8 @@ import { openapiRouter } from "./routes/openapi.js";
 import { methodsRouter } from "./routes/methods.js";
 import toolsAdminRouter from "./routes/admin/tools.js";
 import analyticsRouter from "./routes/admin/analytics.js";
+import mcpAuthRouter from "./routes/mcp-auth.js";
+import historyRouter from "./routes/history.js";
 import { authGuard } from "./middleware/authGuard.js";
 import { createAuth } from "./auth.js";
 
@@ -37,6 +39,8 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/tools", toolsRouter);
 app.route("/openapi.json", openapiRouter);
 app.route("/methods", methodsRouter);
+app.route("/history", historyRouter);
+app.route("/auth/mcp", mcpAuthRouter);
 app.on(["GET", "POST"], "/auth/*", (c) => {
   const baseURL = new URL(c.req.url).origin;
   return createAuth(c.env, baseURL).handler(c.req.raw);
