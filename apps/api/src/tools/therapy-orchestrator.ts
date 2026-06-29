@@ -129,7 +129,7 @@ registry.register(
           .select({
             id: methodsTable.id,
             name: methodsTable.name,
-            school: methodsTable.school,
+            schoolId: methodsTable.schoolId,
             intensity: methodsTable.intensity,
             sessionPhase: methodsTable.sessionPhase,
             mcpDescription: methodsTable.mcpDescription,
@@ -139,13 +139,13 @@ registry.register(
           .from(methodsTable)
           .where(eq(methodsTable.enabled, 1));
         dbTools = rows
-          .filter((r) => r.guide && r.school && r.school !== "Meta")
+          .filter((r) => r.guide && r.schoolId && r.schoolId !== "Meta")
           .filter((r) => !registryTools.some((rt) => rt.id === r.id))
           .map((r) => ({
             id: r.id,
             name: r.name,
             description: r.mcpDescription ?? r.name,
-            school: r.school as TherapySchool,
+            school: (r.schoolId ?? '') as TherapySchool,
             intensity: (r.intensity ?? undefined) as ToolDefinition["intensity"],
             sessionPhase: (r.sessionPhase ?? undefined) as ToolDefinition["sessionPhase"],
             parameters: [],

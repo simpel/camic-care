@@ -9,7 +9,7 @@ const router = new Hono<{ Bindings: Bindings }>()
 const methodSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  school: z.string().min(1),
+  schoolId: z.string().nullable().optional(),
   headline: z.string().min(1),
   concept: z.string().min(1),
   howItWorks: z.string().min(1),
@@ -75,7 +75,7 @@ router.post('/', async (c) => {
     await db.insert(methods).values({
       id: data.id,
       name: data.name,
-      school: data.school,
+      schoolId: data.schoolId ?? null,
       headline: data.headline,
       concept: data.concept,
       howItWorks: data.howItWorks,
@@ -117,7 +117,7 @@ router.put('/:id', async (c) => {
 
     const updates: Partial<typeof methods.$inferInsert> = {}
     if (data.name !== undefined) updates.name = data.name
-    if (data.school !== undefined) updates.school = data.school
+    if (data.schoolId !== undefined) updates.schoolId = data.schoolId ?? null
     if (data.headline !== undefined) updates.headline = data.headline
     if (data.concept !== undefined) updates.concept = data.concept
     if (data.howItWorks !== undefined) updates.howItWorks = data.howItWorks

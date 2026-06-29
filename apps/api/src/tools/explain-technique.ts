@@ -8,7 +8,7 @@ function buildExplanation(row: typeof methods.$inferSelect): string {
   const useCases: string[] = JSON.parse(row.useCases)
   const examplePrompts: string[] = JSON.parse(row.examplePrompts)
 
-  return `# ${row.name} — ${row.school}
+  return `# ${row.name} — ${row.schoolId ?? ''}
 
 > ${row.headline}
 
