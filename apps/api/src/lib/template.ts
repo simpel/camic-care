@@ -1,9 +1,11 @@
 /**
- * Minimal Handlebars-style template renderer for method guide templates.
+ * Minimal Handlebars-style template renderer for tool guide templates.
  * Supports:
- *   {{#if varName}}...{{/if}}   — conditional block (renders if var is truthy)
- *   {{varName}}                 — variable substitution (HTML-escaped)
- *   {{{varName}}}               — variable substitution (unescaped, for markdown content)
+ *   {{#if varName}}...{{/if}}          — conditional (truthy check)
+ *   {{#eq varName "value"}}...{{/eq}}  — conditional (string equality)
+ *   {{#gte varName number}}...{{/gte}} — conditional (numeric >=)
+ *   {{varName}}                        — variable substitution (HTML-escaped)
+ *   {{{varName}}}                      — variable substitution (unescaped, for markdown)
  */
 
 function escape(value: string): string {
@@ -16,20 +18,31 @@ function escape(value: string): string {
 export function renderTemplate(template: string, vars: Record<string, unknown>): string {
   let result = template
 
-  // Replace {{#if varName}}...{{/if}} blocks
+  // {{#gte varName number}}...{{/gte}}
+  result = result.replace(/\{\{#gte (\w+) ([\d.]+)\}\}([\s\S]*?)\{\{\/gte\}\}/g, (_, name, threshold, inner) => {
+    const val = Number(vars[name] ?? 0)
+    return val >= Number(threshold) ? inner : ''
+  })
+
+  // {{#eq varName "value"}}...{{/eq}}
+  result = result.replace(/\{\{#eq (\w+) "([^"]*)"\}\}([\s\S]*?)\{\{\/eq\}\}/g, (_, name, expected, inner) => {
+    return String(vars[name] ?? '') === expected ? inner : ''
+  })
+
+  // {{#if varName}}...{{/if}}
   result = result.replace(/\{\{#if (\w+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, name, inner) => {
     const val = vars[name]
     if (!val && val !== 0) return ''
     return inner
   })
 
-  // Replace {{{varName}}} — unescaped
+  // {{{varName}}} — unescaped
   result = result.replace(/\{\{\{(\w+)\}\}\}/g, (_, name) => {
     const val = vars[name]
     return val != null ? String(val) : ''
   })
 
-  // Replace {{varName}} — escaped
+  // {{varName}} — escaped
   result = result.replace(/\{\{(\w+)\}\}/g, (_, name) => {
     const val = vars[name]
     return val != null ? escape(String(val)) : ''

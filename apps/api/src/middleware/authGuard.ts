@@ -1,16 +1,13 @@
 import type { Context, MiddlewareHandler } from 'hono'
+import { getSignedCookie } from 'hono/cookie'
 import { eq, and, gt } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
 import { session, user } from '@therapy/db'
 
 export function authGuard(): MiddlewareHandler {
   return async (c: Context, next) => {
-    const cookieHeader = c.req.header('cookie') ?? ''
-    const token = cookieHeader
-      .split(';')
-      .map((s) => s.trim())
-      .find((s) => s.startsWith('better-auth.session_token='))
-      ?.substring('better-auth.session_token='.length)
+    const secret = (c.env as { BETTER_AUTH_SECRET: string }).BETTER_AUTH_SECRET
+    const token = await getSignedCookie(c, secret, 'better-auth.session_token')
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
 
@@ -19,7 +16,13 @@ export function authGuard(): MiddlewareHandler {
       .select({ role: user.role })
       .from(session)
       .innerJoin(user, eq(session.userId, user.id))
-      .where(and(eq(session.token, token), gt(session.expiresAt, Date.now())))
+      .where(
+        and(
+          eq(session.token, token),
+          gt(session.expiresAt, new Date()),
+          eq(user.emailVerified, true),
+        ),
+      )
       .limit(1)
 
     if (!row || row.role !== 'admin') return c.json({ error: 'Unauthorized' }, 401)

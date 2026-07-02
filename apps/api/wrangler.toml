@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
+[dev]
+port = 8787
+inspector_port = 9230
+
 # Run `wrangler d1 create therapy-sessions` to create the database,
 # then replace the placeholder database_id below with the returned ID.
 [[d1_databases]]
@@ -11,10 +15,11 @@ database_name = "therapy-sessions"
 database_id = "f9a2c975-8fc9-429a-980c-6f2ee3d23bb1"
 migrations_dir = "migrations"
 
+# Local dev vars are loaded from .dev.vars (git-ignored)
 [env.development]
-vars = { BETTER_AUTH_SECRET = "dev-secret-change-in-production-must-be-32-chars", WEB_ORIGIN = "http://localhost:4321" }
 
 [env.production]
 vars = { COOKIE_DOMAIN = ".me-887.workers.dev", WEB_ORIGIN = "https://therapy-web.me-887.workers.dev" }
-# BETTER_AUTH_SECRET must be set as a Cloudflare Worker secret:
+# Secrets — set via wrangler:
 # wrangler secret put BETTER_AUTH_SECRET --env production
+# wrangler secret put RESEND_API_KEY --env production

@@ -1,0 +1,68 @@
+---
+import Base from '@/layouts/Base.astro'
+import { MeLayout } from '@/components/me/me-layout'
+
+const user = Astro.locals.user!
+const isAdmin = user.role === 'admin'
+const firstName = user.name.split(' ')[0]
+
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+const historyRes = await fetch(`${API_BASE}/api/me/history`, { headers: { cookie } })
+const historyData = historyRes.ok ? await historyRes.json() : { history: [] }
+const history: Array<{ id: string; toolId: string; invokedAt: string }> = historyData.history ?? []
+
+const joinedMs = new Date(user.createdAt as unknown as string).getTime()
+const daysSinceJoined = Math.max(1, (Date.now() - joinedMs) / (1000 * 60 * 60 * 24))
+const perDay = history.length / daysSinceJoined
+
+function usageSentence() {
+  if (history.length === 0) {
+    return `Hi ${firstName}, no tool history yet. Start a session with Claude to see it here.`
+  }
+  if (perDay >= 3) {
+    return `Hi ${firstName}, you've been busy — averaging ${perDay.toFixed(1)} tool uses per day since you joined.`
+  }
+  if (perDay >= 1) {
+    return `Hi ${firstName}, you've used ${history.length} tool${history.length === 1 ? '' : 's'} over the past ${Math.round(daysSinceJoined)} day${Math.round(daysSinceJoined) === 1 ? '' : 's'}.`
+  }
+  return `Hi ${firstName}, you've run ${history.length} tool${history.length === 1 ? '' : 's'} since joining.`
+}
+---
+
+<Base title="Your history">
+  <MeLayout isAdmin={isAdmin} userName={user.name} userEmail={user.email} client:load>
+    <div class="space-y-8 max-w-2xl">
+      <div class="space-y-1">
+        <h1 class="text-2xl font-semibold text-gray-900">Your history</h1>
+        <p class="text-sm text-gray-500">{usageSentence()}</p>
+      </div>
+
+      {history.length === 0 ? null : (
+        <ul class="divide-y divide-gray-100">
+          {history.map((entry) => {
+            const date = new Date(entry.invokedAt)
+            const label = entry.toolId
+              .split('-')
+              .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+              .join(' ')
+            return (
+              <li class="flex items-baseline justify-between gap-4 py-3">
+                <span class="text-sm text-gray-800 font-medium">{label}</span>
+                <time
+                  class="text-xs text-gray-400 shrink-0 tabular-nums"
+                  datetime={entry.invokedAt}
+                >
+                  {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {' · '}
+                  {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                </time>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  </MeLayout>
+</Base>

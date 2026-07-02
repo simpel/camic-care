@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { getDb, schools, methods } from '@therapy/db'
+import { getDb, schools, tools } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
@@ -52,8 +52,8 @@ router.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id')
     const db = getDb(c.env.DB)
-    const inUse = await db.select({ id: methods.id }).from(methods).where(eq(methods.schoolId, id)).get()
-    if (inUse) return c.json({ error: 'School is in use by one or more methods' }, 409)
+    const inUse = await db.select({ id: tools.id }).from(tools).where(eq(tools.schoolId, id)).get()
+    if (inUse) return c.json({ error: 'School is in use by one or more tools' }, 409)
     await db.delete(schools).where(eq(schools.id, id))
     return c.json({ success: true })
   } catch {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useReactTable, getCoreRowModel, getPaginationRowModel, getSortedRowModel, flexRender, type ColumnDef } from '@tanstack/react-table'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
@@ -13,26 +13,13 @@ interface Session {
   toolCount: number
 }
 
-export function SessionsTable() {
-  const [data, setData] = useState<Session[]>([])
+interface Props {
+  initialSessions: Session[]
+}
+
+export function SessionsTable({ initialSessions }: Props) {
+  const [data, setData] = useState<Session[]>(initialSessions)
   const [sorting, setSorting] = useState<SortingState>([])
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    const fetchSessions = async () => {
-      try {
-        const response = await fetch('/api/admin/analytics/sessions?page=1')
-        const result = await response.json()
-        setData(result.sessions || [])
-      } catch (error) {
-        console.error('Failed to fetch sessions:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchSessions()
-  }, [])
 
   const columns = useMemo<ColumnDef<Session>[]>(
     () => [
@@ -69,10 +56,6 @@ export function SessionsTable() {
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   })
-
-  if (isLoading) {
-    return <div className='text-center text-slate-500'>Loading sessions...</div>
-  }
 
   return (
     <Card>

@@ -1,18 +1,21 @@
 import { betterAuth } from 'better-auth'
-import { admin } from 'better-auth/plugins'
+import { admin, magicLink } from 'better-auth/plugins'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { getDb } from '@therapy/db'
 import { user, session, account, verification } from '@therapy/db'
+import { createEmailSender } from './email.js'
 
 type Env = {
   DB: D1Database
   BETTER_AUTH_SECRET: string
+  RESEND_API_KEY: string
   COOKIE_DOMAIN?: string
   WEB_ORIGIN?: string
 }
 
 export function createAuth(env: Env, baseURL: string) {
   const db = getDb(env.DB)
+  const email = createEmailSender(env.RESEND_API_KEY)
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -22,8 +25,15 @@ export function createAuth(env: Env, baseURL: string) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL,
     trustedOrigins: [env.WEB_ORIGIN ?? 'http://localhost:4321'],
-    emailAndPassword: { enabled: true },
-    plugins: [admin()],
+    plugins: [
+      admin(),
+      magicLink({
+        sendMagicLink: async ({ email: to, url }) => {
+          await email.sendMagicLink(to, url)
+        },
+        expiresIn: 60 * 60,
+      }),
+    ],
     databaseHooks: {
       user: {
         create: {

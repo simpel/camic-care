@@ -1,11 +1,18 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
-import { MethodEditor } from '@/components/admin/MethodEditor'
+import { ToolEditor } from '@/components/admin/ToolEditor'
+
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const cookie = Astro.request.headers.get('cookie') ?? ''
+const id = Astro.params.id!
+
+const res = await fetch(`${API_BASE}/api/admin/tools/${id}`, { headers: { cookie } })
+const initialTool = res.ok ? await res.json() : undefined
 ---
 
-<Base title="Edit Method">
+<Base title="Edit Tool">
   <DashboardLayout client:load>
-    <MethodEditor methodId={Astro.params.id!} client:load />
+    <ToolEditor toolId={id} initialTool={initialTool} client:load />
   </DashboardLayout>
 </Base>

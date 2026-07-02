@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { registry } from "./registry.js";
 import { getSchoolRelationship } from "./compatibility/school-rules.js";
-import { getDb, methods as methodsTable } from "@therapy/db";
+import { getDb, tools as toolsTable } from "@therapy/db";
 import type { TherapySchool, ToolDefinition } from "@therapy/shared";
 
 const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
@@ -70,39 +70,7 @@ function scoreSchool(school: TherapySchool, problemLower: string): number {
   ).length;
 }
 
-registry.register(
-  {
-    id: "therapy-orchestrator",
-    name: "Therapy Orchestrator",
-    description:
-      "Analyses the user's presenting problem and recommends the most suitable therapeutic method from the available toolkit. Also checks compatibility with any tools already used in the session to avoid mixing theoretically incompatible approaches. Use this as the starting point when a user first describes what they're struggling with, or when deciding what to try next.",
-    parameters: [
-      {
-        name: "presentingProblem",
-        type: "string",
-        description:
-          "The user's presenting problem in their own words — e.g. 'I keep spiralling into negative thoughts about my job performance'",
-        required: true,
-      },
-      {
-        name: "toolsAlreadyUsed",
-        type: "array",
-        description:
-          "IDs of tools already used in this session — e.g. ['reframing', 'body-scan']. Used to check compatibility before recommending the next step.",
-        required: false,
-      },
-      {
-        name: "sessionId",
-        type: "string",
-        description: "Optional anonymous session ID for progress tracking",
-        required: false,
-      },
-    ],
-    school: "Meta",
-    intensity: "low",
-    sessionPhase: "opening",
-  },
-  async (request) => {
+registry.registerHandler("therapy-orchestrator", async (request) => {
     const presentingProblem = (request.args["presentingProblem"] as string | undefined) ?? "";
     const toolsAlreadyUsed = (request.args["toolsAlreadyUsed"] as string[] | undefined) ?? [];
 
@@ -127,19 +95,19 @@ registry.register(
       try {
         const rows = await getDb(db)
           .select({
-            id: methodsTable.id,
-            name: methodsTable.name,
-            schoolId: methodsTable.schoolId,
-            intensity: methodsTable.intensity,
-            sessionPhase: methodsTable.sessionPhase,
-            mcpDescription: methodsTable.mcpDescription,
-            enabled: methodsTable.enabled,
-            guide: methodsTable.guide,
+            id: toolsTable.id,
+            name: toolsTable.name,
+            schoolId: toolsTable.schoolId,
+            intensity: toolsTable.intensity,
+            sessionPhase: toolsTable.sessionPhase,
+            mcpDescription: toolsTable.mcpDescription,
+            enabled: toolsTable.enabled,
+            prompt: toolsTable.prompt,
           })
-          .from(methodsTable)
-          .where(eq(methodsTable.enabled, 1));
+          .from(toolsTable)
+          .where(eq(toolsTable.enabled, 1));
         dbTools = rows
-          .filter((r) => r.guide && r.schoolId && r.schoolId !== "meta")
+          .filter((r) => r.prompt && r.schoolId && r.schoolId !== "meta")
           .filter((r) => !registryTools.some((rt) => rt.id === r.id))
           .map((r) => ({
             id: r.id,

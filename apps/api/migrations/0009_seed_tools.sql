@@ -1,0 +1,16 @@
+INSERT OR IGNORE INTO tools (id, name, description, enabled) VALUES
+  ('hello-world',                'Hello World',               'A simple hello world tool that greets the provided name.',                                                                          0),
+  ('reframing',                  'Cognitive Reframing',        'Guides the user through a structured cognitive reframing session based on CBT principles.',                                        1),
+  ('behavioral-activation',      'Behavioral Activation',      'Helps users schedule and track meaningful activities to counteract depression and low mood.',                                       1),
+  ('free-association',           'Free Association',           'Guides the user through a psychodynamic free association exercise to surface unconscious material.',                                1),
+  ('empty-chair',                'Empty Chair',                'Facilitates a Gestalt empty-chair dialogue so the user can speak to an absent person or part of themselves.',                       1),
+  ('values-clarification',       'Values Clarification',       'Helps users identify and articulate their core personal values using an ACT framework.',                                            1),
+  ('radical-acceptance',         'Radical Acceptance',         'Guides the user through a DBT radical acceptance practice for situations that cannot be changed.',                                  1),
+  ('systematic-desensitization', 'Systematic Desensitization', 'Constructs a personalised fear hierarchy and guides the user through progressive exposure steps.',                                 1),
+  ('body-scan',                  'Body Scan',                  'Guides the user through a mindfulness body scan meditation.',                                                                       1),
+  ('grounding-techniques',       'Grounding Techniques',       'Provides somatic grounding exercises calibrated to the user''s current anxiety level.',                                            1),
+  ('externalization',            'Externalization',            'Uses a Narrative Therapy externalization exercise to help the user separate their identity from a problem.',                        1),
+  ('miracle-question',           'Miracle Question',           'Guides the user through the SFBT Miracle Question to help them articulate a preferred future.',                                    1),
+  ('therapy-orchestrator',       'Therapy Orchestrator',       'Analyses the presenting problem and recommends the most suitable therapeutic tool from the available toolkit.',                    1),
+  ('progress-check-in',          'Progress Check-In',          'Conducts a structured mid- or end-of-session check-in to track progress and consolidate insights.',                               1),
+  ('explain-technique',          'Explain Technique',          'Explains a therapeutic technique in plain language so the user understands what they are about to do and why.',                   1);

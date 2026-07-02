@@ -8,15 +8,16 @@ const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialTools: Tool[] = []
 try {
-  const res = await fetch(`${API_BASE}/api/admin/methods`, { headers: { cookie } })
+  const res = await fetch(`${API_BASE}/api/admin/tools?includeInternal=true`, { headers: { cookie } })
   if (res.ok) {
-    const methods = await res.json()
-    initialTools = methods.map((m: Record<string, unknown>) => ({
+    const result = await res.json()
+    initialTools = (result.tools ?? result).map((m: Record<string, unknown>) => ({
       id: m.id,
       name: m.name,
-      description: m.headline ?? m.concept ?? '',
-      category: m.schoolName ?? undefined,
-      enabled: m.enabled,
+      description: (m.headline ?? m.concept ?? m.description ?? '') as string,
+      category: (m.schoolName as string | undefined) ?? undefined,
+      enabled: m.enabled as number | null,
+      internal: m.internal === true,
     }))
   }
 } catch {}

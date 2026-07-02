@@ -1,24 +1,37 @@
 import { defineMiddleware } from 'astro:middleware'
+import type { UserWithRole, SessionWithImpersonatedBy } from 'better-auth/plugins/admin'
 
-const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:3001'
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+
+type SessionResponse = { user: UserWithRole; session: SessionWithImpersonatedBy } | null
+
+async function getSession(cookie: string): Promise<SessionResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/get-session`, { headers: { cookie } })
+    if (res.ok) return res.json()
+  } catch {}
+  return null
+}
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
-  if (!ctx.url.pathname.startsWith('/admin')) return next()
+  ctx.locals.user = null
+  ctx.locals.session = null
+
+  const path = ctx.url.pathname
+  const isAdmin = path.startsWith('/admin')
+  const isMe = path.startsWith('/me')
+
+  if (!isAdmin && !isMe) return next()
 
   const cookie = ctx.request.headers.get('cookie') ?? ''
-  let session: { user?: { role?: string } } | null = null
-  try {
-    const res = await fetch(`${API_BASE}/auth/get-session`, {
-      headers: { cookie },
-    })
-    if (res.ok) session = await res.json()
-  } catch {
-    // network error in dev — treat as unauthenticated
-  }
+  const data = await getSession(cookie)
 
-  if (!session?.user) return ctx.redirect('/login')
-  if (session.user.role !== 'admin') return ctx.redirect('/not-authorized')
+  if (!data?.user) return ctx.redirect('/login')
+  if (!data.user.name) return ctx.redirect('/onboarding')
 
-  ctx.locals.user = session.user
+  if (isAdmin && data.user.role !== 'admin') return ctx.redirect('/not-authorized')
+
+  ctx.locals.user = data.user
+  ctx.locals.session = data.session
   return next()
 })

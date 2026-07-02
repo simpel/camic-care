@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react'
-import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
+import { useEffect, useMemo, useState } from 'react'
+import { actions } from 'astro:actions'
+import { LineChart, Line, BarChart, Bar, PieChart, Pie, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  ChartLegend,
+  ChartLegendContent,
+  type ChartConfig,
+} from '@/components/ui/chart'
 
 interface DailyData {
   date: string
@@ -17,35 +26,59 @@ interface SchoolData {
   count: number
 }
 
-const COLORS = ['#0f172a', '#1e293b', '#475569', '#64748b', '#94a3b8', '#cbd5e1']
+const PALETTE = ['#0f172a', '#1e293b', '#475569', '#64748b', '#94a3b8', '#cbd5e1']
 
-export function AnalyticsCharts() {
-  const [dailyData, setDailyData] = useState<DailyData[]>([])
-  const [toolData, setToolData] = useState<ToolData[]>([])
-  const [schoolData, setSchoolData] = useState<SchoolData[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+const sessionsConfig: ChartConfig = {
+  sessions: { label: 'Sessions', color: '#0f172a' },
+}
+
+const toolsConfig: ChartConfig = {
+  count: { label: 'Invocations', color: '#0f172a' },
+}
+
+interface ChartData {
+  daily: DailyData[]
+  invocations: ToolData[]
+  schools: SchoolData[]
+}
+
+interface AnalyticsChartsProps {
+  initialData?: ChartData
+}
+
+export function AnalyticsCharts({ initialData }: AnalyticsChartsProps) {
+  const [dailyData, setDailyData] = useState<DailyData[]>(initialData?.daily ?? [])
+  const [toolData, setToolData] = useState<ToolData[]>(initialData?.invocations ?? [])
+  const [schoolData, setSchoolData] = useState<SchoolData[]>(initialData?.schools ?? [])
+  const [isLoading, setIsLoading] = useState(!initialData)
 
   useEffect(() => {
-    const fetchAnalytics = async () => {
-      try {
-        const [daily, invocations, schools] = await Promise.all([
-          fetch('/api/admin/analytics/daily?days=30').then((r) => r.json()),
-          fetch('/api/admin/analytics/invocations?days=30').then((r) => r.json()),
-          fetch('/api/admin/analytics/schools').then((r) => r.json()),
-        ])
-
-        setDailyData(daily.daily || [])
-        setToolData((invocations.invocations || []).slice(0, 10))
-        setSchoolData(schools.schools || [])
-      } catch (error) {
-        console.error('Failed to fetch analytics:', error)
-      } finally {
-        setIsLoading(false)
+    if (initialData) return
+    const load = async () => {
+      const { data, error } = await actions.analytics.charts()
+      if (error) { console.error('Failed to fetch analytics:', error); setIsLoading(false); return }
+      if (data) {
+        setDailyData(data.daily)
+        setToolData(data.invocations)
+        setSchoolData(data.schools)
       }
+      setIsLoading(false)
     }
-
-    fetchAnalytics()
+    load()
   }, [])
+
+  const schoolChartConfig = useMemo<ChartConfig>(() => {
+    const config: ChartConfig = {}
+    schoolData.forEach((d, i) => {
+      config[`school${i}`] = { label: d.school, color: PALETTE[i % PALETTE.length] }
+    })
+    return config
+  }, [schoolData])
+
+  const schoolChartData = useMemo(
+    () => schoolData.map((d, i) => ({ ...d, fill: `var(--color-school${i})` })),
+    [schoolData],
+  )
 
   if (isLoading) {
     return <div className='text-center text-slate-500'>Loading charts...</div>
@@ -58,16 +91,21 @@ export function AnalyticsCharts() {
           <CardTitle>Daily Active Sessions (30 days)</CardTitle>
         </CardHeader>
         <CardContent>
-          <ResponsiveContainer width='100%' height={300}>
+          <ChartContainer config={sessionsConfig} className='h-[300px] w-full'>
             <LineChart data={dailyData}>
               <CartesianGrid strokeDasharray='3 3' />
               <XAxis dataKey='date' />
               <YAxis />
-              <Tooltip />
-              <Legend />
-              <Line type='monotone' dataKey='sessions' stroke='#0f172a' strokeWidth={2} name='Sessions' />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartLegend content={<ChartLegendContent />} />
+              <Line
+                type='monotone'
+                dataKey='sessions'
+                stroke='var(--color-sessions)'
+                strokeWidth={2}
+              />
             </LineChart>
-          </ResponsiveContainer>
+          </ChartContainer>
         </CardContent>
       </Card>
 
@@ -77,15 +115,15 @@ export function AnalyticsCharts() {
             <CardTitle>Top Tools Used</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width='100%' height={300}>
+            <ChartContainer config={toolsConfig} className='h-[300px] w-full'>
               <BarChart data={toolData}>
                 <CartesianGrid strokeDasharray='3 3' />
                 <XAxis dataKey='tool_id' />
                 <YAxis />
-                <Tooltip />
-                <Bar dataKey='count' fill='#0f172a' name='Invocations' />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar dataKey='count' fill='var(--color-count)' />
               </BarChart>
-            </ResponsiveContainer>
+            </ChartContainer>
           </CardContent>
         </Card>
 
@@ -94,25 +132,22 @@ export function AnalyticsCharts() {
             <CardTitle>Tools by Therapy School</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width='100%' height={300}>
+            <ChartContainer config={schoolChartConfig} className='h-[300px] w-full'>
               <PieChart>
                 <Pie
-                  data={schoolData}
+                  data={schoolChartData}
                   cx='50%'
                   cy='50%'
                   labelLine={false}
-                  label={({ school, percent }) => `${school} ${(percent * 100).toFixed(0)}%`}
+                  label={(props: { school?: string; percent?: number }) =>
+                    `${props.school ?? ''} ${((props.percent ?? 0) * 100).toFixed(0)}%`
+                  }
                   outerRadius={80}
-                  fill='#0f172a'
                   dataKey='count'
-                >
-                  {schoolData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
+                />
+                <ChartTooltip content={<ChartTooltipContent nameKey='school' />} />
               </PieChart>
-            </ResponsiveContainer>
+            </ChartContainer>
           </CardContent>
         </Card>
       </div>

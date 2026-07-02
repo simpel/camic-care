@@ -100,46 +100,7 @@ ${nextStepText}
 *Note: This check-in is based on anonymised session metadata only — no content from your sessions is stored. It is a self-reflection tool and not a substitute for professional mental health support.*`;
 }
 
-registry.register(
-  {
-    id: "progress-check-in",
-    name: "Progress Check-In",
-    description:
-      "Reviews the current session's therapeutic journey and provides a structured progress assessment. Reads anonymised session metadata (which tools were used and when) from the session store, combines it with in-memory mood and reflection inputs, and returns a progress summary with a recommended next step. Call this periodically during a session or when a user asks how they're doing.",
-    parameters: [
-      {
-        name: "sessionId",
-        type: "string",
-        description:
-          "The anonymous session ID used when invoking other tools in this session. Required to retrieve session history.",
-        required: true,
-      },
-      {
-        name: "currentMood",
-        type: "string",
-        description:
-          "How the user is feeling right now — e.g. 'calmer than before, still uncertain'. Used in-memory only, never stored.",
-        required: true,
-      },
-      {
-        name: "whatWorked",
-        type: "string",
-        description:
-          "What the user found helpful so far in the session. Used in-memory only, never stored.",
-        required: false,
-      },
-      {
-        name: "stillStrugglingWith",
-        type: "string",
-        description:
-          "What remains difficult or unresolved. Used to inform the next-step recommendation. Used in-memory only, never stored.",
-        required: false,
-      },
-    ],
-    school: "Meta",
-    intensity: "low",
-    sessionPhase: "consolidation",
-  },
+registry.registerHandler("progress-check-in",
   async (request) => {
     const sessionId = (request.args["sessionId"] as string | undefined) ?? "";
     const currentMood = (request.args["currentMood"] as string | undefined) ?? "";

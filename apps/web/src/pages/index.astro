@@ -1,196 +1,136 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { ProviderCards } from "@/components/ProviderCards"
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardFooter
-} from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { tools as allTools, providers } from "@/data/tools"
+import { HeroSection } from "@/components/hero-section"
+import { PresentSchool } from "@/components/present-school"
+import { providers } from "@/data/tools"
 
-const tools = allTools.filter((t) => t.public !== false)
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
+const mcpUrl = import.meta.env.PUBLIC_BASE_MCP_URL || "http://localhost:3002/mcp"
 
-const mcpUrl = import.meta.env.PUBLIC_BASE_MCP_URL || "http://localhost:3000"
+type DbMethod = {
+  id: string
+  name: string
+  schoolId: string | null
+  headline: string
+  enabled: number
+}
 
-const cardStyle = { backdropFilter: "blur(12px)" }
-const cardClass = "bg-white/80 border-white/70"
+const schoolNames: Record<string, string> = {
+  meta: "General",
+  cbt: "Cognitive Behavioural Therapy",
+  psychodynamic: "Psychodynamic",
+  humanistic: "Humanistic / Gestalt",
+  act: "Acceptance & Commitment Therapy",
+  dbt: "Dialectical Behaviour Therapy",
+  behavioral: "Behavioural Therapy",
+  mindfulness: "Mindfulness-Based",
+  somatic: "Somatic",
+  narrative: "Narrative Therapy",
+  sfbt: "Solution-Focused Brief Therapy",
+}
 
-const toolSchools = [
-  { school: "CBT", label: "Cognitive Behavioural Therapy" },
-  { school: "Psychodynamic", label: "Psychodynamic" },
-  { school: "Humanistic", label: "Humanistic / Gestalt" },
-  { school: "ACT", label: "Acceptance & Commitment Therapy" },
-  { school: "DBT", label: "Dialectical Behaviour Therapy" },
-  { school: "Behavioral", label: "Behavioural Therapy" },
-  { school: "Mindfulness", label: "Mindfulness-Based" },
-  { school: "Somatic", label: "Somatic" },
-  { school: "Narrative", label: "Narrative Therapy" },
-  { school: "SFBT", label: "Solution-Focused Brief Therapy" },
+const schoolOrder = [
+  "meta", "cbt", "psychodynamic", "humanistic", "act",
+  "dbt", "behavioral", "mindfulness", "somatic", "narrative", "sfbt",
 ]
+
+let dbMethods: DbMethod[] = []
+try {
+  const res = await fetch(`${API_BASE}/tools`)
+  if (res.ok) {
+    const data = await res.json()
+    dbMethods = (data.tools ?? []).filter((m: DbMethod) => m.enabled === 1)
+  }
+} catch {}
+
+const grouped: { schoolId: string; label: string; methods: DbMethod[] }[] = []
+for (const schoolId of schoolOrder) {
+  const methods = dbMethods.filter((m) => m.schoolId === schoolId)
+  if (methods.length > 0) {
+    grouped.push({ schoolId, label: schoolNames[schoolId] ?? schoolId, methods })
+  }
+}
+const unschooled = dbMethods.filter((m) => !m.schoolId)
+if (unschooled.length > 0) {
+  grouped.push({ schoolId: "other", label: "Other", methods: unschooled })
+}
 ---
 
 <Base title="therapy">
-  <div class="min-h-screen bg-gray-50 font-sans relative">
-    <div
-      class="fixed inset-0 overflow-hidden pointer-events-none"
-      style={{ zIndex: 0 }}
-    >
-      <div
-        class="absolute"
-        style={{
-          top: 0,
-          left: "5%",
-          width: "28vw",
-          height: "100vh",
-          borderRadius: "9999px",
-          background:
-            "linear-gradient(180deg, rgba(34,197,94,0.22) 0%, rgba(16,185,129,0.28) 40%, rgba(52,211,153,0.18) 75%, rgba(34,197,94,0.08) 100%)",
-          filter: "blur(80px)",
-          animation: "bar-drift-1 22s ease-in-out infinite alternate",
-          willChange: "transform",
-        }}
-      />
-      <div
-        class="absolute"
-        style={{
-          top: 0,
-          left: "35%",
-          width: "26vw",
-          height: "100vh",
-          borderRadius: "9999px",
-          background:
-            "linear-gradient(180deg, rgba(99,102,241,0.18) 0%, rgba(79,70,229,0.26) 45%, rgba(129,140,248,0.2) 75%, rgba(99,102,241,0.08) 100%)",
-          filter: "blur(80px)",
-          animation: "bar-drift-2 28s ease-in-out infinite alternate",
-          animationDelay: "-10s",
-          willChange: "transform",
-        }}
-      />
-      <div
-        class="absolute"
-        style={{
-          top: 0,
-          left: "62%",
-          width: "30vw",
-          height: "100vh",
-          borderRadius: "9999px",
-          background:
-            "linear-gradient(180deg, rgba(139,92,246,0.16) 0%, rgba(167,139,250,0.24) 40%, rgba(196,181,253,0.18) 75%, rgba(139,92,246,0.07) 100%)",
-          filter: "blur(80px)",
-          animation: "bar-drift-3 20s ease-in-out infinite alternate",
-          animationDelay: "-7s",
-          willChange: "transform",
-        }}
-      />
-    </div>
+  <div class="min-h-screen bg-background">
 
-    <div class="relative z-10">
-      <header class="px-6 pt-16 pb-14 text-center">
-        <h1 class="text-3xl font-semibold tracking-tight text-gray-900 mb-3">
-          therapy
-        </h1>
-        <p class="text-base text-gray-500 max-w-xs mx-auto leading-relaxed">
-          A tool catalogue that gives your AI assistant access to real-world
-          capabilities.
+    <HeroSection client:load providers={providers} mcpUrl={mcpUrl} />
+
+    <!-- How it works -->
+    <section class="px-6 py-16 border-t border-border/40 bg-card">
+      <div class="mx-auto max-w-3xl">
+        <p class="text-xs uppercase tracking-widest text-muted-foreground mb-10 text-center">
+          How it works
         </p>
-      </header>
-
-      <main class="px-6 pb-24">
-        <div class="mx-auto max-w-4xl space-y-16">
-          {/* Connect section */}
-          <section>
-            <p class="text-xs font-medium tracking-widest uppercase text-gray-400 mb-8 text-center">
-              Connect your AI assistant
+        <div class="grid sm:grid-cols-3 gap-10">
+          <div>
+            <p class="text-sm font-medium text-foreground mb-2">1. Connect</p>
+            <p class="text-sm text-muted-foreground leading-relaxed">
+              Add the MCP server to your AI assistant once. Takes about a minute — no code needed.
             </p>
-            <ProviderCards
-              client:load
-              providers={providers}
-              mcpUrl={mcpUrl}
-            />
-          </section>
-
-          {/* Tools section */}
-          <section>
-            <p class="text-xs font-medium tracking-widest uppercase text-gray-400 mb-8 text-center">
-              Available tools
+          </div>
+          <div>
+            <p class="text-sm font-medium text-foreground mb-2">2. Start a conversation</p>
+            <p class="text-sm text-muted-foreground leading-relaxed">
+              Describe what you're struggling with, or ask for a technique by name.
             </p>
+          </div>
+          <div>
+            <p class="text-sm font-medium text-foreground mb-2">3. Get guided</p>
+            <p class="text-sm text-muted-foreground leading-relaxed">
+              Your AI follows an evidence-based protocol — the full session runs inside the chat.
+            </p>
+          </div>
+        </div>
+        <p class="text-xs text-muted-foreground mt-8 text-center">
+          No account needed, but you can <a href="/signup" class="underline underline-offset-2 hover:text-foreground transition-colors">sign up</a> to track which techniques you've used and review past sessions.
+        </p>
+      </div>
+    </section>
 
-            {/* Meta tools */}
-            <div class="grid gap-4 sm:grid-cols-2 mb-6">
-              {tools.filter((t) => t.isMeta).map((tool) => (
-                <Card
-                  key={tool.id}
-                  class={cardClass}
-                  style={{ ...cardStyle, borderTop: "2px solid #6366f1" }}
-                >
-                  <CardHeader>
-                    <div class="flex items-center gap-2 mb-1">
-                      <Badge variant="secondary" class="text-xs">Start here</Badge>
-                    </div>
-                    <CardTitle>{tool.name}</CardTitle>
-                  </CardHeader>
-                  <CardContent class="space-y-3">
-                    <p class="text-sm text-gray-500 leading-relaxed">
-                      {tool.description}
-                    </p>
-                    <div class="flex items-start gap-2 flex-wrap">
-                      <Badge variant="secondary">Example prompt</Badge>
-                      <span class="text-sm text-gray-400 italic">{tool.examplePrompt}</span>
-                    </div>
-                  </CardContent>
-                </Card>
+    <main class="px-6 pb-32">
+      <div class="mx-auto max-w-3xl">
+
+        <!-- What's included -->
+        <section class="pt-20 pb-16">
+          <h2 class="text-2xl text-foreground mb-3">What's included</h2>
+          <p class="text-sm text-muted-foreground leading-relaxed max-w-lg mb-12">
+            {dbMethods.length > 0 ? dbMethods.length : "20"}+ techniques across CBT, psychodynamic, ACT, DBT, mindfulness, somatic, and more.
+            Each follows a structured protocol. Click any method to learn what it does and how to use it —
+            or start with the Orchestrator if you're not sure where to begin.
+          </p>
+
+          {dbMethods.length === 0 ? (
+            <p class="text-sm text-muted-foreground text-center py-16">No tools available.</p>
+          ) : (
+            <div class="space-y-16">
+              {grouped.map(({ label, methods }) => (
+                <PresentSchool
+                  title={label}
+                  tools={methods.map((m) => ({ id: m.id, name: m.name, description: m.headline }))}
+                />
               ))}
             </div>
+          )}
+        </section>
 
-            {/* Therapy tools grouped by school */}
-            {toolSchools.map(({ school, label }) => {
-              const schoolTools = tools.filter((t) => t.school === school)
-              if (schoolTools.length === 0) return null
-              return (
-                <div key={school} class="mb-6">
-                  <p class="text-xs font-medium tracking-wide uppercase text-gray-400 mb-3">
-                    {label}
-                  </p>
-                  <div class="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                    {schoolTools.map((tool) => (
-                      <Card key={tool.id} class={cardClass} style={cardStyle}>
-                        <CardHeader>
-                          <CardTitle>{tool.name}</CardTitle>
-                          <p class="text-sm text-muted-foreground">{tool.description}</p>
-                        </CardHeader>
-                        <CardContent>
-                          <div class="flex items-start gap-2 flex-wrap">
-                            <Badge variant="secondary">Example prompt</Badge>
-                            <span class="text-sm text-gray-400 italic">{tool.examplePrompt}</span>
-                          </div>
-                          {!tool.isMeta && (
-                            <a href={`/methods/${tool.id}`} class="text-xs text-gray-500 hover:text-gray-700 mt-2 inline-block">
-                              Learn more →
-                            </a>
-                          )}
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </section>
-        </div>
-      </main>
+      </div>
+    </main>
 
-      <footer class="border-t border-gray-100/60 px-6 py-6 text-center space-y-1">
-        <p class="text-xs text-gray-300">
-          Built on the Model Context Protocol
-        </p>
-        <p class="text-xs text-gray-300">
-          <a href="/privacy" class="hover:text-gray-500 underline">Privacy</a>
-          · Session history is stored only when you connect with a token
-        </p>
-      </footer>
-    </div>
+    <footer class="px-6 py-8 text-center space-y-1">
+      <p class="text-sm text-muted-foreground">
+
+        <a href="/privacy" class="hover:underline">Privacy</a>
+      </p>
+      <p class="text-sm text-muted-foreground">
+        Session history is stored only when you connect with a token
+      </p>
+    </footer>
+
   </div>
 </Base>

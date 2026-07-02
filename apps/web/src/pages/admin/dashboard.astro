@@ -1,15 +1,46 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
-import { OverviewCards } from '@/components/admin/OverviewCards'
+import { OverviewCards, type OverviewData } from '@/components/admin/OverviewCards'
 import { SessionsTable } from '@/components/admin/SessionsTable'
+import { AnalyticsCharts } from '@/components/admin/AnalyticsCharts'
+
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+const [overviewRes, sessionsRes, dailyRes, invocationsRes, schoolsRes] = await Promise.allSettled([
+  fetch(`${API_BASE}/api/admin/analytics/overview`, { headers: { cookie } }),
+  fetch(`${API_BASE}/api/admin/analytics/sessions?page=1`, { headers: { cookie } }),
+  fetch(`${API_BASE}/api/admin/analytics/daily?days=30`, { headers: { cookie } }),
+  fetch(`${API_BASE}/api/admin/analytics/invocations?days=30`, { headers: { cookie } }),
+  fetch(`${API_BASE}/api/admin/analytics/schools`, { headers: { cookie } }),
+])
+
+const overview: OverviewData = overviewRes.status === 'fulfilled' && overviewRes.value.ok
+  ? await overviewRes.value.json()
+  : { totalSessions: 0, activeSessions: 0, totalInvocations: 0, topTools: [] }
+
+const sessionsData = sessionsRes.status === 'fulfilled' && sessionsRes.value.ok
+  ? await sessionsRes.value.json()
+  : { sessions: [] }
+
+const dailyRaw = dailyRes.status === 'fulfilled' && dailyRes.value.ok ? await dailyRes.value.json() : {}
+const invocationsRaw = invocationsRes.status === 'fulfilled' && invocationsRes.value.ok ? await invocationsRes.value.json() : {}
+const schoolsRaw = schoolsRes.status === 'fulfilled' && schoolsRes.value.ok ? await schoolsRes.value.json() : {}
+
+const initialChartData = {
+  daily: dailyRaw.daily ?? [],
+  invocations: (invocationsRaw.invocations ?? []).slice(0, 10),
+  schools: schoolsRaw.schools ?? [],
+}
 ---
 
 <Base title="Admin Dashboard">
   <DashboardLayout client:load>
     <div class="space-y-6">
-      <OverviewCards client:load />
-      <SessionsTable client:load />
+      <OverviewCards data={overview} client:load />
+      <SessionsTable initialSessions={sessionsData.sessions} client:load />
+      <AnalyticsCharts initialData={initialChartData} client:load />
     </div>
   </DashboardLayout>
 </Base>

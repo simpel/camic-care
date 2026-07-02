@@ -1,52 +1,36 @@
-import { ReactNode, useState } from 'react'
-import { LogOut, Key } from 'lucide-react'
+import type { ReactNode } from 'react'
+
 import { authClient } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
 import { AdminNav } from './AdminNav'
-import { ChangePasswordModal } from './ChangePasswordModal'
 
 interface DashboardLayoutProps {
   children: ReactNode
 }
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false)
-
   const handleLogout = async () => {
     await authClient.signOut()
     window.location.href = '/login'
   }
 
   return (
-    <>
-      <div className='flex h-screen bg-slate-50'>
-        <AdminNav />
-        <div className='flex-1 flex flex-col overflow-hidden'>
-          <div className='bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between'>
-            <h1 className='text-2xl font-bold text-slate-900'>Admin Dashboard</h1>
-            <div className='flex items-center gap-2'>
-              <Button
-                variant='outline'
-                size='sm'
-                onClick={() => setIsPasswordModalOpen(true)}
-                className='flex items-center gap-2'
-              >
-                <Key className='h-4 w-4' />
-                Change Password
-              </Button>
-              <Button variant='outline' size='sm' onClick={handleLogout} className='flex items-center gap-2'>
-                <LogOut className='h-4 w-4' />
-                Logout
-              </Button>
-            </div>
+    <SidebarProvider>
+      <AdminNav />
+      <SidebarInset>
+        <header className='flex h-14 shrink-0 items-center gap-2 border-b px-4'>
+          <SidebarTrigger className='-ml-1' />
+          <Separator orientation='vertical' className='h-4' />
+          <div className='flex flex-1 items-center justify-end gap-2'>
+            <Button variant='outline' size='sm' onClick={handleLogout}>
+              Logout
+            </Button>
           </div>
-          <div className='flex-1 overflow-auto'>
-            <div className='p-6'>{children}</div>
-          </div>
-        </div>
-      </div>
-
-      <ChangePasswordModal isOpen={isPasswordModalOpen} onClose={() => setIsPasswordModalOpen(false)} />
-    </>
+        </header>
+        <div className='flex-1 overflow-auto p-6'>{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

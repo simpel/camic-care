@@ -11,10 +11,10 @@ function forwardHeaders(context: { request: Request }) {
 }
 
 export const server = {
-  methods: {
+  tools: {
     list: defineAction({
       handler: async (_, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods`, { headers: forwardHeaders(ctx) })
+        const res = await fetch(`${API()}/api/admin/tools?includeInternal=true`, { headers: forwardHeaders(ctx) })
         if (!res.ok) throw new Error(await res.text())
         return res.json()
       },
@@ -23,7 +23,7 @@ export const server = {
     get: defineAction({
       input: z.object({ id: z.string() }),
       handler: async ({ id }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${id}`, { headers: forwardHeaders(ctx) })
+        const res = await fetch(`${API()}/api/admin/tools/${id}`, { headers: forwardHeaders(ctx) })
         if (!res.ok) throw new Error(await res.text())
         return res.json()
       },
@@ -42,7 +42,7 @@ export const server = {
         enabled: z.boolean().optional(),
       }),
       handler: async ({ id, ...meta }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${id}`, {
+        const res = await fetch(`${API()}/api/admin/tools/${id}`, {
           method: 'PUT',
           headers: forwardHeaders(ctx),
           body: JSON.stringify(meta),
@@ -52,13 +52,13 @@ export const server = {
       },
     }),
 
-    updateGuide: defineAction({
-      input: z.object({ id: z.string(), guide: z.string().nullable() }),
-      handler: async ({ id, guide }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${id}`, {
+    updatePrompt: defineAction({
+      input: z.object({ id: z.string(), prompt: z.string().nullable() }),
+      handler: async ({ id, prompt }, ctx) => {
+        const res = await fetch(`${API()}/api/admin/tools/${id}`, {
           method: 'PUT',
           headers: forwardHeaders(ctx),
-          body: JSON.stringify({ guide }),
+          body: JSON.stringify({ prompt }),
         })
         if (!res.ok) throw new Error(await res.text())
         return res.json()
@@ -68,7 +68,7 @@ export const server = {
     toggle: defineAction({
       input: z.object({ id: z.string(), enabled: z.boolean() }),
       handler: async ({ id, enabled }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${id}`, {
+        const res = await fetch(`${API()}/api/admin/tools/${id}`, {
           method: 'PUT',
           headers: forwardHeaders(ctx),
           body: JSON.stringify({ enabled }),
@@ -81,7 +81,7 @@ export const server = {
     delete: defineAction({
       input: z.object({ id: z.string() }),
       handler: async ({ id }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${id}`, {
+        const res = await fetch(`${API()}/api/admin/tools/${id}`, {
           method: 'DELETE',
           headers: forwardHeaders(ctx),
         })
@@ -94,7 +94,7 @@ export const server = {
   parameters: {
     add: defineAction({
       input: z.object({
-        methodId: z.string(),
+        toolId: z.string(),
         name: z.string(),
         label: z.string(),
         type: z.enum(['string', 'number', 'boolean']).default('string'),
@@ -103,8 +103,8 @@ export const server = {
         placeholder: z.string().nullable().optional(),
         sortOrder: z.number().int().optional(),
       }),
-      handler: async ({ methodId, ...param }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${methodId}/parameters`, {
+      handler: async ({ toolId, ...param }, ctx) => {
+        const res = await fetch(`${API()}/api/admin/tools/${toolId}/parameters`, {
           method: 'POST',
           headers: forwardHeaders(ctx),
           body: JSON.stringify(param),
@@ -115,9 +115,9 @@ export const server = {
     }),
 
     remove: defineAction({
-      input: z.object({ methodId: z.string(), paramId: z.number() }),
-      handler: async ({ methodId, paramId }, ctx) => {
-        const res = await fetch(`${API()}/api/admin/methods/${methodId}/parameters/${paramId}`, {
+      input: z.object({ toolId: z.string(), paramId: z.number() }),
+      handler: async ({ toolId, paramId }, ctx) => {
+        const res = await fetch(`${API()}/api/admin/tools/${toolId}/parameters/${paramId}`, {
           method: 'DELETE',
           headers: forwardHeaders(ctx),
         })
