@@ -6,12 +6,20 @@ interface Props {
 }
 
 const { title = "therapy" } = Astro.props
+
+const runtimeEnv = Astro.locals.runtime?.env ?? {}
+const __ENV__ = {
+  PUBLIC_BASE_API_URL: runtimeEnv.PUBLIC_BASE_API_URL ?? import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787',
+  PUBLIC_BASE_WEB_URL: runtimeEnv.PUBLIC_BASE_WEB_URL ?? import.meta.env.PUBLIC_BASE_WEB_URL ?? 'http://localhost:4321',
+  PUBLIC_BASE_MCP_URL: runtimeEnv.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? 'http://localhost:3002/mcp',
+}
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script define:vars={{ __ENV__ }}>window.__ENV__ = __ENV__</script>
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

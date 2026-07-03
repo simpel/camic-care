@@ -1,8 +1,7 @@
 import { createAuthClient } from 'better-auth/client'
-import { adminClient, magicLinkClient } from 'better-auth/client/plugins'
+import { getEnv } from './env'
 
 export const authClient = createAuthClient({
-  baseURL: import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:3001',
-  plugins: [adminClient(), magicLinkClient()],
+  baseURL: getEnv('PUBLIC_BASE_API_URL', 'http://localhost:8787'),
   fetchOptions: { credentials: 'include' },
 })

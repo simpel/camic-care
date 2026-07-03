@@ -1,6 +1,9 @@
 {
 	"name": "therapy-web",
 	"compatibility_date": "2025-06-05",
+	"vars": {
+		"PUBLIC_BASE_API_URL": "http://localhost:8787"
+	},
 	"observability": {
 		"enabled": true,
 		"logs": {
