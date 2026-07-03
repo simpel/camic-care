@@ -1,78 +1,56 @@
 import { eq } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
-import { methods } from '@therapy/db'
+import { tools } from '@therapy/db'
 import { registry } from './registry.js'
 
-function buildExplanation(row: typeof methods.$inferSelect): string {
-  const whenToUse: string[] = JSON.parse(row.whenToUse)
-  const useCases: string[] = JSON.parse(row.useCases)
-  const examplePrompts: string[] = JSON.parse(row.examplePrompts)
-
-  return `# ${row.name} — ${row.school}
-
-> ${row.headline}
-
----
-
-## Concept
-
-${row.concept}
-
----
-
-## How It Works
-
-${row.howItWorks}
-
----
-
-## When to Use It
-
-${whenToUse.map((item) => `- ${item}`).join('\n')}
-
----
-
-## Example Use Cases
-
-${useCases.map((item) => `- ${item}`).join('\n')}
-
----
-
-## Example Prompts to Try
-
-${examplePrompts.map((p) => `- "${p}"`).join('\n')}
-
----
-
-*This explanation is for informational purposes only and is not a substitute for professional mental health support. If you are in distress or crisis, please reach out to a qualified mental health professional or a crisis helpline in your country.*`
+const SCHOOL_NAMES: Record<string, string> = {
+  cbt: 'CBT',
+  psychodynamic: 'Psychodynamic',
+  humanistic: 'Humanistic',
+  act: 'ACT',
+  dbt: 'DBT',
+  behavioral: 'Behavioral',
+  mindfulness: 'Mindfulness',
+  somatic: 'Somatic',
+  narrative: 'Narrative',
+  sfbt: 'SFBT',
+  meta: 'Meta',
 }
 
-registry.register(
-  {
-    id: 'explain-technique',
-    name: 'Explain Technique',
-    description:
-      'Returns a detailed markdown explanation of a therapy technique — including its theoretical background, how it works, when to use it, and example prompts.',
-    parameters: [
-      {
-        name: 'techniqueId',
-        type: 'string',
-        description:
-          'The kebab-case identifier of the therapy technique to explain (e.g. "reframing", "body-scan", "empty-chair")',
-        required: true,
-      },
-      {
-        name: 'sessionId',
-        type: 'string',
-        description: 'Optional session identifier for tracking purposes',
-        required: false,
-      },
-    ],
-    school: 'Meta',
-    intensity: 'low',
-    sessionPhase: 'opening',
-  },
-  async (request) => {
+function buildExplanation(row: typeof tools.$inferSelect): string {
+  const whenToUse: string[] = row.whenToUse ? JSON.parse(row.whenToUse) : []
+  const useCases: string[] = row.useCases ? JSON.parse(row.useCases) : []
+  const examplePrompts: string[] = row.examplePrompts ? JSON.parse(row.examplePrompts) : []
+
+  const sections: string[] = [
+    `# ${row.name} — ${row.schoolId ? (SCHOOL_NAMES[row.schoolId] ?? row.schoolId) : 'Unknown'}`,
+  ]
+
+  if (row.headline) sections.push(`\n> ${row.headline}`)
+
+  sections.push('\n---')
+
+  if (row.concept) sections.push(`\n## Concept\n\n${row.concept}\n\n---`)
+  if (row.howItWorks) sections.push(`\n## How It Works\n\n${row.howItWorks}\n\n---`)
+
+  if (whenToUse.length > 0) {
+    sections.push(`\n## When to Use It\n\n${whenToUse.map((item) => `- ${item}`).join('\n')}\n\n---`)
+  }
+
+  if (useCases.length > 0) {
+    sections.push(`\n## Example Use Cases\n\n${useCases.map((item) => `- ${item}`).join('\n')}\n\n---`)
+  }
+
+  if (examplePrompts.length > 0) {
+    sections.push(`\n## Example Prompts to Try\n\n${examplePrompts.map((p) => `- "${p}"`).join('\n')}\n\n---`)
+  }
+
+  sections.push('\n*This explanation is for informational purposes only and is not a substitute for professional mental health support. If you are in distress or crisis, please reach out to a qualified mental health professional or a crisis helpline in your country.*')
+
+  return sections.join('\n')
+}
+
+registry.registerHandler('explain-technique', async (request) => {
     const techniqueId = (request.args['techniqueId'] as string | undefined) ?? ''
 
     if (!techniqueId.trim()) {
@@ -97,8 +75,8 @@ registry.register(
 
     const rows = await db
       .select()
-      .from(methods)
-      .where(eq(methods.id, techniqueId.trim()))
+      .from(tools)
+      .where(eq(tools.id, techniqueId.trim()))
 
     if (rows.length === 0) {
       return {

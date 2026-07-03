@@ -1,31 +1,32 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, primaryKey } from 'drizzle-orm/sqlite-core'
 import { sql, relations } from 'drizzle-orm'
 
 // ─── Existing app tables ──────────────────────────────────────────────────────
 
-export const methods = sqliteTable('methods', {
+export const tools = sqliteTable('tools', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  school: text('school').notNull(),
-  headline: text('headline').notNull(),
-  concept: text('concept').notNull(),
-  howItWorks: text('how_it_works').notNull(),
-  whenToUse: text('when_to_use').notNull(),
-  useCases: text('use_cases').notNull(),
-  examplePrompts: text('example_prompts').notNull(),
+  schoolId: text('school_id').references(() => schools.id),
+  headline: text('headline'),
+  concept: text('concept'),
+  howItWorks: text('how_it_works'),
+  whenToUse: text('when_to_use'),
+  useCases: text('use_cases'),
+  examplePrompts: text('example_prompts'),
   notSuitableWhen: text('not_suitable_when'),
-  guide: text('guide'),
+  prompt: text('prompt'),
   intensity: text('intensity'),
   sessionPhase: text('session_phase'),
   mcpDescription: text('mcp_description'),
   enabled: integer('enabled').notNull().default(1),
+  public: integer('public').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`datetime('now')`),
   updatedAt: text('updated_at').notNull().default(sql`datetime('now')`),
 })
 
-export const methodParameters = sqliteTable('method_parameters', {
+export const toolParameters = sqliteTable('tool_parameters', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  methodId: text('method_id').notNull().references(() => methods.id, { onDelete: 'cascade' }),
+  toolId: text('tool_id').notNull().references(() => tools.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   label: text('label').notNull(),
   type: text('type').notNull().default('string'),
@@ -36,15 +37,26 @@ export const methodParameters = sqliteTable('method_parameters', {
   createdAt: text('created_at').notNull().default(sql`datetime('now')`),
 })
 
-export const tools = sqliteTable('tools', {
+export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  description: text('description').notNull(),
-  enabled: integer('enabled').default(1).notNull(),
-  category: text('category'),
   createdAt: text('created_at').notNull().default(sql`datetime('now')`),
-  updatedAt: text('updated_at').notNull().default(sql`datetime('now')`),
 })
+
+export const categories = sqliteTable('categories', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
+})
+
+export const toolCategories = sqliteTable(
+  'tool_categories',
+  {
+    toolId: text('tool_id').notNull().references(() => tools.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id').notNull().references(() => categories.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.toolId, t.categoryId] })],
+)
 
 export const adminSessions = sqliteTable('admin_sessions', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -84,17 +96,20 @@ export const user = sqliteTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: integer('emailVerified', { mode: 'boolean' }).notNull().default(false),
   image: text('image'),
-  createdAt: integer('createdAt').notNull(),
-  updatedAt: integer('updatedAt').notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
   role: text('role').notNull().default('user'),
+  banned: integer('banned', { mode: 'boolean' }).default(false),
+  banReason: text('banReason'),
+  banExpires: integer('banExpires', { mode: 'timestamp' }),
 })
 
 export const session = sqliteTable('session', {
   id: text('id').primaryKey(),
-  expiresAt: integer('expiresAt').notNull(),
+  expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),
   token: text('token').notNull().unique(),
-  createdAt: integer('createdAt').notNull(),
-  updatedAt: integer('updatedAt').notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
   ipAddress: text('ipAddress'),
   userAgent: text('userAgent'),
   userId: text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
@@ -108,21 +123,21 @@ export const account = sqliteTable('account', {
   accessToken: text('accessToken'),
   refreshToken: text('refreshToken'),
   idToken: text('idToken'),
-  accessTokenExpiresAt: integer('accessTokenExpiresAt'),
-  refreshTokenExpiresAt: integer('refreshTokenExpiresAt'),
+  accessTokenExpiresAt: integer('accessTokenExpiresAt', { mode: 'timestamp' }),
+  refreshTokenExpiresAt: integer('refreshTokenExpiresAt', { mode: 'timestamp' }),
   scope: text('scope'),
   password: text('password'),
-  createdAt: integer('createdAt').notNull(),
-  updatedAt: integer('updatedAt').notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
 })
 
 export const verification = sqliteTable('verification', {
   id: text('id').primaryKey(),
   identifier: text('identifier').notNull(),
   value: text('value').notNull(),
-  expiresAt: integer('expiresAt').notNull(),
-  createdAt: integer('createdAt'),
-  updatedAt: integer('updatedAt'),
+  expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }),
 })
 
 // ─── MCP auth and history tables ─────────────────────────────────────────────
@@ -190,19 +205,33 @@ export const toolHistoryRelations = relations(toolHistory, ({ one }) => ({
   user: one(user, { fields: [toolHistory.userId], references: [user.id] }),
 }))
 
-export const methodsRelations = relations(methods, ({ many }) => ({
-  parameters: many(methodParameters),
+export const toolsRelations = relations(tools, ({ one, many }) => ({
+  parameters: many(toolParameters),
+  school: one(schools, { fields: [tools.schoolId], references: [schools.id] }),
+  toolCategories: many(toolCategories),
 }))
 
-export const methodParametersRelations = relations(methodParameters, ({ one }) => ({
-  method: one(methods, { fields: [methodParameters.methodId], references: [methods.id] }),
+export const toolParametersRelations = relations(toolParameters, ({ one }) => ({
+  tool: one(tools, { fields: [toolParameters.toolId], references: [tools.id] }),
+}))
+
+export const schoolsRelations = relations(schools, ({ many }) => ({
+  tools: many(tools),
+}))
+
+export const categoriesRelations = relations(categories, ({ many }) => ({
+  toolCategories: many(toolCategories),
+}))
+
+export const toolCategoriesRelations = relations(toolCategories, ({ one }) => ({
+  tool: one(tools, { fields: [toolCategories.toolId], references: [tools.id] }),
+  category: one(categories, { fields: [toolCategories.categoryId], references: [categories.id] }),
 }))
 
 // ─── Inferred types ───────────────────────────────────────────────────────────
 
-export type Method = typeof methods.$inferSelect
-export type MethodParameter = typeof methodParameters.$inferSelect
 export type Tool = typeof tools.$inferSelect
+export type ToolParameter = typeof toolParameters.$inferSelect
 export type AdminSession = typeof adminSessions.$inferSelect
 export type McpSession = typeof mcpSessions.$inferSelect
 export type ToolInvocation = typeof toolInvocations.$inferSelect
@@ -211,3 +240,6 @@ export type Session = typeof session.$inferSelect
 export type McpAuthCode = typeof mcpAuthCodes.$inferSelect
 export type McpToken = typeof mcpTokens.$inferSelect
 export type ToolHistory = typeof toolHistory.$inferSelect
+export type School = typeof schools.$inferSelect
+export type Category = typeof categories.$inferSelect
+export type ToolCategory = typeof toolCategories.$inferSelect

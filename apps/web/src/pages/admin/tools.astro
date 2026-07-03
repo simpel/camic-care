@@ -1,14 +1,33 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
-import { ToolManagementSection } from '@/components/admin/ToolManagementSection'
+import { ToolManagementSection, type Tool } from '@/components/admin/ToolManagementSection'
+
+const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+let initialTools: Tool[] = []
+try {
+  const res = await fetch(`${API_BASE}/api/admin/tools?includeInternal=true`, { headers: { cookie } })
+  if (res.ok) {
+    const result = await res.json()
+    initialTools = (result.tools ?? result).map((m: Record<string, unknown>) => ({
+      id: m.id,
+      name: m.name,
+      description: (m.headline ?? m.concept ?? m.description ?? '') as string,
+      category: (m.schoolName as string | undefined) ?? undefined,
+      enabled: m.enabled as number | null,
+      internal: m.internal === true,
+    }))
+  }
+} catch {}
 ---
 
 <Base title="Admin Tools">
   <DashboardLayout client:load>
     <div class="space-y-6">
       <h1 class="text-3xl font-bold text-slate-900">Tool Management</h1>
-      <ToolManagementSection client:load />
+      <ToolManagementSection initialTools={initialTools} client:load />
     </div>
   </DashboardLayout>
 </Base>

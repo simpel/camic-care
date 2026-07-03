@@ -1,73 +1,141 @@
-import { Hono } from "hono";
-import { eq } from "drizzle-orm";
-import { registry } from "../tools/registry.js";
-import { identityMiddleware } from "../middleware/identity.js";
-import { saveToolHistory } from "../db/history.js";
-import { getDb, methods } from "@therapy/db";
-import { renderTemplate } from "../lib/template.js";
+import { Hono } from 'hono'
+import { eq } from 'drizzle-orm'
+import { getDb, tools, toolParameters } from '@therapy/db'
+import { registry } from '../tools/registry.js'
+import { identityMiddleware } from '../middleware/identity.js'
+import { saveToolHistory } from '../db/history.js'
+import { renderTemplate } from '../lib/template.js'
+import type { ToolParameter } from '@therapy/db'
 
-type Bindings = { DB?: D1Database };
-type Variables = { identity: import("../middleware/identity.js").Identity | null };
+type Bindings = { DB?: D1Database }
+type Variables = { identity: import('../middleware/identity.js').Identity | null }
 
-export const toolsRouter = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+export const toolsRouter = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 
-toolsRouter.get("/", (c) => {
-  const onlyPublic = c.req.query("public") === "true";
-  const tools = onlyPublic ? registry.listPublic() : registry.list();
-  return c.json({ tools });
-});
+function parseJsonField(val: string | null | undefined): string[] {
+  if (!val) return []
+  try { return JSON.parse(val) as string[] } catch { return [] }
+}
 
-toolsRouter.get("/:id", (c) => {
-  const id = c.req.param("id");
-  const tool = registry.get(id);
-  if (!tool) {
-    return c.json({ error: `Tool "${id}" not found` }, 404);
+function parseTool(row: typeof tools.$inferSelect) {
+  return {
+    ...row,
+    whenToUse: parseJsonField(row.whenToUse),
+    useCases: parseJsonField(row.useCases),
+    examplePrompts: parseJsonField(row.examplePrompts),
   }
-  return c.json(tool.definition);
-});
+}
 
-toolsRouter.post("/:id/invoke", identityMiddleware(), async (c) => {
-  const id = c.req.param("id");
-  const body = await c.req.json<{ args?: Record<string, unknown> }>();
-  const identity = c.get("identity");
+async function withParams(db: ReturnType<typeof getDb>, id: string) {
+  const [row] = await db.select().from(tools).where(eq(tools.id, id))
+  if (!row) return null
+  const params = await db
+    .select()
+    .from(toolParameters)
+    .where(eq(toolParameters.toolId, id))
+    .orderBy(toolParameters.sortOrder)
+  return { ...parseTool(row), parameters: params }
+}
 
-  // 1. Try in-memory registry first (existing TypeScript tools)
-  const registryTool = registry.get(id);
-  if (registryTool) {
-    const env: Record<string, unknown> = {};
-    if (c.env.DB) env["DB"] = c.env.DB;
-    if (identity) env["identity"] = identity;
+function validateArgs(params: ToolParameter[], args: Record<string, unknown>): string[] {
+  return params.filter((p) => p.required && !(p.name in args)).map((p) => p.name)
+}
 
-    const result = await registry.invoke(id, { args: body.args ?? {}, env });
+toolsRouter.get('/', async (c) => {
+  if (!c.env.DB) {
+    return c.json({ tools: [] })
+  }
 
-    if (result.success && identity && c.env.DB) {
-      await saveToolHistory(c.env.DB, identity, id, body.args ?? {}, result.data);
+  const db = getDb(c.env.DB)
+  const dbRows = await db
+    .select()
+    .from(tools)
+    .where(eq(tools.enabled, 1))
+    .all()
+
+  const publicRows = dbRows.filter((r) => r.public !== 0)
+  return c.json({ tools: publicRows.map((r) => parseTool(r)) })
+})
+
+toolsRouter.get('/:id', async (c) => {
+  if (!c.env.DB) {
+    return c.json({ error: 'Tool not found' }, 404)
+  }
+
+  const db = getDb(c.env.DB)
+  const tool = await withParams(db, c.req.param('id'))
+  if (!tool) return c.json({ error: 'Tool not found' }, 404)
+  if (tool.public === 0) return c.json({ error: 'Tool not found' }, 404)
+  return c.json(tool)
+})
+
+toolsRouter.post('/:id/invoke', identityMiddleware(), async (c) => {
+  const id = c.req.param('id')
+  const body = await c.req.json<{ args?: Record<string, unknown> }>()
+  const identity = c.get('identity')
+  const args = body.args ?? {}
+
+  // Try TypeScript handler first
+  const handler = registry.getHandler(id)
+  if (handler) {
+    const env: Record<string, unknown> = {}
+    if (c.env.DB) env['DB'] = c.env.DB
+    if (identity) env['identity'] = identity
+
+    // Validate against DB params if available
+    if (c.env.DB) {
+      const db = getDb(c.env.DB)
+      const params = await db
+        .select()
+        .from(toolParameters)
+        .where(eq(toolParameters.toolId, id))
+        .all()
+      if (params.length > 0) {
+        const missing = validateArgs(params, args)
+        if (missing.length > 0) {
+          return c.json({ toolId: id, success: false, data: null, error: `Missing required parameters: ${missing.join(', ')}` }, 400)
+        }
+      }
     }
 
-    const status = result.success ? 200 : 400;
-    return c.json(result, status);
+    const result = await registry.invoke(id, { args, env })
+
+    if (result.success && identity && c.env.DB) {
+      await saveToolHistory(c.env.DB, identity, id, args, result.data)
+    }
+
+    return c.json(result, result.success ? 200 : 400)
   }
 
-  // 2. Fall through to DB-driven method with a guide template
+  // Fall through to DB-driven tool with a prompt template
   if (!c.env.DB) {
-    return c.json({ error: `Tool "${id}" not found` }, 404);
+    return c.json({ error: `Tool "${id}" not found` }, 404)
   }
 
-  const db = getDb(c.env.DB);
-  const method = await db.select().from(methods).where(eq(methods.id, id)).get();
+  const db = getDb(c.env.DB)
+  const [toolRow] = await db.select().from(tools).where(eq(tools.id, id))
 
-  if (!method || !method.guide || method.enabled === 0) {
-    return c.json({ error: `Tool "${id}" not found` }, 404);
+  if (!toolRow || !toolRow.prompt || toolRow.enabled === 0) {
+    return c.json({ error: `Tool "${id}" not found` }, 404)
   }
 
-  const args = (body.args ?? {}) as Record<string, unknown>;
-  const guide = renderTemplate(method.guide, args);
+  const params = await db
+    .select()
+    .from(toolParameters)
+    .where(eq(toolParameters.toolId, id))
+    .all()
 
-  const result = { toolId: id, success: true, data: { guide } };
+  const missing = validateArgs(params, args)
+  if (missing.length > 0) {
+    return c.json({ toolId: id, success: false, data: null, error: `Missing required parameters: ${missing.join(', ')}` }, 400)
+  }
+
+  const prompt = renderTemplate(toolRow.prompt, args)
+  const result = { toolId: id, success: true, data: { prompt } }
 
   if (identity && c.env.DB) {
-    await saveToolHistory(c.env.DB, identity, id, args, { guide });
+    await saveToolHistory(c.env.DB, identity, id, args, { prompt })
   }
 
-  return c.json(result, 200);
-});
+  return c.json(result, 200)
+})

@@ -1,37 +1,17 @@
-import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
-interface OverviewData {
+export interface OverviewData {
   totalSessions: number
   activeSessions: number
   totalInvocations: number
   topTools: Array<{ tool_id: string; count: number }>
 }
 
-export function OverviewCards() {
-  const [data, setData] = useState<OverviewData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+interface Props {
+  data: OverviewData
+}
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await fetch('/api/admin/analytics/overview')
-        const result = await response.json()
-        setData(result)
-      } catch (error) {
-        console.error('Failed to fetch overview data:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchData()
-  }, [])
-
-  if (isLoading) {
-    return <div className='text-center text-slate-500'>Loading overview...</div>
-  }
-
+export function OverviewCards({ data }: Props) {
   if (!data) {
     return <div className='text-center text-slate-500'>Failed to load overview data</div>
   }

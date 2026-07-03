@@ -28,7 +28,7 @@ mcpAuthRouter.post('/code', async (c) => {
       .select({ userId: session.userId })
       .from(session)
       .innerJoin(user, eq(session.userId, user.id))
-      .where(and(eq(session.token, body.sessionToken), gt(session.expiresAt, Date.now())))
+      .where(and(eq(session.token, body.sessionToken), gt(session.expiresAt, new Date())))
       .limit(1)
 
     if (!row) {

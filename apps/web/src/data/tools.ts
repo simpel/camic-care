@@ -231,7 +231,6 @@ export const tools: Tool[] = [
 export type Step = {
   title: string
   body: string
-  showUrl?: boolean
 }
 
 export type Provider = {
@@ -269,8 +268,7 @@ export const providers: Provider[] = [
       },
       {
         title: "Paste the server URL",
-        body: "Copy the URL below and paste it into the server URL field.",
-        showUrl: true,
+        body: "Copy the URL above and paste it into the server URL field.",
       },
       {
         title: "Save and enable",
@@ -297,8 +295,7 @@ export const providers: Provider[] = [
       },
       {
         title: "Create an app",
-        body: "Click Create app and paste the server URL below into the server URL field.",
-        showUrl: true,
+        body: "Click Create app and paste the server URL above into the server URL field.",
       },
       {
         title: "Activate in a chat",
@@ -329,8 +326,7 @@ export const providers: Provider[] = [
       },
       {
         title: "Paste the server URL",
-        body: "Give the connection a name and paste the URL below into the server URL field.",
-        showUrl: true,
+        body: "Give the connection a name and paste the URL above into the server URL field.",
       },
       {
         title: "Click Create",

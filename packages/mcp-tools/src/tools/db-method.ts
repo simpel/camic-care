@@ -86,7 +86,7 @@ export function registerDbMethodTool(
 
     const result = (await response.json()) as {
       success: boolean;
-      data: { guide: string } | null;
+      data: { prompt: string } | null;
       error?: string;
     };
 
@@ -103,7 +103,7 @@ export function registerDbMethodTool(
     }
 
     return {
-      content: [{ type: "text", text: result.data.guide }],
+      content: [{ type: "text", text: result.data.prompt }],
     };
   });
 }

@@ -44,3 +44,4 @@ packages/*/dist/
 
 # Wrangler (Cloudflare Workers)
 **/.wrangler/
+**/.dev.vars

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { actions } from 'astro:actions'
 import { Trash2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-export interface MethodParam {
+export interface ToolParam {
   id?: number
   name: string
   label: string
@@ -31,12 +32,12 @@ export interface MethodParam {
 }
 
 interface ParameterTableProps {
-  methodId: string
-  params: MethodParam[]
-  onChange: (params: MethodParam[]) => void
+  toolId: string
+  params: ToolParam[]
+  onChange: (params: ToolParam[]) => void
 }
 
-const emptyRow = (): Omit<MethodParam, 'id'> => ({
+const emptyRow = (): Omit<ToolParam, 'id'> => ({
   name: '',
   label: '',
   type: 'string',
@@ -46,43 +47,37 @@ const emptyRow = (): Omit<MethodParam, 'id'> => ({
   sortOrder: 0,
 })
 
-export function ParameterTable({ methodId, params, onChange }: ParameterTableProps) {
+export function ParameterTable({ toolId, params, onChange }: ParameterTableProps) {
   const [adding, setAdding] = useState(false)
   const [newRow, setNewRow] = useState(emptyRow())
   const [saving, setSaving] = useState(false)
 
-  const handleDelete = async (param: MethodParam) => {
+  const handleDelete = async (param: ToolParam) => {
     if (!param.id) {
       onChange(params.filter((p) => p !== param))
       return
     }
     if (!confirm(`Delete parameter "${param.name}"?`)) return
-    const res = await fetch(`/api/admin/methods/${methodId}/parameters/${param.id}`, {
-      method: 'DELETE',
-    })
-    if (res.ok) onChange(params.filter((p) => p.id !== param.id))
+    const { error } = await actions.parameters.remove({ toolId, paramId: param.id })
+    if (!error) onChange(params.filter((p) => p.id !== param.id))
   }
 
   const handleAdd = async () => {
     if (!newRow.name || !newRow.label) return
     setSaving(true)
     try {
-      const res = await fetch(`/api/admin/methods/${methodId}/parameters`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newRow.name,
-          label: newRow.label,
-          type: newRow.type,
-          description: newRow.description,
-          required: newRow.required === 1,
-          placeholder: newRow.placeholder,
-          sortOrder: params.length,
-        }),
+      const { data, error } = await actions.parameters.add({
+        toolId,
+        name: newRow.name,
+        label: newRow.label,
+        type: newRow.type as 'string' | 'number' | 'boolean',
+        description: newRow.description,
+        required: newRow.required === 1,
+        placeholder: newRow.placeholder,
+        sortOrder: params.length,
       })
-      if (res.ok) {
-        const created = await res.json() as MethodParam
-        onChange([...params, created])
+      if (!error && data) {
+        onChange([...params, data as ToolParam])
         setAdding(false)
         setNewRow(emptyRow())
       }
@@ -152,7 +147,7 @@ export function ParameterTable({ methodId, params, onChange }: ParameterTablePro
               <TableCell>
                 <Select
                   value={newRow.type}
-                  onValueChange={(v) => setNewRow((p) => ({ ...p, type: v }))}
+                  onValueChange={(v) => setNewRow((p) => ({ ...p, type: v ?? p.type }))}
                 >
                   <SelectTrigger className='h-7 text-xs'>
                     <SelectValue />
