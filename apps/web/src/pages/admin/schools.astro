@@ -1,9 +1,10 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { AuthenticatedLayout } from '@/components/authenticated-layout'
 import { SchoolManagementSection, type School } from '@/components/admin/SchoolManagementSection'
 import { getApiBase } from '@/lib/api-base'
 
+const user = Astro.locals.user!
 const API_BASE = getApiBase(Astro.locals)
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
@@ -18,10 +19,10 @@ try {
 ---
 
 <Base title="Admin Schools">
-  <DashboardLayout client:load>
+  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} client:load>
     <div class="space-y-6">
       <h1 class="text-3xl font-bold text-slate-900">Therapeutic Schools</h1>
       <SchoolManagementSection initialSchools={initialSchools} client:load />
     </div>
-  </DashboardLayout>
+  </AuthenticatedLayout>
 </Base>

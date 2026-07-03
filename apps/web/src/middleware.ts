@@ -18,14 +18,21 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 
   const path = ctx.url.pathname
   const isAdmin = path.startsWith('/admin')
-  const isMe = path.startsWith('/me')
-
-  if (!isAdmin && !isMe) return next()
+  const isProtected = isAdmin || path === '/home' || path === '/history' || path === '/onboarding'
+  if (!isProtected) return next()
 
   const cookie = ctx.request.headers.get('cookie') ?? ''
   const data = await getSession(cookie, getApiBase())
 
   if (!data?.user) return ctx.redirect('/login')
+
+  if (path === '/onboarding') {
+    if (data.user.name) return ctx.redirect('/home')
+    ctx.locals.user = data.user
+    ctx.locals.session = data.session
+    return next()
+  }
+
   if (!data.user.name) return ctx.redirect('/onboarding')
 
   if (isAdmin && data.user.role !== 'admin') return ctx.redirect('/not-authorized')

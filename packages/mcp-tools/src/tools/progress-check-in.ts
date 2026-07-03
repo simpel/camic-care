@@ -47,6 +47,12 @@ export function registerProgressCheckInTool(
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          return {
+            content: [{ type: "text", text: "Authentication required. Please authenticate with the Therapy MCP server to use this tool." }],
+            isError: true,
+          };
+        }
         return {
           content: [{ type: "text", text: `Error: ${await response.text()}` }],
           isError: true,

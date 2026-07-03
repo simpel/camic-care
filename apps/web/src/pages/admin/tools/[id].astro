@@ -1,9 +1,10 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { AuthenticatedLayout } from '@/components/authenticated-layout'
 import { ToolEditor } from '@/components/admin/ToolEditor'
 import { getApiBase } from '@/lib/api-base'
 
+const user = Astro.locals.user!
 const API_BASE = getApiBase(Astro.locals)
 const cookie = Astro.request.headers.get('cookie') ?? ''
 const id = Astro.params.id!
@@ -13,7 +14,7 @@ const initialTool = res.ok ? await res.json() : undefined
 ---
 
 <Base title="Edit Tool">
-  <DashboardLayout client:load>
+  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} client:load>
     <ToolEditor toolId={id} initialTool={initialTool} client:load />
-  </DashboardLayout>
+  </AuthenticatedLayout>
 </Base>

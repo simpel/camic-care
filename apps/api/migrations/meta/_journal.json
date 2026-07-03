@@ -15,6 +15,13 @@
       "when": 1751700000000,
       "tag": "0002_mcp_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1751800000000,
+      "tag": "0003_anonymous_plugin",
+      "breakpoints": true
     }
   ]
 }

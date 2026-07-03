@@ -24,7 +24,7 @@ export const server = {
         const res = await fetch(`${API()}/api/auth/sign-in/magic-link`, {
           method: 'POST',
           headers: forwardHeaders(ctx),
-          body: JSON.stringify({ email, callbackURL: `${webBase}/me` }),
+          body: JSON.stringify({ email, callbackURL: `${webBase}/home` }),
         })
         if (!res.ok) throw new Error(await res.text())
       },

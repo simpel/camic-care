@@ -99,6 +99,7 @@ export const user = sqliteTable('user', {
   createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
   updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
   role: text('role').notNull().default('user'),
+  isAnonymous: integer('isAnonymous', { mode: 'boolean' }).default(false),
   banned: integer('banned', { mode: 'boolean' }).default(false),
   banReason: text('banReason'),
   banExpires: integer('banExpires', { mode: 'timestamp' }),
@@ -181,25 +182,7 @@ export const oauthConsent = sqliteTable('oauthConsent', {
   updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
 })
 
-// ─── MCP auth and history tables ─────────────────────────────────────────────
-
-export const mcpAuthCodes = sqliteTable('mcp_auth_codes', {
-  code: text('code').primaryKey(),
-  type: text('type').notNull(),
-  userId: text('user_id'),
-  anonymousId: text('anonymous_id'),
-  redirectUri: text('redirect_uri').notNull(),
-  expiresAt: text('expires_at').notNull(),
-})
-
-export const mcpTokens = sqliteTable('mcp_tokens', {
-  token: text('token').primaryKey(),
-  type: text('type').notNull(),
-  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
-  anonymousId: text('anonymous_id'),
-  createdAt: text('created_at').notNull().default(sql`datetime('now')`),
-  expiresAt: text('expires_at'),
-})
+// ─── Tool history ─────────────────────────────────────────────────────────────
 
 export const toolHistory = sqliteTable('tool_history', {
   id: text('id').primaryKey(),
@@ -230,16 +213,11 @@ export const checkInsRelations = relations(checkIns, ({ one }) => ({
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
-  mcpTokens: many(mcpTokens),
   toolHistory: many(toolHistory),
 }))
 
 export const sessionRelations = relations(session, ({ one }) => ({
   user: one(user, { fields: [session.userId], references: [user.id] }),
-}))
-
-export const mcpTokensRelations = relations(mcpTokens, ({ one }) => ({
-  user: one(user, { fields: [mcpTokens.userId], references: [user.id] }),
 }))
 
 export const toolHistoryRelations = relations(toolHistory, ({ one }) => ({
@@ -281,8 +259,6 @@ export type Session = typeof session.$inferSelect
 export type OauthApplication = typeof oauthApplication.$inferSelect
 export type OauthAccessToken = typeof oauthAccessToken.$inferSelect
 export type OauthConsent = typeof oauthConsent.$inferSelect
-export type McpAuthCode = typeof mcpAuthCodes.$inferSelect
-export type McpToken = typeof mcpTokens.$inferSelect
 export type ToolHistory = typeof toolHistory.$inferSelect
 export type School = typeof schools.$inferSelect
 export type Category = typeof categories.$inferSelect

@@ -1,26 +1,27 @@
 import { Hono } from 'hono'
-import { count, countDistinct, max, sql, desc, eq, gt } from 'drizzle-orm'
-import { getDb } from '@therapy/db'
-import { mcpSessions, toolInvocations } from '@therapy/db'
+import { count, countDistinct, max, min, sql, desc, gt } from 'drizzle-orm'
+import { getDb, toolHistory, tools, schools } from '@therapy/db'
 
 type Bindings = { DB: D1Database }
 const router = new Hono<{ Bindings: Bindings }>()
+
+const identity = sql<string>`COALESCE(${toolHistory.userId}, ${toolHistory.anonymousId})`
 
 router.get('/overview', async (c) => {
   try {
     const db = getDb(c.env.DB)
 
-    const [totalRow] = await db.select({ count: countDistinct(mcpSessions.id) }).from(mcpSessions)
+    const [totalRow] = await db.select({ count: countDistinct(identity) }).from(toolHistory)
     const [activeRow] = await db
-      .select({ count: countDistinct(mcpSessions.id) })
-      .from(mcpSessions)
-      .where(gt(mcpSessions.expiresAt, sql`datetime('now')`))
-    const [invocRow] = await db.select({ count: count() }).from(toolInvocations)
+      .select({ count: countDistinct(identity) })
+      .from(toolHistory)
+      .where(gt(toolHistory.invokedAt, sql`datetime('now', '-30 days')`))
+    const [invocRow] = await db.select({ count: count() }).from(toolHistory)
     const topTools = await db
-      .select({ toolId: toolInvocations.toolId, count: count() })
-      .from(toolInvocations)
-      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-30 days')`))
-      .groupBy(toolInvocations.toolId)
+      .select({ toolId: toolHistory.toolId, count: count() })
+      .from(toolHistory)
+      .where(gt(toolHistory.invokedAt, sql`datetime('now', '-30 days')`))
+      .groupBy(toolHistory.toolId)
       .orderBy(desc(count()))
       .limit(5)
 
@@ -45,19 +46,20 @@ router.get('/sessions', async (c) => {
 
     const sessions = await db
       .select({
-        id: mcpSessions.id,
-        createdAt: mcpSessions.createdAt,
-        expiresAt: mcpSessions.expiresAt,
-        toolCount: count(toolInvocations.id),
+        id: identity,
+        createdAt: min(toolHistory.invokedAt),
+        expiresAt: max(toolHistory.invokedAt),
+        toolCount: count(),
       })
-      .from(mcpSessions)
-      .leftJoin(toolInvocations, eq(toolInvocations.sessionId, mcpSessions.id))
-      .groupBy(mcpSessions.id)
-      .orderBy(desc(mcpSessions.createdAt))
+      .from(toolHistory)
+      .groupBy(identity)
+      .orderBy(desc(max(toolHistory.invokedAt)))
       .limit(limit)
       .offset(offset)
 
-    const [totalRow] = await db.select({ count: count() }).from(mcpSessions)
+    const [totalRow] = await db
+      .select({ count: countDistinct(identity) })
+      .from(toolHistory)
 
     return c.json({
       sessions,
@@ -78,14 +80,16 @@ router.get('/invocations', async (c) => {
 
     const invocations = await db
       .select({
-        toolId: toolInvocations.toolId,
-        school: toolInvocations.school,
+        tool_id: toolHistory.toolId,
+        school: schools.name,
         count: count(),
-        lastUsed: max(toolInvocations.invokedAt),
+        lastUsed: max(toolHistory.invokedAt),
       })
-      .from(toolInvocations)
-      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
-      .groupBy(toolInvocations.toolId, toolInvocations.school)
+      .from(toolHistory)
+      .leftJoin(tools, sql`${tools.id} = ${toolHistory.toolId}`)
+      .leftJoin(schools, sql`${schools.id} = ${tools.schoolId}`)
+      .where(gt(toolHistory.invokedAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
+      .groupBy(toolHistory.toolId, schools.name)
       .orderBy(desc(count()))
 
     return c.json({ invocations, days })
@@ -102,13 +106,13 @@ router.get('/daily', async (c) => {
 
     const daily = await db
       .select({
-        date: sql<string>`DATE(${mcpSessions.createdAt})`,
-        sessions: countDistinct(mcpSessions.id),
+        date: sql<string>`DATE(${toolHistory.invokedAt})`,
+        sessions: count(),
       })
-      .from(mcpSessions)
-      .where(gt(mcpSessions.createdAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
-      .groupBy(sql`DATE(${mcpSessions.createdAt})`)
-      .orderBy(sql`DATE(${mcpSessions.createdAt})`)
+      .from(toolHistory)
+      .where(gt(toolHistory.invokedAt, sql`datetime('now', '-${sql.raw(String(days))} days')`))
+      .groupBy(sql`DATE(${toolHistory.invokedAt})`)
+      .orderBy(sql`DATE(${toolHistory.invokedAt})`)
 
     return c.json({ daily, days })
   } catch (error) {
@@ -121,14 +125,19 @@ router.get('/schools', async (c) => {
   try {
     const db = getDb(c.env.DB)
 
-    const schools = await db
-      .select({ school: toolInvocations.school, count: count() })
-      .from(toolInvocations)
-      .where(gt(toolInvocations.invokedAt, sql`datetime('now', '-30 days')`))
-      .groupBy(toolInvocations.school)
+    const schoolsData = await db
+      .select({
+        school: sql<string>`COALESCE(${schools.name}, 'Unknown')`,
+        count: count(),
+      })
+      .from(toolHistory)
+      .leftJoin(tools, sql`${tools.id} = ${toolHistory.toolId}`)
+      .leftJoin(schools, sql`${schools.id} = ${tools.schoolId}`)
+      .where(gt(toolHistory.invokedAt, sql`datetime('now', '-30 days')`))
+      .groupBy(sql`COALESCE(${schools.name}, 'Unknown')`)
       .orderBy(desc(count()))
 
-    return c.json({ schools })
+    return c.json({ schools: schoolsData })
   } catch (error) {
     console.error('Error fetching schools data:', error)
     return c.json({ error: 'Failed to fetch schools data' }, 500)

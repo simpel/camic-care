@@ -73,6 +73,12 @@ toolsRouter.post('/:id/invoke', identityMiddleware(), async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ args?: Record<string, unknown> }>()
   const identity = c.get('identity')
+  if (identity?.type !== 'user') {
+    return c.json(
+      { error: 'Authentication required. Please connect your account via the MCP OAuth flow.' },
+      401
+    )
+  }
   const args = body.args ?? {}
 
   // Try TypeScript handler first

@@ -43,39 +43,21 @@ app.get("/authorize", (c) => {
   return c.redirect(`${apiBase}/api/auth/mcp/authorize?${params.toString()}`);
 });
 
-// Token multiplexer: try anonymous exchange first, then better-auth user exchange.
+// Forward all token exchanges to better-auth's mcp() token endpoint.
+// All tokens (user and anonymous) are now issued by better-auth.
 app.post("/token", async (c) => {
   const apiBase = c.env.API_BASE_URL ?? "http://localhost:8787";
 
   const rawBody = await c.req.text();
   const contentType = c.req.header("Content-Type") ?? "application/json";
 
-  const forwardHeaders = { "Content-Type": contentType };
-
-  // Attempt anonymous code exchange
-  const anonRes = await fetch(`${apiBase}/auth/mcp/token`, {
+  const res = await fetch(`${apiBase}/api/auth/mcp/token`, {
     method: "POST",
-    headers: forwardHeaders,
+    headers: { "Content-Type": contentType },
     body: rawBody,
   });
 
-  const anonData = await anonRes.json() as Record<string, unknown>;
-
-  if (anonRes.ok) {
-    return c.json(anonData);
-  }
-
-  // If the anonymous endpoint says the code doesn't exist, try better-auth
-  if (anonData?.error === "Invalid or expired code") {
-    const userRes = await fetch(`${apiBase}/api/auth/mcp/token`, {
-      method: "POST",
-      headers: forwardHeaders,
-      body: rawBody,
-    });
-    return c.json(await userRes.json(), userRes.status as 200 | 400 | 401);
-  }
-
-  return c.json(anonData, anonRes.status as 200 | 400 | 401);
+  return c.json(await res.json(), res.status as 200 | 400 | 401);
 });
 
 // MCP protocol endpoint — pass the Bearer token to all API tool calls.

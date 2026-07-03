@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth'
-import { admin, magicLink, mcp } from 'better-auth/plugins'
+import { admin, anonymous, magicLink, mcp } from 'better-auth/plugins'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { getDb } from '@therapy/db'
 import { user, session, account, verification, oauthApplication, oauthAccessToken, oauthConsent } from '@therapy/db'
@@ -28,6 +28,7 @@ export function createAuth(env: Env, baseURL: string) {
     plugins: [
       mcp({ loginPage: '/connect' }),
       admin(),
+      anonymous(),
       magicLink({
         sendMagicLink: async ({ email: to, url }) => {
           await email.sendMagicLink(to, url)

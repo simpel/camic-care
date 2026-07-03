@@ -12,7 +12,6 @@ import toolsAdminRouter from "./routes/admin/tools.js";
 import analyticsRouter from "./routes/admin/analytics.js";
 import schoolsAdminRouter from "./routes/admin/schools.js";
 import categoriesAdminRouter from "./routes/admin/categories.js";
-import mcpAuthRouter from "./routes/mcp-auth.js";
 import historyRouter from "./routes/history.js";
 import meRouter from "./routes/me.js";
 import { authGuard } from "./middleware/authGuard.js";
@@ -35,7 +34,6 @@ app.route("/openapi.json", openapiRouter);
 app.route("/tools", toolsRouter);
 app.route("/history", historyRouter);
 app.route("/api/me", meRouter);
-app.route("/auth/mcp", mcpAuthRouter);
 app.on(["GET", "POST"], ["/auth/*", "/api/auth/*"], (c) => {
   const baseURL = new URL(c.req.url).origin;
   return createAuth(c.env, baseURL).handler(c.req.raw);

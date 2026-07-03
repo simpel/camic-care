@@ -5,19 +5,20 @@ import { providers, tools } from "@/data/tools"
 import { env } from "cloudflare:workers"
 import { getApiBase } from "@/lib/api-base"
 
-const cookie = Astro.request.headers.get("cookie") ?? ""
-try {
-  const res = await fetch(`${getApiBase(Astro.locals)}/api/auth/get-session`, { headers: { cookie } })
-  if (res.ok) {
-    const data = await res.json()
-    if (data?.user?.name) return Astro.redirect("/me")
-  }
-} catch {}
-
 const mcpUrl = env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
 const publicTools = tools.filter((t) => t.public !== false)
+
+let isLoggedIn = false
+try {
+  const cookie = Astro.request.headers.get("cookie") ?? ""
+  const res = await fetch(`${getApiBase()}/api/auth/get-session`, { headers: { cookie } })
+  if (res.ok) {
+    const data = await res.json()
+    isLoggedIn = !!data?.user?.name
+  }
+} catch {}
 ---
 
 <Base title="therapy">
-  <HeroFull client:load tools={publicTools} providers={providers} mcpUrl={mcpUrl} />
+  <HeroFull client:load tools={publicTools} providers={providers} mcpUrl={mcpUrl} isLoggedIn={isLoggedIn} />
 </Base>

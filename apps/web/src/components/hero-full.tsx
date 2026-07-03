@@ -132,7 +132,7 @@ function HorizontalRow({
 	const resume = () => tweenRef.current?.resume()
 
 	return (
-		<div className="overflow-hidden" onMouseEnter={pause} onMouseLeave={resume}>
+		<div className="overflow-hidden" onMouseEnter={pause} onMouseLeave={resume} onTouchStart={resume}>
 			<div ref={wrapRef} className="flex gap-3 w-max">
 				{doubled.map((tool, i) => (
 					<div key={`${tool.id}-${i}`} className="w-64 shrink-0">
@@ -195,9 +195,10 @@ export interface HeroFullProps {
 	tools: Tool[]
 	providers: Provider[]
 	mcpUrl: string
+	isLoggedIn?: boolean
 }
 
-export function HeroFull({ tools, providers, mcpUrl }: HeroFullProps) {
+export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps) {
 	const [activeProvider, setActiveProvider] = useState<Provider | null>(null)
 	const [sheetOpen, setSheetOpen] = useState(false)
 	const [genericOpen, setGenericOpen] = useState(false)
@@ -213,7 +214,7 @@ export function HeroFull({ tools, providers, mcpUrl }: HeroFullProps) {
 	return (
 		<>
 			<div
-				className="flex flex-col md:grid md:grid-cols-6 md:h-screen md:overflow-hidden"
+				className="flex flex-col min-h-screen md:grid md:grid-cols-6 md:h-screen md:overflow-hidden"
 				style={{
 					backgroundImage: "url('/header.png')",
 					backgroundSize: "cover",
@@ -221,9 +222,9 @@ export function HeroFull({ tools, providers, mcpUrl }: HeroFullProps) {
 				}}
 			>
 				{/* Left — 3 cols */}
-				<div className="md:col-span-3 flex flex-col p-10 lg:p-16">
+				<div className="md:col-span-3 flex flex-col flex-1 md:flex-none p-10 lg:p-16">
 
-					<div className="relative z-10 flex flex-col h-full">
+					<div className="relative z-10 flex flex-col flex-1">
 						<p className="text-[11px] uppercase tracking-widest text-muted-foreground">
 							therapy
 						</p>
@@ -237,7 +238,7 @@ export function HeroFull({ tools, providers, mcpUrl }: HeroFullProps) {
 								more. Connect once — available in every conversation.
 							</p>
 
-							<div className="flex flex-col gap-2 self-start">
+							<div className="flex flex-col gap-2 md:self-start">
 								{providers.map((p) => {
 									const Icon = PROVIDER_ICONS[p.id]
 									const comingSoon = p.id !== "claude"
@@ -271,13 +272,24 @@ export function HeroFull({ tools, providers, mcpUrl }: HeroFullProps) {
 						</div>
 
 						<p className="text-xs text-muted-foreground relative z-10">
-							<a
-								href="/signup"
-								className="underline underline-offset-2 hover:text-foreground transition-colors"
-							>
-								Sign up
-							</a>{" "}
-							to track sessions
+							{isLoggedIn ? (
+								<a
+									href="/home"
+									className="underline underline-offset-2 hover:text-foreground transition-colors"
+								>
+									Go to your dashboard
+								</a>
+							) : (
+								<>
+									<a
+										href="/signup"
+										className="underline underline-offset-2 hover:text-foreground transition-colors"
+									>
+										Sign up
+									</a>{" "}
+									to track sessions
+								</>
+							)}
 						</p>
 					</div>
 				</div>

@@ -105,21 +105,20 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
     btn.textContent = "Connecting..."
 
     try {
-      const anonymousId = crypto.randomUUID()
-
-      const res = await fetch(`${apiBase}/auth/mcp/code`, {
+      // Create an anonymous better-auth user + session
+      const res = await fetch(`${apiBase}/api/auth/sign-in/anonymous`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "anonymous", anonymousId, redirectUri }),
+        credentials: "include",
+        body: JSON.stringify({}),
       })
 
       if (!res.ok) throw new Error(await res.text())
 
-      const { code } = await res.json()
-      const callbackUrl = new URL(redirectUri)
-      callbackUrl.searchParams.set("code", code)
-      if (state) callbackUrl.searchParams.set("state", state)
-      window.location.href = callbackUrl.toString()
+      // Redirect to the better-auth OAuth authorize endpoint — session cookie
+      // is now set, so better-auth will consent and redirect to redirect_uri.
+      const params = new URLSearchParams(window.location.search)
+      window.location.href = `${apiBase}/api/auth/mcp/authorize?${params.toString()}`
     } catch (err) {
       btn.disabled = false
       btn.textContent = "Continue anonymously"

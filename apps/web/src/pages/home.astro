@@ -1,13 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { MeLayout } from '@/components/me/me-layout'
+import { AuthenticatedLayout } from '@/components/authenticated-layout'
 import { getApiBase } from '@/lib/api-base'
 
 const user = Astro.locals.user!
 const isAdmin = user.role === 'admin'
 const firstName = user.name.split(' ')[0]
 
-const API_BASE = getApiBase(Astro.locals)
+const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 const historyRes = await fetch(`${API_BASE}/api/me/history`, { headers: { cookie } })
@@ -17,6 +17,15 @@ const history: Array<{ id: string; toolId: string; invokedAt: string }> = histor
 const joinedMs = new Date(user.createdAt as unknown as string).getTime()
 const daysSinceJoined = Math.max(1, (Date.now() - joinedMs) / (1000 * 60 * 60 * 24))
 const perDay = history.length / daysSinceJoined
+
+const toolCounts = history.reduce<Record<string, number>>((acc, e) => {
+  acc[e.toolId] = (acc[e.toolId] ?? 0) + 1
+  return acc
+}, {})
+const mostUsedTool = Object.entries(toolCounts).sort((a, b) => b[1] - a[1])[0]?.[0]
+const mostUsedToolLabel = mostUsedTool
+  ? mostUsedTool.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+  : null
 
 function usageSentence() {
   if (history.length === 0) {
@@ -30,40 +39,31 @@ function usageSentence() {
   }
   return `Hi ${firstName}, you've run ${history.length} tool${history.length === 1 ? '' : 's'} since joining.`
 }
+
+const stats = [
+  { label: 'Total tool invocations', value: history.length },
+  { label: 'Days since joined', value: Math.round(daysSinceJoined) },
+  { label: 'Most-used tool', value: mostUsedToolLabel ?? '—' },
+  { label: 'Avg per day', value: history.length > 0 ? perDay.toFixed(1) : '—' },
+]
 ---
 
-<Base title="Your history">
-  <MeLayout isAdmin={isAdmin} userName={user.name} userEmail={user.email} client:load>
+<Base title="Home">
+  <AuthenticatedLayout isAdmin={isAdmin} userName={user.name} userEmail={user.email} client:load>
     <div class="space-y-8 max-w-2xl">
       <div class="space-y-1">
-        <h1 class="text-2xl font-semibold text-gray-900">Your history</h1>
+        <h1 class="text-2xl font-semibold text-gray-900">Home</h1>
         <p class="text-sm text-gray-500">{usageSentence()}</p>
       </div>
 
-      {history.length === 0 ? null : (
-        <ul class="divide-y divide-gray-100">
-          {history.map((entry) => {
-            const date = new Date(entry.invokedAt)
-            const label = entry.toolId
-              .split('-')
-              .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
-              .join(' ')
-            return (
-              <li class="flex items-baseline justify-between gap-4 py-3">
-                <span class="text-sm text-gray-800 font-medium">{label}</span>
-                <time
-                  class="text-xs text-gray-400 shrink-0 tabular-nums"
-                  datetime={entry.invokedAt}
-                >
-                  {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  {' · '}
-                  {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {stats.map(({ label, value }) => (
+          <div class="rounded-lg border bg-card p-4 space-y-1">
+            <p class="text-xs text-muted-foreground">{label}</p>
+            <p class="text-2xl font-semibold tabular-nums">{value}</p>
+          </div>
+        ))}
+      </div>
     </div>
-  </MeLayout>
+  </AuthenticatedLayout>
 </Base>
