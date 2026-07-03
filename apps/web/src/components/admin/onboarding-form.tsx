@@ -2,7 +2,7 @@ import { useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { authClient } from '@/lib/auth-client'
+import { actions } from 'astro:actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,15 +24,11 @@ export function OnboardingForm() {
 
   const onSubmit = (data: FormValues) => {
     startTransition(async () => {
-      try {
-        const { error } = await authClient.updateUser({ name: data.name })
-        if (error) {
-          form.setError('root', { message: error.message ?? 'Failed to save name' })
-        } else {
-          window.location.href = '/admin/dashboard'
-        }
-      } catch (e) {
-        form.setError('root', { message: e instanceof Error ? e.message : 'Something went wrong' })
+      const { error } = await actions.auth.updateUser({ name: data.name })
+      if (error) {
+        form.setError('root', { message: error.message ?? 'Failed to save name' })
+      } else {
+        window.location.href = '/admin/dashboard'
       }
     })
   }

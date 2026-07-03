@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-import { authClient } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
@@ -11,11 +10,6 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
-  const handleLogout = async () => {
-    await authClient.signOut()
-    window.location.href = '/login'
-  }
-
   return (
     <SidebarProvider>
       <AdminNav />
@@ -24,9 +18,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           <SidebarTrigger className='-ml-1' />
           <Separator orientation='vertical' className='h-4' />
           <div className='flex flex-1 items-center justify-end gap-2'>
-            <Button variant='outline' size='sm' onClick={handleLogout}>
-              Logout
-            </Button>
+            <form method='post' action='/api/auth/sign-out'>
+              <Button type='submit' variant='outline' size='sm'>
+                Logout
+              </Button>
+            </form>
           </div>
         </header>
         <div className='flex-1 overflow-auto p-6'>{children}</div>

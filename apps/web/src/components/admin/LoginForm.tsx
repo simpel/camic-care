@@ -2,7 +2,7 @@ import { useTransition, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { authClient } from '@/lib/auth-client'
+import { actions } from 'astro:actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,6 +17,7 @@ type FormValues = z.infer<typeof schema>
 export function LoginForm() {
   const [isPending, startTransition] = useTransition()
   const [sent, setSent] = useState(false)
+  const [sentEmail, setSentEmail] = useState('')
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -25,18 +26,12 @@ export function LoginForm() {
 
   const onSubmit = (data: FormValues) => {
     startTransition(async () => {
-      try {
-        const { error } = await authClient.signIn.magicLink({
-          email: data.email,
-          callbackURL: `${import.meta.env.PUBLIC_BASE_WEB_URL}/me`,
-        })
-        if (error) {
-          form.setError('root', { message: error.message ?? 'Failed to send link' })
-        } else {
-          setSent(true)
-        }
-      } catch (e) {
-        form.setError('root', { message: e instanceof Error ? e.message : 'Something went wrong' })
+      const { error } = await actions.auth.sendMagicLink({ email: data.email })
+      if (error) {
+        form.setError('root', { message: error.message ?? 'Failed to send link' })
+      } else {
+        setSentEmail(data.email)
+        setSent(true)
       }
     })
   }
@@ -54,7 +49,7 @@ export function LoginForm() {
           {sent ? (
             <div className='text-sm text-slate-600 space-y-3'>
               <p>
-                We sent a magic link to <strong>{form.getValues('email')}</strong>. Click it to sign in — it
+                We sent a magic link to <strong>{sentEmail}</strong>. Click it to sign in — it
                 expires in 1 hour.
               </p>
               <button

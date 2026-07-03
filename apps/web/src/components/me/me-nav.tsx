@@ -1,5 +1,4 @@
 import { History, ChevronUp, User, ShieldCheck, LogOut } from 'lucide-react'
-import { authClient } from '@/lib/auth-client'
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +32,7 @@ export function MeNav({ isAdmin, userName, userEmail }: MeNavProps) {
   const currentPage = typeof window !== 'undefined' ? window.location.pathname : '/me/history'
 
   const handleSignOut = async () => {
-    await authClient.signOut()
+    await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' })
     window.location.href = '/login'
   }
 
