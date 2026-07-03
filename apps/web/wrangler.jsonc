@@ -2,7 +2,9 @@
 	"name": "therapy-web",
 	"compatibility_date": "2025-06-05",
 	"vars": {
-		"PUBLIC_BASE_API_URL": "http://localhost:8787"
+		"PUBLIC_BASE_MCP_URL": "https://therapy.joelsanden.se/mcp",
+		"PUBLIC_BASE_WEB_URL": "https://therapy.joelsanden.se",
+		"PUBLIC_BASE_API_URL": "https://therapy.joelsanden.se/api"
 	},
 	"observability": {
 		"enabled": true,
