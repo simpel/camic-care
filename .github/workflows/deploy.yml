@@ -36,6 +36,7 @@ jobs:
           path: |
             packages/shared/dist
             packages/mcp-tools/dist
+            packages/db/dist
           retention-days: 1
 
   deploy-web:
