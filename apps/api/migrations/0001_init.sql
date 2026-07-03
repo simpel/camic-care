@@ -2,13 +2,13 @@
 
 -- ─── Lookup tables ────────────────────────────────────────────────────────────
 
-CREATE TABLE schools (
+CREATE TABLE IF NOT EXISTS schools (
   id         TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE categories (
+CREATE TABLE IF NOT EXISTS categories (
   id         TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -16,7 +16,7 @@ CREATE TABLE categories (
 
 -- ─── Tools ────────────────────────────────────────────────────────────────────
 
-CREATE TABLE tools (
+CREATE TABLE IF NOT EXISTS tools (
   id               TEXT PRIMARY KEY,
   name             TEXT NOT NULL,
   school_id        TEXT REFERENCES schools(id),
@@ -37,7 +37,7 @@ CREATE TABLE tools (
   updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE tool_parameters (
+CREATE TABLE IF NOT EXISTS tool_parameters (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   tool_id     TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
   name        TEXT NOT NULL,
@@ -50,7 +50,7 @@ CREATE TABLE tool_parameters (
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE tool_categories (
+CREATE TABLE IF NOT EXISTS tool_categories (
   tool_id     TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
   category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   PRIMARY KEY (tool_id, category_id)
@@ -58,7 +58,7 @@ CREATE TABLE tool_categories (
 
 -- ─── Admin ────────────────────────────────────────────────────────────────────
 
-CREATE TABLE admin_sessions (
+CREATE TABLE IF NOT EXISTS admin_sessions (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
   last_accessed_at TEXT,
@@ -68,13 +68,13 @@ CREATE TABLE admin_sessions (
 
 -- ─── MCP analytics ───────────────────────────────────────────────────────────
 
-CREATE TABLE sessions (
+CREATE TABLE IF NOT EXISTS sessions (
   id         TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   expires_at TEXT NOT NULL DEFAULT (datetime('now', '+30 days'))
 );
 
-CREATE TABLE tool_invocations (
+CREATE TABLE IF NOT EXISTS tool_invocations (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id  TEXT NOT NULL REFERENCES sessions(id),
   tool_id     TEXT NOT NULL,
@@ -82,7 +82,7 @@ CREATE TABLE tool_invocations (
   invoked_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE check_ins (
+CREATE TABLE IF NOT EXISTS check_ins (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id    TEXT NOT NULL REFERENCES sessions(id),
   checked_in_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -90,7 +90,7 @@ CREATE TABLE check_ins (
 
 -- ─── Better Auth ──────────────────────────────────────────────────────────────
 
-CREATE TABLE user (
+CREATE TABLE IF NOT EXISTS user (
   id            TEXT PRIMARY KEY,
   name          TEXT NOT NULL,
   email         TEXT NOT NULL UNIQUE,
@@ -104,7 +104,7 @@ CREATE TABLE user (
   banExpires    INTEGER
 );
 
-CREATE TABLE session (
+CREATE TABLE IF NOT EXISTS session (
   id        TEXT PRIMARY KEY,
   expiresAt INTEGER NOT NULL,
   token     TEXT NOT NULL UNIQUE,
@@ -115,7 +115,7 @@ CREATE TABLE session (
   userId    TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE
 );
 
-CREATE TABLE account (
+CREATE TABLE IF NOT EXISTS account (
   id                     TEXT PRIMARY KEY,
   accountId              TEXT NOT NULL,
   providerId             TEXT NOT NULL,
@@ -131,7 +131,7 @@ CREATE TABLE account (
   updatedAt              INTEGER NOT NULL
 );
 
-CREATE TABLE verification (
+CREATE TABLE IF NOT EXISTS verification (
   id         TEXT PRIMARY KEY,
   identifier TEXT NOT NULL,
   value      TEXT NOT NULL,
@@ -142,7 +142,7 @@ CREATE TABLE verification (
 
 -- ─── MCP auth and history ────────────────────────────────────────────────────
 
-CREATE TABLE mcp_auth_codes (
+CREATE TABLE IF NOT EXISTS mcp_auth_codes (
   code         TEXT PRIMARY KEY,
   type         TEXT NOT NULL,
   user_id      TEXT,
@@ -151,7 +151,7 @@ CREATE TABLE mcp_auth_codes (
   expires_at   TEXT NOT NULL
 );
 
-CREATE TABLE mcp_tokens (
+CREATE TABLE IF NOT EXISTS mcp_tokens (
   token        TEXT PRIMARY KEY,
   type         TEXT NOT NULL,
   user_id      TEXT REFERENCES user(id) ON DELETE CASCADE,
@@ -160,7 +160,7 @@ CREATE TABLE mcp_tokens (
   expires_at   TEXT
 );
 
-CREATE TABLE tool_history (
+CREATE TABLE IF NOT EXISTS tool_history (
   id           TEXT PRIMARY KEY,
   user_id      TEXT REFERENCES user(id) ON DELETE CASCADE,
   anonymous_id TEXT,
