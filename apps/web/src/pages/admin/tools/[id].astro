@@ -2,8 +2,9 @@
 import Base from '@/layouts/Base.astro'
 import { DashboardLayout } from '@/components/admin/DashboardLayout'
 import { ToolEditor } from '@/components/admin/ToolEditor'
+import { getApiBase } from '@/lib/api-base'
 
-const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const API_BASE = getApiBase(Astro.locals)
 const cookie = Astro.request.headers.get('cookie') ?? ''
 const id = Astro.params.id!
 

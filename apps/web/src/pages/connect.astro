@@ -1,14 +1,28 @@
 ---
 import Base from "@/layouts/Base.astro"
+import { getApiBase } from "@/lib/api-base"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 
 const { searchParams } = new URL(Astro.request.url)
 const redirectUri = searchParams.get("redirect_uri") ?? ""
 const state = searchParams.get("state") ?? ""
-const clientId = searchParams.get("client_id") ?? ""
-const codeChallenge = searchParams.get("code_challenge") ?? ""
-const codeChallengeMethod = searchParams.get("code_challenge_method") ?? ""
 
-const apiBase = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
+const apiBase = getApiBase(Astro.locals)
+
+const cookie = Astro.request.headers.get("cookie") ?? ""
+let isLoggedIn = false
+try {
+  const res = await fetch(`${apiBase}/api/auth/get-session`, { headers: { cookie } })
+  if (res.ok) {
+    const data = await res.json()
+    isLoggedIn = !!data?.user
+  }
+} catch {}
+
+const authorizeUrl = `${apiBase}/api/auth/mcp/authorize?${searchParams.toString()}`
+const loginUrl = `/login?next=/connect?${searchParams.toString()}`
 ---
 
 <Base title="Connect to therapy">
@@ -17,55 +31,62 @@ const apiBase = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
       <div class="text-center">
         <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Connect to therapy</h1>
         <p class="mt-2 text-sm text-gray-500">
-          Choose how you want to connect your AI assistant. Your session history will be stored so
-          Claude can recall past conversations.
+          Choose how you want to connect your AI assistant.
         </p>
       </div>
 
       <div class="grid gap-4 sm:grid-cols-2">
-        <!-- Anonymous option -->
-        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm flex flex-col gap-4">
-          <div>
-            <h2 class="text-base font-semibold text-gray-900">Continue anonymously</h2>
-            <p class="mt-1 text-sm text-gray-500">
+        <!-- Anonymous option — privacy path, no account required -->
+        <Card>
+          <CardHeader>
+            <CardTitle>Continue anonymously</CardTitle>
+            <CardDescription>
               No account needed. A private session key is generated for you. History is stored for
               90 days and is only accessible with your key.
-            </p>
-          </div>
-          <ul class="text-xs text-gray-400 space-y-1">
-            <li>✓ No sign-up required</li>
-            <li>✓ History stored 90 days</li>
-            <li>✗ History lost if key is lost</li>
-          </ul>
-          <button
-            id="anon-btn"
-            class="mt-auto w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 transition-colors disabled:opacity-50"
-          >
-            Continue anonymously
-          </button>
-        </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul class="text-xs text-gray-400 space-y-1">
+              <li>✓ No sign-up required</li>
+              <li>✓ Nothing tied to your identity</li>
+              <li>✓ History stored 90 days</li>
+            </ul>
+          </CardContent>
+          <CardFooter>
+            <Button id="anon-btn" className="w-full">
+              Continue anonymously
+            </Button>
+          </CardFooter>
+        </Card>
 
         <!-- Authenticated option -->
-        <div class="rounded-xl border border-indigo-200 bg-white p-6 shadow-sm flex flex-col gap-4">
-          <div>
-            <h2 class="text-base font-semibold text-gray-900">Log in</h2>
-            <p class="mt-1 text-sm text-gray-500">
+        <Card className="ring-indigo-200">
+          <CardHeader>
+            <CardTitle>Log in</CardTitle>
+            <CardDescription>
               Link history to your account. Access it in the dashboard. History is stored
               indefinitely and survives token rotation.
-            </p>
-          </div>
-          <ul class="text-xs text-gray-400 space-y-1">
-            <li>✓ History stored indefinitely</li>
-            <li>✓ Access from any device</li>
-            <li>✓ View history in dashboard</li>
-          </ul>
-          <a
-            href={`/login?next=/connect?${searchParams.toString()}`}
-            class="mt-auto block w-full rounded-md border border-indigo-300 bg-indigo-50 px-4 py-2 text-center text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition-colors"
-          >
-            Log in / Sign up
-          </a>
-        </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul class="text-xs text-gray-400 space-y-1">
+              <li>✓ History stored indefinitely</li>
+              <li>✓ Access from any device</li>
+              <li>✓ View history in dashboard</li>
+            </ul>
+          </CardContent>
+          <CardFooter>
+            {isLoggedIn ? (
+              <a href={authorizeUrl} class={cn(buttonVariants({ variant: "outline" }), "w-full text-center")}>
+                Connect your account
+              </a>
+            ) : (
+              <a href={loginUrl} class={cn(buttonVariants({ variant: "outline" }), "w-full text-center")}>
+                Log in / Sign up
+              </a>
+            )}
+          </CardFooter>
+        </Card>
       </div>
 
       <p class="text-center text-xs text-gray-300">
@@ -76,7 +97,7 @@ const apiBase = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
   </div>
 </Base>
 
-<script define:vars={{ redirectUri, state, apiBase, codeChallenge, codeChallengeMethod }}>
+<script is:inline define:vars={{ redirectUri, state, apiBase }}>
   document.getElementById("anon-btn")?.addEventListener("click", async () => {
     const btn = document.getElementById("anon-btn")
     if (!btn) return
@@ -92,13 +113,9 @@ const apiBase = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
         body: JSON.stringify({ type: "anonymous", anonymousId, redirectUri }),
       })
 
-      if (!res.ok) {
-        throw new Error(await res.text())
-      }
+      if (!res.ok) throw new Error(await res.text())
 
       const { code } = await res.json()
-
-      // Redirect back to the MCP client (Claude) with the auth code
       const callbackUrl = new URL(redirectUri)
       callbackUrl.searchParams.set("code", code)
       if (state) callbackUrl.searchParams.set("state", state)
@@ -106,49 +123,7 @@ const apiBase = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
     } catch (err) {
       btn.disabled = false
       btn.textContent = "Continue anonymously"
-      alert(`Connection failed: ${err instanceof Error ? err.message : "Unknown error"}`)
+      alert("Connection failed: " + (err instanceof Error ? err.message : "Unknown error"))
     }
   })
-
-  // After login redirect back to /connect, detect active session and auto-complete
-  const sessionToken = document.cookie
-    .split(";")
-    .map((c) => c.trim())
-    .find((c) => c.startsWith("better-auth.session_token="))
-    ?.split("=")[1]
-
-  if (sessionToken && redirectUri) {
-    const loginBtn = document.querySelector('a[href*="/login"]')
-    if (loginBtn) {
-      // Replace login link with "Complete connection" button if already logged in
-      const completeBtn = document.createElement("button")
-      completeBtn.className = loginBtn.className.replace("border border-indigo-300 bg-indigo-50", "bg-indigo-600 border-0").replace("text-indigo-700", "text-white").replace("hover:bg-indigo-100", "hover:bg-indigo-700")
-      completeBtn.textContent = "Connect your account"
-      loginBtn.replaceWith(completeBtn)
-
-      completeBtn.addEventListener("click", async () => {
-        completeBtn.disabled = true
-        completeBtn.textContent = "Connecting..."
-        try {
-          const res = await fetch(`${apiBase}/auth/mcp/code`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: "user", sessionToken, redirectUri }),
-          })
-
-          if (!res.ok) throw new Error(await res.text())
-
-          const { code } = await res.json()
-          const callbackUrl = new URL(redirectUri)
-          callbackUrl.searchParams.set("code", code)
-          if (state) callbackUrl.searchParams.set("state", state)
-          window.location.href = callbackUrl.toString()
-        } catch (err) {
-          completeBtn.disabled = false
-          completeBtn.textContent = "Connect your account"
-          alert(`Connection failed: ${err instanceof Error ? err.message : "Unknown error"}`)
-        }
-      })
-    }
-  }
 </script>

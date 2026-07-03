@@ -4,8 +4,9 @@ import { DashboardLayout } from '@/components/admin/DashboardLayout'
 import { OverviewCards, type OverviewData } from '@/components/admin/OverviewCards'
 import { SessionsTable } from '@/components/admin/SessionsTable'
 import { AnalyticsCharts } from '@/components/admin/AnalyticsCharts'
+import { getApiBase } from '@/lib/api-base'
 
-const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const API_BASE = getApiBase(Astro.locals)
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 const [overviewRes, sessionsRes, dailyRes, invocationsRes, schoolsRes] = await Promise.allSettled([

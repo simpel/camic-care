@@ -140,6 +140,47 @@ export const verification = sqliteTable('verification', {
   updatedAt: integer('updatedAt', { mode: 'timestamp' }),
 })
 
+// ─── Better Auth OAuth tables (MCP plugin) ───────────────────────────────────
+
+export const oauthApplication = sqliteTable('oauthApplication', {
+  id: text('id').primaryKey(),
+  clientId: text('clientId').notNull().unique(),
+  clientSecret: text('clientSecret'),
+  name: text('name').notNull(),
+  icon: text('icon'),
+  metadata: text('metadata'),
+  redirectUrls: text('redirectUrls').notNull(),
+  type: text('type').notNull(),
+  authenticationScheme: text('authenticationScheme'),
+  disabled: integer('disabled', { mode: 'boolean' }).default(false),
+  userId: text('userId').references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
+})
+
+export const oauthAccessToken = sqliteTable('oauthAccessToken', {
+  id: text('id').primaryKey(),
+  accessToken: text('accessToken').notNull().unique(),
+  refreshToken: text('refreshToken').notNull().unique(),
+  accessTokenExpiresAt: integer('accessTokenExpiresAt', { mode: 'timestamp' }).notNull(),
+  refreshTokenExpiresAt: integer('refreshTokenExpiresAt', { mode: 'timestamp' }).notNull(),
+  clientId: text('clientId').notNull().references(() => oauthApplication.clientId, { onDelete: 'cascade' }),
+  userId: text('userId').references(() => user.id, { onDelete: 'cascade' }),
+  scopes: text('scopes').notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
+})
+
+export const oauthConsent = sqliteTable('oauthConsent', {
+  id: text('id').primaryKey(),
+  clientId: text('clientId').notNull().references(() => oauthApplication.clientId, { onDelete: 'cascade' }),
+  userId: text('userId').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  scopes: text('scopes').notNull(),
+  consentGiven: integer('consentGiven', { mode: 'boolean' }).notNull(),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
+  updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull(),
+})
+
 // ─── MCP auth and history tables ─────────────────────────────────────────────
 
 export const mcpAuthCodes = sqliteTable('mcp_auth_codes', {
@@ -237,6 +278,9 @@ export type McpSession = typeof mcpSessions.$inferSelect
 export type ToolInvocation = typeof toolInvocations.$inferSelect
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
+export type OauthApplication = typeof oauthApplication.$inferSelect
+export type OauthAccessToken = typeof oauthAccessToken.$inferSelect
+export type OauthConsent = typeof oauthConsent.$inferSelect
 export type McpAuthCode = typeof mcpAuthCodes.$inferSelect
 export type McpToken = typeof mcpTokens.$inferSelect
 export type ToolHistory = typeof toolHistory.$inferSelect

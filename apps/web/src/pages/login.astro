@@ -1,8 +1,58 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { LoginForm } from '@/components/admin/LoginForm'
+
+const { searchParams } = new URL(Astro.request.url)
+const isConnectFlow = (searchParams.get('next') ?? '').includes('/connect')
 ---
 
-<Base title="Sign in">
-  <LoginForm client:load />
+<Base title="Sign in — therapy">
+  {isConnectFlow ? (
+    <div class="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+      <div class="w-full max-w-4xl grid md:grid-cols-2 gap-8 items-start py-16">
+        <div class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Sign in to therapy</h1>
+            <p class="mt-2 text-sm text-gray-500">
+              Connect your AI assistant to your therapy history.
+            </p>
+          </div>
+
+          <div class="space-y-4">
+            <h2 class="text-sm font-medium text-gray-700">What signing in enables</h2>
+            <ul class="space-y-3 text-sm text-gray-600">
+              <li class="flex items-start gap-2">
+                <span class="text-indigo-500 mt-0.5 shrink-0">✓</span>
+                <span><strong class="text-gray-800">Session continuity.</strong> Claude remembers which tools you've used, so each session builds on the last.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="text-indigo-500 mt-0.5 shrink-0">✓</span>
+                <span><strong class="text-gray-800">History in the dashboard.</strong> View and manage your session history any time.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="text-indigo-500 mt-0.5 shrink-0">✓</span>
+                <span><strong class="text-gray-800">Access from any device.</strong> Your history is linked to your account, not your device.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="text-indigo-500 mt-0.5 shrink-0">✓</span>
+                <span><strong class="text-gray-800">Delete any time.</strong> Remove all data permanently from the dashboard or by asking Claude.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="space-y-2 rounded-lg bg-gray-100 px-4 py-3 text-xs text-gray-500">
+            <p class="font-medium text-gray-600">What we store</p>
+            <p>Only your email and session metadata (which tools you used and when). The content of your sessions is never stored — it lives only in Claude's conversation context.</p>
+            <a href="/privacy" class="text-indigo-600 hover:underline">Full privacy details →</a>
+          </div>
+        </div>
+
+        <div>
+          <LoginForm mode="embedded" client:load />
+        </div>
+      </div>
+    </div>
+  ) : (
+    <LoginForm client:load />
+  )}
 </Base>

@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { eq, and, or, gt, isNull, sql } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
-import { mcpTokens } from '@therapy/db'
+import { mcpTokens, oauthAccessToken } from '@therapy/db'
 
 export type Identity =
   | { type: 'user'; userId: string }
@@ -39,15 +39,31 @@ export function identityMiddleware(): MiddlewareHandler {
       )
       .limit(1)
 
-    if (!row) {
-      c.set('identity', null)
+    if (row) {
+      if (row.type === 'user' && row.userId) {
+        c.set('identity', { type: 'user', userId: row.userId })
+      } else if (row.type === 'anonymous' && row.anonymousId) {
+        c.set('identity', { type: 'anonymous', anonymousId: row.anonymousId })
+      } else {
+        c.set('identity', null)
+      }
       return next()
     }
 
-    if (row.type === 'user' && row.userId) {
-      c.set('identity', { type: 'user', userId: row.userId })
-    } else if (row.type === 'anonymous' && row.anonymousId) {
-      c.set('identity', { type: 'anonymous', anonymousId: row.anonymousId })
+    // Fall back to OAuth access tokens issued by the mcp() plugin
+    const [oauthRow] = await db
+      .select({ userId: oauthAccessToken.userId })
+      .from(oauthAccessToken)
+      .where(
+        and(
+          eq(oauthAccessToken.accessToken, token),
+          gt(oauthAccessToken.accessTokenExpiresAt, new Date()),
+        ),
+      )
+      .limit(1)
+
+    if (oauthRow?.userId) {
+      c.set('identity', { type: 'user', userId: oauthRow.userId })
     } else {
       c.set('identity', null)
     }

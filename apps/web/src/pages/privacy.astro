@@ -8,102 +8,59 @@ import Base from "@/layouts/Base.astro"
       <header>
         <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Privacy</h1>
         <p class="mt-2 text-sm text-gray-500">
-          Plain-language explanation of what therapy stores, why, and how to delete it.
+          Plain language. Exactly what we store, why we store it, and how to delete it.
         </p>
       </header>
 
       <section class="space-y-4">
         <h2 class="text-base font-semibold text-gray-900">What we store</h2>
-        <p class="text-sm text-gray-600 leading-relaxed">
-          When you use a therapy tool through Claude, we store the inputs you provided (your
-          situation, thoughts, or feelings) and the guidance that was returned. This is what makes
-          it possible for Claude to recall past sessions — for example, saying "last time we worked
-          on reframing your thought about work, here's what we explored."
-        </p>
-        <p class="text-sm text-gray-600 leading-relaxed">
-          We do not store your name, email, or any other identifying information unless you choose
-          to create an account. Anonymous sessions are identified only by a randomly generated
-          key that lives on your device.
-        </p>
-        <p class="text-sm text-gray-600 leading-relaxed">
-          No data is shared with third parties. No data is used for training AI models.
-        </p>
-      </section>
-
-      <section class="space-y-4">
-        <h2 class="text-base font-semibold text-gray-900">Anonymous vs. authenticated</h2>
-        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <table class="w-full text-sm">
-            <thead class="border-b border-gray-200 bg-gray-50">
-              <tr>
-                <th class="px-4 py-3 text-left font-medium text-gray-700">Feature</th>
-                <th class="px-4 py-3 text-left font-medium text-gray-700">Anonymous</th>
-                <th class="px-4 py-3 text-left font-medium text-indigo-700">Authenticated</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100">
-              <tr>
-                <td class="px-4 py-3 text-gray-700">Session history</td>
-                <td class="px-4 py-3 text-gray-500">✓ stored 90 days</td>
-                <td class="px-4 py-3 text-gray-700">✓ stored indefinitely</td>
-              </tr>
-              <tr class="bg-gray-50/50">
-                <td class="px-4 py-3 text-gray-700">Recall past sessions</td>
-                <td class="px-4 py-3 text-gray-500">✓</td>
-                <td class="px-4 py-3 text-gray-700">✓</td>
-              </tr>
-              <tr>
-                <td class="px-4 py-3 text-gray-700">View history in dashboard</td>
-                <td class="px-4 py-3 text-gray-400">—</td>
-                <td class="px-4 py-3 text-gray-700">✓</td>
-              </tr>
-              <tr class="bg-gray-50/50">
-                <td class="px-4 py-3 text-gray-700">Delete all history</td>
-                <td class="px-4 py-3 text-gray-500">✓ (rotate your key)</td>
-                <td class="px-4 py-3 text-gray-700">✓ (dashboard or account deletion)</td>
-              </tr>
-              <tr>
-                <td class="px-4 py-3 text-gray-700">Linked to email</td>
-                <td class="px-4 py-3 text-gray-400">✗ never</td>
-                <td class="px-4 py-3 text-gray-700">✓</td>
-              </tr>
-              <tr class="bg-gray-50/50">
-                <td class="px-4 py-3 text-gray-700">Survives lost key</td>
-                <td class="px-4 py-3 text-gray-400">✗ history is lost</td>
-                <td class="px-4 py-3 text-gray-700">✓ (log in again)</td>
-              </tr>
-              <tr>
-                <td class="px-4 py-3 text-gray-700">No sign-up required</td>
-                <td class="px-4 py-3 text-gray-500">✓</td>
-                <td class="px-4 py-3 text-gray-400">✗</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white divide-y divide-gray-100 text-sm">
+          <div class="px-5 py-4">
+            <div class="font-medium text-gray-800">Your email address</div>
+            <div class="mt-1 text-gray-500">Used to identify your account and send sign-in links. Never shared or used for marketing.</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-gray-800">Which tools you used and when</div>
+            <div class="mt-1 text-gray-500">For example: "Cognitive Reframing, CBT, 14 Jan 2025." This is what lets Claude say "last time we worked on reframing a thought about work."</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-gray-800">Which therapeutic school each tool belongs to</div>
+            <div class="mt-1 text-gray-500">Used to avoid mixing incompatible approaches across a session (e.g. not combining psychodynamic and CBT in ways that conflict).</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-gray-800">Session timestamps</div>
+            <div class="mt-1 text-gray-500">When each tool was used. Used to show you a history of your sessions in the dashboard.</div>
+          </div>
         </div>
       </section>
 
       <section class="space-y-4">
+        <h2 class="text-base font-semibold text-gray-900">What we do not store</h2>
+        <div class="rounded-xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-600 space-y-2">
+          <p class="flex items-start gap-2"><span class="text-gray-400 mt-0.5">✗</span><span><strong class="text-gray-800">The content of your sessions.</strong> What you said, what you explored, what the tool returned to you — none of this is stored. It exists only in Claude's conversation context, and disappears when that conversation ends.</span></p>
+          <p class="flex items-start gap-2"><span class="text-gray-400 mt-0.5">✗</span><span><strong class="text-gray-800">Your name.</strong> We only know your email.</span></p>
+          <p class="flex items-start gap-2"><span class="text-gray-400 mt-0.5">✗</span><span><strong class="text-gray-800">Your location, device, or IP address.</strong> Not collected.</span></p>
+          <p class="flex items-start gap-2"><span class="text-gray-400 mt-0.5">✗</span><span><strong class="text-gray-800">Third-party tracking.</strong> No analytics, no ad pixels, no data brokers.</span></p>
+          <p class="flex items-start gap-2"><span class="text-gray-400 mt-0.5">✗</span><span><strong class="text-gray-800">AI training data.</strong> Nothing you do here is used to train any model.</span></p>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-gray-900">Why we store session metadata</h2>
+        <p class="text-sm text-gray-600 leading-relaxed">
+          The one thing that makes this tool meaningfully different from a generic AI is continuity. When Claude can say "last session you worked on cognitive reframing around a work situation, and found it helpful to examine the evidence" — that changes the quality of the conversation.
+        </p>
+        <p class="text-sm text-gray-600 leading-relaxed">
+          To enable that recall, we need to store <em>which</em> tools you used and <em>when</em>. We store nothing about <em>what</em> you explored. The content stays entirely in the AI conversation — not in our database.
+        </p>
+      </section>
+
+      <section class="space-y-4">
         <h2 class="text-base font-semibold text-gray-900">How to delete your data</h2>
-
-        <div class="space-y-3">
-          <div class="rounded-lg border border-gray-200 bg-white p-4">
-            <h3 class="text-sm font-medium text-gray-800">Anonymous users</h3>
-            <p class="mt-1 text-sm text-gray-500">
-              Your data is tied to a random key stored in your Claude configuration. To delete your
-              history, ask Claude: "Delete all my therapy history." This calls the API on your
-              behalf using your token. Alternatively, remove and re-add the therapy MCP server in
-              Claude — this generates a new key and your old data expires automatically after 90
-              days.
-            </p>
-          </div>
-
-          <div class="rounded-lg border border-gray-200 bg-white p-4">
-            <h3 class="text-sm font-medium text-gray-800">Authenticated users</h3>
-            <p class="mt-1 text-sm text-gray-500">
-              Go to the admin dashboard → your profile → Delete history. You can also delete your
-              entire account, which removes all stored data permanently.
-            </p>
-          </div>
+        <div class="rounded-xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-600 space-y-3">
+          <p><strong class="text-gray-800">Delete session history:</strong> Go to <a href="/me/history" class="text-indigo-600 hover:underline">your history page</a> and use the delete option. This removes all stored session metadata permanently.</p>
+          <p><strong class="text-gray-800">Delete your account:</strong> Go to your account settings and choose "Delete account." This removes your email, all session history, and your login permanently. It cannot be undone.</p>
+          <p><strong class="text-gray-800">Ask Claude:</strong> You can also ask Claude directly: "Delete all my therapy history." This will call the API on your behalf and remove all records.</p>
         </div>
       </section>
 

@@ -1,12 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { MeLayout } from '@/components/me/me-layout'
+import { getApiBase } from '@/lib/api-base'
 
 const user = Astro.locals.user!
 const isAdmin = user.role === 'admin'
 const firstName = user.name.split(' ')[0]
 
-const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787'
+const API_BASE = getApiBase(Astro.locals)
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 const historyRes = await fetch(`${API_BASE}/api/me/history`, { headers: { cookie } })

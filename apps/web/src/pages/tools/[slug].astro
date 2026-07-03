@@ -3,12 +3,13 @@ import Base from "@/layouts/Base.astro"
 import { Badge } from "@/components/ui/badge"
 import { tools } from "@/data/tools"
 import type { Tool, ToolParameter } from "@therapy/db"
+import { getApiBase } from "@/lib/api-base"
 
 type ToolWithParams = Tool & { parameters: ToolParameter[] }
 
 const { slug } = Astro.params
 
-const API_BASE = import.meta.env.PUBLIC_BASE_API_URL ?? "http://localhost:8787"
+const API_BASE = getApiBase(Astro.locals)
 
 let tool: ToolWithParams
 

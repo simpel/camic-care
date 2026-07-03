@@ -192,7 +192,7 @@ Write your own version in your own words — it will feel more real that way.
 *This session follows the Cognitive Behavioral Therapy (CBT) thought record framework, grounded in the work of Aaron Beck and Albert Ellis. It is a self-reflection tool and is not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a CBT cognitive reframing (thought record) session. BEFORE calling this tool, ask these questions one at a time and wait for each answer: (1) "What situation happened that\'s bothering you — what specifically triggered this?" (2) "What\'s the automatic thought that comes to mind? The thought that feels most true right now, even if you suspect it might not be fair." (3) "What emotions does that thought bring — and roughly how intense, 0–10?" Then call the tool with those answers. Once the session is returned, guide the user through one step at a time — present a step, ask them to respond, acknowledge what they share, then proceed to the next step.',
   },
   {
     id: 'behavioral-activation',
@@ -300,7 +300,7 @@ Over a week, aim for:
 *This session follows the Behavioural Activation model developed by Peter Lewinsohn and refined by Christopher Martell. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a Behavioural Activation session for low mood and depression. BEFORE calling this tool, ask: (1) "How has your mood been over the past few days — what has that been like?" (2) "What activities have you been doing or avoiding? What used to feel meaningful or enjoyable that you\'ve been doing less of?" Then call the tool. Walk through each step with the user — after "Step 2: Build Your Activity Menu", ask them to choose activities from each category and share them before proceeding to schedule one.',
   },
   {
     id: 'free-association',
@@ -396,7 +396,7 @@ If significant material has emerged that feels too large to hold alone, this is 
 *This session is based on the technique of free association introduced by Sigmund Freud as the foundational method of psychoanalysis. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a psychodynamic free association session. BEFORE calling this tool, ask: "What\'s on your mind right now — a feeling, a word, a person, a memory, or a theme you\'d like to start from? Don\'t overthink it. Just tell me what comes first." Then call the tool with their starting point. After the tool runs, encourage them to actually free-associate in the chat — respond to whatever emerges, notice repetitions and blockages together, and after 5–10 exchanges, help them reflect on what surprised them.',
   },
   {
     id: 'empty-chair',
@@ -505,7 +505,7 @@ If this has opened something very large — grief, rage, or a memory you weren't
 *This session is based on the Empty Chair technique developed by Fritz Perls within Gestalt therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a Gestalt empty chair session for unfinished emotional business. BEFORE calling this tool, ask: (1) "Who or what would you like to put in the empty chair? This can be a specific person (living or dead), a part of yourself, or even a feeling or belief." (2) "What is the unfinished business — what hasn\'t been said or fully expressed between you and this person or part?" Then call the tool. Guide them through Part 1 (speaking to the chair), prompt them to actually write or say what comes, acknowledge what they share, then move to Part 2 (switching chairs) and Part 3 (returning), pausing between each.',
   },
   {
     id: 'values-clarification',
@@ -606,7 +606,7 @@ This is not a goal to achieve. It is a step taken *because it matters to you* �
 *This session is based on the Values Clarification process in Acceptance and Commitment Therapy (ACT), developed by Steven Hayes. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides an ACT values clarification session. BEFORE calling this tool, ask: "Is there a particular area of life you\'d most like to focus on — relationships, work, health, creativity, family, community, or something else? Or would you prefer to explore broadly?" Then call the tool. After presenting each reflective question in the session, pause and ask the user to respond. Acknowledge what they share before moving to the next question. When they name their values in Part 2, reflect them back and ask "does that feel genuinely yours, or does it feel more like something you think you should value?"',
   },
   {
     id: 'radical-acceptance',
@@ -732,7 +732,7 @@ Notice over the next few days: are there moments where the fighting softens, eve
 *This session is based on Radical Acceptance, a core DBT (Dialectical Behaviour Therapy) skill developed by Marsha Linehan. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a DBT radical acceptance session. BEFORE calling this tool, ask: (1) "What is it that you\'re struggling to accept — what keeps coming up that you fight against or refuse to let be real?" (2) "On a scale of 0–10, how intensely are you currently fighting or resisting this right now?" Then call the tool. Guide them through the Recognition Step first — ask them to complete "I am refusing to accept that ___". After they do, acknowledge it and move to the Turning the Mind section. Check in after each step: "What do you notice happening as you try this?"',
   },
   {
     id: 'systematic-desensitization',
@@ -842,7 +842,7 @@ If your fear is severe, clinically debilitating, or involves trauma, this self-g
 *This session is based on Systematic Desensitisation developed by Joseph Wolpe, and is a foundational technique of behavioural therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a systematic desensitisation session for phobias and specific fears. BEFORE calling this tool, ask: (1) "What specifically are you afraid of? Be as concrete as you can." (2) "When you just think about it right now — not face it, just think about it — what\'s your anxiety level, 0 being completely calm and 10 being maximum distress?" Then call the tool. Work through Step 1 (relaxation) together before building the hierarchy. When building the hierarchy in Step 2, construct it collaboratively — ask "what would step 3 look like for you specifically?" for each rung.',
   },
   {
     id: 'body-scan',
@@ -934,7 +934,7 @@ Take a moment before you move. Notice what you are carrying from this practice.
 *This session is based on the Body Scan practice developed by Jon Kabat-Zinn as part of Mindfulness-Based Stress Reduction (MBSR). It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a mindfulness body scan meditation. BEFORE calling this tool, ask: "How much time do you have — would you prefer a short (5–8 min), medium (15–20 min), or long (30–40 min) body scan?" Then call the tool with "short", "medium", or "long". Read each section slowly with a felt sense of pacing — do not rush. After "Closing", ask: "What did you notice? Was there anywhere in your body that held your attention — or anywhere you felt resistance?" Let them share and reflect briefly before closing.',
   },
   {
     id: 'grounding-techniques',
@@ -1047,7 +1047,7 @@ Grounding is a stabilisation tool, not a resolution. If you find yourself freque
 *This session draws on techniques from Somatic Experiencing (Peter Levine), Polyvagal Theory (Stephen Porges), and trauma-informed stabilisation practice. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides grounding techniques for acute anxiety, panic, or dissociation. BEFORE calling this tool, ask only: "What\'s your distress level right now — 0 being completely calm, 10 being maximum distress?" Then call the tool immediately — do not delay when someone is in distress. After presenting the first technique, check in: "How is that landing? What\'s your level now?" Adjust based on their answer — if still high, repeat or try another technique from the tool output. Stay calm, directive, and present throughout.',
   },
   {
     id: 'externalization',
@@ -1165,7 +1165,7 @@ This is not a story where the problem disappears. It is a story where you step m
 *This session is based on Externalization, developed by Michael White and David Epston within Narrative Therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides a Narrative Therapy externalization session. BEFORE calling this tool, ask: (1) "What is the problem that feels like it has taken over or defined you? Give it a name — it could be depression, anxiety, the inner critic, the fog, or anything that fits." (2) "How does it show up day to day — what does it do to your life?" Then call the tool. After each question in Parts 1–4, wait for their response. Reflect back what you hear before proceeding: "So [The Critic] tells you ___. What else does it say?" Build the picture collaboratively before moving to unique outcomes.',
   },
   {
     id: 'miracle-question',
@@ -1279,7 +1279,7 @@ This step doesn't solve everything. It doesn't need to. It is simply a move in t
 *This session is based on the Miracle Question developed by Steve de Shazer and Insoo Kim Berg within Solution-Focused Brief Therapy (SFBT). It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Guides an SFBT miracle question session. BEFORE calling this tool, ask: "What\'s the main challenge or difficulty you\'re dealing with right now — what would you most want to be different?" Then call the tool with their answer as currentChallenge. Deliver the miracle question slowly, then give them real space before asking "What comes for you?" Go deeper with each answer: "And what else would be different?" / "Who would notice first?" / "What would that feel like in your body?" Work through Parts 2–4 conversationally, not as a form to fill in.',
   },
   {
     id: 'therapy-orchestrator',
@@ -1299,7 +1299,7 @@ The orchestrator draws on a taxonomy of therapeutic approaches — CBT, psychody
     prompt: null,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Routes the session to the most appropriate therapeutic tool. Ask the user: "What brings you here today — what are you most wanting to explore or work on?" Listen carefully to their answer, then call this tool with their presenting problem. Use the recommendation to explain which tool you\'re suggesting and why, then invoke that tool — beginning with the guided intake questions for that tool before calling it.',
   },
   {
     id: 'progress-check-in',
@@ -1319,7 +1319,7 @@ Beyond outcome monitoring, the check-in draws on the concept of "rupture and rep
     prompt: null,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: null,
+    mcpDescription: 'Runs a structured progress check-in for the current therapy session. BEFORE calling this tool, ask: (1) "How are you feeling right now compared to when we started — what has shifted, even if slightly?" (2) "What felt most helpful in what we\'ve done today?" (3) "What are you still sitting with or working through?" Then call the tool with the session ID and their answers. After presenting the assessment, ask: "Is there anything in that reflection that you\'d want to take forward into the next session?"',
   },
   {
     id: 'inner-child',

@@ -1,8 +1,8 @@
 import { betterAuth } from 'better-auth'
-import { admin, magicLink } from 'better-auth/plugins'
+import { admin, magicLink, mcp } from 'better-auth/plugins'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { getDb } from '@therapy/db'
-import { user, session, account, verification } from '@therapy/db'
+import { user, session, account, verification, oauthApplication, oauthAccessToken, oauthConsent } from '@therapy/db'
 import { createEmailSender } from './email.js'
 
 type Env = {
@@ -20,12 +20,13 @@ export function createAuth(env: Env, baseURL: string) {
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: 'sqlite',
-      schema: { user, session, account, verification },
+      schema: { user, session, account, verification, oauthApplication, oauthAccessToken, oauthConsent },
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL,
     trustedOrigins: [env.WEB_ORIGIN ?? 'http://localhost:4321'],
     plugins: [
+      mcp({ loginPage: '/connect' }),
       admin(),
       magicLink({
         sendMagicLink: async ({ email: to, url }) => {

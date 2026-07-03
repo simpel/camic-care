@@ -3,7 +3,7 @@ import Base from "@/layouts/Base.astro"
 import { HeroFull } from "@/components/hero-full"
 import { providers, tools } from "@/data/tools"
 
-const mcpUrl = import.meta.env.PUBLIC_BASE_MCP_URL || "http://localhost:3002/mcp"
+const mcpUrl = Astro.locals.runtime?.env?.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
 const publicTools = tools.filter((t) => t.public !== false)
 ---
 
