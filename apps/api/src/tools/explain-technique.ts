@@ -1,29 +1,15 @@
 import { eq } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
-import { tools } from '@therapy/db'
+import { tools, schools } from '@therapy/db'
 import { registry } from './registry.js'
 
-const SCHOOL_NAMES: Record<string, string> = {
-  cbt: 'CBT',
-  psychodynamic: 'Psychodynamic',
-  humanistic: 'Humanistic',
-  act: 'ACT',
-  dbt: 'DBT',
-  behavioral: 'Behavioral',
-  mindfulness: 'Mindfulness',
-  somatic: 'Somatic',
-  narrative: 'Narrative',
-  sfbt: 'SFBT',
-  meta: 'Meta',
-}
-
-function buildExplanation(row: typeof tools.$inferSelect): string {
+function buildExplanation(row: typeof tools.$inferSelect, schoolName: string | null): string {
   const whenToUse: string[] = row.whenToUse ? JSON.parse(row.whenToUse) : []
   const useCases: string[] = row.useCases ? JSON.parse(row.useCases) : []
   const examplePrompts: string[] = row.examplePrompts ? JSON.parse(row.examplePrompts) : []
 
   const sections: string[] = [
-    `# ${row.name} — ${row.schoolId ? (SCHOOL_NAMES[row.schoolId] ?? row.schoolId) : 'Unknown'}`,
+    `# ${row.name} — ${schoolName ?? 'Unknown'}`,
   ]
 
   if (row.headline) sections.push(`\n> ${row.headline}`)
@@ -74,8 +60,9 @@ registry.registerHandler('explain-technique', async (request) => {
     const db = getDb(d1)
 
     const rows = await db
-      .select()
+      .select({ tool: tools, schoolName: schools.name })
       .from(tools)
+      .leftJoin(schools, eq(tools.schoolId, schools.id))
       .where(eq(tools.id, techniqueId.trim()))
 
     if (rows.length === 0) {
@@ -87,7 +74,7 @@ registry.registerHandler('explain-technique', async (request) => {
       }
     }
 
-    const explanation = buildExplanation(rows[0])
+    const explanation = buildExplanation(rows[0].tool, rows[0].schoolName)
 
     return {
       toolId: 'explain-technique',

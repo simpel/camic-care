@@ -1,4 +1,4 @@
-import { BarChart3, Settings, Activity, SlidersHorizontal } from 'lucide-react'
+import { BarChart3, Settings, Activity, SlidersHorizontal, GraduationCap, Tag } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +14,8 @@ import {
 const links = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: BarChart3 },
   { href: '/admin/tools', label: 'Tools', icon: Settings },
+  { href: '/admin/schools', label: 'Schools', icon: GraduationCap },
+  { href: '/admin/categories', label: 'Categories', icon: Tag },
   { href: '/admin/analytics', label: 'Analytics', icon: Activity },
   { href: '/admin/settings', label: 'Settings', icon: SlidersHorizontal },
 ]

@@ -192,7 +192,7 @@ Write your own version in your own words — it will feel more real that way.
 *This session follows the Cognitive Behavioral Therapy (CBT) thought record framework, grounded in the work of Aaron Beck and Albert Ellis. It is a self-reflection tool and is not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a CBT cognitive reframing (thought record) session. BEFORE calling this tool, ask these questions one at a time and wait for each answer: (1) "What situation happened that\'s bothering you — what specifically triggered this?" (2) "What\'s the automatic thought that comes to mind? The thought that feels most true right now, even if you suspect it might not be fair." (3) "What emotions does that thought bring — and roughly how intense, 0–10?" Then call the tool with those answers. Once the session is returned, guide the user through one step at a time — present a step, ask them to respond, acknowledge what they share, then proceed to the next step.',
+    mcpDescription: 'Guides a CBT cognitive reframing (thought record) session. If the person shows signs of active psychosis, severe dissociation, or is in crisis, do not call this tool — redirect to immediate professional support. BEFORE calling this tool, ask these questions one at a time and wait for each answer: (1) "What situation happened that\'s bothering you — what specifically triggered this?" (2) "What\'s the automatic thought that comes to mind? The thought that feels most true right now, even if you suspect it might not be fair." (3) "What emotions does that thought bring — and roughly how intense, 0–10?" Then call the tool with those answers. Once the session is returned, guide the user through one step at a time — present a step, ask them to respond, acknowledge what they share, then proceed to the next step.',
   },
   {
     id: 'behavioral-activation',
@@ -300,7 +300,7 @@ Over a week, aim for:
 *This session follows the Behavioural Activation model developed by Peter Lewinsohn and refined by Christopher Martell. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a Behavioural Activation session for low mood and depression. BEFORE calling this tool, ask: (1) "How has your mood been over the past few days — what has that been like?" (2) "What activities have you been doing or avoiding? What used to feel meaningful or enjoyable that you\'ve been doing less of?" Then call the tool. Walk through each step with the user — after "Step 2: Build Your Activity Menu", ask them to choose activities from each category and share them before proceeding to schedule one.',
+    mcpDescription: 'Guides a Behavioural Activation session for low mood and depression. Targets mood via reward-based activity scheduling — mechanism is reinforcement, not meaning. For existential emptiness or values-alignment, use values-clarification instead. BEFORE calling this tool, ask: (1) "How has your mood been over the past few days — what has that been like?" (2) "What activities have you been doing or avoiding? What used to feel meaningful or enjoyable that you\'ve been doing less of?" Then call the tool. Walk through each step with the user — after "Step 2: Build Your Activity Menu", ask them to choose activities from each category and share them before proceeding to schedule one.',
   },
   {
     id: 'free-association',
@@ -396,7 +396,7 @@ If significant material has emerged that feels too large to hold alone, this is 
 *This session is based on the technique of free association introduced by Sigmund Freud as the foundational method of psychoanalysis. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a psychodynamic free association session. BEFORE calling this tool, ask: "What\'s on your mind right now — a feeling, a word, a person, a memory, or a theme you\'d like to start from? Don\'t overthink it. Just tell me what comes first." Then call the tool with their starting point. After the tool runs, encourage them to actually free-associate in the chat — respond to whatever emerges, notice repetitions and blockages together, and after 5–10 exchanges, help them reflect on what surprised them.',
+    mcpDescription: 'Guides a psychodynamic free association session — open, unstructured exploration where whatever arises belongs. If the person is in active crisis, acutely dissociated, or needs immediate regulation, use grounding-techniques instead. BEFORE calling this tool, ask: "What\'s on your mind right now — a feeling, a word, a person, a memory, or a theme you\'d like to start from? Don\'t overthink it. Just tell me what comes first." Then call the tool with their starting point. After the tool runs, encourage them to actually free-associate in the chat — respond to whatever emerges, notice repetitions and blockages together, and after 5–10 exchanges, help them reflect on what surprised them.',
   },
   {
     id: 'empty-chair',
@@ -505,7 +505,7 @@ If this has opened something very large — grief, rage, or a memory you weren't
 *This session is based on the Empty Chair technique developed by Fritz Perls within Gestalt therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a Gestalt empty chair session for unfinished emotional business. BEFORE calling this tool, ask: (1) "Who or what would you like to put in the empty chair? This can be a specific person (living or dead), a part of yourself, or even a feeling or belief." (2) "What is the unfinished business — what hasn\'t been said or fully expressed between you and this person or part?" Then call the tool. Guide them through Part 1 (speaking to the chair), prompt them to actually write or say what comes, acknowledge what they share, then move to Part 2 (switching chairs) and Part 3 (returning), pausing between each.',
+    mcpDescription: 'Guides a Gestalt empty chair session for unfinished emotional business with an EXTERNAL other — a person (living or dead), a relationship, an emotion, or a lost object. For internal critic-vs-self conflict, use two-chair instead. If the person shows signs of acute trauma activation or dissociation, do not call this tool — offer grounding-techniques first. BEFORE calling this tool, ask: (1) "Who or what would you like to put in the empty chair? This should be a specific person or something external to you — not a part of yourself." (2) "What is the unfinished business — what hasn\'t been said or fully expressed?" Then call the tool. Guide them through Part 1 (speaking to the chair), prompt them to actually write or say what comes, acknowledge what they share, then move to Part 2 (switching chairs) and Part 3 (returning), pausing between each.',
   },
   {
     id: 'values-clarification',
@@ -606,7 +606,7 @@ This is not a goal to achieve. It is a step taken *because it matters to you* �
 *This session is based on the Values Clarification process in Acceptance and Commitment Therapy (ACT), developed by Steven Hayes. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides an ACT values clarification session. BEFORE calling this tool, ask: "Is there a particular area of life you\'d most like to focus on — relationships, work, health, creativity, family, community, or something else? Or would you prefer to explore broadly?" Then call the tool. After presenting each reflective question in the session, pause and ask the user to respond. Acknowledge what they share before moving to the next question. When they name their values in Part 2, reflect them back and ask "does that feel genuinely yours, or does it feel more like something you think you should value?"',
+    mcpDescription: 'Guides an ACT values clarification session. ACT values work targets direction of living regardless of mood or outcome — distinct from Behavioural Activation (which targets mood via reward) and from goal-setting. Use when someone needs to discover what matters to them, not when they need a schedule of activities. BEFORE calling this tool, ask: "Is there a particular area of life you\'d most like to focus on — relationships, work, health, creativity, family, community, or something else? Or would you prefer to explore broadly?" Then call the tool. After presenting each reflective question in the session, pause and ask the user to respond. Acknowledge what they share before moving to the next question. When they name their values in Part 2, reflect them back and ask "does that feel genuinely yours, or does it feel more like something you think you should value?"',
   },
   {
     id: 'radical-acceptance',
@@ -623,7 +623,7 @@ Radical Acceptance is not resignation, passivity, or approval of what has happen
     useCases: `["A person who is consumed with anger about a relationship that ended six months ago", "Someone who cannot accept that they have a chronic illness and is exhausted by fighting that reality", "A person whose adult child has made choices they disagree with deeply and cannot change", "Someone whose career path was derailed by circumstances outside their control and who cannot let go of what was lost"]`,
     examplePrompts: `["I keep replaying what happened and I can't accept it. Help me work through radical acceptance", "I'm furious about something I can't change. Can you walk me through how to actually accept it?", "My situation is impossible and I need to find a way to stop fighting it — help me practise radical acceptance"]`,
     notSuitableWhen: 'Situations requiring urgent safety planning or practical action rather than acceptance work',
-    prompt: `# Radical Acceptance Session
+    prompt: `# Radical Acceptance — DBT Distress Tolerance
 
 ## What You're Struggling to Accept
 {{situation}}
@@ -732,7 +732,7 @@ Notice over the next few days: are there moments where the fighting softens, eve
 *This session is based on Radical Acceptance, a core DBT (Dialectical Behaviour Therapy) skill developed by Marsha Linehan. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a DBT radical acceptance session. BEFORE calling this tool, ask: (1) "What is it that you\'re struggling to accept — what keeps coming up that you fight against or refuse to let be real?" (2) "On a scale of 0–10, how intensely are you currently fighting or resisting this right now?" Then call the tool. Guide them through the Recognition Step first — ask them to complete "I am refusing to accept that ___". After they do, acknowledge it and move to the Turning the Mind section. Check in after each step: "What do you notice happening as you try this?"',
+    mcpDescription: 'Guides a DBT Distress Tolerance skill — Radical Acceptance. Use for situations that CANNOT be changed (past events, others\' behaviour, permanent losses). If the person needs urgent safety planning or the situation requires immediate practical action, do not call this tool. Distinct from mindfulness non-judgment: Radical Acceptance is specifically for immovable facts, not all present-moment experience. BEFORE calling this tool, ask: (1) "What is it that you\'re struggling to accept — what keeps coming up that you fight against or refuse to let be real?" (2) "On a scale of 0–10, how intensely are you currently fighting or resisting this right now?" Then call the tool. Guide them through the Recognition Step first — ask them to complete "I am refusing to accept that ___". After they do, acknowledge it and move to the Turning the Mind section. Check in after each step: "What do you notice happening as you try this?"',
   },
   {
     id: 'systematic-desensitization',
@@ -764,7 +764,7 @@ Anxiety is a protective system. At some point, your nervous system learned to as
 
 The problem is that the association was learned, which means it can be *unlearned*. This is what Systematic Desensitisation does: it pairs the feared stimulus with deep relaxation, repeatedly, until the fear response weakens.
 
-**The key principle:** You cannot be deeply relaxed and highly anxious at the same time. Relaxation and anxiety are physiologically incompatible. We use that fact deliberately.
+**The key principle:** Fear extinguishes when the feared stimulus is encountered repeatedly without the expected catastrophe — your nervous system updates its prediction and weakens the conditioned response. Relaxation is a practical tool that keeps arousal manageable during this process; it is an aid, not the mechanism itself.
 
 ---
 
@@ -842,7 +842,7 @@ If your fear is severe, clinically debilitating, or involves trauma, this self-g
 *This session is based on Systematic Desensitisation developed by Joseph Wolpe, and is a foundational technique of behavioural therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a systematic desensitisation session for phobias and specific fears. BEFORE calling this tool, ask: (1) "What specifically are you afraid of? Be as concrete as you can." (2) "When you just think about it right now — not face it, just think about it — what\'s your anxiety level, 0 being completely calm and 10 being maximum distress?" Then call the tool. Work through Step 1 (relaxation) together before building the hierarchy. When building the hierarchy in Step 2, construct it collaboratively — ask "what would step 3 look like for you specifically?" for each rung.',
+    mcpDescription: 'Guides a systematic desensitisation session for specific conditioned phobias. Do not use for trauma-related avoidance (requires trauma-specific protocols such as PE or EMDR), genuine-risk situations, or active panic disorder without prior stabilisation. The mechanism is prediction error and inhibitory learning — repeated exposure without catastrophe extinguishes the conditioned response; relaxation is an arousal aid, not the mechanism. BEFORE calling this tool, ask: (1) "What specifically are you afraid of? Be as concrete as you can." (2) "When you just think about it right now — not face it, just think about it — what\'s your anxiety level, 0 being completely calm and 10 being maximum distress?" Then call the tool. Work through Step 1 (relaxation) together before building the hierarchy. When building the hierarchy in Step 2, construct it collaboratively — ask "what would step 3 look like for you specifically?" for each rung.',
   },
   {
     id: 'body-scan',
@@ -863,7 +863,7 @@ By practising systematic, non-judgmental attention to bodily sensations, the Bod
 
 {{#eq duration "short"}}This is a 5–8 minute body scan. Move through each region steadily, spending 20–30 seconds in each area.{{/eq}}
 {{#eq duration "long"}}This is a 30–40 minute body scan. Spend several minutes in each region, returning whenever the mind wanders.{{/eq}}
-{{#if duration}}{{#eq duration "medium"}}This is a 15–20 minute body scan.{{/eq}}{{/if}}
+{{#eq duration "medium"}}This is a 15–20 minute body scan.{{/eq}}
 
 ---
 
@@ -934,7 +934,7 @@ Take a moment before you move. Notice what you are carrying from this practice.
 *This session is based on the Body Scan practice developed by Jon Kabat-Zinn as part of Mindfulness-Based Stress Reduction (MBSR). It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a mindfulness body scan meditation. BEFORE calling this tool, ask: "How much time do you have — would you prefer a short (5–8 min), medium (15–20 min), or long (30–40 min) body scan?" Then call the tool with "short", "medium", or "long". Read each section slowly with a felt sense of pacing — do not rush. After "Closing", ask: "What did you notice? Was there anywhere in your body that held your attention — or anywhere you felt resistance?" Let them share and reflect briefly before closing.',
+    mcpDescription: 'Guides a mindfulness body scan — a CULTIVATION practice for building interoceptive awareness from a stable baseline. For acute anxiety, panic, or dissociation, use grounding-techniques instead (grounding = acute regulation; body scan = awareness cultivation). If the person has severe trauma with known somatic triggers, check whether body-focused attention feels safe before proceeding. BEFORE calling this tool, ask: "How much time do you have — would you prefer a short (5–8 min), medium (15–20 min), or long (30–40 min) body scan?" Then call the tool with "short", "medium", or "long". Read each section slowly with a felt sense of pacing — do not rush. After "Closing", ask: "What did you notice? Was there anywhere in your body that held your attention — or anywhere you felt resistance?" Let them share and reflect briefly before closing.',
   },
   {
     id: 'grounding-techniques',
@@ -1047,7 +1047,7 @@ Grounding is a stabilisation tool, not a resolution. If you find yourself freque
 *This session draws on techniques from Somatic Experiencing (Peter Levine), Polyvagal Theory (Stephen Porges), and trauma-informed stabilisation practice. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides grounding techniques for acute anxiety, panic, or dissociation. BEFORE calling this tool, ask only: "What\'s your distress level right now — 0 being completely calm, 10 being maximum distress?" Then call the tool immediately — do not delay when someone is in distress. After presenting the first technique, check in: "How is that landing? What\'s your level now?" Adjust based on their answer — if still high, repeat or try another technique from the tool output. Stay calm, directive, and present throughout.',
+    mcpDescription: 'Guides grounding techniques for ACUTE anxiety, panic, or dissociation — first-aid for an activated nervous system. Use when someone is dysregulated right now. For building interoceptive awareness from a stable baseline, use body-scan instead. This tool has no contraindications — it can be used in all states. BEFORE calling this tool, ask only: "What\'s your distress level right now — 0 being completely calm, 10 being maximum distress?" Then call the tool immediately — do not delay when someone is in distress. After presenting the first technique, check in: "How is that landing? What\'s your level now?" Adjust based on their answer — if still high, repeat or try another technique from the tool output. Stay calm, directive, and present throughout.',
   },
   {
     id: 'externalization',
@@ -1165,7 +1165,7 @@ This is not a story where the problem disappears. It is a story where you step m
 *This session is based on Externalization, developed by Michael White and David Epston within Narrative Therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides a Narrative Therapy externalization session. BEFORE calling this tool, ask: (1) "What is the problem that feels like it has taken over or defined you? Give it a name — it could be depression, anxiety, the inner critic, the fog, or anything that fits." (2) "How does it show up day to day — what does it do to your life?" Then call the tool. After each question in Parts 1–4, wait for their response. Reflect back what you hear before proceeding: "So [The Critic] tells you ___. What else does it say?" Build the picture collaboratively before moving to unique outcomes.',
+    mcpDescription: 'Guides a Narrative Therapy externalization session. Externalization is categorically different from CBT reframing: reframing changes a thought\'s meaning within the same self-concept; externalization changes the person\'s relationship to the problem itself ("I am depressed" → "Depression visits me"). Use when someone feels fused with or defined by a problem. For changing a specific thought, use reframing instead. BEFORE calling this tool, ask: (1) "What is the problem that feels like it has taken over or defined you? Give it a name — it could be depression, anxiety, the inner critic, the fog, or anything that fits." (2) "How does it show up day to day — what does it do to your life?" Then call the tool. After each question in Parts 1–4, wait for their response. Reflect back what you hear before proceeding: "So [The Critic] tells you ___. What else does it say?" Build the picture collaboratively before moving to unique outcomes.',
   },
   {
     id: 'miracle-question',
@@ -1181,7 +1181,7 @@ From a constructionist perspective, the Miracle Question works because it shifts
     whenToUse: `["You feel stuck and cannot see any way forward from your current situation", "You are clear about what the problem is but unclear about what you actually want instead", "You want to clarify your goals and identify what a better life would look like concretely", "You are overwhelmed by problems and would benefit from shifting attention to possibilities and strengths", "You have been focused on the past and want to orient toward the future", "You want to identify small, practical steps you can take toward positive change"]`,
     useCases: `["A person who is deeply unhappy in their relationship but cannot articulate what they want instead", "Someone who has been in therapy for a long time exploring the problem and feels it is time to focus on solutions", "A person who feels directionless after a major life change and wants to clarify what they are moving toward", "Someone who presents with multiple problems and needs help identifying what matters most to work on"]`,
     examplePrompts: `["I'd like to try the miracle question. Ask me it and let's explore what comes up", "I know what's wrong but I don't know what I want. Help me use the miracle question to figure it out", "Walk me through the miracle question technique — I want to explore my preferred future"]`,
-    notSuitableWhen: null,
+    notSuitableWhen: 'Acute crisis where the person needs immediate practical support or safety planning rather than future-visioning; severe dissociation',
     prompt: `# Miracle Question Session
 
 ## What You're Currently Dealing With
@@ -1279,7 +1279,321 @@ This step doesn't solve everything. It doesn't need to. It is simply a move in t
 *This session is based on the Miracle Question developed by Steve de Shazer and Insoo Kim Berg within Solution-Focused Brief Therapy (SFBT). It is a self-reflection tool and not a substitute for professional mental health support.*`,
     intensity: null,
     sessionPhase: null,
-    mcpDescription: 'Guides an SFBT miracle question session. BEFORE calling this tool, ask: "What\'s the main challenge or difficulty you\'re dealing with right now — what would you most want to be different?" Then call the tool with their answer as currentChallenge. Deliver the miracle question slowly, then give them real space before asking "What comes for you?" Go deeper with each answer: "And what else would be different?" / "Who would notice first?" / "What would that feel like in your body?" Work through Parts 2–4 conversationally, not as a form to fill in.',
+    mcpDescription: 'Guides an SFBT miracle question session — use when someone is stuck in problem-saturated thinking and cannot see a way forward. The question bypasses problem analysis by projecting directly to the preferred future. For identifying existing resources and capabilities, use strengths-identification instead. BEFORE calling this tool, ask: "What\'s the main challenge or difficulty you\'re dealing with right now — what would you most want to be different?" Then call the tool with their answer as currentChallenge. Deliver the miracle question slowly, then give them real space before asking "What comes for you?" Go deeper with each answer: "And what else would be different?" / "Who would notice first?" / "What would that feel like in your body?" Work through Parts 2–4 conversationally, not as a form to fill in.',
+  },
+  {
+    id: 'cognitive-defusion',
+    name: 'Cognitive Defusion',
+    schoolId: 'act',
+    headline: 'Unhook from the thoughts that pull you around — see them as mental events, not facts.',
+    concept: `Cognitive Defusion is one of the six core processes of Acceptance and Commitment Therapy (ACT), developed by Steven Hayes and colleagues. Where CBT asks "is this thought accurate?" — defusion asks a different question entirely: "what is my relationship to this thought?"
+
+The concept rests on a distinction between being fused with a thought (taking it literally, treating it as reality, acting as if it were true) and seeing a thought as a thought — a string of words, a mental event, something the mind produces. Fusion is not a character flaw; it is how human minds work by default. Language evolved to be taken literally, and the mind applies that literalism to its own content.
+
+Defusion does not attempt to change the content of thoughts, challenge their logic, or replace them with better ones. It changes the relationship between the person and the thought. A thought like "I am a failure" defused becomes "I am noticing my mind generating the thought that I am a failure" — the thought may still be present, but the person is no longer inside it.
+
+ACT research has consistently shown that defusion reduces the impact of distressing thoughts across anxiety, depression, chronic pain, and psychosis. Crucially, the mechanism is not thought-suppression or cognitive change but functional change: the thought loses its capacity to dictate behaviour, regardless of whether its content changes.`,
+    howItWorks: `The facilitator helps the person identify a specific thought they are fused with — one that recurs, feels very true, and has been directing their behaviour. Several defusion techniques are offered: adding the prefix "I am having the thought that..." to create observer distance; naming the thought as a story ("there's the 'not good enough' story again"); imagining thoughts as leaves drifting on a stream; thanking the mind for producing the thought without engaging its content; or noticing the thought with curiosity rather than belief. The person is not asked to feel better or to believe these exercises — only to notice what shifts in terms of how hooked they feel. Defusion is practised with a specific high-impact thought, then generalised to others.`,
+    whenToUse: `["You are hooked on a thought that keeps pulling you into distress or unhelpful behaviour", "You have tried challenging your thoughts and found the argument goes in circles", "A recurring thought feels so true that you cannot get distance from it", "You want to change your relationship to a thought without necessarily changing the thought itself", "You notice a thought driving a behaviour you would rather not engage in", "You feel ruled by a mental narrative about yourself that you cannot shake"]`,
+    useCases: `["A person whose mind keeps producing 'I'm going to fail' before any performance and who wants it to lose its grip rather than keep arguing with it", "Someone with obsessive thoughts who finds that trying to counter them makes them stickier", "A person who believes 'I'm not likeable' so strongly they never test the belief in reality", "Someone aware their self-critical inner monologue is inaccurate but still feels controlled by it"]`,
+    examplePrompts: `["I keep having the thought that I'm a fraud and it stops me from speaking up — help me defuse from it", "I've tried challenging my anxious thoughts but I just end up arguing with myself. Can we try defusion instead?", "Teach me how to unhook from the 'I'm not good enough' thought"]`,
+    notSuitableWhen: null,
+    prompt: `# Cognitive Defusion — ACT
+
+## The Thought You're Hooked On
+> "{{fusedThought}}"
+
+---
+
+## What Defusion Is — and Isn't
+
+Defusion is not about arguing with this thought, proving it wrong, or replacing it with a better one. It is about changing your **relationship** to it.
+
+When you are fused with a thought, you are inside it — it feels like reality. When you are defused, you can see the thought as a thought: a string of words your mind produced, a mental event, something passing through.
+
+The thought may still be there. What changes is how much it pulls you around.
+
+---
+
+## Try These — One at a Time
+
+Work through each technique. Notice what happens to your level of hookedness (0 = not hooked at all, 10 = completely fused).
+
+---
+
+### Technique 1 — Name It
+
+Say the thought exactly as it appears:
+> "{{fusedThought}}"
+
+Now add this prefix:
+> *"I am having the thought that {{fusedThought}}."*
+
+Notice the slight shift — the thought is now an object you are observing, not a fact you are inside.
+
+**Hookedness now (0–10):** ___
+
+---
+
+### Technique 2 — Label the Story
+
+Most recurring thoughts are variations on a familiar story. Give this one a title:
+
+> *"There's the ___ story again."*
+
+Examples: "there's the 'not enough' story," "there's the failure story," "there's the catastrophe forecast."
+
+You are not dismissing the thought. You are recognising that you have met it before.
+
+**Hookedness now (0–10):** ___
+
+---
+
+### Technique 3 — Thank Your Mind
+
+Your mind produces this thought because it believes it is protecting you. Acknowledge the intent without engaging the content:
+
+> *"Thank you, mind. I notice you're offering me the thought that {{fusedThought}}. I've got it."*
+
+Say it without irony. Let the thought be there — received but not acted upon.
+
+**Hookedness now (0–10):** ___
+
+---
+
+### Technique 4 — Leaves on a Stream
+
+Imagine you are sitting beside a gently flowing stream. Leaves float by on the surface.
+
+Each time the thought appears, place it on a leaf and watch it float downstream. When it returns, place it on another leaf. You are not pushing the leaves; you are not grabbing them. You are sitting on the bank, watching.
+
+Do this for two minutes. Notice what happens.
+
+**Hookedness now (0–10):** ___
+
+---
+
+## Reflection
+
+Which technique created the most distance from the thought?
+
+What do you notice when you are less fused — what becomes possible that was closed off before?
+
+Defusion is practised over time, with many thoughts, in many moments. The aim is not to eliminate the thought but to reduce the grip it has.
+
+---
+
+*This session is based on Cognitive Defusion, a core ACT process developed by Steven Hayes. It is a self-reflection tool and not a substitute for professional mental health support.*`,
+    intensity: 'low',
+    sessionPhase: 'intervention',
+    mcpDescription: 'Guides ACT cognitive defusion — changing the relationship to a fused thought, not the thought\'s content. Distinct from CBT reframing (which challenges thought accuracy): defusion does not argue with the thought, it creates observer distance so the thought loses its grip on behaviour. Use when someone is hooked on a recurring thought despite knowing it may not be accurate, or when reframing has produced circular arguments. BEFORE calling this tool, ask: "What is the specific thought you feel most hooked on — the one that keeps pulling you around despite knowing it might not be accurate?" Then call the tool with their answer as fusedThought. Work through the techniques one at a time: after each, check hookedness (0–10) and ask "what did you notice?"',
+  },
+  {
+    id: 're-authoring',
+    name: 'Re-authoring',
+    schoolId: 'narrative',
+    headline: 'Build the story of who you are beyond the problem — the version it cannot account for.',
+    concept: `Re-authoring conversations are a central practice in Narrative Therapy, developed by Michael White and David Epston, drawing on Jerome Bruner's narrative psychology. Where Externalization separates the person from the problem, re-authoring builds the alternative — a thicker, richer account of who the person is that the problem's story cannot accommodate.
+
+The dominant story a person tells about themselves — particularly under the influence of a pervasive problem — tends to be thin: it selects certain events as evidence and ignores others that do not fit. Re-authoring deliberately attends to what the dominant story overlooks: the moments of resistance, the exceptions, the qualities the problem cannot explain.
+
+The process begins with "unique outcomes" — moments when the problem's influence was resisted, when the person acted in ways inconsistent with the problem's account of them. These may be small: a moment of courage, a day when the usual pattern did not hold, a decision made against the grain. In Narrative Therapy, these exceptions are not treated as flukes but as evidence of an alternative self-story that already exists in fragments, waiting to be assembled.
+
+Re-authoring is not positive thinking. It does not deny the problem's influence or require the person to feel hopeful. It works by shifting the narrative question from "why is the problem so powerful?" to "what else is true about this person?"`,
+    howItWorks: `The facilitator begins from a unique outcome — a moment when the problem was resisted or the person acted differently. The person is asked to give this exception meaning: what does it reveal about who they are, their values, their intentions? The facilitator then helps the person look back through their life for other moments that fit this alternative story, building a history for it. The person is invited to name this alternative story and to identify witnesses — people who might not be surprised by it, who have always known this version of the person. The session closes by projecting the alternative story forward: if this were to continue, what would become possible?`,
+    whenToUse: `["You have done externalization work and want to build the alternative story the problem has obscured", "You feel your identity has been taken over by a problem and want to reclaim who you are beyond it", "You want to find evidence of a preferred self that already exists in your history", "You have been defined by a diagnosis, a role, or a difficult period and want to expand the story", "You feel there is something in you the dominant narrative misses but you cannot yet articulate it", "You want to look back through your life for moments that support a more complete account of who you are"]`,
+    useCases: `["A person who has done externalization work on 'The Depression' and wants to begin building the story of who they are without it", "Someone who was told they were 'difficult' or 'too much' throughout childhood and wants to find evidence for an alternative account", "A person whose sense of self collapsed after a divorce or job loss and wants to reconstruct a continuous identity", "Someone in recovery who wants to build a story of themselves not defined by their addiction"]`,
+    examplePrompts: `["We did externalization last session — now I want to build the alternative story", "Help me find evidence for a version of myself that the problem doesn't get to define", "I want to re-author the story of who I am beyond the anxiety"]`,
+    notSuitableWhen: null,
+    prompt: `# Re-authoring Session
+
+{{#if problemName}}**The problem we've been working with:** {{problemName}}
+{{/if}}{{#if uniqueOutcome}}**A unique outcome to start from:** {{uniqueOutcome}}
+{{/if}}
+---
+
+## The Premise
+
+The story {{#if problemName}}**{{problemName}}**{{else}}the problem{{/if}} tells about you is a thin story. It selects certain events as evidence and ignores others. Re-authoring is about attending to what it has left out.
+
+There is already an alternative story. It exists in fragments — in moments that did not fit the problem's account, in qualities the problem cannot explain, in people who have always seen something in you that the problem insists is not there.
+
+---
+
+## Part 1 — The Unique Outcome
+
+{{#if uniqueOutcome}}
+Begin here: **{{uniqueOutcome}}**
+{{else}}
+Think of a moment when the problem did not get its way — when you acted, chose, or responded differently from what it usually produces. It does not need to be dramatic. A small exception counts.
+
+What happened? When was it?
+{{/if}}
+
+Give this moment meaning:
+
+- What does it say about you — your values, your intentions, what you care about?
+- What quality of yours does it reveal that the problem's story ignores?
+- What does it tell you about who you are when the problem is not running the show?
+
+---
+
+## Part 2 — Looking Back for More
+
+This unique outcome is not alone. Look back through your history for two or three other moments when something similar was true of you — at any point in your life:
+
+- A time when you acted from that same quality
+- A moment when you were this version of yourself, even briefly
+- A decision that reflects what you care about, not what the problem wants
+
+For each: *When was it? What were you doing? Who were you being?*
+
+---
+
+## Part 3 — Naming the Alternative Story
+
+You are assembling a story. It is not the one {{#if problemName}}**{{problemName}}**{{else}}the problem{{/if}} has been telling. It is older, and it is more complete.
+
+Give it a working title:
+
+> *"The story of someone who ___________________."*
+
+What are the qualities that belong in this story — the ones the evidence points to?
+
+---
+
+## Part 4 — The Witnesses
+
+Who in your life — past or present — would not be surprised by this alternative story?
+
+Who has always known this about you, even when you forgot it?
+
+What would they say if you asked: *"What have you always seen in me that I haven't been able to see in myself?"*
+
+---
+
+## Part 5 — Carrying It Forward
+
+If this alternative story continued — if it became the story you lived from more of the time — what would become possible?
+
+What is one small thing you could do in the next week that would belong in this story — not the problem's story?
+
+---
+
+*Re-authoring is not about denying what has been hard. It is about refusing to let the hard thing be the whole story. This session is based on Re-authoring Conversations developed by Michael White within Narrative Therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
+    intensity: 'medium',
+    sessionPhase: 'consolidation',
+    mcpDescription: 'Guides a Narrative Therapy re-authoring session — building the alternative identity story from unique outcomes (moments of resistance to the problem). Natural sequel to externalization: where externalization maps the problem\'s influence, re-authoring builds the preferred story the problem obscures. BEFORE calling this tool, ask: (1) "Have you named the problem we\'re working with — if so, what is it called?" (2) "Can you think of a moment, even small, when the problem did not get its way — when you acted differently from what it usually produces?" Then call the tool. Work through each part conversationally. After Part 1, reflect: "So this moment says something about you. What does it say?" After Part 4, ask: "Does this witness version of you feel more or less true than the problem\'s version?"',
+  },
+  {
+    id: 'behavioural-experiment',
+    name: 'Behavioural Experiment',
+    schoolId: 'cbt',
+    headline: 'Test your predictions in reality — because the mind is not always the most reliable source of evidence.',
+    concept: `Behavioural Experiments are a core CBT technique developed within the cognitive tradition by Aaron Beck and refined by David Clark, Paul Salkovskis, and colleagues. Unlike thought records, which challenge beliefs intellectually, behavioural experiments test them empirically — by designing real-world actions to see whether feared predictions actually come true.
+
+The technique rests on a straightforward insight: strongly held beliefs are often never tested. People with social anxiety rarely discover what actually happens when they speak up, because avoidance prevents the experiment. People with depression rarely discover they can feel some pleasure in activities, because low mood prevents engagement. The belief is never exposed to the data that would contradict it.
+
+Behavioural experiments bypass the "yes, but" problem — the mind's capacity to discount counter-evidence ("that doesn't count because..."). By predicting an outcome in advance, running the experiment, and comparing the result with the prediction, the person produces their own evidence, which is harder to dismiss than someone else's argument.
+
+Research consistently shows that behavioural experiments produce faster and more durable belief change than purely verbal or cognitive methods. They are effective across anxiety disorders, depression, OCD, social anxiety, and health anxiety.`,
+    howItWorks: `The person identifies a specific belief or prediction they hold — ideally one maintaining distress or avoidance. The prediction is written out precisely: what do they expect to happen, how certain are they (0–100%), and how bad would the predicted outcome be? The experiment is designed: what action will they take, under what conditions, and what will they observe? The experiment must be specific enough that the outcome is unambiguous. The person runs the experiment, records what actually happened, then compares the actual outcome with the prediction. They draw a conclusion about the belief and consider a more evidence-based alternative. The process iterates — one experiment rarely shifts a deeply held belief; a series does.`,
+    whenToUse: `["You hold a belief that is maintaining anxiety or avoidance and want to test it rather than argue with it", "You have been trying to talk yourself out of a fear but keep reaching the same conclusions", "You suspect your predictions about how situations will go may not be accurate but have not tested them", "You want to approach something you have been avoiding and gather real evidence about what happens", "You have a 'what if' fear and want to find out what actually occurs in a controlled way", "You want to challenge a belief about yourself or others by doing rather than thinking"]`,
+    useCases: `["A person with social anxiety who predicts 'people will notice I'm nervous and think I'm weird' — design an experiment to find out what people actually notice", "Someone who believes 'if I ask for help, people will think I'm incompetent' — test this by asking for help and observing the response", "A person who predicts 'if I show emotion at work I'll lose respect' — run a small disclosure experiment and record responses", "Someone who avoids leaving the house because 'something will go wrong' — design a brief, graded outing and compare the prediction to what happens"]`,
+    examplePrompts: `["I believe if I speak up in a meeting people will judge me — help me design an experiment to test this", "I want to test whether my prediction that people will reject me if I'm honest actually comes true", "Help me design a behavioural experiment to challenge my avoidance"]`,
+    notSuitableWhen: 'Experiments involving genuine physical risk or medical considerations require professional oversight before proceeding; not suitable during active psychosis',
+    prompt: `# Behavioural Experiment
+
+{{#if prediction}}## The Prediction to Test
+> "{{prediction}}"
+
+{{/if}}---
+
+## Why Experiments Work Better Than Arguments
+
+Strongly held beliefs are rarely argued away — the mind produces "yes, but..." for every piece of counter-evidence. What shifts beliefs is direct experience: your own data, produced by your own experiment, which is harder to dismiss than anything someone else tells you.
+
+A behavioural experiment makes the prediction explicit, then runs the test.
+
+---
+
+## Step 1 — Define the Prediction
+
+{{#if prediction}}
+**Your prediction:** *"{{prediction}}"*
+{{else}}
+What exactly do you predict will happen? Be as specific as possible — not "it will go badly" but "people will stop listening and look uncomfortable."
+
+**Your prediction:**
+{{/if}}
+
+- **How certain are you this will happen (0–100%):** ___%
+- **How bad would it be if it did (0–10):** ___
+- **What is the worst realistic outcome you fear?**
+
+---
+
+## Step 2 — Design the Experiment
+
+What action will you take to test this prediction?
+
+The experiment must be specific enough that you will know, unambiguously, what happened.
+
+**What I will do:** ___________________
+**When:** ___________________
+**Where / with whom:** ___________________
+**What I will observe:** ___________________
+**How I will know the outcome:** ___________________
+
+---
+
+## Step 3 — Run the Experiment
+
+Before doing it, note your anxiety or avoidance level (0–10): ___
+
+Remind yourself: you are gathering data, not performing. The goal is to find out what actually happens.
+
+After completing it, record:
+
+**What actually happened:** ___________________
+
+**Specifically:**
+- Did the predicted outcome occur? **Yes / Partly / No**
+- What was the actual response — from others, from the situation, from your own body?
+
+**Anxiety/distress at the end (0–10):** ___
+
+---
+
+## Step 4 — Compare and Conclude
+
+Compare what you predicted with what actually happened.
+
+**Certainty in the original prediction now (0–100%):** ___%
+
+What does this experiment suggest about the prediction?
+
+What would a more evidence-based belief look like — one that accounts for what actually happened?
+
+> *"A more accurate prediction might be: ___________________."*
+
+---
+
+## Step 5 — Design the Next Experiment
+
+One experiment rarely shifts a deeply held belief — a series does.
+
+What is the next experiment — slightly more challenging, or testing a related version of the prediction?
+
+**Next experiment:** ___________________
+**When:** ___________________
+
+---
+
+*This session is based on Behavioural Experiments developed within CBT by Aaron Beck, David Clark, and Paul Salkovskis. It is a self-reflection tool and not a substitute for professional mental health support.*`,
+    intensity: 'medium',
+    sessionPhase: 'intervention',
+    mcpDescription: 'Guides a CBT behavioural experiment — testing a specific belief or prediction empirically in the real world. Distinct from cognitive reframing (which argues with thought content) and systematic desensitisation (which is for conditioned phobic responses): behavioural experiments test specific predictions by running actions and comparing predicted vs actual outcomes. Use when someone is avoiding something based on an untested prediction, or when intellectual challenging of thoughts has stalled. If the experiment involves physical risk or medical considerations, flag this and do not proceed without professional oversight. BEFORE calling this tool, ask: "What specifically do you predict will happen — state it as precisely as you can." Then call the tool with their answer as prediction. In Step 2, help them design the experiment collaboratively — the key is specificity: "how will you know, unambiguously, what the outcome was?"',
   },
   {
     id: 'therapy-orchestrator',
@@ -1387,7 +1701,7 @@ What do you want this child to know about who you have become — and about what
 *Inner child work often continues to unfold over the hours and days after a session. Be gentle with yourself. What arose today is information — not something you need to resolve immediately.*`,
     intensity: 'high',
     sessionPhase: 'intervention',
-    mcpDescription: 'Guides a session of inner child work: making contact with a younger, vulnerable part of the self, listening to what that part has been carrying, and offering the presence and care that was missing at the time. Use when a person carries deep early wounds, shame, or patterns that feel rooted in childhood experience.',
+    mcpDescription: 'Guides a session of inner child work — drawing on psychodynamic, IFS, and Schema Therapy frameworks (reparenting a younger part, not classical psychoanalytic technique). Use when a person carries deep early wounds, shame, or patterns rooted in childhood experience. If the person shows signs of active dissociation, unprocessed acute trauma, or is in crisis, do not call this tool. BEFORE calling this tool, ask: (1) "Is there a particular wound or theme you\'d like to work with today — shame, abandonment, not being seen, not being enough, or something else?" (2) "How settled are you feeling right now — are you grounded enough to turn toward some difficult material?" Then call the tool. Guide them through each stage slowly, allowing silence between the prompts.',
   },
   {
     id: 'two-chair',
@@ -1462,7 +1776,7 @@ What would a healthier version of this internal relationship sound and feel like
 *Two-chair work externalises what has been happening silently inside. What you have given voice to today is real — and can continue to develop in the days ahead.*`,
     intensity: 'high',
     sessionPhase: 'intervention',
-    mcpDescription: `Facilitates a structured two-chair dialogue between a person's inner critic and the part of them that receives the criticism. Helps people externalise and work through harsh self-judgment, internal conflict, and the gap between what a demanding inner voice says and what the person actually needs. Based on Gestalt and Emotion-Focused Therapy principles.`,
+    mcpDescription: `Facilitates a Gestalt/EFT two-chair dialogue for INTERNAL self-to-self conflict — specifically between an inner critic and the part that receives that criticism. The "other" in the second chair is always a part of the client, never an external person. For unfinished business with an external person or relationship, use empty-chair instead. If the person shows active psychosis, severe dissociation, or is in acute crisis, do not call this tool. BEFORE calling this tool, ask: (1) "What does the critical or demanding inner voice say — what are its favourite lines?" (2) "What area or theme does it focus on most?" Then call the tool. After each chair-shift, check in: "What do you notice?" Help them stay in the felt experience rather than narrating about it from the outside.`,
   },
   {
     id: 'worry-postponement',
@@ -1478,7 +1792,7 @@ Research shows that people who use worry postponement report both a reduction in
     whenToUse: `["You worry persistently throughout the day and find it difficult to focus on anything else","Your worry feels automatic, intrusive, and hard to interrupt","You have tried telling yourself to stop worrying and found it makes things worse","You want a concrete strategy for managing worry that works with your mind rather than against it","You notice that most of your worries are about things that either resolve themselves or are outside your control","You want to reclaim mental space during your day without suppressing your concerns entirely"]`,
     useCases: `["A person who lies awake worrying about things they cannot resolve in the middle of the night","Someone who notices their mind running a constant background worry loop while at work","A person who has tried relaxation and mindfulness for worry but finds their mind too active to settle","Someone who worries about the same things repeatedly without ever reaching resolution"]`,
     examplePrompts: `["I worry constantly and can't seem to turn it off — help me with worry postponement","Can we set up a worry postponement schedule? I need to contain my anxiety","I spend hours a day worrying. Help me use the postponement technique"]`,
-    notSuitableWhen: null,
+    notSuitableWhen: 'Not a primary intervention for OCD (where postponement may increase compulsive pressure); acute crisis requiring immediate stabilisation',
     prompt: `## Worry Postponement
 
 {{#if worryStyle}}
@@ -1537,7 +1851,7 @@ What will you tell yourself when the worry insists it needs attention *right now
 *This technique typically takes one to two weeks to show its full effect. The worry may feel very insistent at first — that is the anxiety's habit, not evidence that the postponement will fail. Stay consistent.*`,
     intensity: 'low',
     sessionPhase: 'intervention',
-    mcpDescription: 'Teaches the worry postponement technique for managing chronic, generalised worry: scheduling a daily designated worry period and practising postponing worry to that window when it arises at other times. Evidence-based for GAD. Simple, practical, and effective.',
+    mcpDescription: 'Guides worry postponement for chronic, generalised worry (GAD pattern) — temporal containment, not cognitive restructuring. Distinct from reframing (which challenges thought content): postponement sidesteps the rebound effect by redirecting worry to a scheduled window rather than suppressing or engaging it. Not suitable as a primary intervention for OCD or acute crisis. BEFORE calling this tool, ask: (1) "What does your worry tend to focus on — specific topics or more free-floating?" (2) "Do you find yourself worrying throughout the day, or mainly at specific times like night?" Then call the tool. After the technique is explained, help them choose a concrete worry period: "What time and location would work for you daily — not close to bed?"',
   },
   {
     id: 'cost-benefit-analysis',
@@ -1621,7 +1935,7 @@ If your wisest, most grounded self looked at this grid, what would they say?
 *CBA is not about finding an obvious answer — if the answer were obvious you would not need the exercise. It is about making the complexity visible enough that your choice is genuinely informed.*`,
     intensity: 'medium',
     sessionPhase: 'exploration',
-    mcpDescription: 'Guides a structured four-quadrant cost-benefit analysis of a decision, behaviour, or belief: advantages and disadvantages of both options examined together, then weighted against values. Use when someone is ambivalent, stuck, or needs to see the full picture before deciding.',
+    mcpDescription: 'Guides a structured four-quadrant cost-benefit analysis — a decisional and motivational technique, not a distress intervention. Use when someone is ambivalent, stuck, or needs to see the full picture before committing. Distinct from values-clarification (which explores what matters) and from reframing (which challenges thought accuracy): CBA surfaces competing motivations simultaneously so the person can make an informed choice. BEFORE calling this tool, ask: "What specifically are we examining — a behaviour you\'re ambivalent about, a decision you\'re stuck on, or a belief you want to inspect?" Then call the tool with their answer as focusItem. After each quadrant, ask what surprised them before moving to the next.',
   },
   {
     id: 'safe-place',
@@ -1706,7 +2020,7 @@ Gently bring your awareness back to the room, keeping a thread of the experience
 *Practise visiting your safe place daily this week — not only when you need it, but when you are already calm. This strengthens the anchor so it is available when it matters most.*`,
     intensity: 'low',
     sessionPhase: 'opening',
-    mcpDescription: 'Guides the creation of a vivid internal safe place as a stabilisation and resource-building technique. The person finds, enriches, and anchors a place of calm and safety through all five senses, then pairs it with a word and a physical touch for quick access. Use before deeper work or when someone needs a reliable calming resource.',
+    mcpDescription: 'Guides the creation of a vivid internal safe place — a resource-installation technique used before trauma processing or as a standalone calming anchor. If the person shows active psychosis or severe dissociation, do not call this tool (visualisation may be destabilising). For complex trauma clients, this tool requires more care than its low-intensity rating suggests — check whether visualisation feels safe before proceeding. For acute distress right now, use grounding-techniques first, then return to this for resource-building. BEFORE calling this tool, ask: "What is the main purpose for building this resource today — preparing for deeper work, managing anxiety day-to-day, or something else?" Then call the tool. After the anchor is established, practise it with them: "Say the phrase and apply the touch — what do you notice?"',
   },
   {
     id: 'self-compassion-break',
@@ -1787,7 +2101,7 @@ What has this practice made contact with today?
 *The self-compassion break can be completed in under three minutes. Its power comes from repetition — using it in small difficulties so it is reliably available in larger ones.*`,
     intensity: 'low',
     sessionPhase: 'consolidation',
-    mcpDescription: `Guides a brief three-component self-compassion practice: acknowledging pain with mindfulness, recognising common humanity, and offering self-kindness. Based on Kristin Neff's self-compassion model. Use when someone is in self-criticism, shame, or difficulty and needs to interrupt harsh self-judgment with genuine warmth.`,
+    mcpDescription: `Guides a brief three-component self-compassion practice (Kristin Neff): acknowledging pain with mindfulness, recognising common humanity, and offering self-kindness. Takes 3–5 minutes. Distinct from positive thinking: this is honest acknowledgment of pain plus warmth, not affirmation. Use when someone is in self-criticism, shame, or difficulty. BEFORE calling this tool, ask: "What specifically are you being hard on yourself about right now?" Then call the tool. After Step 3, ask: "What words actually landed for you — what felt real, even slightly?" Let them find their own phrasing rather than adopting the template verbatim.`,
   },
   {
     id: 'life-review',
@@ -1803,7 +2117,7 @@ From an existential perspective, life review serves the function of coherence-ma
     whenToUse: `["You are at a significant life transition — a retirement, a major loss, a milestone — and want to make sense of your path","You feel disconnected from your own story and want to find the thread running through it","You carry a particular period of life that feels unexamined, unresolved, or hard to make sense of","You want to understand where your core patterns come from and how they formed","You are struggling to find meaning or continuity in your life experience","You want to explore your history as a source of strength and understanding rather than as something to overcome"]`,
     useCases: `["A person entering retirement who finds themselves looking back at their working life and wondering what it all meant","Someone in their forties who keeps repeating the same relationship pattern and wants to trace it back to its origins","A person who has never fully processed a difficult period of childhood or adolescence","Someone facing a significant loss who wants to find their own story of resilience and continuity"]`,
     examplePrompts: `["I want to do a life review of my twenties — I think a lot started there","Help me look back at my relationship with my father and find what's still unresolved","I want to understand the thread running through my life so far — can we do a life review?"]`,
-    notSuitableWhen: null,
+    notSuitableWhen: 'Acute grief crisis or unprocessed acute trauma where stabilisation is needed before reflective work; severe dissociation',
     prompt: `## Life Review
 
 {{#if lifePeriodFocus}}
@@ -1868,7 +2182,7 @@ What meaning do you make of this chapter of your life, looking back?
 *Life review often surfaces things that have been carried quietly for a long time. Be gentle with what arises, and give it space to settle over the coming days.*`,
     intensity: 'medium',
     sessionPhase: 'exploration',
-    mcpDescription: 'Guides a structured life review of a specific period: finding significant moments, examining patterns, understanding the beliefs and costs of that time, and making meaning of it from the present. Based on humanistic and existential approaches to reminiscence and narrative coherence.',
+    mcpDescription: 'Guides a structured life review of a specific period — finding significant moments, examining patterns, understanding beliefs and costs, and making meaning from the present. Distinct from free association (unstructured, no agenda) and from inner child work (reparenting a younger part): life review is explicitly retrospective, structured, and meaning-making in orientation. BEFORE calling this tool, ask: "Which period of your life feels most alive or important to explore right now — a decade, a relationship, a role, a chapter defined by events?" Then call the tool with their answer as lifePeriodFocus. After each section, pause and invite them to share what arose before moving forward.',
   },
   {
     id: 'dbt-dear-man',
@@ -1885,7 +2199,7 @@ DEAR MAN is particularly valuable for people who have difficulty with interperso
     useCases: `["A person who needs to ask their manager for a change in working conditions but fears being seen as difficult","Someone who wants to ask a partner to change a behaviour that is affecting the relationship","A person who needs to set a limit with a family member who regularly overrides their boundaries","Someone who has been too passive for too long and wants to practise speaking up assertively"]`,
     examplePrompts: `["Help me prepare a DEAR MAN for a conversation with my partner","I need to ask my boss for a pay rise — can we use DEAR MAN to prepare?","I want to set a boundary with my mother. Help me script it using DEAR MAN"]`,
     notSuitableWhen: null,
-    prompt: `## DEAR MAN: Interpersonal Effectiveness
+    prompt: `## DEAR MAN — DBT Interpersonal Effectiveness
 
 {{#if situation}}
 **Situation:** {{situation}}
@@ -1966,7 +2280,7 @@ What feels clear and solid? What still feels uncertain?
 *DEAR MAN does not guarantee the outcome — you cannot control the other person's response. It gives you the best possible chance of being heard while staying grounded in who you are.*`,
     intensity: 'medium',
     sessionPhase: 'intervention',
-    mcpDescription: 'Guides the construction and rehearsal of a DEAR MAN script for a specific interpersonal situation: Describe, Express, Assert, Reinforce, stay Mindful, Appear confident, Negotiate. Use when someone needs to ask for something, set a limit, or have a difficult conversation and wants to communicate clearly and assertively.',
+    mcpDescription: 'Guides the construction and rehearsal of a DEAR MAN script — a DBT Interpersonal Effectiveness skill. Use when someone needs to ask for something, set a limit, or have a difficult conversation and wants to communicate clearly and assertively. Distinct from Radical Acceptance (which is for immovable facts) and Wise Mind (which is for internal synthesis): DEAR MAN is a scripted communication skill for live interpersonal situations. BEFORE calling this tool, ask: "What is the specific conversation or request — who are you speaking to and what do you need to ask for or say?" Then call the tool. After they draft their script, ask them to read it aloud once and notice what feels solid vs uncertain before refining.',
   },
   {
     id: 'positive-data-log',
@@ -2051,7 +2365,7 @@ What is a more balanced belief that accounts for all the evidence — not just t
 *Core beliefs do not disappear quickly — they have been operating for a long time. The PDL works gradually, building a body of counter-evidence that eventually makes the old belief harder to maintain uncritically.*`,
     intensity: 'medium',
     sessionPhase: 'intervention',
-    mcpDescription: 'Sets up a Positive Data Log to challenge a specific negative core belief: the person keeps a daily log of evidence that contradicts the belief, examines their dismissals of that evidence, and builds toward a more balanced self-concept over time. Use when someone holds a deeply negative belief about themselves that feels like obvious truth.',
+    mcpDescription: 'Sets up a Positive Data Log to challenge a specific negative core belief — a schema-level CBT technique targeting the underlying belief structure, not individual thoughts. Distinct from cognitive reframing (which works with a single automatic thought in a specific situation): the PDL operates over days/weeks to dismantle a pervasive self-concept via accumulated counter-evidence. Use when the same negative belief shows up across many situations. BEFORE calling this tool, ask: "What is the core belief about yourself that keeps showing up? It usually sounds like \'I am ___\' or \'I am not ___\'." Then call the tool. After the log structure is presented, set a concrete check-in: "Come back after 5–7 days of logging — we\'ll review the evidence together."',
   },
   {
     id: 'wise-mind',
@@ -2068,7 +2382,7 @@ The practice of accessing Wise Mind involves learning to recognise when one is i
     useCases: `["A person who is furious at their partner and wants to act from that fury, but suspects Wise Mind would have them respond differently","Someone who is making a major decision and has a strong felt sense that the logical choice is wrong","A person who has been told by Reasonable Mind that a situation is fine, but feels in their body that something is not right","Someone in DBT skills training who wants to practise Wise Mind as a foundational skill"]`,
     examplePrompts: `["Help me access my Wise Mind about a decision I'm facing","I'm stuck between my feelings and my logic — help me find my Wise Mind","Guide me through the Wise Mind practice"]`,
     notSuitableWhen: null,
-    prompt: `## Wise Mind
+    prompt: `## Wise Mind — DBT Core Mindfulness
 
 {{#if situation}}
 **Situation:** {{situation}}
@@ -2132,7 +2446,7 @@ How is this different from what Emotion Mind alone would do? From what Reasonabl
 *Wise Mind is a skill that deepens with practice. The more you pause to consult it in small, daily decisions, the more reliably it becomes available when the stakes are high.*`,
     intensity: 'low',
     sessionPhase: 'intervention',
-    mcpDescription: 'Guides access to Wise Mind — the DBT concept of integrated knowing that synthesises Emotion Mind and Reasonable Mind. The person explores what each mind says about a situation, then sinks into Wise Mind for a grounded, integrated response. Use when someone is caught between feeling and logic, or needs access to a steadier, wiser perspective.',
+    mcpDescription: 'Guides access to Wise Mind — the DBT Core Mindfulness skill for integrated knowing that synthesises Emotion Mind and Reasonable Mind. Use when someone is caught between feeling and logic, or needs a steadier integrated perspective. Distinct from Radical Acceptance (Distress Tolerance module) and DEAR MAN (Interpersonal Effectiveness module): Wise Mind is the foundational mindfulness skill that underlies all DBT modules. BEFORE calling this tool, ask: "What is the situation you\'re trying to navigate — where do you feel pulled in opposite directions?" Then call the tool. After the Wise Mind section, ask: "What came — was it a word, a felt sense, an image, or something else?" Don\'t rush past the "knowing in the bones" moment.',
   },
   {
     id: 'strengths-identification',
@@ -2221,7 +2535,7 @@ What becomes possible when you approach this situation leading with your strengt
 *Strengths do not eliminate difficulty. They change your relationship to it — and remind you of what you already bring to the table.*`,
     intensity: 'low',
     sessionPhase: 'exploration',
-    mcpDescription: 'Guides a structured strengths identification exercise: mining for strengths from difficulties survived, roles and relationships, interests and flow, and values lived under pressure. Then connects the identified strengths to the current situation. Based on SFBT and positive psychology approaches.',
+    mcpDescription: 'Guides a structured strengths identification exercise — mining for strengths from difficulties survived, roles, interests, and values lived under pressure, then connecting them to the current situation. SFBT principle: clients already have the resources they need; the task is to make them visible. For future-projection and solution-building, use miracle-question instead; strengths-identification is a present-state audit. BEFORE calling this tool, ask: "Is there a specific situation or challenge you\'d like to connect these strengths to — or would you prefer a general audit of what you bring?" Then call the tool. After they name their strengths, reflect the most specific ones back: "You named \'___ \' — tell me more about where you\'ve seen that in yourself."',
   },
 ]
 
@@ -2253,6 +2567,33 @@ const paramRows = [
   { toolId: 'wise-mind',             name: 'sessionId',       label: 'Session ID',         type: 'string', description: 'Optional anonymous session ID for continuity tracking',                                   required: 0, placeholder: null,                                                  sortOrder: 1 },
   { toolId: 'strengths-identification', name: 'context',      label: 'Context',            type: 'string', description: 'The situation or challenge to connect strengths to (e.g. rebuilding after redundancy)',   required: 0, placeholder: 'e.g. rebuilding confidence after redundancy',            sortOrder: 0 },
   { toolId: 'strengths-identification', name: 'sessionId',    label: 'Session ID',         type: 'string', description: 'Optional anonymous session ID for continuity tracking',                                   required: 0, placeholder: null,                                                  sortOrder: 1 },
+  // Existing tools with template variables — previously missing from paramRows
+  { toolId: 'reframing',               name: 'situation',          label: 'Situation',           type: 'string', description: 'The triggering situation — what specifically happened',                                      required: 1, placeholder: 'e.g. my presentation went badly at work',                  sortOrder: 0 },
+  { toolId: 'reframing',               name: 'automaticThought',   label: 'Automatic Thought',   type: 'string', description: 'The automatic thought — the interpretation that arose',                                      required: 1, placeholder: 'e.g. I am a failure',                                    sortOrder: 1 },
+  { toolId: 'reframing',               name: 'emotions',           label: 'Emotions',            type: 'string', description: 'The emotions and their intensity (e.g. shame 8/10, anxiety 6/10)',                           required: 0, placeholder: 'e.g. shame 8/10, anxiety 6/10',                          sortOrder: 2 },
+  { toolId: 'behavioral-activation',   name: 'currentMood',        label: 'Current Mood',        type: 'string', description: 'How the person is feeling right now and over recent days',                                   required: 1, placeholder: 'e.g. very low, no motivation, been in bed most days',    sortOrder: 0 },
+  { toolId: 'behavioral-activation',   name: 'recentActivities',   label: 'Recent Activities',   type: 'string', description: 'What activities they have been doing or avoiding lately',                                    required: 0, placeholder: 'e.g. stopped going to the gym, not seeing friends',      sortOrder: 1 },
+  { toolId: 'free-association',        name: 'startingPoint',      label: 'Starting Point',      type: 'string', description: 'The word, feeling, memory, or theme to begin from',                                          required: 1, placeholder: 'e.g. my father, the feeling of dread, leaving',           sortOrder: 0 },
+  { toolId: 'empty-chair',             name: 'personOrPart',       label: 'Person or Part',      type: 'string', description: 'Who or what is in the empty chair (a person, relationship, or lost object)',                  required: 1, placeholder: 'e.g. my mother, the version of me who left',             sortOrder: 0 },
+  { toolId: 'empty-chair',             name: 'situation',          label: 'Unfinished Business', type: 'string', description: 'The unfinished business — what has not been said or resolved',                               required: 1, placeholder: 'e.g. I never said goodbye, I never told her I was angry', sortOrder: 1 },
+  { toolId: 'values-clarification',    name: 'lifeArea',           label: 'Life Area',           type: 'string', description: 'The life domain to focus on (e.g. relationships, work, health, creativity)',                  required: 0, placeholder: 'e.g. relationships, work, health — or leave blank to explore broadly', sortOrder: 0 },
+  { toolId: 'radical-acceptance',      name: 'situation',          label: 'Situation',           type: 'string', description: 'What the person is struggling to accept',                                                     required: 1, placeholder: 'e.g. my relationship ended, I did not get the job',       sortOrder: 0 },
+  { toolId: 'radical-acceptance',      name: 'resistanceLevel',    label: 'Resistance Level',    type: 'string', description: 'Current intensity of resistance to accepting the situation (0–10)',                           required: 0, placeholder: 'e.g. 8',                                               sortOrder: 1 },
+  { toolId: 'systematic-desensitization', name: 'fearTarget',      label: 'Fear Target',         type: 'string', description: 'The specific fear or phobia to work with',                                                   required: 1, placeholder: 'e.g. spiders, flying, speaking in public',             sortOrder: 0 },
+  { toolId: 'systematic-desensitization', name: 'currentAnxietyLevel', label: 'Anxiety Level',  type: 'string', description: 'Current anxiety when just thinking about the fear (0–10)',                                   required: 0, placeholder: 'e.g. 7',                                               sortOrder: 1 },
+  { toolId: 'body-scan',               name: 'duration',           label: 'Duration',            type: 'string', description: 'Duration of the body scan: short (5–8 min), medium (15–20 min), or long (30–40 min)',        required: 0, placeholder: 'short / medium / long',                               sortOrder: 0 },
+  { toolId: 'grounding-techniques',    name: 'anxietyLevel',       label: 'Distress Level',      type: 'string', description: 'Current distress or anxiety level (0–10)',                                                    required: 1, placeholder: 'e.g. 8',                                               sortOrder: 0 },
+  { toolId: 'externalization',         name: 'problemName',        label: 'Problem Name',        type: 'string', description: 'The name given to the externalised problem (e.g. The Anxiety, The Critic, The Fog)',          required: 1, placeholder: 'e.g. The Anxiety, The Critic, The Fog',                 sortOrder: 0 },
+  { toolId: 'externalization',         name: 'situation',          label: 'Current Impact',      type: 'string', description: 'How the problem currently affects daily life',                                                required: 1, placeholder: 'e.g. it tells me I am worthless and stops me trying',    sortOrder: 1 },
+  { toolId: 'miracle-question',        name: 'currentChallenge',   label: 'Current Challenge',   type: 'string', description: 'The main challenge or difficulty the person wants to be different',                           required: 1, placeholder: 'e.g. my relationship, my anxiety, feeling directionless', sortOrder: 0 },
+  // New tools
+  { toolId: 'cognitive-defusion',      name: 'fusedThought',       label: 'Fused Thought',       type: 'string', description: 'The specific thought the person feels most hooked on',                                        required: 1, placeholder: 'e.g. I am a failure, no one likes me, I will make a fool of myself', sortOrder: 0 },
+  { toolId: 'cognitive-defusion',      name: 'sessionId',          label: 'Session ID',          type: 'string', description: 'Optional anonymous session ID for continuity tracking',                                        required: 0, placeholder: null,                                                  sortOrder: 1 },
+  { toolId: 're-authoring',            name: 'problemName',        label: 'Problem Name',        type: 'string', description: 'Name of the externalised problem (if coming from an externalization session)',                 required: 0, placeholder: 'e.g. The Depression, The Anxiety',                    sortOrder: 0 },
+  { toolId: 're-authoring',            name: 'uniqueOutcome',      label: 'Unique Outcome',      type: 'string', description: 'A moment when the problem did not get its way — however small',                               required: 0, placeholder: 'e.g. last Tuesday I pushed back on The Critic and went for a walk', sortOrder: 1 },
+  { toolId: 're-authoring',            name: 'sessionId',          label: 'Session ID',          type: 'string', description: 'Optional anonymous session ID for continuity tracking',                                        required: 0, placeholder: null,                                                  sortOrder: 2 },
+  { toolId: 'behavioural-experiment',  name: 'prediction',         label: 'Prediction',          type: 'string', description: 'The specific belief or prediction to test (e.g. people will judge me if I speak up)',          required: 1, placeholder: 'e.g. people will think I am incompetent if I ask for help', sortOrder: 0 },
+  { toolId: 'behavioural-experiment',  name: 'sessionId',          label: 'Session ID',          type: 'string', description: 'Optional anonymous session ID for continuity tracking',                                        required: 0, placeholder: null,                                                  sortOrder: 1 },
 ]
 
 db.insert(toolParameters).values(paramRows).onConflictDoNothing().run()
@@ -2298,6 +2639,12 @@ const toolCategoryRows = [
   { toolId: 'wise-mind',                 categoryId: 'mindfulness' },
   { toolId: 'strengths-identification',  categoryId: 'depression' },
   { toolId: 'strengths-identification',  categoryId: 'meaning' },
+  { toolId: 'cognitive-defusion',        categoryId: 'anxiety' },
+  { toolId: 'cognitive-defusion',        categoryId: 'inner-conflict' },
+  { toolId: 're-authoring',              categoryId: 'self-criticism' },
+  { toolId: 're-authoring',              categoryId: 'meaning' },
+  { toolId: 'behavioural-experiment',    categoryId: 'anxiety' },
+  { toolId: 'behavioural-experiment',    categoryId: 'depression' },
 ]
 
 db.insert(toolCategories).values(toolCategoryRows).onConflictDoNothing().run()

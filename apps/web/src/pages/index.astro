@@ -2,8 +2,19 @@
 import Base from "@/layouts/Base.astro"
 import { HeroFull } from "@/components/hero-full"
 import { providers, tools } from "@/data/tools"
+import { env } from "cloudflare:workers"
+import { getApiBase } from "@/lib/api-base"
 
-const mcpUrl = Astro.locals.runtime?.env?.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
+const cookie = Astro.request.headers.get("cookie") ?? ""
+try {
+  const res = await fetch(`${getApiBase(Astro.locals)}/api/auth/get-session`, { headers: { cookie } })
+  if (res.ok) {
+    const data = await res.json()
+    if (data?.user?.name) return Astro.redirect("/me")
+  }
+} catch {}
+
+const mcpUrl = env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
 const publicTools = tools.filter((t) => t.public !== false)
 ---
 

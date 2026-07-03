@@ -14,7 +14,8 @@ const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   ACT: [
     "stuck", "avoidance", "values", "meaning", "purpose", "acceptance",
     "struggle with", "what matters", "committed", "fused", "defuse",
-    "avoidant", "suppressing",
+    "avoidant", "suppressing", "hooked", "hooked on", "can't let go of thought",
+    "thought keeps coming back", "the thought that", "unhook", "distance from",
   ],
   DBT: [
     "emotion", "intense", "crisis", "overwhelmed", "self-harm", "regulate",
@@ -53,7 +54,8 @@ const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   Narrative: [
     "story", "identity", "problem", "dominant", "who I am", "label",
     "told me", "narrative", "externalize", "the depression says",
-    "I'm just", "defined by",
+    "I'm just", "defined by", "alternative story", "re-author",
+    "who I am beyond", "not just my diagnosis", "more to me than",
   ],
   SFBT: [
     "goal", "future", "solution", "hope", "small step", "exception",

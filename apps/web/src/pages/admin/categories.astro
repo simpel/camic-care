@@ -1,0 +1,27 @@
+---
+import Base from '@/layouts/Base.astro'
+import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { CategoryManagementSection, type Category } from '@/components/admin/CategoryManagementSection'
+import { getApiBase } from '@/lib/api-base'
+
+const API_BASE = getApiBase(Astro.locals)
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+let initialCategories: Category[] = []
+try {
+  const res = await fetch(`${API_BASE}/api/admin/categories`, { headers: { cookie } })
+  if (res.ok) {
+    const result = await res.json()
+    initialCategories = result.categories ?? []
+  }
+} catch {}
+---
+
+<Base title="Admin Categories">
+  <DashboardLayout client:load>
+    <div class="space-y-6">
+      <h1 class="text-3xl font-bold text-slate-900">Categories</h1>
+      <CategoryManagementSection initialCategories={initialCategories} client:load />
+    </div>
+  </DashboardLayout>
+</Base>

@@ -16,7 +16,7 @@ try {
 } catch {}
 
 if (!user) return Astro.redirect('/login')
-if (user.name) return Astro.redirect('/admin/dashboard')
+if (user.name) return Astro.redirect('/me')
 ---
 
 <Base title="Welcome">

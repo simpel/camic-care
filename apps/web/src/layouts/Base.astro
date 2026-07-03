@@ -1,5 +1,6 @@
 ---
 import "@/index.css"
+import { env } from "cloudflare:workers"
 
 interface Props {
   title?: string
@@ -7,11 +8,10 @@ interface Props {
 
 const { title = "therapy" } = Astro.props
 
-const runtimeEnv = Astro.locals.runtime?.env ?? {}
 const __ENV__ = {
-  PUBLIC_BASE_API_URL: runtimeEnv.PUBLIC_BASE_API_URL ?? import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787',
-  PUBLIC_BASE_WEB_URL: runtimeEnv.PUBLIC_BASE_WEB_URL ?? import.meta.env.PUBLIC_BASE_WEB_URL ?? 'http://localhost:4321',
-  PUBLIC_BASE_MCP_URL: runtimeEnv.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? 'http://localhost:3002/mcp',
+  PUBLIC_BASE_API_URL: env.PUBLIC_BASE_API_URL ?? import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787',
+  PUBLIC_BASE_WEB_URL: env.PUBLIC_BASE_WEB_URL ?? import.meta.env.PUBLIC_BASE_WEB_URL ?? 'http://localhost:4321',
+  PUBLIC_BASE_MCP_URL: env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? 'http://localhost:3002/mcp',
 }
 ---
 

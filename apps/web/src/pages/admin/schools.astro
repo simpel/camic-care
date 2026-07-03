@@ -1,0 +1,27 @@
+---
+import Base from '@/layouts/Base.astro'
+import { DashboardLayout } from '@/components/admin/DashboardLayout'
+import { SchoolManagementSection, type School } from '@/components/admin/SchoolManagementSection'
+import { getApiBase } from '@/lib/api-base'
+
+const API_BASE = getApiBase(Astro.locals)
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+let initialSchools: School[] = []
+try {
+  const res = await fetch(`${API_BASE}/api/admin/schools`, { headers: { cookie } })
+  if (res.ok) {
+    const result = await res.json()
+    initialSchools = result.schools ?? []
+  }
+} catch {}
+---
+
+<Base title="Admin Schools">
+  <DashboardLayout client:load>
+    <div class="space-y-6">
+      <h1 class="text-3xl font-bold text-slate-900">Therapeutic Schools</h1>
+      <SchoolManagementSection initialSchools={initialSchools} client:load />
+    </div>
+  </DashboardLayout>
+</Base>

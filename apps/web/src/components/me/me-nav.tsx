@@ -24,12 +24,17 @@ interface MeNavProps {
   userEmail?: string
 }
 
-const links = [
+const userLinks = [
   { href: '/me/history', label: 'History', icon: History },
+]
+
+const adminLinks = [
+  { href: '/admin/dashboard', label: 'Admin', icon: ShieldCheck },
 ]
 
 export function MeNav({ isAdmin, userName, userEmail }: MeNavProps) {
   const currentPage = typeof window !== 'undefined' ? window.location.pathname : '/me/history'
+  const links = isAdmin ? [...userLinks, ...adminLinks] : userLinks
 
   const handleSignOut = async () => {
     await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' })
@@ -78,15 +83,6 @@ export function MeNav({ isAdmin, userName, userEmail }: MeNavProps) {
                   <History />
                   History
                 </DropdownMenuItem>
-                {isAdmin && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => { window.location.href = '/admin/dashboard' }}>
-                      <ShieldCheck />
-                      Admin
-                    </DropdownMenuItem>
-                  </>
-                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleSignOut}>
                   <LogOut />

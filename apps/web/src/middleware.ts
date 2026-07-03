@@ -23,7 +23,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   if (!isAdmin && !isMe) return next()
 
   const cookie = ctx.request.headers.get('cookie') ?? ''
-  const data = await getSession(cookie, getApiBase(ctx.locals))
+  const data = await getSession(cookie, getApiBase())
 
   if (!data?.user) return ctx.redirect('/login')
   if (!data.user.name) return ctx.redirect('/onboarding')
