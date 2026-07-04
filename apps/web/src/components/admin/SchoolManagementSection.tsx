@@ -1,9 +1,37 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import { useForm } from 'react-hook-form'
 import { actions } from 'astro:actions'
-import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
+import { type ColumnDef } from '@tanstack/react-table'
+import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
+import {
+  Form,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormControl,
+  FormMessage,
+} from '@/components/ui/form'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/modal'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { DataTable } from '@/components/ui/data-table'
 
 export interface School {
   id: string
@@ -15,133 +43,221 @@ interface Props {
   initialSchools: School[]
 }
 
+interface FormValues {
+  id: string
+  name: string
+}
+
+interface DialogState {
+  open: boolean
+  mode: 'add' | 'edit'
+  item?: School
+}
+
 export function SchoolManagementSection({ initialSchools }: Props) {
   const [schools, setSchools] = useState<School[]>(initialSchools)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editName, setEditName] = useState('')
-  const [newId, setNewId] = useState('')
-  const [newName, setNewName] = useState('')
-  const [showAdd, setShowAdd] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [globalFilter, setGlobalFilter] = useState('')
+  const [dialog, setDialog] = useState<DialogState>({ open: false, mode: 'add' })
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+
+  const form = useForm<FormValues>({ defaultValues: { id: '', name: '' } })
 
   const refresh = async () => {
     const { data } = await actions.schools.list()
     setSchools((data as { schools: School[] })?.schools ?? [])
   }
 
-  const handleAdd = async () => {
-    setError(null)
-    const { error } = await actions.schools.create({ id: newId.trim(), name: newName.trim() })
-    if (error) { setError(error.message); return }
-    setNewId('')
-    setNewName('')
-    setShowAdd(false)
+  const openAdd = () => {
+    form.reset({ id: '', name: '' })
+    setServerError(null)
+    setDialog({ open: true, mode: 'add' })
+  }
+
+  const openEdit = (item: School) => {
+    form.reset({ id: item.id, name: item.name })
+    setServerError(null)
+    setDialog({ open: true, mode: 'edit', item })
+  }
+
+  const closeDialog = () => {
+    setDialog((d) => ({ ...d, open: false }))
+    form.reset()
+    setServerError(null)
+  }
+
+  const onSubmit = async (values: FormValues) => {
+    setServerError(null)
+    if (dialog.mode === 'add') {
+      const { error } = await actions.schools.create({ id: values.id.trim(), name: values.name.trim() })
+      if (error) { setServerError(error.message); return }
+    } else {
+      const { error } = await actions.schools.update({ id: dialog.item!.id, name: values.name.trim() })
+      if (error) { setServerError(error.message); return }
+    }
+    closeDialog()
     await refresh()
   }
 
-  const startEdit = (school: School) => {
-    setEditingId(school.id)
-    setEditName(school.name)
-    setError(null)
-  }
-
-  const handleUpdate = async (id: string) => {
-    setError(null)
-    const { error } = await actions.schools.update({ id, name: editName.trim() })
-    if (error) { setError(error.message); return }
-    setEditingId(null)
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
+    const { error } = await actions.schools.delete({ id: pendingDelete })
+    setPendingDelete(null)
+    if (error) { setServerError(error.message); return }
     await refresh()
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm(`Delete school "${id}"? This will fail if any tools reference it.`)) return
-    setError(null)
-    const { error } = await actions.schools.delete({ id })
-    if (error) { setError(error.message); return }
-    await refresh()
-  }
+  const columns = useMemo<ColumnDef<School>[]>(
+    () => [
+      {
+        accessorKey: 'id',
+        header: 'ID',
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>
+        ),
+      },
+      {
+        accessorKey: 'name',
+        header: 'Name',
+        cell: ({ row }) => (
+          <span className="font-medium">{row.original.name}</span>
+        ),
+        filterFn: 'includesString',
+      },
+      {
+        accessorKey: 'createdAt',
+        header: 'Created',
+        cell: ({ getValue }) => {
+          const d = new Date(getValue() as string)
+          return (
+            <span className="text-sm text-muted-foreground">
+              {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => (
+          <TooltipProvider>
+            <div className="flex items-center justify-end gap-2">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(row.original)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Edit school</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" className="size-8 text-destructive hover:text-destructive" onClick={() => setPendingDelete(row.original.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Delete school</TooltipContent>
+              </Tooltip>
+            </div>
+          </TooltipProvider>
+        ),
+      },
+    ],
+    []
+  )
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Therapeutic Schools</CardTitle>
-        <Button onClick={() => { setShowAdd(true); setError(null) }}>
-          <Plus className="h-4 w-4" />
-          Add School
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {error && (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>
-        )}
+    <>
+      {serverError && (
+        <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-4">{serverError}</p>
+      )}
 
-        {showAdd && (
-          <div className="flex items-center gap-2 p-3 border border-slate-200 rounded-lg bg-slate-50">
-            <Input
-              placeholder="id (e.g. cbt)"
-              value={newId}
-              onChange={(e) => setNewId(e.target.value)}
-              className="w-40"
-            />
-            <Input
-              placeholder="Name (e.g. CBT)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-            />
-            <Button size="sm" onClick={handleAdd} disabled={!newId.trim() || !newName.trim()}>
-              <Check className="h-4 w-4" />
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => { setShowAdd(false); setNewId(''); setNewName(''); setError(null) }}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
+      <DataTable
+        heading="Therapeutic Schools"
+        headerActions={
+          <Button onClick={openAdd}>
+            <Plus className="h-4 w-4" />
+            Add School
+          </Button>
+        }
+        columns={columns}
+        data={schools}
+        filterValue={globalFilter}
+        onFilterChange={setGlobalFilter}
+        emptyMessage="No schools found."
+      />
 
-        {schools.length === 0 && !showAdd ? (
-          <p className="text-slate-500 text-center py-8">No schools yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {schools.map((school) => (
-              <div key={school.id} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
-                {editingId === school.id ? (
-                  <div className="flex items-center gap-2 flex-1">
-                    <span className="text-sm text-slate-400 font-mono w-28 shrink-0">{school.id}</span>
-                    <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleUpdate(school.id)}
-                      className="flex-1"
-                      autoFocus
-                    />
-                    <Button size="sm" onClick={() => handleUpdate(school.id)} disabled={!editName.trim()}>
-                      <Check className="h-4 w-4" />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <div>
-                      <span className="font-medium text-slate-900">{school.name}</span>
-                      <span className="ml-2 text-xs text-slate-400 font-mono">{school.id}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm" onClick={() => startEdit(school)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDelete(school.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </>
+      <AlertDialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete school?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete &quot;{pendingDelete}&quot;. This will fail if any tools reference it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant='destructive' onClick={confirmDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={dialog.open} onOpenChange={(open) => !open && closeDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{dialog.mode === 'add' ? 'Add School' : 'Edit School'}</DialogTitle>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              {serverError && (
+                <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{serverError}</p>
+              )}
+
+              {dialog.mode === 'add' && (
+                <FormField
+                  control={form.control}
+                  name="id"
+                  rules={{ required: 'ID is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>ID</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. cbt" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              <FormField
+                control={form.control}
+                name="name"
+                rules={{ required: 'Name is required' }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. CBT" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
                 )}
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+              />
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeDialog}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={form.formState.isSubmitting}>
+                  {form.formState.isSubmitting ? 'Saving...' : 'Save'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

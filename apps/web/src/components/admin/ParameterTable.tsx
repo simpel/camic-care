@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { forwardRef, useImperativeHandle, useState } from 'react'
 import { actions } from 'astro:actions'
-import { Trash2, Plus } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/toggle'
+import { Switch } from '@/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -19,6 +20,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 export interface ToolParam {
   id?: number
@@ -37,6 +48,10 @@ interface ParameterTableProps {
   onChange: (params: ToolParam[]) => void
 }
 
+export interface ParameterTableHandle {
+  startAdding: () => void
+}
+
 const emptyRow = (): Omit<ToolParam, 'id'> => ({
   name: '',
   label: '',
@@ -47,19 +62,28 @@ const emptyRow = (): Omit<ToolParam, 'id'> => ({
   sortOrder: 0,
 })
 
-export function ParameterTable({ toolId, params, onChange }: ParameterTableProps) {
+export const ParameterTable = forwardRef<ParameterTableHandle, ParameterTableProps>(
+function ParameterTable({ toolId, params, onChange }: ParameterTableProps, ref) {
   const [adding, setAdding] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<ToolParam | null>(null)
+
+  useImperativeHandle(ref, () => ({ startAdding: () => setAdding(true) }))
   const [newRow, setNewRow] = useState(emptyRow())
   const [saving, setSaving] = useState(false)
 
-  const handleDelete = async (param: ToolParam) => {
+  const handleDelete = (param: ToolParam) => {
     if (!param.id) {
       onChange(params.filter((p) => p !== param))
       return
     }
-    if (!confirm(`Delete parameter "${param.name}"?`)) return
-    const { error } = await actions.parameters.remove({ toolId, paramId: param.id })
-    if (!error) onChange(params.filter((p) => p.id !== param.id))
+    setPendingDelete(param)
+  }
+
+  const confirmDelete = async () => {
+    if (!pendingDelete?.id) return
+    const { error } = await actions.parameters.remove({ toolId, paramId: pendingDelete.id })
+    if (!error) onChange(params.filter((p) => p.id !== pendingDelete.id))
+    setPendingDelete(null)
   }
 
   const handleAdd = async () => {
@@ -114,14 +138,21 @@ export function ParameterTable({ toolId, params, onChange }: ParameterTableProps
                 {param.placeholder ?? '—'}
               </TableCell>
               <TableCell>
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  onClick={() => handleDelete(param)}
-                  className='h-7 w-7 p-0 text-slate-400 hover:text-red-600'
-                >
-                  <Trash2 className='h-3.5 w-3.5' />
-                </Button>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        onClick={() => handleDelete(param)}
+                        className='size-7 text-slate-400 hover:text-destructive'
+                      >
+                        <Trash2 className='h-3.5 w-3.5' />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete parameter</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </TableCell>
             </TableRow>
           ))}
@@ -176,30 +207,47 @@ export function ParameterTable({ toolId, params, onChange }: ParameterTableProps
                 />
               </TableCell>
               <TableCell>
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  onClick={() => { setAdding(false); setNewRow(emptyRow()) }}
-                  className='h-7 w-7 p-0 text-slate-400'
-                >
-                  ✕
-                </Button>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        onClick={() => { setAdding(false); setNewRow(emptyRow()) }}
+                        className='size-7 text-slate-400'
+                      >
+                        <X className='h-3.5 w-3.5' />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Cancel</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </TableCell>
             </TableRow>
           )}
         </TableBody>
       </Table>
 
-      {adding ? (
+      {adding && (
         <Button size='sm' onClick={handleAdd} disabled={saving}>
-          {saving ? 'Adding…' : 'Add Parameter'}
-        </Button>
-      ) : (
-        <Button variant='outline' size='sm' onClick={() => setAdding(true)}>
-          <Plus className='h-3.5 w-3.5 mr-1' />
-          Add Parameter
+          {saving ? 'Adding…' : 'Confirm Add'}
         </Button>
       )}
+
+      <AlertDialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete parameter?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete &quot;{pendingDelete?.name}&quot;. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant='destructive' onClick={confirmDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
-}
+})
