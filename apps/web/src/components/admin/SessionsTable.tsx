@@ -1,10 +1,6 @@
-import { useState, useMemo } from 'react'
-import { useReactTable, getCoreRowModel, getPaginationRowModel, getSortedRowModel, flexRender, type ColumnDef } from '@tanstack/react-table'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-
-type SortingState = Array<{ id: string; desc: boolean }>
+import { useMemo } from 'react'
+import { type ColumnDef } from '@tanstack/react-table'
+import { DataTable, SectionHeader } from '@/components/ui/data-table'
 
 interface Session {
   id: string
@@ -17,10 +13,7 @@ interface Props {
   initialSessions: Session[]
 }
 
-export function SessionsTable({ initialSessions }: Props) {
-  const [data, setData] = useState<Session[]>(initialSessions)
-  const [sorting, setSorting] = useState<SortingState>([])
-
+function SessionsTable({ initialSessions }: Props) {
   const columns = useMemo<ColumnDef<Session>[]>(
     () => [
       {
@@ -47,76 +40,13 @@ export function SessionsTable({ initialSessions }: Props) {
     []
   )
 
-  const table = useReactTable({
-    data,
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-  })
+  return <DataTable columns={columns} data={initialSessions} />
+}
 
+export function SessionsSection({ initialSessions }: Props) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Sessions</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className='overflow-x-auto'>
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id} onClick={header.column.getToggleSortingHandler()} className='cursor-pointer'>
-                      {header.isPlaceholder ? null : (
-                        <div className='flex items-center gap-2'>
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                          {header.column.getIsSorted() ? (header.column.getIsSorted() === 'desc' ? ' ↓' : ' ↑') : null}
-                        </div>
-                      )}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
-        <div className='flex items-center justify-between mt-4'>
-          <div className='text-sm text-slate-600'>
-            Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
-          </div>
-          <div className='flex gap-2'>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-            >
-              Previous
-            </Button>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <SectionHeader heading="Sessions" description="All user sessions.">
+      <SessionsTable initialSessions={initialSessions} />
+    </SectionHeader>
   )
 }

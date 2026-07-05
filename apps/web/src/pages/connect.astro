@@ -9,7 +9,7 @@ const { searchParams } = new URL(Astro.request.url)
 const redirectUri = searchParams.get("redirect_uri") ?? ""
 const state = searchParams.get("state") ?? ""
 
-const apiBase = getApiBase(Astro.locals)
+const apiBase = getApiBase()
 
 const cookie = Astro.request.headers.get("cookie") ?? ""
 let isLoggedIn = false
@@ -26,11 +26,11 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
 ---
 
 <Base title="Connect to therapy">
-  <div class="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+  <div class="min-h-screen bg-background flex items-center justify-center px-4">
     <div class="w-full max-w-lg space-y-8">
       <div class="text-center">
-        <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Connect to therapy</h1>
-        <p class="mt-2 text-sm text-gray-500">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Connect to therapy</h1>
+        <p class="mt-2 text-sm text-muted-foreground">
           Choose how you want to connect your AI assistant.
         </p>
       </div>
@@ -46,7 +46,7 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ul class="text-xs text-gray-400 space-y-1">
+            <ul class="text-xs text-muted-foreground space-y-1">
               <li>✓ No sign-up required</li>
               <li>✓ Nothing tied to your identity</li>
               <li>✓ History stored 90 days</li>
@@ -69,7 +69,7 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ul class="text-xs text-gray-400 space-y-1">
+            <ul class="text-xs text-muted-foreground space-y-1">
               <li>✓ History stored indefinitely</li>
               <li>✓ Access from any device</li>
               <li>✓ View history in dashboard</li>
@@ -89,8 +89,8 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
         </Card>
       </div>
 
-      <p class="text-center text-xs text-gray-300">
-        <a href="/privacy" class="hover:text-gray-500 underline">Privacy policy</a>
+      <p class="text-center text-xs text-muted-foreground">
+        <a href="/privacy" class="hover:text-foreground underline">Privacy policy</a>
         · What we store and why
       </p>
     </div>

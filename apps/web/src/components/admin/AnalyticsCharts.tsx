@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { actions } from 'astro:actions'
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, XAxis, YAxis, CartesianGrid } from 'recharts'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   ChartContainer,
   ChartTooltip,
@@ -81,75 +80,63 @@ export function AnalyticsCharts({ initialData }: AnalyticsChartsProps) {
   )
 
   if (isLoading) {
-    return <div className='text-center text-slate-500'>Loading charts...</div>
+    return <div className='text-center text-muted-foreground'>Loading charts...</div>
   }
 
   return (
     <div className='space-y-6'>
-      <Card>
-        <CardHeader>
-          <CardTitle>Daily Active Sessions (30 days)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer config={sessionsConfig} className='h-[300px] w-full'>
-            <LineChart data={dailyData}>
-              <CartesianGrid strokeDasharray='3 3' />
-              <XAxis dataKey='date' />
-              <YAxis />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <ChartLegend content={<ChartLegendContent />} />
-              <Line
-                type='monotone'
-                dataKey='sessions'
-                stroke='var(--color-sessions)'
-                strokeWidth={2}
-              />
-            </LineChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+      <div className='bg-card rounded-lg p-4 border'>
+        <h2 className='text-sm font-semibold mb-4'>Daily Active Sessions (30 days)</h2>
+        <ChartContainer config={sessionsConfig} className='h-[300px] w-full'>
+          <LineChart data={dailyData}>
+            <CartesianGrid strokeDasharray='3 3' />
+            <XAxis dataKey='date' />
+            <YAxis />
+            <ChartTooltip content={<ChartTooltipContent />} />
+            <ChartLegend content={<ChartLegendContent />} />
+            <Line
+              type='monotone'
+              dataKey='sessions'
+              stroke='var(--color-sessions)'
+              strokeWidth={2}
+            />
+          </LineChart>
+        </ChartContainer>
+      </div>
 
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
-        <Card>
-          <CardHeader>
-            <CardTitle>Top Tools Used</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={toolsConfig} className='h-[300px] w-full'>
-              <BarChart data={toolData}>
-                <CartesianGrid strokeDasharray='3 3' />
-                <XAxis dataKey='tool_id' />
-                <YAxis />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey='count' fill='var(--color-count)' />
-              </BarChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
+        <div className='bg-card rounded-lg p-4 border'>
+          <h2 className='text-sm font-semibold mb-4'>Top Tools Used</h2>
+          <ChartContainer config={toolsConfig} className='h-[300px] w-full'>
+            <BarChart data={toolData}>
+              <CartesianGrid strokeDasharray='3 3' />
+              <XAxis dataKey='tool_id' />
+              <YAxis />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey='count' fill='var(--color-count)' />
+            </BarChart>
+          </ChartContainer>
+        </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Tools by Therapy School</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={schoolChartConfig} className='h-[300px] w-full'>
-              <PieChart>
-                <Pie
-                  data={schoolChartData}
-                  cx='50%'
-                  cy='50%'
-                  labelLine={false}
-                  label={(props: { school?: string; percent?: number }) =>
-                    `${props.school ?? ''} ${((props.percent ?? 0) * 100).toFixed(0)}%`
-                  }
-                  outerRadius={80}
-                  dataKey='count'
-                />
-                <ChartTooltip content={<ChartTooltipContent nameKey='school' />} />
-              </PieChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
+        <div className='bg-card rounded-lg p-4 border'>
+          <h2 className='text-sm font-semibold mb-4'>Tools by Therapy School</h2>
+          <ChartContainer config={schoolChartConfig} className='h-[300px] w-full'>
+            <PieChart>
+              <Pie
+                data={schoolChartData}
+                cx='50%'
+                cy='50%'
+                labelLine={false}
+                label={(props: { school?: string; percent?: number }) =>
+                  `${props.school ?? ''} ${((props.percent ?? 0) * 100).toFixed(0)}%`
+                }
+                outerRadius={80}
+                dataKey='count'
+              />
+              <ChartTooltip content={<ChartTooltipContent nameKey='school' />} />
+            </PieChart>
+          </ChartContainer>
+        </div>
       </div>
     </div>
   )

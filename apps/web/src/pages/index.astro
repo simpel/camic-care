@@ -1,19 +1,29 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { HeroFull } from "@/components/hero-full"
-import { providers, tools } from "@/data/tools"
+import { HeroFull, type HeroFullProps } from "@/components/hero-full"
+import { providers } from "@/data/tools"
 import { env } from "cloudflare:workers"
 import { getApiBase } from "@/lib/api-base"
 
 const mcpUrl = env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
-const publicTools = tools.filter((t) => t.public !== false)
+const API_BASE = getApiBase()
 
+let publicTools: HeroFullProps["tools"] = []
 let isLoggedIn = false
+
 try {
-  const cookie = Astro.request.headers.get("cookie") ?? ""
-  const res = await fetch(`${getApiBase()}/api/auth/get-session`, { headers: { cookie } })
-  if (res.ok) {
-    const data = await res.json()
+  const [toolsRes, sessionRes] = await Promise.all([
+    fetch(`${API_BASE}/tools`),
+    fetch(`${API_BASE}/api/auth/get-session`, {
+      headers: { cookie: Astro.request.headers.get("cookie") ?? "" },
+    }),
+  ])
+  if (toolsRes.ok) {
+    const data = await toolsRes.json() as { tools: HeroFullProps["tools"] }
+    publicTools = data.tools ?? []
+  }
+  if (sessionRes.ok) {
+    const data = await sessionRes.json() as { user?: { name?: string } }
     isLoggedIn = !!data?.user?.name
   }
 } catch {}

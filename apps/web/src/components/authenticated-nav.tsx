@@ -1,4 +1,4 @@
-import { Home, History, BarChart3, Settings, Activity, SlidersHorizontal, GraduationCap, Tag, ChevronUp, User, LogOut } from 'lucide-react'
+import { Home, History, BarChart3, Settings, GraduationCap, Tag, Monitor, ChevronUp, User, LogOut, Sun, Moon, SunMoon } from 'lucide-react'
 import {
 	Sidebar,
 	SidebarContent,
@@ -15,8 +15,15 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useTheme, type Theme } from './theme-provider'
 
 interface AuthenticatedNavProps {
 	isAdmin?: boolean
@@ -31,15 +38,16 @@ const personalLinks = [
 
 const adminLinks = [
 	{ href: '/admin', label: 'Dashboard', icon: BarChart3 },
+	{ href: '/admin/sessions', label: 'Sessions', icon: Monitor },
 	{ href: '/admin/tools', label: 'Tools', icon: Settings },
 	{ href: '/admin/schools', label: 'Schools', icon: GraduationCap },
 	{ href: '/admin/categories', label: 'Categories', icon: Tag },
-	{ href: '/admin/analytics', label: 'Analytics', icon: Activity },
-	{ href: '/admin/settings', label: 'Settings', icon: SlidersHorizontal },
 ]
 
 export function AuthenticatedNav({ isAdmin, userName, userEmail }: AuthenticatedNavProps) {
 	const currentPage = typeof window !== 'undefined' ? window.location.pathname : '/home'
+
+	const { theme, setTheme } = useTheme()
 
 	const handleSignOut = async () => {
 		await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' })
@@ -102,6 +110,29 @@ export function AuthenticatedNav({ isAdmin, userName, userEmail }: Authenticated
 								<ChevronUp className='ml-auto size-4 shrink-0' />
 							</DropdownMenuTrigger>
 							<DropdownMenuContent side='top' align='start' className='w-56'>
+								<DropdownMenuSub>
+									<DropdownMenuSubTrigger>
+										{theme === 'light' ? <Sun className='size-4' /> : theme === 'dark' ? <Moon className='size-4' /> : <SunMoon className='size-4' />}
+										Theme
+									</DropdownMenuSubTrigger>
+									<DropdownMenuSubContent>
+										<DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
+											<DropdownMenuRadioItem value='light'>
+												<Sun className='size-4' />
+												Light
+											</DropdownMenuRadioItem>
+											<DropdownMenuRadioItem value='dark'>
+												<Moon className='size-4' />
+												Dark
+											</DropdownMenuRadioItem>
+											<DropdownMenuRadioItem value='system'>
+												<SunMoon className='size-4' />
+												System
+											</DropdownMenuRadioItem>
+										</DropdownMenuRadioGroup>
+									</DropdownMenuSubContent>
+								</DropdownMenuSub>
+								<DropdownMenuSeparator />
 								<DropdownMenuItem onClick={handleSignOut}>
 									<LogOut />
 									Sign out

@@ -4,12 +4,19 @@ import { eq, and, gt } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
 import { session, user } from '@therapy/db'
 
-export function authGuard(): MiddlewareHandler {
-  return async (c: Context, next) => {
-    const secret = (c.env as { BETTER_AUTH_SECRET: string }).BETTER_AUTH_SECRET
+declare module 'hono' {
+  interface ContextVariableMap {
+    admin: { role: string }
+  }
+}
+
+export function authGuard(): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
+    const secret = c.env.BETTER_AUTH_SECRET
     const token = await getSignedCookie(c, secret, 'better-auth.session_token')
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
+    if (!c.env.DB) return c.json({ error: 'Database unavailable' }, 500)
 
     const db = getDb(c.env.DB)
     const [row] = await db

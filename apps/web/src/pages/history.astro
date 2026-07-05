@@ -27,12 +27,6 @@ const history: HistoryEntry[] = (historyData.history ?? []).map(
 
 <Base title="History">
   <AuthenticatedLayout isAdmin={isAdmin} userName={user.name} userEmail={user.email} client:load>
-    <div class="space-y-6">
-      <div class="space-y-1">
-        <h1 class="text-2xl font-semibold text-gray-900">History</h1>
-        <p class="text-sm text-gray-500">All your past tool invocations.</p>
-      </div>
-      <HistoryTable initialHistory={history} client:load />
-    </div>
+    <HistoryTable initialHistory={history} client:load />
   </AuthenticatedLayout>
 </Base>

@@ -1,0 +1,35 @@
+{
+  "name": "therapy-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-04",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "dev": {
+    "port": 8787,
+    "inspector_port": 9230
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "therapy-sessions",
+      "database_id": "f9a2c975-8fc9-429a-980c-6f2ee3d23bb1",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "head_sampling_rate": 1
+    }
+  },
+  "env": {
+    "development": {},
+    "production": {
+      "vars": {
+        "COOKIE_DOMAIN": ".me-887.workers.dev",
+        "WEB_ORIGIN": "https://therapy-web.me-887.workers.dev"
+      }
+    }
+  }
+}

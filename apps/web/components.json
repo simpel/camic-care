@@ -1,12 +1,12 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "base-sera",
+  "style": "base-rhea",
   "rsc": false,
   "tsx": true,
   "tailwind": {
     "config": "",
     "css": "src/index.css",
-    "baseColor": "olive",
+    "baseColor": "taupe",
     "cssVariables": true
   },
   "iconLibrary": "lucide",
@@ -15,7 +15,7 @@
     "components": "@/components",
     "utils": "@/lib/utils"
   },
-  "menuColor": "default-translucent",
+  "menuColor": "inverted-translucent",
   "menuAccent": "subtle",
   "registries": {}
 }

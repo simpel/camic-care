@@ -5,16 +5,8 @@ import { getDb } from '@therapy/db'
 import { user, session, account, verification, oauthApplication, oauthAccessToken, oauthConsent } from '@therapy/db'
 import { createEmailSender } from './email.js'
 
-type Env = {
-  DB: D1Database
-  BETTER_AUTH_SECRET: string
-  RESEND_API_KEY: string
-  COOKIE_DOMAIN?: string
-  WEB_ORIGIN?: string
-}
-
 export function createAuth(env: Env, baseURL: string) {
-  const db = getDb(env.DB)
+  const db = getDb(env.DB!)
   const email = createEmailSender(env.RESEND_API_KEY)
 
   return betterAuth({

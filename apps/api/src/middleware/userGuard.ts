@@ -12,12 +12,13 @@ declare module 'hono' {
   }
 }
 
-export function userGuard(): MiddlewareHandler {
-  return async (c: Context, next) => {
-    const secret = (c.env as { BETTER_AUTH_SECRET: string }).BETTER_AUTH_SECRET
+export function userGuard(): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
+    const secret = c.env.BETTER_AUTH_SECRET
     const token = await getSignedCookie(c, secret, 'better-auth.session_token')
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
+    if (!c.env.DB) return c.json({ error: 'Database unavailable' }, 500)
 
     const db = getDb(c.env.DB)
     const [row] = await db

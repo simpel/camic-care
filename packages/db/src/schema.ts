@@ -40,6 +40,8 @@ export const toolParameters = sqliteTable('tool_parameters', {
 export const schools = sqliteTable('schools', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  slug: text('slug').unique(),
+  description: text('description'),
   createdAt: text('created_at').notNull().default(sql`datetime('now')`),
 })
 
@@ -56,6 +58,15 @@ export const toolCategories = sqliteTable(
     categoryId: text('category_id').notNull().references(() => categories.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.toolId, t.categoryId] })],
+)
+
+export const toolSchools = sqliteTable(
+  'tool_schools',
+  {
+    toolId: text('tool_id').notNull().references(() => tools.id, { onDelete: 'cascade' }),
+    schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.toolId, t.schoolId] })],
 )
 
 export const adminSessions = sqliteTable('admin_sessions', {
@@ -228,6 +239,7 @@ export const toolsRelations = relations(tools, ({ one, many }) => ({
   parameters: many(toolParameters),
   school: one(schools, { fields: [tools.schoolId], references: [schools.id] }),
   toolCategories: many(toolCategories),
+  toolSchools: many(toolSchools),
 }))
 
 export const toolParametersRelations = relations(toolParameters, ({ one }) => ({
@@ -236,6 +248,12 @@ export const toolParametersRelations = relations(toolParameters, ({ one }) => ({
 
 export const schoolsRelations = relations(schools, ({ many }) => ({
   tools: many(tools),
+  toolSchools: many(toolSchools),
+}))
+
+export const toolSchoolsRelations = relations(toolSchools, ({ one }) => ({
+  tool: one(tools, { fields: [toolSchools.toolId], references: [tools.id] }),
+  school: one(schools, { fields: [toolSchools.schoolId], references: [schools.id] }),
 }))
 
 export const categoriesRelations = relations(categories, ({ many }) => ({
@@ -263,3 +281,4 @@ export type ToolHistory = typeof toolHistory.$inferSelect
 export type School = typeof schools.$inferSelect
 export type Category = typeof categories.$inferSelect
 export type ToolCategory = typeof toolCategories.$inferSelect
+export type ToolSchool = typeof toolSchools.$inferSelect

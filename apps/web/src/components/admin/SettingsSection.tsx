@@ -62,14 +62,14 @@ function LookupSection({
       </CardHeader>
       <CardContent className='space-y-4'>
         {items.length === 0 ? (
-          <p className='text-sm text-slate-500'>No {title.toLowerCase()} yet.</p>
+          <p className='text-sm text-muted-foreground'>No {title.toLowerCase()} yet.</p>
         ) : (
-          <div className='divide-y divide-slate-100'>
+          <div className='divide-y'>
             {items.map((item) => (
               <div key={item.id} className='flex items-center justify-between py-2'>
                 <div>
-                  <span className='text-sm font-medium text-slate-900'>{item.name}</span>
-                  <span className='ml-2 text-xs text-slate-400 font-mono'>{item.id}</span>
+                  <span className='text-sm font-medium'>{item.name}</span>
+                  <span className='ml-2 text-xs text-muted-foreground font-mono'>{item.id}</span>
                 </div>
                 <Button
                   variant='ghost'
@@ -77,7 +77,7 @@ function LookupSection({
                   onClick={() => onDelete(item.id)}
                   aria-label={`Delete ${item.name}`}
                 >
-                  <Trash2 className='h-4 w-4 text-slate-500' />
+                  <Trash2 className='h-4 w-4 text-muted-foreground' />
                 </Button>
               </div>
             ))}

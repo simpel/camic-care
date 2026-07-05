@@ -1,18 +1,10 @@
 import { useState, useMemo } from 'react'
-import {
-	useReactTable,
-	getCoreRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	flexRender,
-	type ColumnDef,
-	type SortingState,
-} from '@tanstack/react-table'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { type ColumnDef } from '@tanstack/react-table'
+import { DataTable, SectionHeader } from '@/components/ui/data-table'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Trash2 } from 'lucide-react'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 
 export interface HistoryEntry {
 	id: string
@@ -29,7 +21,6 @@ interface Props {
 
 export function HistoryTable({ initialHistory }: Props) {
 	const [data, setData] = useState<HistoryEntry[]>(initialHistory)
-	const [sorting, setSorting] = useState<SortingState>([])
 	const [selectedRow, setSelectedRow] = useState<HistoryEntry | null>(null)
 
 	const handleDelete = (id: string) => {
@@ -81,17 +72,23 @@ export function HistoryTable({ initialHistory }: Props) {
 				enableSorting: false,
 				cell: ({ row }) => (
 					<div className='flex justify-end'>
-						<Button
-							variant='ghost'
-							size='icon'
-							aria-label='Delete entry'
-							onClick={(e) => {
-								e.stopPropagation()
-								handleDelete(row.original.id)
-							}}
-						>
-							<Trash2 className='size-4 text-muted-foreground' />
-						</Button>
+						<TooltipProvider>
+							<Tooltip>
+								<TooltipTrigger>
+									<Button
+										variant='ghost'
+										size='icon'
+										onClick={(e) => {
+											e.stopPropagation()
+											handleDelete(row.original.id)
+										}}
+									>
+										<Trash2 className='size-4 text-muted-foreground' />
+									</Button>
+								</TooltipTrigger>
+								<TooltipContent>Delete entry</TooltipContent>
+							</Tooltip>
+						</TooltipProvider>
 					</div>
 				),
 			},
@@ -99,100 +96,16 @@ export function HistoryTable({ initialHistory }: Props) {
 		[]
 	)
 
-	const table = useReactTable({
-		data,
-		columns,
-		state: { sorting },
-		onSortingChange: setSorting,
-		getCoreRowModel: getCoreRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-	})
-
 	return (
 		<>
-			<Card>
-				<CardHeader>
-					<CardTitle>History</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className='overflow-x-auto'>
-						<Table>
-							<TableHeader>
-								{table.getHeaderGroups().map((headerGroup) => (
-									<TableRow key={headerGroup.id}>
-										{headerGroup.headers.map((header) => (
-											<TableHead
-												key={header.id}
-												onClick={header.column.getToggleSortingHandler()}
-												className={header.column.getCanSort() ? 'cursor-pointer select-none' : ''}
-											>
-												{header.isPlaceholder ? null : (
-													<div className='flex items-center gap-1'>
-														{flexRender(header.column.columnDef.header, header.getContext())}
-														{header.column.getIsSorted() === 'asc'
-															? ' ↑'
-															: header.column.getIsSorted() === 'desc'
-																? ' ↓'
-																: null}
-													</div>
-												)}
-											</TableHead>
-										))}
-									</TableRow>
-								))}
-							</TableHeader>
-							<TableBody>
-								{table.getRowModel().rows.length === 0 ? (
-									<TableRow>
-										<TableCell colSpan={columns.length} className='text-center text-muted-foreground py-8'>
-											No history yet
-										</TableCell>
-									</TableRow>
-								) : (
-									table.getRowModel().rows.map((row) => (
-										<TableRow
-											key={row.id}
-											className='cursor-pointer'
-											onClick={() => setSelectedRow(row.original)}
-										>
-											{row.getVisibleCells().map((cell) => (
-												<TableCell key={cell.id}>
-													{flexRender(cell.column.columnDef.cell, cell.getContext())}
-												</TableCell>
-											))}
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
-					</div>
-
-					<div className='flex items-center justify-between mt-4'>
-						<div className='text-sm text-muted-foreground'>
-							Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
-						</div>
-						<div className='flex gap-2'>
-							<Button
-								variant='outline'
-								size='sm'
-								onClick={() => table.previousPage()}
-								disabled={!table.getCanPreviousPage()}
-							>
-								Previous
-							</Button>
-							<Button
-								variant='outline'
-								size='sm'
-								onClick={() => table.nextPage()}
-								disabled={!table.getCanNextPage()}
-							>
-								Next
-							</Button>
-						</div>
-					</div>
-				</CardContent>
-			</Card>
+			<SectionHeader heading="History" description="All your past tool invocations.">
+				<DataTable
+					columns={columns}
+					data={data}
+					onRowClick={(row) => setSelectedRow(row)}
+					emptyMessage="No history yet"
+				/>
+			</SectionHeader>
 
 			<Sheet open={selectedRow !== null} onOpenChange={(open) => { if (!open) setSelectedRow(null) }}>
 				<SheetContent>

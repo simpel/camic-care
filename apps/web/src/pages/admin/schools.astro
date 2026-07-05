@@ -5,7 +5,7 @@ import { SchoolManagementSection, type School } from '@/components/admin/SchoolM
 import { getApiBase } from '@/lib/api-base'
 
 const user = Astro.locals.user!
-const API_BASE = getApiBase(Astro.locals)
+const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialSchools: School[] = []
@@ -19,10 +19,7 @@ try {
 ---
 
 <Base title="Admin Schools">
-  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} client:load>
-    <div class="space-y-6">
-      <h1 class="text-3xl font-bold text-slate-900">Therapeutic Schools</h1>
-      <SchoolManagementSection initialSchools={initialSchools} client:load />
-    </div>
+  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} pathname={Astro.url.pathname} client:load>
+    <SchoolManagementSection initialSchools={initialSchools} client:load />
   </AuthenticatedLayout>
 </Base>

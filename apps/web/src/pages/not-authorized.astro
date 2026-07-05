@@ -3,15 +3,15 @@ import Base from '@/layouts/Base.astro'
 ---
 
 <Base title="Not authorized">
-  <div class="flex items-center justify-center min-h-screen bg-slate-50">
+  <div class="flex items-center justify-center min-h-screen bg-background">
     <div class="text-center space-y-4 max-w-sm">
-      <h1 class="text-2xl font-bold text-slate-900">Nothing here for you yet</h1>
-      <p class="text-slate-500">
+      <h1 class="text-2xl font-bold text-foreground">Nothing here for you yet</h1>
+      <p class="text-muted-foreground">
         Your account doesn't have access to the admin area. Contact an administrator if you think this is a mistake.
       </p>
       <a
         href="/login"
-        class="inline-block mt-2 text-sm text-slate-700 underline underline-offset-4"
+        class="inline-block mt-2 text-sm text-foreground underline underline-offset-4"
       >
         Sign in with a different account
       </a>

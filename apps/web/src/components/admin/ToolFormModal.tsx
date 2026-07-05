@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 interface ToolFormModalProps {
   isOpen: boolean
@@ -58,7 +59,7 @@ export function ToolFormModal({ isOpen, onClose, onSubmit, initialData }: ToolFo
           {error && <div className='bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded'>{error}</div>}
 
           <div className='space-y-2'>
-            <label className='text-sm font-medium'>Tool ID</label>
+            <Label>Tool ID</Label>
             <Input
               name='id'
               placeholder='e.g., reframing'
@@ -67,11 +68,11 @@ export function ToolFormModal({ isOpen, onClose, onSubmit, initialData }: ToolFo
               disabled={!!initialData}
               required
             />
-            {!initialData && <p className='text-xs text-slate-500'>Unique identifier for the tool</p>}
+            {!initialData && <p className='text-xs text-muted-foreground'>Unique identifier for the tool</p>}
           </div>
 
           <div className='space-y-2'>
-            <label className='text-sm font-medium'>Name</label>
+            <Label>Name</Label>
             <Input
               name='name'
               placeholder='e.g., Reframing'
@@ -82,7 +83,7 @@ export function ToolFormModal({ isOpen, onClose, onSubmit, initialData }: ToolFo
           </div>
 
           <div className='space-y-2'>
-            <label className='text-sm font-medium'>Description</label>
+            <Label>Description</Label>
             <Input
               name='description'
               placeholder='Brief description of the tool'
@@ -93,7 +94,7 @@ export function ToolFormModal({ isOpen, onClose, onSubmit, initialData }: ToolFo
           </div>
 
           <div className='space-y-2'>
-            <label className='text-sm font-medium'>Category (Optional)</label>
+            <Label>Category (Optional)</Label>
             <Input
               name='category'
               placeholder='e.g., CBT, Psychodynamic'

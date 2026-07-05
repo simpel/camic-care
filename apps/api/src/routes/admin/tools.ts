@@ -1,16 +1,16 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { getDb, tools, toolParameters, schools, toolCategories } from '@therapy/db'
+import { getDb, tools, toolParameters, schools, toolCategories, toolSchools } from '@therapy/db'
 import { registry } from '../../tools/registry.js'
 
-type Bindings = { DB: D1Database }
-const router = new Hono<{ Bindings: Bindings }>()
+const router = new Hono<{ Bindings: Env }>()
 
 const toolSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   schoolId: z.string().nullable().optional(),
+  schoolIds: z.array(z.string()).optional(),
   headline: z.string().min(1),
   concept: z.string().min(1),
   howItWorks: z.string().min(1),
@@ -60,6 +60,11 @@ async function getToolWithParams(db: ReturnType<typeof getDb>, id: string) {
     .from(toolCategories)
     .where(eq(toolCategories.toolId, id))
 
+  const schoolRows = await db
+    .select({ schoolId: toolSchools.schoolId })
+    .from(toolSchools)
+    .where(eq(toolSchools.toolId, id))
+
   return {
     ...row,
     whenToUse: row.whenToUse ? JSON.parse(row.whenToUse) as string[] : null,
@@ -67,13 +72,14 @@ async function getToolWithParams(db: ReturnType<typeof getDb>, id: string) {
     examplePrompts: row.examplePrompts ? JSON.parse(row.examplePrompts) as string[] : null,
     schoolName: schoolRow?.name ?? null,
     categoryIds: catRows.map((r) => r.categoryId),
+    schoolIds: schoolRows.map((r) => r.schoolId),
     parameters: params,
   }
 }
 
 router.get('/', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const rows = await db.select().from(tools)
     const result = await Promise.all(rows.map((r) => getToolWithParams(db, r.id)))
     const dbTools = result.filter(Boolean)
@@ -102,7 +108,7 @@ router.post('/', async (c) => {
   try {
     const body = await c.req.json()
     const data = toolSchema.parse(body)
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     await db.insert(tools).values({
       id: data.id,
       name: data.name,
@@ -130,7 +136,7 @@ router.post('/', async (c) => {
 
 router.get('/:id', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const tool = await getToolWithParams(db, c.req.param('id'))
     if (!tool) return c.json({ error: 'Tool not found' }, 404)
     return c.json(tool)
@@ -145,7 +151,7 @@ router.put('/:id', async (c) => {
     const id = c.req.param('id')
     const body = await c.req.json()
     const data = toolSchema.partial().parse(body)
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
 
     const [existing] = await db.select({ id: tools.id }).from(tools).where(eq(tools.id, id))
     if (!existing) return c.json({ error: 'Tool not found' }, 404)
@@ -180,6 +186,15 @@ router.put('/:id', async (c) => {
       }
     }
 
+    if (data.schoolIds !== undefined) {
+      await db.delete(toolSchools).where(eq(toolSchools.toolId, id))
+      if (data.schoolIds.length > 0) {
+        await db.insert(toolSchools).values(
+          data.schoolIds.map((sid) => ({ toolId: id, schoolId: sid }))
+        )
+      }
+    }
+
     return c.json({ success: true })
   } catch (err) {
     console.error('Error updating tool:', err)
@@ -190,7 +205,7 @@ router.put('/:id', async (c) => {
 router.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id')
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     await db.delete(tools).where(eq(tools.id, id))
     return c.json({ success: true })
   } catch (err) {
@@ -203,7 +218,7 @@ router.delete('/:id', async (c) => {
 
 router.get('/:id/parameters', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const params = await db
       .select()
       .from(toolParameters)
@@ -221,7 +236,7 @@ router.post('/:id/parameters', async (c) => {
     const toolId = c.req.param('id')
     const body = await c.req.json()
     const data = paramSchema.parse(body)
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const [inserted] = await db
       .insert(toolParameters)
       .values({
@@ -247,7 +262,7 @@ router.put('/:id/parameters/:paramId', async (c) => {
     const paramId = parseInt(c.req.param('paramId'), 10)
     const body = await c.req.json()
     const data = paramSchema.partial().parse(body)
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
 
     const updates: Partial<typeof toolParameters.$inferInsert> = {}
     if (data.name !== undefined) updates.name = data.name
@@ -269,7 +284,7 @@ router.put('/:id/parameters/:paramId', async (c) => {
 router.delete('/:id/parameters/:paramId', async (c) => {
   try {
     const paramId = parseInt(c.req.param('paramId'), 10)
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     await db.delete(toolParameters).where(eq(toolParameters.id, paramId))
     return c.json({ success: true })
   } catch (err) {

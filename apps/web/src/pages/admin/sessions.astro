@@ -1,0 +1,19 @@
+---
+import Base from '@/layouts/Base.astro'
+import { AuthenticatedLayout } from '@/components/authenticated-layout'
+import { SessionsSection } from '@/components/admin/SessionsTable'
+import { getApiBase } from '@/lib/api-base'
+
+const user = Astro.locals.user!
+const API_BASE = getApiBase()
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+const sessionsRes = await fetch(`${API_BASE}/api/admin/analytics/sessions?page=1`, { headers: { cookie } })
+const sessionsData = sessionsRes.ok ? await sessionsRes.json() : { sessions: [] }
+---
+
+<Base title="Sessions">
+  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} pathname={Astro.url.pathname} client:load>
+    <SessionsSection initialSessions={sessionsData.sessions} client:load />
+  </AuthenticatedLayout>
+</Base>

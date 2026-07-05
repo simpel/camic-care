@@ -16,7 +16,7 @@ function forwardHeaders(context: { request: Request }) {
 export const server = {
   auth: {
     sendMagicLink: defineAction({
-      input: z.object({ email: z.string().email() }),
+      input: z.object({ email: z.email() }),
       handler: async ({ email }, ctx) => {
         const webBase = env.PUBLIC_BASE_WEB_URL
           ?? import.meta.env.PUBLIC_BASE_WEB_URL
@@ -65,7 +65,7 @@ export const server = {
       input: z.object({
         id: z.string(),
         name: z.string().optional(),
-        schoolId: z.string().nullable().optional(),
+        schoolIds: z.array(z.string()).optional(),
         categoryIds: z.array(z.string()).optional(),
         headline: z.string().optional(),
         intensity: z.string().nullable().optional(),
@@ -146,6 +146,29 @@ export const server = {
       },
     }),
 
+    update: defineAction({
+      input: z.object({
+        toolId: z.string(),
+        paramId: z.number(),
+        name: z.string(),
+        label: z.string(),
+        type: z.enum(['string', 'number', 'boolean']).default('string'),
+        description: z.string().nullable().optional(),
+        required: z.boolean().optional(),
+        placeholder: z.string().nullable().optional(),
+        sortOrder: z.number().int().optional(),
+      }),
+      handler: async ({ toolId, paramId, ...param }, ctx) => {
+        const res = await fetch(`${API()}/api/admin/tools/${toolId}/parameters/${paramId}`, {
+          method: 'PUT',
+          headers: forwardHeaders(ctx),
+          body: JSON.stringify(param),
+        })
+        if (!res.ok) throw new Error(await res.text())
+        return res.json()
+      },
+    }),
+
     remove: defineAction({
       input: z.object({ toolId: z.string(), paramId: z.number() }),
       handler: async ({ toolId, paramId }, ctx) => {
@@ -169,7 +192,7 @@ export const server = {
     }),
 
     create: defineAction({
-      input: z.object({ id: z.string().min(1), name: z.string().min(1) }),
+      input: z.object({ id: z.string().min(1), name: z.string().min(1), slug: z.string().min(1), description: z.string().optional() }),
       handler: async (data, ctx) => {
         const res = await fetch(`${API()}/api/admin/schools`, {
           method: 'POST',
@@ -182,12 +205,12 @@ export const server = {
     }),
 
     update: defineAction({
-      input: z.object({ id: z.string(), name: z.string().min(1) }),
-      handler: async ({ id, name }, ctx) => {
+      input: z.object({ id: z.string(), name: z.string().min(1).optional(), slug: z.string().min(1).optional(), description: z.string().optional() }),
+      handler: async ({ id, ...rest }, ctx) => {
         const res = await fetch(`${API()}/api/admin/schools/${id}`, {
           method: 'PUT',
           headers: forwardHeaders(ctx),
-          body: JSON.stringify({ name }),
+          body: JSON.stringify(rest),
         })
         if (!res.ok) throw new Error(await res.text())
         return res.json()

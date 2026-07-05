@@ -2,15 +2,13 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { getDb, tools, toolParameters } from "@therapy/db";
 
-type Bindings = { DB: D1Database };
-
-export const openapiRouter = new Hono<{ Bindings: Bindings }>();
+export const openapiRouter = new Hono<{ Bindings: Env }>();
 
 openapiRouter.get("/", async (c) => {
   const url = new URL(c.req.url);
   const serverUrl = `${url.protocol}//${url.host}`;
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env.DB!);
   const allTools = await db.select().from(tools).where(eq(tools.enabled, 1));
   const allParams = await db.select().from(toolParameters);
 

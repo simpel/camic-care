@@ -8,6 +8,7 @@ import "./tools/explain-technique.js";
 
 import { openapiRouter } from "./routes/openapi.js";
 import { toolsRouter } from "./routes/tools.js";
+import { schoolsRouter } from "./routes/schools.js";
 import toolsAdminRouter from "./routes/admin/tools.js";
 import analyticsRouter from "./routes/admin/analytics.js";
 import schoolsAdminRouter from "./routes/admin/schools.js";
@@ -17,9 +18,7 @@ import meRouter from "./routes/me.js";
 import { authGuard } from "./middleware/authGuard.js";
 import { createAuth } from "./auth.js";
 
-export type Bindings = { DB: D1Database; BETTER_AUTH_SECRET: string; RESEND_API_KEY: string; COOKIE_DOMAIN?: string; WEB_ORIGIN?: string };
-
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", logger());
 app.use("*", (c, next) =>
@@ -32,6 +31,7 @@ app.use("*", (c, next) =>
 app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/openapi.json", openapiRouter);
 app.route("/tools", toolsRouter);
+app.route("/schools", schoolsRouter);
 app.route("/history", historyRouter);
 app.route("/api/me", meRouter);
 app.on(["GET", "POST"], ["/auth/*", "/api/auth/*"], (c) => {

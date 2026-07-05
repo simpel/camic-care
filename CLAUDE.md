@@ -155,13 +155,20 @@ This separation ensures:
 
 - `API_BASE_URL` — The API endpoint the MCP server calls (default: `http://localhost:3001`). Used when connecting Claude Desktop to a running API instance.
 
+## UI & Design
+
+See `.design-system.md` for typography, color, spacing, component conventions, and admin UI edit patterns. All frontend work must follow these guidelines.
+
 ## Code Style
 
 - Use TypeScript throughout; avoid `any`
 - Prefer descriptive variable names over comments
 - Keep functions small and focused
 - Use Zod for runtime validation of tool inputs
+- Use shadcn components at all times
+- Default to use /Users/joel.sanden/Code/privat/therapy/apps/web/src/components/ui/data-table.tsx for tables.
 - No console.logs in production code; use structured logging if needed
+- **Never modify shadcn components** — components in `apps/web/src/components/ui/` are vendored from shadcn/ui. Create wrapper components instead if customization is needed.
 
 ## Testing
 
@@ -172,8 +179,8 @@ Currently there is no test suite. When adding tests:
 
 ## Deployment
 
-- **API**: Runs on port 3001; can be deployed to any Node.js host
+- **API**: Runs on port 8787; can be deployed to any Node.js host
 - **Web**: Builds to static HTML with Astro; can be deployed to CDN or static hosting
-- **MCP**: Builds to a single `dist/index.js` file; add the path to Claude Desktop config
+- **MCP**: Builds to a single `dist/index.js` file; add the path to Claude Desktop config. Runs on port 8791 during development.
 
 See README.md for detailed deployment instructions.

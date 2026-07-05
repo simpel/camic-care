@@ -45,13 +45,13 @@ export function MarkdownPreview({ template, parameters }: MarkdownPreviewProps) 
     <div className='space-y-4'>
       {visibleParams.length > 0 && (
         <div className='space-y-2'>
-          <p className='text-xs font-medium text-slate-500 uppercase tracking-wide'>Sample values</p>
+          <p className='text-xs font-medium text-muted-foreground uppercase tracking-wide'>Sample values</p>
           <div className='grid grid-cols-1 gap-2'>
             {visibleParams.map((p) => (
               <div key={p.name} className='flex items-center gap-2'>
-                <label className='text-xs text-slate-600 w-32 shrink-0'>{p.label}</label>
+                <label className='text-xs text-muted-foreground w-32 shrink-0'>{p.label}</label>
                 <input
-                  className='flex-1 text-xs border border-slate-200 rounded px-2 py-1 font-mono'
+                  className='flex-1 text-xs border rounded px-2 py-1 font-mono bg-background text-foreground'
                   value={sampleValues[p.name] ?? ''}
                   placeholder={p.placeholder ?? p.name}
                   onChange={(e) =>
@@ -64,9 +64,9 @@ export function MarkdownPreview({ template, parameters }: MarkdownPreviewProps) 
         </div>
       )}
 
-      <div className='border border-slate-200 rounded-lg bg-slate-50 p-4 overflow-auto max-h-[600px]'>
-        <pre className='text-xs text-slate-700 whitespace-pre-wrap font-mono leading-relaxed'>
-          {rendered || <span className='text-slate-400 italic'>Template is empty</span>}
+      <div className='border rounded-lg bg-muted p-4 overflow-auto max-h-[600px]'>
+        <pre className='text-xs text-foreground whitespace-pre-wrap font-mono leading-relaxed'>
+          {rendered || <span className='text-muted-foreground italic'>Template is empty</span>}
         </pre>
       </div>
     </div>

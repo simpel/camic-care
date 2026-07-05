@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 
 const schema = z.object({
-  email: z.string().email('Enter a valid email address'),
+  email: z.email({ error: 'Enter a valid email address' }),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -47,13 +47,13 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
         </CardHeader>
         <CardContent>
           {sent ? (
-            <div className='text-sm text-slate-600 space-y-3'>
+            <div className='text-sm text-muted-foreground space-y-3'>
               <p>
                 We sent a magic link to <strong>{sentEmail}</strong>. Click it to sign in — it
                 expires in 1 hour.
               </p>
               <button
-                className='text-slate-900 underline underline-offset-4 text-sm'
+                className='text-foreground underline underline-offset-4 text-sm'
                 onClick={() => setSent(false)}
               >
                 Use a different email
@@ -92,7 +92,7 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
   }
 
   return (
-    <div className='flex items-center justify-center min-h-screen bg-slate-50'>
+    <div className='flex items-center justify-center min-h-screen bg-background'>
       <Card className='w-full max-w-md'>
         <CardHeader>
           <CardTitle>Sign in</CardTitle>
@@ -102,13 +102,13 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
         </CardHeader>
         <CardContent>
           {sent ? (
-            <div className='text-sm text-slate-600 space-y-3'>
+            <div className='text-sm text-muted-foreground space-y-3'>
               <p>
                 We sent a magic link to <strong>{sentEmail}</strong>. Click it to sign in — it
                 expires in 1 hour.
               </p>
               <button
-                className='text-slate-900 underline underline-offset-4 text-sm'
+                className='text-foreground underline underline-offset-4 text-sm'
                 onClick={() => setSent(false)}
               >
                 Use a different email

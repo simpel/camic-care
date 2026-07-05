@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { randomUUID } from 'node:crypto'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as schema from '../src/schema.js'
@@ -10,6 +11,8 @@ import {
   tools,
   toolParameters,
   toolCategories,
+  user,
+  toolHistory,
 } from '../src/schema.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -32,11 +35,13 @@ const db = drizzle(sqlite, { schema })
 
 if (wipe) {
   console.log('Wiping seed tables...')
+  db.delete(toolHistory).run()
   db.delete(toolCategories).run()
   db.delete(toolParameters).run()
   db.delete(tools).run()
   db.delete(categories).run()
   db.delete(schools).run()
+  db.delete(user).run()
   console.log('Done.\n')
 }
 
@@ -2649,6 +2654,137 @@ const toolCategoryRows = [
 
 db.insert(toolCategories).values(toolCategoryRows).onConflictDoNothing().run()
 console.log(`Tool categories: ${toolCategoryRows.length} rows`)
+
+// ─── Analytics seed ───────────────────────────────────────────────────────────
+
+const toolIds = [
+  { id: 'grounding-techniques',       weight: 15 },
+  { id: 'reframing',                  weight: 14 },
+  { id: 'body-scan',                  weight: 12 },
+  { id: 'behavioral-activation',      weight: 10 },
+  { id: 'radical-acceptance',         weight: 8  },
+  { id: 'values-clarification',       weight: 7  },
+  { id: 'worry-postponement',         weight: 6  },
+  { id: 'cognitive-defusion',         weight: 5  },
+  { id: 'inner-child',                weight: 4  },
+  { id: 'two-chair',                  weight: 4  },
+  { id: 'therapy-orchestrator',       weight: 4  },
+  { id: 'externalization',            weight: 3  },
+  { id: 'empty-chair',                weight: 3  },
+  { id: 'systematic-desensitization', weight: 2  },
+  { id: 'miracle-question',           weight: 1  },
+  { id: 're-authoring',               weight: 1  },
+  { id: 'behavioural-experiment',     weight: 1  },
+]
+
+function weightedTool(rng: () => number): string {
+  const total = toolIds.reduce((s, t) => s + t.weight, 0)
+  let r = rng() * total
+  for (const t of toolIds) {
+    r -= t.weight
+    if (r <= 0) return t.id
+  }
+  return toolIds[0].id
+}
+
+// Seeded deterministic random so output is stable
+let seed = 42
+function rng() {
+  seed = (seed * 1664525 + 1013904223) & 0xffffffff
+  return (seed >>> 0) / 0xffffffff
+}
+
+function dtStr(ms: number): string {
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19)
+}
+
+const NOW = new Date('2026-07-04T12:00:00Z').getTime()
+const SIX_MO_AGO = new Date('2026-01-04T00:00:00Z').getTime()
+const DAY_MS = 86_400_000
+
+// 25 registered users
+const userNames = [
+  'Emma Lindström', 'Noah Berg', 'Olivia Johansson', 'Liam Eriksson', 'Ava Karlsson',
+  'Elijah Svensson', 'Sophia Andersson', 'James Nilsson', 'Isabella Persson', 'Oliver Larsson',
+  'Mia Pettersson', 'Lucas Gustafsson', 'Charlotte Olsson', 'Mason Jonsson', 'Amelia Hansson',
+  'Ethan Björk', 'Harper Magnusson', 'Aiden Holm', 'Evelyn Lind', 'Sebastian Strand',
+  'Luna Åberg', 'Mateo Sundqvist', 'Chloe Henriksson', 'Jack Lindqvist', 'Aria Söderberg',
+]
+
+const userRows = userNames.map((name, i) => {
+  const dayOffset = Math.floor((i / userNames.length) * 170)
+  const createdAt = new Date(SIX_MO_AGO + dayOffset * DAY_MS)
+  return {
+    id: randomUUID(),
+    name,
+    email: `${name.toLowerCase().replace(/[åäö]/g, (c: string) => ({ å: 'a', ä: 'a', ö: 'o' }[c] ?? c)).replace(/\s+/g, '.')}@example.com`,
+    emailVerified: 1 as unknown as boolean,
+    createdAt,
+    updatedAt: createdAt,
+    role: 'user',
+    isAnonymous: false as boolean,
+  }
+})
+
+db.insert(user).values(userRows).onConflictDoNothing().run()
+console.log(`Users: ${userRows.length} rows`)
+
+// 20 anonymous IDs (representing anonymous MCP/web sessions)
+const anonIds = Array.from({ length: 20 }, () => `anon_${randomUUID().slice(0, 8)}`)
+
+// Generate toolHistory rows over 6 months with a growth curve
+// Day 0-30: ~3/day, 31-60: ~5/day, 61-90: ~7/day, 91-120: ~9/day, 121-150: ~12/day, 151-180: ~15/day
+const dailyRates = [
+  { days: 30, rate: 3 },
+  { days: 30, rate: 5 },
+  { days: 30, rate: 7 },
+  { days: 30, rate: 9 },
+  { days: 30, rate: 12 },
+  { days: 31, rate: 15 },
+]
+
+const historyRows: {
+  id: string
+  userId: string | null
+  anonymousId: string | null
+  toolId: string
+  args: string
+  result: string
+  invokedAt: string
+}[] = []
+
+let dayOffset = 0
+for (const { days, rate } of dailyRates) {
+  for (let d = 0; d < days; d++) {
+    const baseMs = SIX_MO_AGO + (dayOffset + d) * DAY_MS
+    const count = Math.max(1, Math.round(rate + (rng() - 0.5) * rate * 0.6))
+    for (let i = 0; i < count; i++) {
+      const minuteOffset = Math.floor(rng() * 14 * 60 + 8 * 60) // 8am-10pm
+      const invokedAt = dtStr(baseMs + minuteOffset * 60_000)
+      const toolId = weightedTool(rng)
+      // 60% authenticated, 40% anonymous
+      const isAuth = rng() < 0.6
+      const userId = isAuth ? userRows[Math.floor(rng() * userRows.length)].id : null
+      const anonymousId = isAuth ? null : anonIds[Math.floor(rng() * anonIds.length)]
+      historyRows.push({
+        id: randomUUID(),
+        userId,
+        anonymousId,
+        toolId,
+        args: JSON.stringify({ situation: 'seed data', sessionId: null }),
+        result: JSON.stringify({ success: true }),
+        invokedAt,
+      })
+    }
+  }
+  dayOffset += days
+}
+
+// Insert in chunks of 200 to avoid SQLite limits
+for (let i = 0; i < historyRows.length; i += 200) {
+  db.insert(toolHistory).values(historyRows.slice(i, i + 200)).onConflictDoNothing().run()
+}
+console.log(`Tool history: ${historyRows.length} rows across 6 months`)
 
 console.log('\nSeed complete.')
 sqlite.close()

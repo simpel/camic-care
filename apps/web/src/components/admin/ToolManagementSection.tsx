@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, forwardRef, useImperativeHandle, useRef } from 'react'
 import { actions } from 'astro:actions'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Trash2, Plus, Pencil } from 'lucide-react'
@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
-import { DataTable } from '@/components/ui/data-table'
+import { DataTable, SectionHeader } from '@/components/ui/data-table'
+import { Input } from '@/components/ui/input'
 import { ToolFormModal, type ToolFormData } from './ToolFormModal'
 import {
   AlertDialog,
@@ -32,177 +33,203 @@ interface Props {
 	initialTools: Tool[]
 }
 
-export function ToolManagementSection({ initialTools }: Props) {
-	const [tools, setTools] = useState<Tool[]>(initialTools)
-	const [isModalOpen, setIsModalOpen] = useState(false)
-	const [globalFilter, setGlobalFilter] = useState('')
-	const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+interface ToolsTableHandle {
+	startAdding: () => void
+}
 
-	const fetchTools = async () => {
-		const { data, error } = await actions.tools.list()
-		if (error) { console.error('Failed to fetch tools:', error); return }
-		setTools(
-			((data as Record<string, unknown>[]) ?? []).map((m) => ({
-				id: m.id as string,
-				name: m.name as string,
-				description: ((m.headline ?? m.concept ?? m.description ?? '') as string),
-				category: (m.schoolName as string | undefined) ?? undefined,
-				enabled: m.enabled as number | null,
-				internal: m.internal === true,
-			}))
+const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFilter: string }>(
+	function ToolsTable({ initialTools, globalFilter }, ref) {
+		const [tools, setTools] = useState<Tool[]>(initialTools)
+		const [isModalOpen, setIsModalOpen] = useState(false)
+		const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+
+		useImperativeHandle(ref, () => ({ startAdding: () => setIsModalOpen(true) }))
+
+		const fetchTools = async () => {
+			const { data, error } = await actions.tools.list()
+			if (error) { console.error('Failed to fetch tools:', error); return }
+			setTools(
+				((data as Record<string, unknown>[]) ?? []).map((m) => ({
+					id: m.id as string,
+					name: m.name as string,
+					description: ((m.headline ?? m.concept ?? m.description ?? '') as string),
+					category: (m.schoolName as string | undefined) ?? undefined,
+					enabled: m.enabled as number | null,
+					internal: m.internal === true,
+				}))
+			)
+		}
+
+		const handleAddTool = async (data: ToolFormData) => {
+			const { error } = await actions.tools.updateMeta({ id: data.id, name: data.name })
+			if (error) throw new Error('Failed to create tool')
+			setIsModalOpen(false)
+			await fetchTools()
+		}
+
+		const handleToggleTool = async (toolId: string) => {
+			const tool = tools.find((t) => t.id === toolId)
+			const { error } = await actions.tools.toggle({ id: toolId, enabled: tool?.enabled === 0 })
+			if (error) throw new Error('Failed to toggle tool')
+			await fetchTools()
+		}
+
+		const confirmDeleteTool = async () => {
+			if (!pendingDelete) return
+			const { error } = await actions.tools.delete({ id: pendingDelete })
+			setPendingDelete(null)
+			if (error) throw new Error('Failed to delete tool')
+			await fetchTools()
+		}
+
+		const columns = useMemo<ColumnDef<Tool>[]>(
+			() => [
+				{
+					accessorKey: 'name',
+					header: 'Name',
+					cell: ({ row }) => {
+						const tool = row.original
+						return (
+							<div className='flex items-center gap-2'>
+								<a href={`/admin/tools/${tool.id}`}>
+									<span className='font-medium hover:underline'>{tool.name}</span>
+								</a>
+								{tool.internal && (
+									<Badge variant='secondary' className='text-xs'>Internal</Badge>
+								)}
+							</div>
+						)
+					},
+					filterFn: 'includesString',
+				},
+				{
+					accessorKey: 'description',
+					header: 'Description',
+					cell: ({ getValue }) => (
+						<span className='text-sm text-muted-foreground block max-w-sm truncate'>{getValue() as string}</span>
+					),
+				},
+				{
+					accessorKey: 'category',
+					header: 'School',
+					cell: ({ getValue }) => {
+						const val = getValue() as string | undefined
+						return val ? <span className='text-xs text-muted-foreground'>{val}</span> : null
+					},
+				},
+				{
+					id: 'enabled',
+					header: 'Enabled',
+					cell: ({ row }) => {
+						const tool = row.original
+						if (tool.internal) return null
+						return (
+							<Switch
+								checked={tool.enabled === 1}
+								onCheckedChange={() => handleToggleTool(tool.id)}
+							/>
+						)
+					},
+				},
+				{
+					id: 'actions',
+					header: '',
+					cell: ({ row }) => {
+						const tool = row.original
+						if (tool.internal) return null
+						return (
+							<TooltipProvider>
+								<div className='flex items-center justify-end gap-2'>
+									<Tooltip>
+										<TooltipTrigger>
+											<a href={`/admin/tools/${tool.id}`}>
+												<Button variant='ghost' size='icon' className='size-8'>
+													<Pencil className='h-3.5 w-3.5' />
+												</Button>
+											</a>
+										</TooltipTrigger>
+										<TooltipContent>Edit tool</TooltipContent>
+									</Tooltip>
+									<Tooltip>
+										<TooltipTrigger>
+											<Button
+												variant='ghost'
+												size='icon'
+												className='size-8 text-destructive hover:text-destructive'
+												onClick={() => setPendingDelete(tool.id)}
+											>
+												<Trash2 className='h-3.5 w-3.5' />
+											</Button>
+										</TooltipTrigger>
+										<TooltipContent>Delete tool</TooltipContent>
+									</Tooltip>
+								</div>
+							</TooltipProvider>
+						)
+					},
+				},
+			],
+			[tools]
+		)
+
+		return (
+			<>
+				<DataTable
+					columns={columns}
+					data={tools}
+					pageSize={20}
+					filterValue={globalFilter}
+					emptyMessage="No tools found."
+				/>
+
+				<ToolFormModal
+					isOpen={isModalOpen}
+					onClose={() => setIsModalOpen(false)}
+					onSubmit={handleAddTool}
+				/>
+
+				<AlertDialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete tool?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This will permanently delete this tool. This action cannot be undone.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel>Cancel</AlertDialogCancel>
+							<AlertDialogAction variant='destructive' onClick={confirmDeleteTool}>Delete</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			</>
 		)
 	}
+)
 
-	const handleAddTool = async (data: ToolFormData) => {
-		const { error } = await actions.tools.updateMeta({ id: data.id, name: data.name })
-		if (error) throw new Error('Failed to create tool')
-		setIsModalOpen(false)
-		await fetchTools()
-	}
-
-	const handleToggleTool = async (toolId: string) => {
-		const tool = tools.find((t) => t.id === toolId)
-		const { error } = await actions.tools.toggle({ id: toolId, enabled: tool?.enabled === 0 })
-		if (error) throw new Error('Failed to toggle tool')
-		await fetchTools()
-	}
-
-	const confirmDeleteTool = async () => {
-		if (!pendingDelete) return
-		const { error } = await actions.tools.delete({ id: pendingDelete })
-		setPendingDelete(null)
-		if (error) throw new Error('Failed to delete tool')
-		await fetchTools()
-	}
-
-	const columns = useMemo<ColumnDef<Tool>[]>(
-		() => [
-			{
-				accessorKey: 'name',
-				header: 'Name',
-				cell: ({ row }) => {
-					const tool = row.original
-					return (
-						<div className='flex items-center gap-2'>
-							<a href={`/admin/tools/${tool.id}`}>
-								<span className='font-medium text-slate-900 hover:underline'>{tool.name}</span>
-							</a>
-							{tool.internal && (
-								<Badge variant='secondary' className='text-xs'>Internal</Badge>
-							)}
-						</div>
-					)
-				},
-				filterFn: 'includesString',
-			},
-			{
-				accessorKey: 'description',
-				header: 'Description',
-				cell: ({ getValue }) => (
-					<span className='text-sm text-slate-600 block max-w-sm truncate'>{getValue() as string}</span>
-				),
-			},
-			{
-				accessorKey: 'category',
-				header: 'School',
-				cell: ({ getValue }) => {
-					const val = getValue() as string | undefined
-					return val ? <span className='text-xs text-slate-500'>{val}</span> : null
-				},
-			},
-			{
-				id: 'enabled',
-				header: 'Enabled',
-				cell: ({ row }) => {
-					const tool = row.original
-					if (tool.internal) return null
-					return (
-						<Switch
-							checked={tool.enabled === 1}
-							onCheckedChange={() => handleToggleTool(tool.id)}
-						/>
-					)
-				},
-			},
-			{
-				id: 'actions',
-				header: '',
-				cell: ({ row }) => {
-					const tool = row.original
-					if (tool.internal) return null
-					return (
-						<TooltipProvider>
-							<div className='flex items-center justify-end gap-2'>
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<a href={`/admin/tools/${tool.id}`}>
-											<Button variant='ghost' size='icon' className='size-8'>
-												<Pencil className='h-3.5 w-3.5' />
-											</Button>
-										</a>
-									</TooltipTrigger>
-									<TooltipContent>Edit tool</TooltipContent>
-								</Tooltip>
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<Button
-											variant='ghost'
-											size='icon'
-											className='size-8 text-destructive hover:text-destructive'
-											onClick={() => setPendingDelete(tool.id)}
-										>
-											<Trash2 className='h-3.5 w-3.5' />
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>Delete tool</TooltipContent>
-								</Tooltip>
-							</div>
-						</TooltipProvider>
-					)
-				},
-			},
-		],
-		[tools]
-	)
+export function ToolManagementSection({ initialTools }: Props) {
+	const tableRef = useRef<ToolsTableHandle>(null)
+	const [globalFilter, setGlobalFilter] = useState('')
 
 	return (
-		<>
-			<DataTable
-				heading="Tool Management"
-				headerActions={
-					<Button onClick={() => setIsModalOpen(true)}>
-						<Plus className='h-4 w-4' />
-						Add Tool
-					</Button>
-				}
-				columns={columns}
-				data={tools}
-				pageSize={20}
-				filterValue={globalFilter}
-				onFilterChange={setGlobalFilter}
-				emptyMessage="No tools found."
-			/>
-
-			<ToolFormModal
-				isOpen={isModalOpen}
-				onClose={() => setIsModalOpen(false)}
-				onSubmit={handleAddTool}
-			/>
-
-			<AlertDialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete tool?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This will permanently delete this tool. This action cannot be undone.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction variant='destructive' onClick={confirmDeleteTool}>Delete</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+		<SectionHeader
+			heading="Tool Management"
+			actions={
+				<Button onClick={() => tableRef.current?.startAdding()}>
+					<Plus className='h-4 w-4' />
+					Add Tool
+				</Button>
+			}
+			filter={
+				<Input
+					placeholder="Filter tools..."
+					value={globalFilter}
+					onChange={(e) => setGlobalFilter(e.target.value)}
+					className="w-full"
+				/>
+			}
+		>
+			<ToolsTable ref={tableRef} initialTools={initialTools} globalFilter={globalFilter} />
+		</SectionHeader>
 	)
 }

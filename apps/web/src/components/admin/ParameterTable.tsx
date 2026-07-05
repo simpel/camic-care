@@ -1,18 +1,10 @@
-import { forwardRef, useImperativeHandle, useState } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
 import { actions } from 'astro:actions'
-import { Trash2, X } from 'lucide-react'
+import { Trash2, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -30,6 +22,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
+import { DataTable } from '@/components/ui/data-table'
+import type { ColumnDef } from '@tanstack/react-table'
 
 export interface ToolParam {
   id?: number
@@ -64,12 +66,13 @@ const emptyRow = (): Omit<ToolParam, 'id'> => ({
 
 export const ParameterTable = forwardRef<ParameterTableHandle, ParameterTableProps>(
 function ParameterTable({ toolId, params, onChange }: ParameterTableProps, ref) {
-  const [adding, setAdding] = useState(false)
+  const [dialogParam, setDialogParam] = useState<Omit<ToolParam, 'id'> & { id?: number } | null>(null)
+  const [saving, setSaving] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<ToolParam | null>(null)
 
-  useImperativeHandle(ref, () => ({ startAdding: () => setAdding(true) }))
-  const [newRow, setNewRow] = useState(emptyRow())
-  const [saving, setSaving] = useState(false)
+  useImperativeHandle(ref, () => ({ startAdding: () => setDialogParam(emptyRow()) }))
+
+  const openEdit = (param: ToolParam) => setDialogParam({ ...param })
 
   const handleDelete = (param: ToolParam) => {
     if (!param.id) {
@@ -86,153 +89,214 @@ function ParameterTable({ toolId, params, onChange }: ParameterTableProps, ref) 
     setPendingDelete(null)
   }
 
-  const handleAdd = async () => {
-    if (!newRow.name || !newRow.label) return
+  const handleSave = async () => {
+    if (!dialogParam || !dialogParam.name || !dialogParam.label) return
     setSaving(true)
     try {
-      const { data, error } = await actions.parameters.add({
+      const common = {
         toolId,
-        name: newRow.name,
-        label: newRow.label,
-        type: newRow.type as 'string' | 'number' | 'boolean',
-        description: newRow.description,
-        required: newRow.required === 1,
-        placeholder: newRow.placeholder,
-        sortOrder: params.length,
-      })
-      if (!error && data) {
-        onChange([...params, data as ToolParam])
-        setAdding(false)
-        setNewRow(emptyRow())
+        name: dialogParam.name,
+        label: dialogParam.label,
+        type: dialogParam.type as 'string' | 'number' | 'boolean',
+        description: dialogParam.description,
+        required: dialogParam.required === 1,
+        placeholder: dialogParam.placeholder,
+      }
+      if (dialogParam.id) {
+        const { data, error } = await actions.parameters.update({
+          ...common,
+          paramId: dialogParam.id,
+          sortOrder: params.find(p => p.id === dialogParam.id)?.sortOrder ?? params.length,
+        })
+        if (!error && data) {
+          onChange(params.map(p => p.id === dialogParam.id ? data as ToolParam : p))
+          setDialogParam(null)
+        }
+      } else {
+        const { data, error } = await actions.parameters.add({
+          ...common,
+          sortOrder: params.length,
+        })
+        if (!error && data) {
+          onChange([...params, data as ToolParam])
+          setDialogParam(null)
+        }
       }
     } finally {
       setSaving(false)
     }
   }
 
-  return (
-    <div className='space-y-3'>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Label</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Required</TableHead>
-            <TableHead>Placeholder</TableHead>
-            <TableHead className='w-10'></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {params.map((param) => (
-            <TableRow key={param.id ?? param.name}>
-              <TableCell className='font-mono text-xs'>{param.name}</TableCell>
-              <TableCell className='text-sm'>{param.label}</TableCell>
-              <TableCell className='text-xs text-slate-500'>{param.type}</TableCell>
-              <TableCell>
-                <span className={`text-xs ${param.required ? 'text-orange-600' : 'text-slate-400'}`}>
-                  {param.required ? 'Yes' : 'No'}
-                </span>
-              </TableCell>
-              <TableCell className='text-xs text-slate-500 max-w-[200px] truncate'>
-                {param.placeholder ?? '—'}
-              </TableCell>
-              <TableCell>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant='ghost'
-                        size='icon'
-                        onClick={() => handleDelete(param)}
-                        className='size-7 text-slate-400 hover:text-destructive'
-                      >
-                        <Trash2 className='h-3.5 w-3.5' />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Delete parameter</TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </TableCell>
-            </TableRow>
-          ))}
+  const columns = useMemo<ColumnDef<ToolParam>[]>(() => [
+    {
+      accessorKey: 'name',
+      header: 'Name',
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">{row.original.name}</span>
+      ),
+    },
+    {
+      accessorKey: 'label',
+      header: 'Label',
+      cell: ({ row }) => (
+        <span className="text-sm">{row.original.label}</span>
+      ),
+    },
+    {
+      accessorKey: 'type',
+      header: 'Type',
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">{row.original.type}</span>
+      ),
+    },
+    {
+      accessorKey: 'required',
+      header: 'Required',
+      cell: ({ row }) => (
+        <span className={`text-xs ${row.original.required ? 'text-orange-600' : 'text-muted-foreground'}`}>
+          {row.original.required ? 'Yes' : 'No'}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'placeholder',
+      header: 'Placeholder',
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground truncate block max-w-[200px]">
+          {row.original.placeholder ?? '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      header: '',
+      cell: ({ row }) => (
+        <div className="flex gap-1">
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => openEdit(row.original)}
+                    className="size-7 text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>Edit parameter</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => { e.stopPropagation(); handleDelete(row.original) }}
+                    className="size-7 text-muted-foreground hover:text-destructive"
+                  />
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>Delete parameter</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      ),
+    },
+  ], [params])
 
-          {adding && (
-            <TableRow>
-              <TableCell>
+  return (
+    <div className="space-y-4">
+      <DataTable
+        columns={columns}
+        data={params}
+        emptyMessage="No parameters yet."
+        getRowId={(row) => String(row.id ?? row.name)}
+      />
+
+      <Dialog open={!!dialogParam} onOpenChange={(open) => !open && setDialogParam(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{dialogParam?.id ? 'Edit parameter' : 'Add parameter'}</DialogTitle>
+          </DialogHeader>
+          {dialogParam && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Name</Label>
                 <Input
-                  className='h-7 text-xs font-mono'
-                  placeholder='variableName'
-                  value={newRow.name}
-                  onChange={(e) => setNewRow((p) => ({ ...p, name: e.target.value }))}
+                  className="font-mono text-sm"
+                  placeholder="variableName"
+                  value={dialogParam.name}
+                  onChange={(e) => setDialogParam((p) => p ? { ...p, name: e.target.value } : p)}
                 />
-              </TableCell>
-              <TableCell>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Label</Label>
                 <Input
-                  className='h-7 text-xs'
-                  placeholder='Human Label'
-                  value={newRow.label}
-                  onChange={(e) => setNewRow((p) => ({ ...p, label: e.target.value }))}
+                  placeholder="Human Label"
+                  value={dialogParam.label}
+                  onChange={(e) => setDialogParam((p) => p ? { ...p, label: e.target.value } : p)}
                 />
-              </TableCell>
-              <TableCell>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Description</Label>
+                <Input
+                  placeholder="Short description (optional)"
+                  value={dialogParam.description ?? ''}
+                  onChange={(e) => setDialogParam((p) => p ? { ...p, description: e.target.value || null } : p)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Type</Label>
                 <Select
-                  value={newRow.type}
-                  onValueChange={(v) => setNewRow((p) => ({ ...p, type: v ?? p.type }))}
+                  value={dialogParam.type}
+                  onValueChange={(v) => v !== null && setDialogParam((p) => p ? { ...p, type: v } : p)}
                 >
-                  <SelectTrigger className='h-7 text-xs'>
+                  <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value='string'>string</SelectItem>
-                    <SelectItem value='number'>number</SelectItem>
-                    <SelectItem value='boolean'>boolean</SelectItem>
+                    <SelectItem value="string">string</SelectItem>
+                    <SelectItem value="number">number</SelectItem>
+                    <SelectItem value="boolean">boolean</SelectItem>
                   </SelectContent>
                 </Select>
-              </TableCell>
-              <TableCell>
-                <Switch
-                  checked={newRow.required === 1}
-                  onCheckedChange={(v) => setNewRow((p) => ({ ...p, required: v ? 1 : 0 }))}
-                />
-              </TableCell>
-              <TableCell>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Placeholder</Label>
                 <Input
-                  className='h-7 text-xs'
-                  placeholder='e.g. shame, fear'
-                  value={newRow.placeholder ?? ''}
-                  onChange={(e) =>
-                    setNewRow((p) => ({ ...p, placeholder: e.target.value || null }))
-                  }
+                  placeholder="e.g. shame, fear"
+                  value={dialogParam.placeholder ?? ''}
+                  onChange={(e) => setDialogParam((p) => p ? { ...p, placeholder: e.target.value || null } : p)}
                 />
-              </TableCell>
-              <TableCell>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant='ghost'
-                        size='icon'
-                        onClick={() => { setAdding(false); setNewRow(emptyRow()) }}
-                        className='size-7 text-slate-400'
-                      >
-                        <X className='h-3.5 w-3.5' />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Cancel</TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </TableCell>
-            </TableRow>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="required-switch"
+                  checked={dialogParam.required === 1}
+                  onCheckedChange={(v) => setDialogParam((p) => p ? { ...p, required: v ? 1 : 0 } : p)}
+                />
+                <Label htmlFor="required-switch">Required</Label>
+              </div>
+            </div>
           )}
-        </TableBody>
-      </Table>
-
-      {adding && (
-        <Button size='sm' onClick={handleAdd} disabled={saving}>
-          {saving ? 'Adding…' : 'Confirm Add'}
-        </Button>
-      )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogParam(null)}>Cancel</Button>
+            <Button
+              onClick={handleSave}
+              disabled={saving || !dialogParam?.name || !dialogParam?.label}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
         <AlertDialogContent>
@@ -244,7 +308,7 @@ function ParameterTable({ toolId, params, onChange }: ParameterTableProps, ref) 
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant='destructive' onClick={confirmDelete}>Delete</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

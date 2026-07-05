@@ -3,6 +3,10 @@ import { registerTherapyOrchestratorTool } from "./tools/therapy-orchestrator.js
 import { registerProgressCheckInTool } from "./tools/progress-check-in.js";
 import { registerExplainTechniqueTool } from "./tools/explain-technique.js";
 import { registerDbMethodTool } from "./tools/db-method.js";
+import { registerListToolsTool } from "./tools/list-tools.js";
+import { registerGetToolTool } from "./tools/get-tool.js";
+import { registerListSchoolsTool } from "./tools/list-schools.js";
+import { registerGetSchoolTool } from "./tools/get-school.js";
 import type { IdentityOptions } from "./client.js";
 
 export { type IdentityOptions } from "./client.js";
@@ -17,6 +21,10 @@ export async function registerAllTools(
   apiBaseUrl: string,
   identity?: IdentityOptions
 ): Promise<void> {
+  registerListSchoolsTool(server, apiBaseUrl);
+  registerGetSchoolTool(server, apiBaseUrl);
+  registerListToolsTool(server, apiBaseUrl);
+  registerGetToolTool(server, apiBaseUrl);
   registerTherapyOrchestratorTool(server, apiBaseUrl, identity);
   registerProgressCheckInTool(server, apiBaseUrl, identity);
   registerExplainTechniqueTool(server, apiBaseUrl, identity);
@@ -46,4 +54,8 @@ export {
   registerTherapyOrchestratorTool,
   registerProgressCheckInTool,
   registerExplainTechniqueTool,
+  registerListToolsTool,
+  registerGetToolTool,
+  registerListSchoolsTool,
+  registerGetSchoolTool,
 };

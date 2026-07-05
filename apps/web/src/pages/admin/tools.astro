@@ -5,7 +5,7 @@ import { ToolManagementSection, type Tool } from '@/components/admin/ToolManagem
 import { getApiBase } from '@/lib/api-base'
 
 const user = Astro.locals.user!
-const API_BASE = getApiBase(Astro.locals)
+const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialTools: Tool[] = []
@@ -26,10 +26,7 @@ try {
 ---
 
 <Base title="Admin Tools">
-  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} client:load>
-    <div class="space-y-6">
-      <h1 class="text-3xl font-bold text-slate-900">Tool Management</h1>
-      <ToolManagementSection initialTools={initialTools} client:load />
-    </div>
+  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} pathname={Astro.url.pathname} client:load>
+    <ToolManagementSection initialTools={initialTools} client:load />
   </AuthenticatedLayout>
 </Base>

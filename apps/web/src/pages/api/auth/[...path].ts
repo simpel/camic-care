@@ -16,7 +16,7 @@ export const ALL: APIRoute = async (ctx) => {
     if (value) headers.set(name, value)
   }
 
-  const res = await fetch(`${getApiBase(ctx.locals)}/api/auth/${path}`, {
+  const res = await fetch(`${getApiBase()}/api/auth/${path}`, {
     method: ctx.request.method,
     headers,
     body: ctx.request.body ?? undefined,

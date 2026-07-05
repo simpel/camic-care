@@ -13,10 +13,15 @@ declare module 'hono' {
   }
 }
 
-export function identityMiddleware(): MiddlewareHandler {
-  return async (c: Context, next) => {
+export function identityMiddleware(): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
     const authHeader = c.req.header('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
+      c.set('identity', null)
+      return next()
+    }
+
+    if (!c.env.DB) {
       c.set('identity', null)
       return next()
     }

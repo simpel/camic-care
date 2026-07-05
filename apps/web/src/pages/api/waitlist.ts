@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro'
 import { z } from 'zod'
 
-const schema = z.object({ email: z.string().email() })
+const schema = z.object({ email: z.email() })
 
 export const POST: APIRoute = async ({ request }) => {
   const body = await request.json().catch(() => null)

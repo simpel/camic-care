@@ -1,21 +1,38 @@
-import * as React from 'react'
-import { cn } from '@/lib/utils'
+"use client"
 
-export interface DatePickerProps extends React.InputHTMLAttributes<HTMLInputElement> {}
+import * as React from "react"
+import { format } from "date-fns"
+import { Calendar as CalendarIcon } from "lucide-react"
 
-const DatePicker = React.forwardRef<HTMLInputElement, DatePickerProps>(
-  ({ className, ...props }, ref) => (
-    <input
-      type='date'
-      className={cn(
-        'flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-50 dark:placeholder:text-slate-400 dark:focus:ring-slate-300',
-        className
-      )}
-      ref={ref}
-      {...props}
-    />
-  )
-)
-DatePicker.displayName = 'DatePicker'
+import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover"
 
-export { DatePicker }
+export function DatePickerDemo() {
+	const [date, setDate] = React.useState<Date>()
+
+	return (
+		<Popover>
+			<PopoverTrigger
+				render={
+					<Button
+						variant="outline"
+						data-empty={!date}
+						className="justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
+					/>
+				}
+			>
+				<CalendarIcon />
+				{date ? format(date, "PPP") : <span>Pick a date</span>}
+			</PopoverTrigger>
+			<PopoverContent className="w-auto p-0">
+				<Calendar mode="single" selected={date} onSelect={setDate} />
+			</PopoverContent>
+		</Popover>
+	)
+}

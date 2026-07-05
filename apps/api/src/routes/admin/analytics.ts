@@ -2,14 +2,13 @@ import { Hono } from 'hono'
 import { count, countDistinct, max, min, sql, desc, gt } from 'drizzle-orm'
 import { getDb, toolHistory, tools, schools } from '@therapy/db'
 
-type Bindings = { DB: D1Database }
-const router = new Hono<{ Bindings: Bindings }>()
+const router = new Hono<{ Bindings: Env }>()
 
 const identity = sql<string>`COALESCE(${toolHistory.userId}, ${toolHistory.anonymousId})`
 
 router.get('/overview', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
 
     const [totalRow] = await db.select({ count: countDistinct(identity) }).from(toolHistory)
     const [activeRow] = await db
@@ -39,7 +38,7 @@ router.get('/overview', async (c) => {
 
 router.get('/sessions', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const page = parseInt(c.req.query('page') || '1')
     const limit = 50
     const offset = (page - 1) * limit
@@ -75,7 +74,7 @@ router.get('/sessions', async (c) => {
 
 router.get('/invocations', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const days = parseInt(c.req.query('days') || '30')
 
     const invocations = await db
@@ -101,7 +100,7 @@ router.get('/invocations', async (c) => {
 
 router.get('/daily', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
     const days = parseInt(c.req.query('days') || '30')
 
     const daily = await db
@@ -123,7 +122,7 @@ router.get('/daily', async (c) => {
 
 router.get('/schools', async (c) => {
   try {
-    const db = getDb(c.env.DB)
+    const db = getDb(c.env.DB!)
 
     const schoolsData = await db
       .select({

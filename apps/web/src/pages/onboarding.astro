@@ -3,7 +3,7 @@ import Base from '@/layouts/Base.astro'
 import { OnboardingForm } from '@/components/admin/onboarding-form'
 import { getApiBase } from '@/lib/api-base'
 
-const API_BASE = getApiBase(Astro.locals)
+const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let user = null

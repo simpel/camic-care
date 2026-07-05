@@ -5,7 +5,7 @@ import { ToolEditor } from '@/components/admin/ToolEditor'
 import { getApiBase } from '@/lib/api-base'
 
 const user = Astro.locals.user!
-const API_BASE = getApiBase(Astro.locals)
+const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 const id = Astro.params.id!
 
@@ -14,7 +14,14 @@ const initialTool = res.ok ? await res.json() : undefined
 ---
 
 <Base title="Edit Tool">
-  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} client:load>
+  <AuthenticatedLayout 
+    isAdmin={true} 
+    userName={user.name} 
+    userEmail={user.email} 
+    pathname={Astro.url.pathname} 
+    breadcrumbPageTitle={initialTool ? `Edit: ${initialTool.name}` : 'Edit Tool'} 
+    client:load
+  >
     <ToolEditor toolId={id} initialTool={initialTool} client:load />
   </AuthenticatedLayout>
 </Base>

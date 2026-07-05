@@ -1,0 +1,159 @@
+---
+import Base from "@/layouts/Base.astro"
+import { Badge } from "@/components/ui/badge"
+import type { Tool, ToolParameter } from "@therapy/db"
+import { getApiBase } from "@/lib/api-base"
+
+type ToolWithParams = Tool & {
+  parameters: ToolParameter[]
+  schoolName?: string | null
+  schoolSlug?: string | null
+  examplePrompts: string[]
+}
+
+const { schoolSlug, toolSlug } = Astro.params
+const API_BASE = getApiBase()
+
+let tool: ToolWithParams
+
+try {
+  const res = await fetch(`${API_BASE}/tools/${toolSlug}`)
+  if (!res.ok) return new Response("Not Found", { status: 404 })
+  tool = await res.json()
+} catch {
+  return new Response("Not Found", { status: 404 })
+}
+
+if (tool.public === 0) return new Response("Not Found", { status: 404 })
+if (tool.schoolSlug !== schoolSlug) return new Response("Not Found", { status: 404 })
+
+const examplePrompts: string[] = tool.examplePrompts ?? []
+const descriptionParagraphs = (tool.headline ?? "").split("\n\n")
+const requiredParams = (tool.parameters ?? []).filter((p) => p.required === 1)
+const optionalParams = (tool.parameters ?? []).filter((p) => p.required !== 1)
+---
+
+<Base title={tool.name}>
+  <div class="min-h-screen bg-background font-sans relative">
+    <div class="fixed inset-0 overflow-hidden pointer-events-none" style={{ zIndex: 0 }}>
+      <div class="absolute" style={{ top: 0, left: "5%", width: "28vw", height: "100vh", borderRadius: "9999px", background: "linear-gradient(180deg, rgba(34,197,94,0.22) 0%, rgba(16,185,129,0.28) 40%, rgba(52,211,153,0.18) 75%, rgba(34,197,94,0.08) 100%)", filter: "blur(80px)", animation: "bar-drift-1 22s ease-in-out infinite alternate", willChange: "transform" }} />
+      <div class="absolute" style={{ top: 0, left: "35%", width: "26vw", height: "100vh", borderRadius: "9999px", background: "linear-gradient(180deg, rgba(99,102,241,0.18) 0%, rgba(79,70,229,0.26) 45%, rgba(129,140,248,0.2) 75%, rgba(99,102,241,0.08) 100%)", filter: "blur(80px)", animation: "bar-drift-2 28s ease-in-out infinite alternate", animationDelay: "-10s", willChange: "transform" }} />
+      <div class="absolute" style={{ top: 0, left: "62%", width: "30vw", height: "100vh", borderRadius: "9999px", background: "linear-gradient(180deg, rgba(139,92,246,0.16) 0%, rgba(167,139,250,0.24) 40%, rgba(196,181,253,0.18) 75%, rgba(139,92,246,0.07) 100%)", filter: "blur(80px)", animation: "bar-drift-3 20s ease-in-out infinite alternate", animationDelay: "-7s", willChange: "transform" }} />
+    </div>
+
+    <div class="relative z-10">
+      <main class="px-6 py-12">
+        <div class="max-w-2xl mx-auto">
+          <a
+            href={`/school/${schoolSlug}`}
+            class="text-xs text-muted-foreground hover:text-foreground mb-8 inline-block"
+          >
+            ← Back to {tool.schoolName ?? schoolSlug}
+          </a>
+
+          {tool.schoolName && (
+            <div class="mb-3">
+              <Badge variant="secondary">{tool.schoolName}</Badge>
+            </div>
+          )}
+
+          <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-3">
+            {tool.name}
+          </h1>
+
+          <div class="mt-2 mb-8">
+            {descriptionParagraphs.map((para: string) => (
+              <p class="text-muted-foreground mb-3 leading-relaxed">{para}</p>
+            ))}
+          </div>
+
+          {tool.parameters.length > 0 && (
+            <>
+              <h2 class="text-lg font-semibold text-foreground mt-8 mb-3">What you provide</h2>
+              <div class="space-y-3">
+                {requiredParams.map((param) => (
+                  <div class="bg-background/80 border border-border/70 rounded-lg p-4 backdrop-blur">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="text-sm font-medium text-foreground">{param.name}</span>
+                      <Badge variant="secondary" className="text-xs">required</Badge>
+                    </div>
+                    <p class="text-sm text-muted-foreground">{param.description}</p>
+                  </div>
+                ))}
+                {optionalParams.map((param) => (
+                  <div class="bg-background/80 border border-border/70 rounded-lg p-4 backdrop-blur">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="text-sm font-medium text-foreground">{param.name}</span>
+                      <Badge variant="outline" className="text-xs">optional</Badge>
+                    </div>
+                    <p class="text-sm text-muted-foreground">{param.description}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {examplePrompts.length > 0 && (
+            <>
+              <h2 class="text-lg font-semibold text-foreground mt-8 mb-3">Try it</h2>
+              <div class="space-y-3">
+                {examplePrompts.map((prompt, i) => (
+                  <div class="bg-background/80 border border-border/70 rounded-lg p-4 backdrop-blur flex items-start gap-3">
+                    <p class="text-sm text-foreground flex-1" data-prompt={prompt}>{prompt}</p>
+                    <button
+                      data-copy-btn
+                      data-index={i}
+                      class="shrink-0 text-xs text-muted-foreground hover:text-foreground border rounded px-2 py-1 transition-colors"
+                      aria-label="Copy prompt"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {(tool.intensity || tool.sessionPhase) && (
+            <div class="mt-8 flex gap-2 flex-wrap">
+              {tool.intensity && (
+                <Badge variant="outline" className="text-xs capitalize">
+                  Intensity: {tool.intensity}
+                </Badge>
+              )}
+              {tool.sessionPhase && (
+                <Badge variant="outline" className="text-xs capitalize">
+                  Phase: {tool.sessionPhase}
+                </Badge>
+              )}
+            </div>
+          )}
+
+          <p class="text-xs text-muted-foreground mt-12 text-center">
+            This is a self-reflection tool. It is not a substitute for professional mental health support.
+          </p>
+        </div>
+      </main>
+    </div>
+  </div>
+</Base>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-copy-btn]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const container = btn.closest("div")
+      const promptEl = container?.querySelector<HTMLElement>("[data-prompt]")
+      const text = promptEl?.dataset.prompt ?? ""
+      try {
+        await navigator.clipboard.writeText(text)
+        const original = btn.textContent
+        btn.textContent = "Copied!"
+        btn.classList.add("text-green-600", "border-green-300")
+        setTimeout(() => {
+          btn.textContent = original
+          btn.classList.remove("text-green-600", "border-green-300")
+        }, 2000)
+      } catch {}
+    })
+  })
+</script>

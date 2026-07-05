@@ -11,7 +11,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 const signupSchema = z
   .object({
     name: z.string().min(1, 'Name is required'),
-    email: z.string().email('Enter a valid email address'),
+    email: z.email({ error: 'Enter a valid email address' }),
     password: z.string().min(8, 'Password must be at least 8 characters'),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
   })
@@ -46,7 +46,7 @@ export function SignupForm() {
   }
 
   return (
-    <div className='flex items-center justify-center min-h-screen bg-slate-50'>
+    <div className='flex items-center justify-center min-h-screen bg-background'>
       <Card className='w-full max-w-md'>
         <CardHeader>
           <CardTitle>Create an account</CardTitle>
@@ -122,9 +122,9 @@ export function SignupForm() {
                 {isPending ? 'Creating account…' : 'Create account'}
               </Button>
 
-              <p className='text-center text-sm text-slate-500'>
+              <p className='text-center text-sm text-muted-foreground'>
                 Already have an account?{' '}
-                <a href='/login' className='text-slate-900 underline underline-offset-4'>
+                <a href='/login' className='text-foreground underline underline-offset-4'>
                   Sign in
                 </a>
               </p>

@@ -38,7 +38,7 @@ export function createEmailSender(apiKey: string) {
 
   return {
     sendVerificationEmail: async (to: string, url: string) => {
-      void resend.emails.send({
+      await resend.emails.send({
         from: FROM,
         to,
         subject: 'Verify your email',

@@ -1,16 +1,15 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
-import { getDb, tools, toolParameters } from '@therapy/db'
+import { getDb, tools, toolParameters, schools } from '@therapy/db'
 import { registry } from '../tools/registry.js'
 import { identityMiddleware } from '../middleware/identity.js'
 import { saveToolHistory } from '../db/history.js'
 import { renderTemplate } from '../lib/template.js'
 import type { ToolParameter } from '@therapy/db'
 
-type Bindings = { DB?: D1Database }
 type Variables = { identity: import('../middleware/identity.js').Identity | null }
 
-export const toolsRouter = new Hono<{ Bindings: Bindings; Variables: Variables }>()
+export const toolsRouter = new Hono<{ Bindings: Env; Variables: Variables }>()
 
 function parseJsonField(val: string | null | undefined): string[] {
   if (!val) return []
@@ -27,14 +26,18 @@ function parseTool(row: typeof tools.$inferSelect) {
 }
 
 async function withParams(db: ReturnType<typeof getDb>, id: string) {
-  const [row] = await db.select().from(tools).where(eq(tools.id, id))
+  const [row] = await db
+    .select({ tool: tools, schoolName: schools.name, schoolSlug: schools.slug })
+    .from(tools)
+    .leftJoin(schools, eq(tools.schoolId, schools.id))
+    .where(eq(tools.id, id))
   if (!row) return null
   const params = await db
     .select()
     .from(toolParameters)
     .where(eq(toolParameters.toolId, id))
     .orderBy(toolParameters.sortOrder)
-  return { ...parseTool(row), parameters: params }
+  return { ...parseTool(row.tool), schoolName: row.schoolName, schoolSlug: row.schoolSlug, parameters: params }
 }
 
 function validateArgs(params: ToolParameter[], args: Record<string, unknown>): string[] {
@@ -48,13 +51,14 @@ toolsRouter.get('/', async (c) => {
 
   const db = getDb(c.env.DB)
   const dbRows = await db
-    .select()
+    .select({ tool: tools, schoolName: schools.name, schoolSlug: schools.slug })
     .from(tools)
+    .leftJoin(schools, eq(tools.schoolId, schools.id))
     .where(eq(tools.enabled, 1))
     .all()
 
-  const publicRows = dbRows.filter((r) => r.public !== 0)
-  return c.json({ tools: publicRows.map((r) => parseTool(r)) })
+  const publicRows = dbRows.filter((r) => r.tool.public !== 0)
+  return c.json({ tools: publicRows.map((r) => ({ ...parseTool(r.tool), schoolName: r.schoolName, schoolSlug: r.schoolSlug })) })
 })
 
 toolsRouter.get('/:id', async (c) => {

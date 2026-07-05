@@ -1,7 +1,8 @@
 import * as React from "react"
 import { useEffect, useRef, useState } from "react"
 import gsap from "gsap"
-import { Copy, Check, ExternalLink, ArrowRight, Plug } from "lucide-react"
+import { Copy, Check, ExternalLink, ArrowRight, Plug, Sun, Moon, Monitor } from "lucide-react"
+import { HeroBackground } from "@/components/hero-background"
 import { Button } from "@/components/ui/button"
 import {
 	Sheet,
@@ -10,10 +11,21 @@ import {
 	SheetTitle,
 	SheetDescription,
 } from "@/components/ui/sheet"
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
 import { ClaudeIcon } from "@/components/icons/claude-icon"
 import { ChatGPTIcon } from "@/components/icons/chatgpt-icon"
 import { CopilotIcon } from "@/components/icons/copilot-icon"
-import type { Tool, Provider } from "@/data/tools"
+import type { Provider } from "@/data/tools"
+
+type Tool = {
+	id: string
+	name: string
+	headline: string | null
+	schoolId: string | null
+	schoolName: string | null
+	schoolSlug: string | null
+	public: number
+}
 
 const PROVIDER_ICONS: Record<string, React.FC<{ className?: string }>> = {
 	claude: ClaudeIcon,
@@ -24,19 +36,19 @@ const PROVIDER_ICONS: Record<string, React.FC<{ className?: string }>> = {
 function ToolCard({ tool }: { tool: Tool }) {
 	return (
 		<a
-			href={`/tools/${tool.id}`}
+			href={`/school/${tool.schoolSlug}/tool/${tool.id}`}
 			className="group block border border-border/50 bg-background/55 backdrop-blur-sm rounded-md p-5 mb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
 		>
-			{(tool.school || tool.isMeta) && (
+			{(tool.schoolName || !tool.schoolId) && (
 				<p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
-					{tool.isMeta ? "Meta" : tool.school}
+					{!tool.schoolId ? "Meta" : tool.schoolName}
 				</p>
 			)}
 			<p className="text-base font-medium text-foreground leading-snug mb-2 group-hover:underline underline-offset-2">
 				{tool.name}
 			</p>
 			<p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-				{tool.description}
+				{tool.headline}
 			</p>
 			<div className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
 				Read more
@@ -75,7 +87,7 @@ function ScrollColumn({
 			repeat: -1,
 		})
 
-		return () => tweenRef.current?.kill()
+		return () => { tweenRef.current?.kill() }
 	}, [pixelsPerSecond, startOffset])
 
 	const pause = () => tweenRef.current?.pause()
@@ -125,7 +137,7 @@ function HorizontalRow({
 			repeat: -1,
 		})
 
-		return () => tweenRef.current?.kill()
+		return () => { tweenRef.current?.kill() }
 	}, [pixelsPerSecond, reverse])
 
 	const pause = () => tweenRef.current?.pause()
@@ -191,6 +203,72 @@ function StepList({ steps }: { steps: Provider["steps"] }) {
 	)
 }
 
+type ThemeMode = "light" | "dark" | "system"
+
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "system"]
+
+const THEME_ICONS: Record<ThemeMode, React.FC<{ className?: string }>> = {
+	light: Sun,
+	dark: Moon,
+	system: Monitor,
+}
+
+const THEME_LABELS: Record<ThemeMode, string> = {
+	light: "Light",
+	dark: "Dark",
+	system: "System",
+}
+
+function applyTheme(mode: ThemeMode) {
+	if (mode === "system") {
+		const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+		document.documentElement.classList.toggle("dark", prefersDark)
+		localStorage.removeItem("theme")
+	} else {
+		document.documentElement.classList.toggle("dark", mode === "dark")
+		localStorage.setItem("theme", mode)
+	}
+}
+
+function ThemeToggle() {
+	const [mode, setMode] = useState<ThemeMode>("system")
+
+	useEffect(() => {
+		const stored = localStorage.getItem("theme")
+		if (stored === "light" || stored === "dark") setMode(stored)
+		else setMode("system")
+	}, [])
+
+	const toggle = () => {
+		const next = THEME_CYCLE[(THEME_CYCLE.indexOf(mode) + 1) % THEME_CYCLE.length]
+		applyTheme(next)
+		setMode(next)
+	}
+
+	const Icon = THEME_ICONS[mode]
+
+	return (
+		<div className="fixed bottom-5 right-5 z-50">
+			<TooltipProvider>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<button
+								onClick={toggle}
+								aria-label="Toggle theme"
+								className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/80 backdrop-blur-sm text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+							/>
+						}
+					>
+						<Icon className="h-4 w-4" />
+					</TooltipTrigger>
+					<TooltipContent side="left">{THEME_LABELS[mode]}</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		</div>
+	)
+}
+
 export interface HeroFullProps {
 	tools: Tool[]
 	providers: Provider[]
@@ -199,6 +277,10 @@ export interface HeroFullProps {
 }
 
 export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps) {
+
+
+	console.log(tools)
+
 	const [activeProvider, setActiveProvider] = useState<Provider | null>(null)
 	const [sheetOpen, setSheetOpen] = useState(false)
 	const [genericOpen, setGenericOpen] = useState(false)
@@ -213,16 +295,12 @@ export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps
 
 	return (
 		<>
-			<div
-				className="flex flex-col min-h-screen md:grid md:grid-cols-6 md:h-screen md:overflow-hidden"
-				style={{
-					backgroundImage: "url('/header.png')",
-					backgroundSize: "cover",
-					backgroundPosition: "top center",
-				}}
-			>
+			<ThemeToggle />
+			<div className="relative flex flex-col min-h-screen md:grid md:grid-cols-6 md:h-screen md:overflow-hidden">
+				<HeroBackground />
+
 				{/* Left — 3 cols */}
-				<div className="md:col-span-3 flex flex-col flex-1 md:flex-none p-10 lg:p-16">
+				<div className="relative z-10 md:col-span-3 flex flex-col flex-1 md:flex-none p-10 lg:p-16">
 
 					<div className="relative z-10 flex flex-col flex-1">
 						<p className="text-[11px] uppercase tracking-widest text-muted-foreground">
@@ -253,7 +331,7 @@ export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps
 											{Icon && <Icon className="h-5 w-5 shrink-0" />}
 											<span className="flex-1">Connect with {p.name}</span>
 											{comingSoon && (
-												<span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+												<span className="rounded-full bg-background/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
 													Coming soon
 												</span>
 											)}
@@ -295,13 +373,13 @@ export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps
 				</div>
 
 				{/* Desktop: vertical scroll columns */}
-				<div className="hidden md:flex md:col-span-3 overflow-hidden gap-3 px-4">
+				<div className="relative z-10 hidden md:flex md:col-span-3 overflow-hidden gap-3 px-4">
 					<ScrollColumn tools={col1} pixelsPerSecond={25} startOffset={0} />
 					<ScrollColumn tools={col2} pixelsPerSecond={22} startOffset={280} />
 				</div>
 
 				{/* Mobile: horizontal scroll rows */}
-				<div className="flex flex-col gap-3 py-6 md:hidden">
+				<div className="relative z-10 flex flex-col gap-3 py-6 md:hidden">
 					<HorizontalRow tools={col1} pixelsPerSecond={40} />
 					<HorizontalRow tools={col2} pixelsPerSecond={35} reverse />
 				</div>
