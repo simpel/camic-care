@@ -1,15 +1,14 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { SectionHeader } from '@/components/ui/data-table'
-import { getApiBase } from '@/lib/api-base'
+import { apiFetch } from '@/lib/api-base'
 
 const user = Astro.locals.user!
 const firstName = user.name.split(' ')[0]
 
-const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
-const historyRes = await fetch(`${API_BASE}/api/me/history`, { headers: { cookie } })
+const historyRes = await apiFetch('/api/me/history', { headers: { cookie } })
 const historyData = historyRes.ok ? await historyRes.json() : { history: [] }
 const history: Array<{ id: string; toolId: string; invokedAt: string }> = historyData.history ?? []
 

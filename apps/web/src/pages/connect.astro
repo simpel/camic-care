@@ -1,6 +1,6 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { getApiBase } from "@/lib/api-base"
+import { getApiBase, apiFetch } from "@/lib/api-base"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -14,7 +14,7 @@ const apiBase = getApiBase()
 const cookie = Astro.request.headers.get("cookie") ?? ""
 let isLoggedIn = false
 try {
-  const res = await fetch(`${apiBase}/api/auth/get-session`, { headers: { cookie } })
+  const res = await apiFetch(`/api/auth/get-session`, { headers: { cookie } })
   if (res.ok) {
     const data = await res.json()
     isLoggedIn = !!data?.user
