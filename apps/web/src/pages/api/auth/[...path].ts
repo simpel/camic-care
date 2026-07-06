@@ -1,27 +1,22 @@
 import type { APIRoute } from 'astro'
-import { apiFetch } from '@/lib/api-base'
+import { env } from 'cloudflare:workers'
+import { getApiBase } from '@/lib/api-base'
 
-const FORWARD_HEADERS = ['cookie', 'content-type', 'accept'] as const
-
+// Transparent reverse-proxy for Better Auth. Forwards the original request
+// verbatim to the API and returns its response untouched, so Set-Cookie,
+// Location and status pass through exactly as Better Auth emits them.
 export const ALL: APIRoute = async (ctx) => {
   const path = ctx.params.path ?? ''
-
   if (!/^[a-z0-9/_-]+$/i.test(path) || path.includes('..')) {
     return new Response('Not found', { status: 404 })
   }
 
-  const headers = new Headers()
-  for (const name of FORWARD_HEADERS) {
-    const value = ctx.request.headers.get(name)
-    if (value) headers.set(name, value)
+  const url = new URL(ctx.request.url)
+
+  if (env.API) {
+    const target = `https://internal${url.pathname}${url.search}`
+    return env.API.fetch(new Request(target, ctx.request))
   }
 
-  const search = new URL(ctx.request.url).search
-  const res = await apiFetch(`/api/auth/${path}${search}`, {
-    method: ctx.request.method,
-    headers,
-    body: ctx.request.body ?? undefined,
-    redirect: 'manual',
-  })
-  return new Response(res.body, { status: res.status, headers: res.headers })
+  return fetch(`${getApiBase()}${url.pathname}${url.search}`, ctx.request)
 }

@@ -6,6 +6,9 @@ compatibility_date = "2025-01-01"
 port = 8791
 inspector_port = 9231
 
+[observability]
+enabled = true
+
 [[services]]
 binding = "API"
 service = "therapy-api"
