@@ -4,7 +4,7 @@
 	"vars": {
 		"PUBLIC_BASE_MCP_URL": "https://therapy.joelsanden.se/mcp",
 		"PUBLIC_BASE_WEB_URL": "https://therapy.joelsanden.se",
-		"PUBLIC_BASE_API_URL": "https://therapy.joelsanden.se/api"
+		"PUBLIC_BASE_API_URL": "https://therapy.joelsanden.se"
 	},
 	"observability": {
 		"enabled": true,
