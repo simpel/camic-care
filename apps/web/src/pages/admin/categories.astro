@@ -1,10 +1,8 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { AuthenticatedLayout } from '@/components/authenticated-layout'
 import { CategoryManagementSection, type Category } from '@/components/admin/CategoryManagementSection'
 import { getApiBase } from '@/lib/api-base'
 
-const user = Astro.locals.user!
 const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
@@ -19,7 +17,5 @@ try {
 ---
 
 <Base title="Admin Categories">
-  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} pathname={Astro.url.pathname} client:load>
-    <CategoryManagementSection initialCategories={initialCategories} client:load />
-  </AuthenticatedLayout>
+  <CategoryManagementSection initialCategories={initialCategories} client:load />
 </Base>

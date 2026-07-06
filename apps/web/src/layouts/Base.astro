@@ -1,17 +1,38 @@
 ---
 import "@/index.css"
 import { env } from "cloudflare:workers"
+import { AppLayout } from "@/layouts/app"
+import { fetchSidebarSchools } from "@/lib/sidebar-schools"
+import { getApiBase } from "@/lib/api-base"
+
+interface Breadcrumb {
+  label: string
+  href?: string
+}
 
 interface Props {
   title?: string
+  breadcrumbs?: Breadcrumb[]
+  breadcrumbPageTitle?: string
 }
 
-const { title = "therapy" } = Astro.props
+const { title = "therapy", breadcrumbs, breadcrumbPageTitle } = Astro.props
 
 const __ENV__ = {
   PUBLIC_BASE_API_URL: env.PUBLIC_BASE_API_URL ?? import.meta.env.PUBLIC_BASE_API_URL ?? 'http://localhost:8787',
   PUBLIC_BASE_WEB_URL: env.PUBLIC_BASE_WEB_URL ?? import.meta.env.PUBLIC_BASE_WEB_URL ?? 'http://localhost:4321',
   PUBLIC_BASE_MCP_URL: env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? 'http://localhost:3002/mcp',
+}
+
+const pathname = new URL(Astro.request.url).pathname
+const excludedPaths = ['/', '/login', '/signup', '/onboarding', '/connect', '/not-authorized']
+const shouldShowAppLayout = !excludedPaths.includes(pathname)
+
+let schools = []
+let user = Astro.locals.user ?? null
+if (shouldShowAppLayout) {
+  const API_BASE = getApiBase()
+  schools = await fetchSidebarSchools(API_BASE)
 }
 ---
 
@@ -34,6 +55,21 @@ const __ENV__ = {
     <title>{title}</title>
   </head>
   <body>
-    <slot />
+    {shouldShowAppLayout ? (
+      <AppLayout
+        schools={schools}
+        isAdmin={user?.role === 'admin'}
+        userName={user?.name}
+        userEmail={user?.email}
+        pathname={pathname}
+        breadcrumbs={breadcrumbs}
+        breadcrumbPageTitle={breadcrumbPageTitle}
+        client:load
+      >
+        <slot />
+      </AppLayout>
+    ) : (
+      <slot />
+    )}
   </body>
 </html>

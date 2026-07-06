@@ -18,7 +18,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 
   const path = ctx.url.pathname
   const isAdmin = path.startsWith('/admin')
-  const isProtected = isAdmin || path === '/home' || path === '/history' || path === '/onboarding'
+  const isProtected = isAdmin || path.startsWith('/me') || path === '/home' || path === '/onboarding'
   if (!isProtected) return next()
 
   const cookie = ctx.request.headers.get('cookie') ?? ''

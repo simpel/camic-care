@@ -1,11 +1,9 @@
 ---
 import Base from '@/layouts/Base.astro'
-import { AuthenticatedLayout } from '@/components/authenticated-layout'
 import { OverviewCards, type OverviewData } from '@/components/admin/OverviewCards'
 import { AnalyticsCharts } from '@/components/admin/AnalyticsCharts'
 import { getApiBase } from '@/lib/api-base'
 
-const user = Astro.locals.user!
 const API_BASE = getApiBase()
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
@@ -32,10 +30,8 @@ const initialChartData = {
 ---
 
 <Base title="Admin Dashboard">
-  <AuthenticatedLayout isAdmin={true} userName={user.name} userEmail={user.email} pathname={Astro.url.pathname} client:load>
-    <div class="space-y-6">
-      <OverviewCards data={overview} client:load />
-      <AnalyticsCharts initialData={initialChartData} client:load />
-    </div>
-  </AuthenticatedLayout>
+  <div class="space-y-6">
+    <OverviewCards data={overview} client:load />
+    <AnalyticsCharts initialData={initialChartData} client:load />
+  </div>
 </Base>

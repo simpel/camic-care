@@ -8,8 +8,8 @@ Consolidate admin and user pages into a single authenticated experience with uni
 
 ### Public Routes
 - `/` — Landing page
-- `/login` — Sign in (redirects to `/privacy` query check)
-- `/privacy` — Privacy policy
+- `/login` — Sign in (redirects to `/info/privacy` query check)
+- `/info/privacy` — Privacy policy
 - `/signup` — Sign up
 - `/connect` — OAuth connection flow
 - `/onboarding` — Onboarding flow
