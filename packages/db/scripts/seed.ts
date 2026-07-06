@@ -17,6 +17,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const wipe = process.argv.includes('--wipe')
+const prod = process.argv.includes('--prod')
 
 function localDbPath(): string {
 	const d1Dir = resolve(
@@ -2712,6 +2713,12 @@ console.log(`Tool categories: ${toolCategoryRows.length} rows`)
 
 // ─── Analytics seed ───────────────────────────────────────────────────────────
 
+if (prod) {
+	console.log('\nSeed complete.')
+	sqlite.close()
+	process.exit(0)
+}
+
 const toolIds = [
 	{ id: 'grounding-techniques', weight: 15 },
 	{ id: 'reframing', weight: 14 },
@@ -2784,6 +2791,9 @@ const userRows = userNames.map((name, i) => {
 db.insert(user).values(userRows).onConflictDoNothing().run()
 console.log(`Users: ${userRows.length} rows`)
 
+// Re-fetch actual user IDs (onConflictDoNothing may have skipped rows with fresh UUIDs)
+const actualUserRows = db.select({ id: user.id }).from(user).all()
+
 // 20 anonymous IDs (representing anonymous MCP/web sessions)
 const anonIds = Array.from({ length: 20 }, () => `anon_${randomUUID().slice(0, 8)}`)
 
@@ -2819,7 +2829,7 @@ for (const { days, rate } of dailyRates) {
 			const toolId = weightedTool(rng)
 			// 60% authenticated, 40% anonymous
 			const isAuth = rng() < 0.6
-			const userId = isAuth ? userRows[Math.floor(rng() * userRows.length)].id : null
+			const userId = isAuth ? actualUserRows[Math.floor(rng() * actualUserRows.length)].id : null
 			const anonymousId = isAuth ? null : anonIds[Math.floor(rng() * anonIds.length)]
 			historyRows.push({
 				id: randomUUID(),

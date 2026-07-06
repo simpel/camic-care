@@ -27,8 +27,8 @@
     "development": {},
     "production": {
       "vars": {
-        "COOKIE_DOMAIN": ".me-887.workers.dev",
-        "WEB_ORIGIN": "https://therapy-web.me-887.workers.dev"
+        "COOKIE_DOMAIN": ".joelsanden.se",
+        "WEB_ORIGIN": "https://therapy.joelsanden.se"
       }
     }
   }
