@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro'
-import { getApiBase } from '@/lib/api-base'
+import { apiFetch } from '@/lib/api-base'
 
 const FORWARD_HEADERS = ['cookie', 'content-type', 'accept'] as const
 
@@ -16,7 +16,7 @@ export const ALL: APIRoute = async (ctx) => {
     if (value) headers.set(name, value)
   }
 
-  const res = await fetch(`${getApiBase()}/api/auth/${path}`, {
+  const res = await apiFetch(`/api/auth/${path}`, {
     method: ctx.request.method,
     headers,
     body: ctx.request.body ?? undefined,

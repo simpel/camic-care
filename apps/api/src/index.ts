@@ -36,7 +36,7 @@ app.route("/schools", schoolsRouter);
 app.route("/history", historyRouter);
 app.route("/api/me", meRouter);
 app.on(["GET", "POST"], ["/auth/*", "/api/auth/*"], (c) => {
-  const baseURL = new URL(c.req.url).origin;
+  const baseURL = c.env.WEB_ORIGIN ?? new URL(c.req.url).origin;
   return createAuth(c.env, baseURL).handler(c.req.raw);
 });
 app.use("/api/admin/tools", authGuard());
