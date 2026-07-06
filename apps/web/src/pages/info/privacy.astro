@@ -1,0 +1,88 @@
+---
+import Base from "@/layouts/Base.astro"
+---
+
+<Base title="Privacy — therapy">
+  <div class="min-h-screen bg-background px-6 py-16">
+    <div class="mx-auto max-w-2xl space-y-12">
+      <header>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Privacy</h1>
+        <p class="mt-2 text-sm text-muted-foreground">
+          Plain language. Exactly what we store, why we store it, and how to delete it.
+        </p>
+      </header>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-foreground">What we store</h2>
+        <div class="overflow-hidden rounded-xl border bg-card divide-y text-sm">
+          <div class="px-5 py-4">
+            <div class="font-medium text-foreground">Your email address</div>
+            <div class="mt-1 text-muted-foreground">Used to identify your account and send sign-in links. Never shared or used for marketing.</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-foreground">Which tools you used and when</div>
+            <div class="mt-1 text-muted-foreground">For example: "Cognitive Reframing, CBT, 14 Jan 2025." This is what lets Claude say "last time we worked on reframing a thought about work."</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-foreground">Which therapeutic school each tool belongs to</div>
+            <div class="mt-1 text-muted-foreground">Used to avoid mixing incompatible approaches across a session (e.g. not combining psychodynamic and CBT in ways that conflict).</div>
+          </div>
+          <div class="px-5 py-4">
+            <div class="font-medium text-foreground">Session timestamps</div>
+            <div class="mt-1 text-muted-foreground">When each tool was used. Used to show you a history of your sessions in the dashboard.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-foreground">What we do not store</h2>
+        <div class="rounded-xl border bg-card px-5 py-4 text-sm text-muted-foreground space-y-2">
+          <p class="flex items-start gap-2"><span class="text-muted-foreground mt-0.5">✗</span><span><strong class="text-foreground">The content of your sessions.</strong> What you said, what you explored, what the tool returned to you — none of this is stored. It exists only in Claude's conversation context, and disappears when that conversation ends.</span></p>
+          <p class="flex items-start gap-2"><span class="text-muted-foreground mt-0.5">✗</span><span><strong class="text-foreground">Your name.</strong> We only know your email.</span></p>
+          <p class="flex items-start gap-2"><span class="text-muted-foreground mt-0.5">✗</span><span><strong class="text-foreground">Your location, device, or IP address.</strong> Not collected.</span></p>
+          <p class="flex items-start gap-2"><span class="text-muted-foreground mt-0.5">✗</span><span><strong class="text-foreground">Third-party tracking.</strong> No analytics, no ad pixels, no data brokers.</span></p>
+          <p class="flex items-start gap-2"><span class="text-muted-foreground mt-0.5">✗</span><span><strong class="text-foreground">AI training data.</strong> Nothing you do here is used to train any model.</span></p>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-foreground">Why we store session metadata</h2>
+        <p class="text-sm text-muted-foreground leading-relaxed">
+          The one thing that makes this tool meaningfully different from a generic AI is continuity. When Claude can say "last session you worked on cognitive reframing around a work situation, and found it helpful to examine the evidence" — that changes the quality of the conversation.
+        </p>
+        <p class="text-sm text-muted-foreground leading-relaxed">
+          To enable that recall, we need to store <em>which</em> tools you used and <em>when</em>. We store nothing about <em>what</em> you explored. The content stays entirely in the AI conversation — not in our database.
+        </p>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-base font-semibold text-foreground">How to delete your data</h2>
+        <div class="rounded-xl border bg-card px-5 py-4 text-sm text-muted-foreground space-y-3">
+          <p><strong class="text-foreground">Delete session history:</strong> Go to <a href="/me/history" class="text-indigo-600 hover:underline">your history page</a> and use the delete option. This removes all stored session metadata permanently.</p>
+          <p><strong class="text-foreground">Delete your account:</strong> Go to your account settings and choose "Delete account." This removes your email, all session history, and your login permanently. It cannot be undone.</p>
+          <p><strong class="text-foreground">Ask Claude:</strong> You can also ask Claude directly: "Delete all my therapy history." This will call the API on your behalf and remove all records.</p>
+        </div>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-base font-semibold text-foreground">Questions</h2>
+        <p class="text-sm text-muted-foreground">
+          Open an issue on{" "}
+          <a
+            href="https://github.com/simpel/therapy/issues"
+            class="text-indigo-600 hover:underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          {" "}if you have questions about how your data is handled.
+        </p>
+      </section>
+
+      <div class="border-t pt-4">
+        <a href="/" class="text-xs text-muted-foreground hover:text-foreground">← Back to home</a>
+      </div>
+    </div>
+  </div>
+</Base>

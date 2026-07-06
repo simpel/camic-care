@@ -1,0 +1,28 @@
+---
+import Base from '@/layouts/Base.astro'
+import { HistoryTable, type HistoryEntry } from '@/components/history-table'
+import { getApiBase } from '@/lib/api-base'
+
+const user = Astro.locals.user!
+
+const API_BASE = getApiBase()
+const cookie = Astro.request.headers.get('cookie') ?? ''
+
+const historyRes = await fetch(`${API_BASE}/api/me/history`, { headers: { cookie } })
+const historyData = historyRes.ok ? await historyRes.json() : { history: [] }
+
+const history: HistoryEntry[] = (historyData.history ?? []).map(
+  (e: { id: string; toolId: string; toolName?: string; invokedAt: string; sessionId?: string; status?: 'success' | 'error' }) => ({
+    id: e.id,
+    toolId: e.toolId,
+    toolName: e.toolName ?? e.toolId.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+    invokedAt: e.invokedAt,
+    sessionId: e.sessionId,
+    status: e.status,
+  })
+)
+---
+
+<Base title="History">
+  <HistoryTable initialHistory={history} client:load />
+</Base>
