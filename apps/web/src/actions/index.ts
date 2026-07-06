@@ -294,4 +294,26 @@ export const server = {
 			},
 		}),
 	},
+
+	seed: {
+		content: defineAction({
+			handler: async (_, ctx) => {
+				const res = await apiFetch(`/api/admin/seed/content`, {
+					method: 'POST',
+					headers: forwardHeaders(ctx),
+				})
+				if (!res.ok) throw new Error(await res.text())
+			},
+		}),
+
+		usage: defineAction({
+			handler: async (_, ctx) => {
+				const res = await apiFetch(`/api/admin/seed/usage`, {
+					method: 'POST',
+					headers: forwardHeaders(ctx),
+				})
+				if (!res.ok) throw new Error(await res.text())
+			},
+		}),
+	},
 }

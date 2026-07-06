@@ -1,26 +1,17 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { server } from 'astro:actions'
 import { Button } from '@/components/ui/button'
-import { getApiBase } from '@/lib/api-base'
 
-async function runSeed(endpoint: string): Promise<void> {
-  const res = await fetch(`${getApiBase()}/api/admin/seed/${endpoint}`, {
-    method: 'POST',
-    credentials: 'include',
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new Error(body.error ?? `HTTP ${res.status}`)
-  }
-}
+type SeedType = 'content' | 'usage'
 
-function SeedAction({ label, endpoint }: { label: string; endpoint: string }) {
+function SeedAction({ label, type }: { label: string; type: SeedType }) {
   const [loading, setLoading] = useState(false)
 
   async function handle() {
     setLoading(true)
     try {
-      await runSeed(endpoint)
+      await server.seed[type]()
       toast.success(`${label} seeded`)
     } catch (err) {
       toast.error(`Failed: ${err instanceof Error ? err.message : err}`)
