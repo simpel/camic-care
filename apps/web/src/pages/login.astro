@@ -3,7 +3,8 @@ import Base from '@/layouts/Base.astro'
 import { LoginForm } from '@/components/admin/LoginForm'
 
 const { searchParams } = new URL(Astro.request.url)
-const isConnectFlow = (searchParams.get('next') ?? '').includes('/connect')
+const next = searchParams.get('next') ?? ''
+const isConnectFlow = next.includes('/connect')
 ---
 
 <Base title="Sign in — therapy">
@@ -53,6 +54,6 @@ const isConnectFlow = (searchParams.get('next') ?? '').includes('/connect')
       </div>
     </div>
   ) : (
-    <LoginForm client:load />
+    <LoginForm next={next || undefined} client:load />
   )}
 </Base>

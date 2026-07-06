@@ -352,7 +352,7 @@ export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps
 						<p className="text-xs text-muted-foreground relative z-10">
 							{isLoggedIn ? (
 								<a
-									href="/home"
+									href="/me"
 									className="underline underline-offset-2 hover:text-foreground transition-colors"
 								>
 									Go to your dashboard

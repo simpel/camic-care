@@ -58,6 +58,7 @@ if (shouldShowAppLayout) {
     {shouldShowAppLayout ? (
       <AppLayout
         schools={schools}
+        isLoggedIn={!!user}
         isAdmin={user?.role === 'admin'}
         userName={user?.name}
         userEmail={user?.email}

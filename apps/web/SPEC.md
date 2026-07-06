@@ -16,7 +16,7 @@ Consolidate admin and user pages into a single authenticated experience with uni
 - `/not-authorized` — Access denied page
 
 ### Authenticated Routes (Protected by middleware)
-- `/home` — User home dashboard (replaces `/me/index`)
+- `/me` — User home dashboard (replaces `/me/index`)
   - Shows basic usage statistics
   - Overview of sessions and tool usage
 - `/history` — Session history (replaces `/me/history`)
@@ -40,7 +40,7 @@ Consolidate admin and user pages into a single authenticated experience with uni
 ### Sidebar Groups
 
 **Personal**
-- Home `/home` (Home icon)
+- Home `/me` (Home icon)
 - History `/history` (History icon)
 
 **Admin** (visible only to `role === 'admin'`)
@@ -55,7 +55,7 @@ Each group rendered as `SidebarGroup` with `SidebarGroupLabel` in the shared aut
 
 ## Authentication Flow
 
-- **Login redirect:** Any successful login leads to `/home` (not `/me/history`)
+- **Login redirect:** Any successful login leads to `/me` (not `/me/history`)
 - **Admin check:** Middleware checks `user.role === 'admin'` for `/admin/*` routes; redirects to `/not-authorized` if not admin
 - **Onboarding:** Redirect to `/onboarding` if user lacks `name` field
 - **Session:** Validate session on every protected route; redirect to `/login` if missing
@@ -135,7 +135,7 @@ Click row to open right-side sheet showing:
 - Status
 - Close button in header
 
-## Home Page (`/home`)
+## Home Page (`/me`)
 
 ### Content
 - Welcome message: "Hi {firstName}, [usage sentence]"
@@ -155,12 +155,12 @@ Click row to open right-side sheet showing:
 ## Middleware Updates
 
 Path patterns to protect:
-- `/home` → requires auth, redirect to `/login`
+- `/me` → requires auth, redirect to `/login`
 - `/history` → requires auth, redirect to `/login`
 - `/admin` and `/admin/*` → requires auth + admin role, redirect to `/not-authorized` if not admin
-- `/onboarding` → if user has `name`, redirect to `/home`
+- `/onboarding` → if user has `name`, redirect to `/me`
 
-Redirect on successful login: → `/home` (currently `/me/history`)
+Redirect on successful login: → `/me` (currently `/me/history`)
 
 ## Data API Endpoints
 
@@ -177,7 +177,7 @@ Assume API provides (no changes needed):
 - Rename `MeLayout.tsx` → `AuthenticatedLayout.tsx` (refactor + enhance)
 - Rename `MeNav.tsx` → `AuthenticatedNav.tsx` (refactor + enhance with groups)
 - Create new `HistoryTable.tsx` component (datatable with details sheet)
-- Create new `/pages/home.astro` (replaces `/pages/me/index.astro`)
+- Create new `/pages/me.astro` (replaces `/pages/me/index.astro`)
 - Create new `/pages/history.astro` (replaces `/pages/me/history.astro`)
 - Update `middleware.ts` redirect logic
 - Update any links in other pages/components that reference `/me/*`

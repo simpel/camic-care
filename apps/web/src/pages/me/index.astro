@@ -28,15 +28,15 @@ const mostUsedToolLabel = mostUsedTool
 
 function usageSentence() {
   if (history.length === 0) {
-    return `Hi ${firstName}, no tool history yet. Start a session with Claude to see it here.`
+    return `No tool history yet. Start a session with Claude to see it here.`
   }
   if (perDay >= 3) {
-    return `Hi ${firstName}, you've been busy — averaging ${perDay.toFixed(1)} tool uses per day since you joined.`
+    return `You've been busy — averaging ${perDay.toFixed(1)} tool uses per day since you joined.`
   }
   if (perDay >= 1) {
-    return `Hi ${firstName}, you've used ${history.length} tool${history.length === 1 ? '' : 's'} over the past ${Math.round(daysSinceJoined)} day${Math.round(daysSinceJoined) === 1 ? '' : 's'}.`
+    return `You've used ${history.length} tool${history.length === 1 ? '' : 's'} over the past ${Math.round(daysSinceJoined)} day${Math.round(daysSinceJoined) === 1 ? '' : 's'}.`
   }
-  return `Hi ${firstName}, you've run ${history.length} tool${history.length === 1 ? '' : 's'} since joining.`
+  return `You've run ${history.length} tool${history.length === 1 ? '' : 's'} since joining.`
 }
 
 const stats = [
@@ -47,9 +47,9 @@ const stats = [
 ]
 ---
 
-<Base title="Home">
+<Base title={`Home`}>
   <div class="space-y-8 max-w-2xl">
-    <SectionHeader heading="Home" description={usageSentence()} client:load />
+    <SectionHeader heading={`Hi, ${firstName}`} description={usageSentence()} client:load />
 
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
       {stats.map(({ label, value }) => (

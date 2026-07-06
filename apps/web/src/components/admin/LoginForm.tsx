@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Info } from 'lucide-react'
 
 const schema = z.object({
   email: z.email({ error: 'Enter a valid email address' }),
@@ -14,7 +16,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embedded' }) {
+export function LoginForm({ mode = 'standalone', next }: { mode?: 'standalone' | 'embedded'; next?: string }) {
   const [isPending, startTransition] = useTransition()
   const [sent, setSent] = useState(false)
   const [sentEmail, setSentEmail] = useState('')
@@ -26,7 +28,7 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
 
   const onSubmit = (data: FormValues) => {
     startTransition(async () => {
-      const { error } = await actions.auth.sendMagicLink({ email: data.email })
+      const { error } = await actions.auth.sendMagicLink({ email: data.email, next })
       if (error) {
         form.setError('root', { message: error.message ?? 'Failed to send link' })
       } else {
@@ -93,13 +95,20 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
 
   return (
     <div className='flex items-center justify-center min-h-screen bg-background'>
-      <Card className='w-full max-w-md'>
-        <CardHeader>
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>
-            {sent ? 'Check your inbox' : 'Enter your email to receive a sign-in link'}
-          </CardDescription>
-        </CardHeader>
+      <div className='w-full max-w-md space-y-4'>
+        {next && !sent && (
+          <Alert>
+            <Info className='h-4 w-4' />
+            <AlertDescription>You need to sign in to access that page.</AlertDescription>
+          </Alert>
+        )}
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign in</CardTitle>
+            <CardDescription>
+              {sent ? 'Check your inbox' : 'Enter your email to receive a sign-in link'}
+            </CardDescription>
+          </CardHeader>
         <CardContent>
           {sent ? (
             <div className='text-sm text-muted-foreground space-y-3'>
@@ -145,6 +154,7 @@ export function LoginForm({ mode = 'standalone' }: { mode?: 'standalone' | 'embe
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   )
 }
