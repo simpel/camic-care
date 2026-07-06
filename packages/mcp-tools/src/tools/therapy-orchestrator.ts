@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type IdentityOptions } from "../client.js";
+import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerTherapyOrchestratorTool(
   server: McpServer,
-  apiBaseUrl: string,
+  apiFetch: ApiFetch,
   identity?: IdentityOptions
 ): void {
   server.tool(
@@ -31,7 +31,7 @@ export function registerTherapyOrchestratorTool(
         .describe("Optional anonymous session ID for progress tracking"),
     },
     async ({ presentingProblem, toolsAlreadyUsed, sessionId }) => {
-      const response = await fetch(`${apiBaseUrl}/tools/therapy-orchestrator/invoke`, {
+      const response = await apiFetch('/tools/therapy-orchestrator/invoke', {
         method: "POST",
         headers: buildHeaders(identity),
         body: JSON.stringify({ args: { presentingProblem, toolsAlreadyUsed, sessionId } }),

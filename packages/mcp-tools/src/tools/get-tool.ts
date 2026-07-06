@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ApiFetch } from "../client.js";
 
 interface ToolDetail {
   id: string;
@@ -22,7 +23,7 @@ interface ToolDetail {
   }>;
 }
 
-export function registerGetToolTool(server: McpServer, apiBaseUrl: string): void {
+export function registerGetToolTool(server: McpServer, apiFetch: ApiFetch): void {
   server.tool(
     "get-tool",
     "Returns detailed information about a specific therapeutic tool — description, when to use it, parameters, and example prompts. " +
@@ -33,7 +34,7 @@ export function registerGetToolTool(server: McpServer, apiBaseUrl: string): void
         .describe("Kebab-case tool ID, e.g. 'reframing', 'body-scan', 'radical-acceptance'"),
     },
     async ({ toolId }) => {
-      const response = await fetch(`${apiBaseUrl}/tools/${toolId}`);
+      const response = await apiFetch(`/tools/${toolId}`);
       if (response.status === 404) {
         return {
           content: [{ type: "text", text: `Tool "${toolId}" not found. Use list-tools to see available tools.` }],

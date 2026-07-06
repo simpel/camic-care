@@ -7,9 +7,9 @@ import { registerListToolsTool } from "./tools/list-tools.js";
 import { registerGetToolTool } from "./tools/get-tool.js";
 import { registerListSchoolsTool } from "./tools/list-schools.js";
 import { registerGetSchoolTool } from "./tools/get-school.js";
-import type { IdentityOptions } from "./client.js";
+import type { ApiFetch, IdentityOptions } from "./client.js";
 
-export { type IdentityOptions } from "./client.js";
+export { type ApiFetch, type IdentityOptions } from "./client.js";
 
 // IDs handled by TypeScript — exclude from dynamic DB registration
 const STATIC_TOOL_IDS = new Set([
@@ -18,20 +18,20 @@ const STATIC_TOOL_IDS = new Set([
 
 export async function registerAllTools(
   server: McpServer,
-  apiBaseUrl: string,
+  apiFetch: ApiFetch,
   identity?: IdentityOptions
 ): Promise<void> {
-  registerListSchoolsTool(server, apiBaseUrl);
-  registerGetSchoolTool(server, apiBaseUrl);
-  registerListToolsTool(server, apiBaseUrl);
-  registerGetToolTool(server, apiBaseUrl);
-  registerTherapyOrchestratorTool(server, apiBaseUrl, identity);
-  registerProgressCheckInTool(server, apiBaseUrl, identity);
-  registerExplainTechniqueTool(server, apiBaseUrl, identity);
+  registerListSchoolsTool(server, apiFetch);
+  registerGetSchoolTool(server, apiFetch);
+  registerListToolsTool(server, apiFetch);
+  registerGetToolTool(server, apiFetch);
+  registerTherapyOrchestratorTool(server, apiFetch, identity);
+  registerProgressCheckInTool(server, apiFetch, identity);
+  registerExplainTechniqueTool(server, apiFetch, identity);
 
   // Dynamically register DB-driven tools that have prompt templates
   try {
-    const res = await fetch(`${apiBaseUrl}/tools`);
+    const res = await apiFetch('/tools');
     if (res.ok) {
       const { tools } = (await res.json()) as { tools: Array<{
         id: string; name: string; prompt?: string | null;
@@ -42,7 +42,7 @@ export async function registerAllTools(
       for (const tool of tools) {
         if (!tool.prompt || tool.enabled === 0) continue;
         if (STATIC_TOOL_IDS.has(tool.id)) continue;
-        registerDbMethodTool(server, apiBaseUrl, identity, tool);
+        registerDbMethodTool(server, apiFetch, identity, tool);
       }
     }
   } catch {

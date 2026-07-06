@@ -6,8 +6,9 @@ compatibility_date = "2025-01-01"
 port = 8791
 inspector_port = 9231
 
+[[services]]
+binding = "API"
+service = "therapy-api"
+
 [vars]
-# Set this to your deployed therapy-api Workers URL after deploying apps/api
-API_BASE_URL = "https://therapy-api.me-887.workers.dev"
-# Set this to your deployed therapy-web URL
 WEB_BASE_URL = "https://therapy-web.me-887.workers.dev"

@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type IdentityOptions } from "../client.js";
+import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerProgressCheckInTool(
   server: McpServer,
-  apiBaseUrl: string,
+  apiFetch: ApiFetch,
   identity?: IdentityOptions
 ): void {
   server.tool(
@@ -38,7 +38,7 @@ export function registerProgressCheckInTool(
         ),
     },
     async ({ sessionId, currentMood, whatWorked, stillStrugglingWith }) => {
-      const response = await fetch(`${apiBaseUrl}/tools/progress-check-in/invoke`, {
+      const response = await apiFetch('/tools/progress-check-in/invoke', {
         method: "POST",
         headers: buildHeaders(identity),
         body: JSON.stringify({

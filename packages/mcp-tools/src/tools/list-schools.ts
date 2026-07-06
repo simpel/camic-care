@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ApiFetch } from "../client.js";
 
 interface School {
   id: string;
@@ -8,7 +9,7 @@ interface School {
   description: string | null;
 }
 
-export function registerListSchoolsTool(server: McpServer, apiBaseUrl: string): void {
+export function registerListSchoolsTool(server: McpServer, apiFetch: ApiFetch): void {
   server.tool(
     "list-schools",
     "Returns all available therapeutic schools with their names and descriptions. " +
@@ -16,7 +17,7 @@ export function registerListSchoolsTool(server: McpServer, apiBaseUrl: string): 
       "or when helping them choose a modality that fits their situation.",
     {},
     async () => {
-      const response = await fetch(`${apiBaseUrl}/schools`);
+      const response = await apiFetch('/schools');
       if (!response.ok) {
         return {
           content: [{ type: "text", text: "Could not retrieve schools." }],

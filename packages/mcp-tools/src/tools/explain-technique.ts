@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type IdentityOptions } from "../client.js";
+import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerExplainTechniqueTool(
   server: McpServer,
-  apiBaseUrl: string,
+  apiFetch: ApiFetch,
   identity?: IdentityOptions
 ): void {
   server.tool(
@@ -24,7 +24,7 @@ export function registerExplainTechniqueTool(
         .describe("Optional session ID for continuity across tool calls"),
     },
     async ({ techniqueId, sessionId }) => {
-      const response = await fetch(`${apiBaseUrl}/tools/explain-technique/invoke`, {
+      const response = await apiFetch('/tools/explain-technique/invoke', {
         method: "POST",
         headers: buildHeaders(identity),
         body: JSON.stringify({ args: { techniqueId, sessionId } }),
@@ -45,9 +45,7 @@ export function registerExplainTechniqueTool(
 
       const result = (await response.json()) as {
         success: boolean;
-        data: {
-          explanation: string;
-        } | null;
+        data: { explanation: string } | null;
         error?: string;
       };
 
@@ -58,9 +56,7 @@ export function registerExplainTechniqueTool(
         };
       }
 
-      const { explanation } = result.data;
-
-      return { content: [{ type: "text", text: explanation }] };
+      return { content: [{ type: "text", text: result.data.explanation }] };
     }
   );
 }

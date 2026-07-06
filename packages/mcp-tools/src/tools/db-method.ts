@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type IdentityOptions } from "../client.js";
+import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
 
 interface MethodParam {
   name: string;
@@ -20,7 +20,7 @@ interface DbMethod {
 
 export function registerDbMethodTool(
   server: McpServer,
-  apiBaseUrl: string,
+  apiFetch: ApiFetch,
   identity: IdentityOptions | undefined,
   method: DbMethod
 ): void {
@@ -53,7 +53,6 @@ export function registerDbMethodTool(
     schemaShape[param.name] = field;
   }
 
-  // Always include sessionId if not already defined
   if (!schemaShape["sessionId"]) {
     schemaShape["sessionId"] = z
       .string()
@@ -66,7 +65,7 @@ export function registerDbMethodTool(
     `Runs the ${method.name} therapeutic method and returns a complete session guide.`;
 
   server.tool(method.id, description, schemaShape, async (args) => {
-    const response = await fetch(`${apiBaseUrl}/tools/${method.id}/invoke`, {
+    const response = await apiFetch(`/tools/${method.id}/invoke`, {
       method: "POST",
       headers: buildHeaders(identity),
       body: JSON.stringify({ args }),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ApiFetch } from "../client.js";
 
 interface ToolSummary {
   id: string;
@@ -12,14 +13,14 @@ interface ToolSummary {
   sessionPhase: string | null;
 }
 
-export function registerListToolsTool(server: McpServer, apiBaseUrl: string): void {
+export function registerListToolsTool(server: McpServer, apiFetch: ApiFetch): void {
   server.tool(
     "list-tools",
     "Returns the full catalogue of available therapeutic tools — names, schools, and brief descriptions. " +
       "Use this tool when the user asks what tools are available, wants to browse by type, or when the therapy-orchestrator needs to reference the tool list.",
     {},
     async () => {
-      const response = await fetch(`${apiBaseUrl}/tools`);
+      const response = await apiFetch('/tools');
       if (!response.ok) {
         return {
           content: [{ type: "text", text: "Could not retrieve tool list." }],

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ApiFetch } from "../client.js";
 
 interface School {
   id: string;
@@ -14,7 +15,7 @@ interface ToolSummary {
   headline: string | null;
 }
 
-export function registerGetSchoolTool(server: McpServer, apiBaseUrl: string): void {
+export function registerGetSchoolTool(server: McpServer, apiFetch: ApiFetch): void {
   server.tool(
     "get-school",
     "Returns details about a specific therapeutic school — its description and the tools available within it. " +
@@ -25,7 +26,7 @@ export function registerGetSchoolTool(server: McpServer, apiBaseUrl: string): vo
         .describe("School slug, e.g. 'cbt', 'dbt', 'mindfulness', 'psychodynamic'. Use list-schools to find valid slugs."),
     },
     async ({ schoolSlug }) => {
-      const response = await fetch(`${apiBaseUrl}/schools/${schoolSlug}`);
+      const response = await apiFetch(`/schools/${schoolSlug}`);
       if (response.status === 404) {
         return {
           content: [{ type: "text", text: `School "${schoolSlug}" not found. Use list-schools to see available schools.` }],
@@ -59,7 +60,7 @@ export function registerGetSchoolTool(server: McpServer, apiBaseUrl: string): vo
           lines.push(`- **${t.name}** (\`${t.id}\`)${desc}`);
         }
         lines.push("");
-        lines.push("*Use \`get-tool\` with a tool ID for full details, or invoke the tool directly.*");
+        lines.push("*Use `get-tool` with a tool ID for full details, or invoke the tool directly.*");
       }
 
       return { content: [{ type: "text", text: lines.join("\n") }] };

@@ -1,3 +1,5 @@
+export type ApiFetch = (path: string, init?: RequestInit) => Promise<Response>
+
 export interface IdentityOptions {
   accessToken?: string
 }

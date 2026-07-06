@@ -4,7 +4,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { registerAllTools } from "@therapy/mcp-tools";
 
-type Bindings = { API_BASE_URL?: string; WEB_BASE_URL?: string };
+type Bindings = {
+  API: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
+  WEB_BASE_URL?: string;
+};
+
+function makeApiFetch(env: Bindings) {
+  return (path: string, init?: RequestInit) =>
+    env.API
+      ? env.API.fetch(`https://internal${path}`, init)
+      : fetch(`http://localhost:8787${path}`, init);
+}
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -22,9 +32,9 @@ app.use(
 // The multiplexer handles both anonymous codes and better-auth user codes.
 app.get("/.well-known/oauth-authorization-server", async (c) => {
   const origin = new URL(c.req.url).origin;
-  const apiBase = c.env.API_BASE_URL ?? "http://localhost:8787";
+  const apiFetch = makeApiFetch(c.env);
 
-  const apiMeta = await fetch(`${apiBase}/api/auth/.well-known/oauth-authorization-server`)
+  const apiMeta = await apiFetch('/api/auth/.well-known/oauth-authorization-server')
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null) as Record<string, unknown> | null;
 
@@ -38,20 +48,20 @@ app.get("/.well-known/oauth-authorization-server", async (c) => {
 // Redirect to the better-auth mcp() authorize endpoint on the API.
 // Better-auth will redirect to /connect if user is not logged in.
 app.get("/authorize", (c) => {
-  const apiBase = c.env.API_BASE_URL ?? "http://localhost:8787";
   const params = new URLSearchParams(c.req.query() as Record<string, string>);
-  return c.redirect(`${apiBase}/api/auth/mcp/authorize?${params.toString()}`);
+  // Service binding has no public URL — redirect must go through the API's public route
+  const apiPublicBase = "https://therapy.joelsanden.se";
+  return c.redirect(`${apiPublicBase}/api/auth/mcp/authorize?${params.toString()}`);
 });
 
 // Forward all token exchanges to better-auth's mcp() token endpoint.
 // All tokens (user and anonymous) are now issued by better-auth.
 app.post("/token", async (c) => {
-  const apiBase = c.env.API_BASE_URL ?? "http://localhost:8787";
-
+  const apiFetch = makeApiFetch(c.env);
   const rawBody = await c.req.text();
   const contentType = c.req.header("Content-Type") ?? "application/json";
 
-  const res = await fetch(`${apiBase}/api/auth/mcp/token`, {
+  const res = await apiFetch('/api/auth/mcp/token', {
     method: "POST",
     headers: { "Content-Type": contentType },
     body: rawBody,
@@ -62,11 +72,10 @@ app.post("/token", async (c) => {
 
 // MCP protocol endpoint — pass the Bearer token to all API tool calls.
 app.all("/mcp", async (c) => {
-  const apiBase = c.env.API_BASE_URL ?? "http://localhost:8787";
   const accessToken = c.req.header("Authorization")?.replace("Bearer ", "");
 
   const mcpServer = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
-  await registerAllTools(mcpServer, apiBase, { accessToken });
+  await registerAllTools(mcpServer, makeApiFetch(c.env), { accessToken });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });
