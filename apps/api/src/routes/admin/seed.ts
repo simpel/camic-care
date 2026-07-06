@@ -51,7 +51,7 @@ router.post('/content', async (c) => {
 })
 
 router.post('/usage', async (c) => {
-  if ((c.env as Record<string, string>).ENVIRONMENT === 'production') {
+  if ((c.env as unknown as Record<string, string>).ENVIRONMENT === 'production') {
     return c.json({ error: 'Usage seed is not allowed in production' }, 403)
   }
 
