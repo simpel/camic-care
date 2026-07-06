@@ -9,6 +9,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./seed-data": {
+      "import": "./dist/seed-data.js",
+      "types": "./dist/seed-data.d.ts"
     }
   },
   "scripts": {
@@ -17,7 +21,6 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist",
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "db:studio:remote": "DRIZZLE_REMOTE=1 drizzle-kit studio"
   },
@@ -25,11 +28,8 @@
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260629.1",
-    "@types/better-sqlite3": "^7.6.13",
-    "better-sqlite3": "^12.11.1",
+    "@cloudflare/workers-types": "^5.20260706.1",
     "drizzle-kit": "^0.31.1",
-    "tsx": "^4.19.0",
     "typescript": "^5.9.3"
   }
 }

@@ -2,6 +2,7 @@
 import Base from '@/layouts/Base.astro'
 import { OverviewCards, type OverviewData } from '@/components/admin/OverviewCards'
 import { AnalyticsCharts } from '@/components/admin/AnalyticsCharts'
+import { SeedButton } from '@/components/admin/SeedButton'
 import { getApiBase } from '@/lib/api-base'
 
 const API_BASE = getApiBase()
@@ -33,5 +34,9 @@ const initialChartData = {
   <div class="space-y-6">
     <OverviewCards data={overview} client:load />
     <AnalyticsCharts initialData={initialChartData} client:load />
+    <div class="border-t pt-6">
+      <h2 class="text-sm font-medium text-muted-foreground mb-3">Database</h2>
+      <SeedButton client:load />
+    </div>
   </div>
 </Base>

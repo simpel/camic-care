@@ -13,6 +13,7 @@ import toolsAdminRouter from "./routes/admin/tools.js";
 import analyticsRouter from "./routes/admin/analytics.js";
 import schoolsAdminRouter from "./routes/admin/schools.js";
 import categoriesAdminRouter from "./routes/admin/categories.js";
+import seedAdminRouter from "./routes/admin/seed.js";
 import historyRouter from "./routes/history.js";
 import meRouter from "./routes/me.js";
 import { authGuard } from "./middleware/authGuard.js";
@@ -46,5 +47,7 @@ app.use("/api/admin/schools", authGuard());
 app.route("/api/admin/schools", schoolsAdminRouter);
 app.use("/api/admin/categories", authGuard());
 app.route("/api/admin/categories", categoriesAdminRouter);
+app.use("/api/admin/seed", authGuard());
+app.route("/api/admin/seed", seedAdminRouter);
 
 export default app;

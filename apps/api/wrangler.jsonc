@@ -1,6 +1,7 @@
 {
   "name": "therapy-api",
   "main": "src/index.ts",
+  "account_id": "887fd6b65f7280740110c0691723017e",
   "compatibility_date": "2026-07-04",
   "compatibility_flags": [
     "nodejs_compat"
@@ -28,7 +29,8 @@
     "production": {
       "vars": {
         "COOKIE_DOMAIN": ".joelsanden.se",
-        "WEB_ORIGIN": "https://therapy.joelsanden.se"
+        "WEB_ORIGIN": "https://therapy.joelsanden.se",
+        "ENVIRONMENT": "production"
       }
     }
   }
