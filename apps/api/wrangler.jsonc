@@ -18,20 +18,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": {
+    "COOKIE_DOMAIN": ".joelsanden.se",
+    "WEB_ORIGIN": "https://therapy.joelsanden.se",
+    "ENVIRONMENT": "production"
+  },
   "observability": {
     "enabled": true,
     "logs": {
       "head_sampling_rate": 1
-    }
-  },
-  "env": {
-    "development": {},
-    "production": {
-      "vars": {
-        "COOKIE_DOMAIN": ".joelsanden.se",
-        "WEB_ORIGIN": "https://therapy.joelsanden.se",
-        "ENVIRONMENT": "production"
-      }
     }
   }
 }
