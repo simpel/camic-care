@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { server } from 'astro:actions'
+import { actions } from 'astro:actions'
 import { Button } from '@/components/ui/button'
 
 type SeedType = 'content' | 'usage'
@@ -11,7 +11,7 @@ function SeedAction({ label, type }: { label: string; type: SeedType }) {
   async function handle() {
     setLoading(true)
     try {
-      await server.seed[type]()
+      await actions.seed[type]()
       toast.success(`${label} seeded`)
     } catch (err) {
       toast.error(`Failed: ${err instanceof Error ? err.message : err}`)
