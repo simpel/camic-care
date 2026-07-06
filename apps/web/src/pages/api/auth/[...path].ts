@@ -16,7 +16,8 @@ export const ALL: APIRoute = async (ctx) => {
     if (value) headers.set(name, value)
   }
 
-  const res = await apiFetch(`/api/auth/${path}`, {
+  const search = new URL(ctx.request.url).search
+  const res = await apiFetch(`/api/auth/${path}${search}`, {
     method: ctx.request.method,
     headers,
     body: ctx.request.body ?? undefined,
