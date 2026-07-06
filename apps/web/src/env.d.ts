@@ -2,9 +2,9 @@
 
 interface CloudflareEnv {
   PUBLIC_BASE_MCP_URL: string;
-  PUBLIC_BASE_API_URL: string;
   PUBLIC_BASE_WEB_URL: string;
   RESEND_API_KEY: string;
+  API: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
 }
 
 declare module 'cloudflare:workers' {
