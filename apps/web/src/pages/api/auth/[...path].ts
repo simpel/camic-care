@@ -21,6 +21,7 @@ export const ALL: APIRoute = async (ctx) => {
     method: ctx.request.method,
     headers,
     body: ctx.request.body ?? undefined,
+    redirect: 'manual',
   })
   return new Response(res.body, { status: res.status, headers: res.headers })
 }
