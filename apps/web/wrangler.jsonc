@@ -1,5 +1,6 @@
 {
 	"name": "therapy-web",
+	"account_id": "887fd6b65f7280740110c0691723017e",
 	"compatibility_date": "2025-06-05",
 	"services": [
 		{ "binding": "API", "service": "therapy-api" }
