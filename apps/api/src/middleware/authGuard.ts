@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono'
-import { getSignedCookie } from 'hono/cookie'
+import { getCookie } from 'hono/cookie'
 import { eq, and, gt } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
 import { session, user } from '@therapy/db'
@@ -12,9 +12,7 @@ declare module 'hono' {
 
 export function authGuard(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
-    const secret = c.env.BETTER_AUTH_SECRET
-    if (!secret) return c.json({ error: 'Unauthorized' }, 401)
-    const token = await getSignedCookie(c, secret, 'better-auth.session_token')
+    const token = getCookie(c, 'better-auth.session_token')
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
     if (!c.env.DB) return c.json({ error: 'Database unavailable' }, 500)
