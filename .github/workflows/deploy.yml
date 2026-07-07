@@ -5,9 +5,10 @@ on:
     branches:
       - main
 
-# This workflow deploys all three apps: web (Cloudflare Pages) + two Workers (api + mcp-remote).
+# This workflow deploys both apps: web (Cloudflare Pages) + the API Worker.
+# The API Worker also serves the MCP endpoint (/mcp) and OAuth — no separate MCP worker.
 # typecheck, lint, and build-packages run in parallel after install.
-# deploy-web runs after install. deploy-api and deploy-mcp-remote run after build-packages.
+# deploy-web runs after install. deploy-api runs after build-packages + migrate-d1.
 # All deploys require typecheck and lint to pass.
 
 jobs:
@@ -153,36 +154,6 @@ jobs:
 
       - name: Deploy therapy-api
         working-directory: apps/api
-        run: pnpm wrangler deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  deploy-mcp-remote:
-    name: Deploy MCP Remote
-    needs: build-packages
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Download built packages
-        uses: actions/download-artifact@v4
-        with:
-          name: built-packages
-          path: packages
-
-      - name: Deploy therapy-mcp-remote
-        working-directory: apps/mcp
         run: pnpm wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
