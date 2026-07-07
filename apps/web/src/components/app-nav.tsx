@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
 	Home, History, BarChart3, Settings, GraduationCap, Tag, Monitor,
 	ChevronUp, ChevronDown, User, LogOut, Sun, Moon, SunMoon, LogIn,
@@ -63,15 +63,17 @@ export function AppNav({ schools, isLoggedIn, isAdmin, userName, userEmail, curr
 	const { theme, setTheme } = useTheme()
 
 	const currentSchoolSlug = path.startsWith('/school/') ? path.split('/')[2] : null
-	const [openSlugs, setOpenSlugs] = useState<Set<string>>(() => {
-		const stored: string[] =
-			typeof window !== 'undefined'
-				? JSON.parse(localStorage.getItem('sidebar-schools') ?? '[]')
-				: []
-		const s = new Set<string>(stored)
-		if (currentSchoolSlug) s.add(currentSchoolSlug)
-		return s
-	})
+	const [openSlugs, setOpenSlugs] = useState<Set<string>>(
+		() => new Set<string>(currentSchoolSlug ? [currentSchoolSlug] : [])
+	)
+
+	useEffect(() => {
+		const stored: string[] = JSON.parse(localStorage.getItem('sidebar-schools') ?? '[]')
+		setOpenSlugs((prev) => {
+			const next = new Set<string>([...stored, ...prev])
+			return next
+		})
+	}, [])
 
 	const toggleSchool = (slug: string) => {
 		setOpenSlugs((prev) => {

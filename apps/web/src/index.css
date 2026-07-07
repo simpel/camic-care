@@ -1,9 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/lora";
-
 @custom-variant dark (&:is(.dark *));
 
 @keyframes sheet-in {
