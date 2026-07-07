@@ -19,6 +19,8 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "clean": "rm -rf dist",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
@@ -29,6 +31,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260706.1",
+    "@therapy/eslint-config": "workspace:*",
+    "@therapy/tsconfig": "workspace:*",
     "drizzle-kit": "^0.31.1",
     "typescript": "^5.9.3"
   }

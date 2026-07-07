@@ -1,4 +1,4 @@
-import type { Context, MiddlewareHandler } from 'hono'
+import type { MiddlewareHandler } from 'hono'
 import { eq, and, gt } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
 import { oauthAccessToken, user } from '@therapy/db'

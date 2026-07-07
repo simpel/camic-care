@@ -15,9 +15,13 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "clean": "rm -rf dist"
   },
   "devDependencies": {
+    "@therapy/eslint-config": "workspace:*",
+    "@therapy/tsconfig": "workspace:*",
     "typescript": "^5.9.3"
   }
 }

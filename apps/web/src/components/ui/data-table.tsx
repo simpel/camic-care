@@ -12,7 +12,8 @@ import {
 } from '@tanstack/react-table'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@/components/ui/button'
+import type { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button'
 import { type VariantProps } from 'class-variance-authority'
 import { Checkbox } from '@/components/ui/checkbox'
 import {

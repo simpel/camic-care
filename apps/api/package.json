@@ -8,6 +8,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "clean": "rm -rf .wrangler",
     "db:push": "wrangler d1 migrations apply therapy-sessions --local",
     "db:push:remote": "wrangler d1 migrations apply therapy-sessions --remote",
@@ -26,6 +28,8 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@therapy/eslint-config": "workspace:*",
+    "@therapy/tsconfig": "workspace:*",
     "@types/node": "^20.19.43",
     "drizzle-kit": "^0.31.1",
     "typescript": "^5.9.3",
