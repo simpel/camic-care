@@ -14,7 +14,9 @@
 		"db:generate": "pnpm --filter @therapy/db db:generate",
 		"db:query": "pnpm --filter @therapy/api db:query",
 		"db:migrate": "pnpm --filter @therapy/api db:migrate",
-		"db:migrate:remote": "pnpm --filter @therapy/api db:migrate:remote"
+		"db:migrate:remote": "pnpm --filter @therapy/api db:migrate:remote",
+		"mcp:inspect": "npx @modelcontextprotocol/inspector@latest https://therapy.joelsanden.se/mcp",
+		"mcp:inspect:local": "npx @modelcontextprotocol/inspector@latest http://localhost:8791/mcp"
 	},
 	"devDependencies": {
 		"eslint": "^9.0.0",
