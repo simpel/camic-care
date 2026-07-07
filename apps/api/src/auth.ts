@@ -10,6 +10,9 @@ export function createAuth(env: Env, baseURL: string) {
   const email = createEmailSender(env.RESEND_API_KEY)
 
   return betterAuth({
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+    },
     database: drizzleAdapter(db, {
       provider: 'sqlite',
       schema: { user, session, account, verification, oauthApplication, oauthAccessToken, oauthConsent },
