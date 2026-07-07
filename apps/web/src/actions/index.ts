@@ -302,7 +302,10 @@ export const server = {
 					method: 'POST',
 					headers: forwardHeaders(ctx),
 				})
-				if (!res.ok) throw new Error(await res.text())
+				if (!res.ok) {
+					const body = await res.text()
+					throw new Error(`[${res.status}] ${body}`)
+				}
 			},
 		}),
 
@@ -312,7 +315,10 @@ export const server = {
 					method: 'POST',
 					headers: forwardHeaders(ctx),
 				})
-				if (!res.ok) throw new Error(await res.text())
+				if (!res.ok) {
+					const body = await res.text()
+					throw new Error(`[${res.status}] ${body}`)
+				}
 			},
 		}),
 	},

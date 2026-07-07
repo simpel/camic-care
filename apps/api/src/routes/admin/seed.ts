@@ -29,24 +29,31 @@ router.post('/content', async (c) => {
   try {
 		const db = getDb(c.env.DB!)
 
-		console.log("content api", toolRows.length)
+		console.log('[seed/content] start', { schools: schoolRows.length, categories: categoryRows.length, tools: toolRows.length, params: paramRows.length, toolCategories: toolCategoryRows.length })
 
 		for (const rows of chunk(schoolRows, 10))
       await db.insert(schools).values(rows).onConflictDoNothing()
+		console.log('[seed/content] schools done')
 
     for (const rows of chunk(categoryRows, 10))
       await db.insert(categories).values(rows).onConflictDoNothing()
+		console.log('[seed/content] categories done')
 
     for (const rows of chunk(toolRows, 10))
       await db.insert(tools).values(rows).onConflictDoNothing()
+		console.log('[seed/content] tools done')
 
     for (const rows of chunk(paramRows, 10))
       await db.insert(toolParameters).values(rows).onConflictDoNothing()
+		console.log('[seed/content] params done')
 
     for (const rows of chunk(toolCategoryRows, 10))
       await db.insert(toolCategories).values(rows).onConflictDoNothing()
+		console.log('[seed/content] toolCategories done')
+
     return c.json({ success: true })
   } catch (err) {
+		console.error('[seed/content] error', err)
     return c.json({ error: String(err) }, 500)
   }
 })
