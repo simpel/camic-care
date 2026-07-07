@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { registry } from "./registry.js";
 import { getSchoolRelationship } from "./compatibility/school-rules.js";
 import { getDb, tools as toolsTable } from "@therapy/db";
-import type { TherapySchool, ToolDefinition } from "@therapy/shared";
+import type { TherapySchool, ToolDefinition, TopicTag } from "@therapy/shared";
+import { getRecentHistory } from "../db/history.js";
+import type { Identity } from "../middleware/identity.js";
 
 const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   CBT: [
@@ -66,6 +68,31 @@ const SCHOOL_THEMES: Record<TherapySchool, string[]> = {
   Meta: [],
 };
 
+const TOPIC_THEMES: Record<TopicTag, string[]> = {
+  'work-stress': ['work', 'job', 'boss', 'colleague', 'career', 'workplace', 'office', 'deadline', 'manager', 'professional'],
+  'anxiety': ['anxious', 'anxiety', 'worry', 'panic', 'fear', 'nervous', 'overwhelm', 'dread', 'racing thoughts'],
+  'relationships': ['partner', 'relationship', 'friend', 'family', 'conflict', 'breakup', 'divorce', 'marriage', 'trust', 'betrayal'],
+  'grief': ['grief', 'loss', 'death', 'died', 'mourning', 'missing', 'bereavement', 'gone', 'passed away'],
+  'self-worth': ['shame', 'confidence', 'worth', 'comparison', 'failure', 'not good enough', 'impostor', 'self-esteem', 'inadequate'],
+  'trauma': ['trauma', 'abuse', 'ptsd', 'flashback', 'nightmare', 'triggered', 'unsafe', 'attacked', 'violated'],
+  'depression': ['sad', 'hopeless', 'empty', 'motivation', 'joy', 'depressed', 'numb', 'pointless', 'can\'t get up', 'exhausted'],
+  'life-direction': ['purpose', 'meaning', 'direction', 'goal', 'future', 'decision', 'stuck', 'what to do', 'path'],
+  'anger': ['angry', 'anger', 'rage', 'frustrated', 'irritated', 'furious', 'resentful', 'bitter', 'explosive'],
+  'other': [],
+}
+
+export function classifyTopic(problem: string): TopicTag {
+  const lower = problem.toLowerCase()
+  let best: TopicTag = 'other'
+  let bestScore = 0
+  for (const [tag, keywords] of Object.entries(TOPIC_THEMES) as [TopicTag, string[]][]) {
+    if (tag === 'other') continue
+    const score = keywords.filter((k) => lower.includes(k)).length
+    if (score > bestScore) { bestScore = score; best = tag }
+  }
+  return best
+}
+
 function scoreSchool(school: TherapySchool, problemLower: string): number {
   return (SCHOOL_THEMES[school] ?? []).filter((theme) =>
     problemLower.includes(theme)
@@ -75,6 +102,8 @@ function scoreSchool(school: TherapySchool, problemLower: string): number {
 registry.registerHandler("therapy-orchestrator", async (request) => {
     const presentingProblem = (request.args["presentingProblem"] as string | undefined) ?? "";
     const toolsAlreadyUsed = (request.args["toolsAlreadyUsed"] as string[] | undefined) ?? [];
+    const identity = request.env?.["identity"] as Identity | undefined;
+    const topicTag = classifyTopic(presentingProblem);
 
     if (!presentingProblem.trim()) {
       return {
@@ -126,6 +155,24 @@ registry.registerHandler("therapy-orchestrator", async (request) => {
     }
 
     const allTools = [...registryTools, ...dbTools];
+
+    // Build a per-tool history map from the user's last 30 days
+    type HistoryEntry = { uses: number; avgRating: number | null; lastUsedAt: string | null }
+    const toolHistoryMap = new Map<string, HistoryEntry>()
+    if (db && identity) {
+      const recent = await getRecentHistory(db, identity, 30)
+      for (const row of recent) {
+        const existing = toolHistoryMap.get(row.toolId) ?? { uses: 0, avgRating: null, lastUsedAt: null }
+        const newUses = existing.uses + 1
+        const ratings = [existing.avgRating, row.ratingAfter].filter((r): r is number => r !== null)
+        const newAvg = ratings.length > 0 ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null
+        toolHistoryMap.set(row.toolId, {
+          uses: newUses,
+          avgRating: newAvg,
+          lastUsedAt: existing.lastUsedAt ?? row.invokedAt,
+        })
+      }
+    }
 
     // Determine schools that have already been used
     const usedToolDefs = allTools.filter((t) => toolsAlreadyUsed.includes(t.id));
@@ -182,21 +229,43 @@ registry.registerHandler("therapy-orchestrator", async (request) => {
       consolidation: 3,
     };
 
-    const ranked = [...eligible].sort((a, b) => {
-      const scoreA = schoolScores.get(a.school as TherapySchool) ?? 0;
-      const scoreB = schoolScores.get(b.school as TherapySchool) ?? 0;
-      if (scoreB !== scoreA) return scoreB - scoreA;
-      // Tie-break: prefer opening/exploration phases when session is fresh
-      const phaseA = phaseOrder[a.sessionPhase ?? "intervention"] ?? 2;
-      const phaseB = phaseOrder[b.sessionPhase ?? "intervention"] ?? 2;
-      return phaseA - phaseB;
-    });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+
+    const ranked = [...eligible]
+      .filter((tool) => {
+        const hist = toolHistoryMap.get(tool.id)
+        if (!hist) return true
+        // Drop tools rated poorly (1-2) that were also used recently
+        if (hist.avgRating !== null && hist.avgRating <= 2 && hist.lastUsedAt && hist.lastUsedAt > sevenDaysAgo) return false
+        return true
+      })
+      .sort((a, b) => {
+        const scoreA = schoolScores.get(a.school as TherapySchool) ?? 0;
+        const scoreB = schoolScores.get(b.school as TherapySchool) ?? 0;
+
+        // Boost tools rated 4+ by the user; penalise tools used in last 7 days
+        const histA = toolHistoryMap.get(a.id)
+        const histB = toolHistoryMap.get(b.id)
+        const ratingBoostA = histA?.avgRating !== null && (histA?.avgRating ?? 0) >= 4 ? 1 : 0
+        const ratingBoostB = histB?.avgRating !== null && (histB?.avgRating ?? 0) >= 4 ? 1 : 0
+        const recentPenaltyA = histA?.lastUsedAt && histA.lastUsedAt > sevenDaysAgo ? -1 : 0
+        const recentPenaltyB = histB?.lastUsedAt && histB.lastUsedAt > sevenDaysAgo ? -1 : 0
+
+        const finalA = scoreA + ratingBoostA + recentPenaltyA
+        const finalB = scoreB + ratingBoostB + recentPenaltyB
+        if (finalB !== finalA) return finalB - finalA;
+        // Tie-break: prefer opening/exploration phases when session is fresh
+        const phaseA = phaseOrder[a.sessionPhase ?? "intervention"] ?? 2;
+        const phaseB = phaseOrder[b.sessionPhase ?? "intervention"] ?? 2;
+        return phaseA - phaseB;
+      });
 
     if (ranked.length === 0) {
       return {
         toolId: "therapy-orchestrator",
         success: true,
         data: {
+          topicTag,
           recommendation: null,
           alternative: null,
           compatibilityWarnings,
@@ -223,6 +292,7 @@ registry.registerHandler("therapy-orchestrator", async (request) => {
       toolId: "therapy-orchestrator",
       success: true,
       data: {
+        topicTag,
         recommendation: {
           toolId: primary.id,
           name: primary.name,

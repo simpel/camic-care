@@ -202,6 +202,11 @@ export const toolHistory = sqliteTable('tool_history', {
   toolId: text('tool_id').notNull(),
   args: text('args').notNull(),
   result: text('result').notNull(),
+  topicTag: text('topic_tag'),
+  status: text('status').notNull().default('success'),
+  ratingAfter: integer('rating_after'),
+  moodBefore: integer('mood_before'),
+  moodAfter: integer('mood_after'),
   invokedAt: text('invoked_at').notNull().default(sql`datetime('now')`),
   expiresAt: text('expires_at'),
 })

@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm'
 import { getDb, tools, toolParameters, schools } from '@therapy/db'
 import { registry } from '../tools/registry.js'
 import { identityMiddleware } from '../middleware/identity.js'
-import { saveToolHistory } from '../db/history.js'
+import { saveToolHistory, updateOutcome } from '../db/history.js'
+import type { TopicTag } from '@therapy/shared'
 import { renderTemplate } from '../lib/template.js'
 import type { ToolParameter } from '@therapy/db'
 
@@ -73,11 +74,14 @@ toolsRouter.get('/:id', async (c) => {
   return c.json(tool)
 })
 
+// Tools that work without auth — routing/meta tools that never store therapy content
+const PUBLIC_TOOL_IDS = new Set(['therapy-orchestrator'])
+
 toolsRouter.post('/:id/invoke', identityMiddleware(), async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ args?: Record<string, unknown> }>()
   const identity = c.get('identity')
-  if (identity?.type !== 'user') {
+  if (identity?.type !== 'user' && !PUBLIC_TOOL_IDS.has(id)) {
     return c.json(
       { error: 'Authentication required. Please connect your account via the MCP OAuth flow.' },
       401
@@ -110,8 +114,12 @@ toolsRouter.post('/:id/invoke', identityMiddleware(), async (c) => {
 
     const result = await registry.invoke(id, { args, env })
 
-    if (result.success && identity && c.env.DB) {
-      await saveToolHistory(c.env.DB, identity, id, args, result.data)
+    if (identity && c.env.DB) {
+      const topicTag = (result.data as Record<string, unknown> | null)?.topicTag as TopicTag | undefined
+      await saveToolHistory(c.env.DB, identity, id, {
+        topicTag,
+        status: result.success ? 'success' : 'error',
+      })
     }
 
     return c.json(result, result.success ? 200 : 400)
@@ -144,8 +152,23 @@ toolsRouter.post('/:id/invoke', identityMiddleware(), async (c) => {
   const result = { toolId: id, success: true, data: { prompt } }
 
   if (identity && c.env.DB) {
-    await saveToolHistory(c.env.DB, identity, id, args, { prompt })
+    await saveToolHistory(c.env.DB, identity, id, { status: 'success' })
   }
 
   return c.json(result, 200)
+})
+
+toolsRouter.post('/:id/outcome', identityMiddleware(), async (c) => {
+  const id = c.req.param('id')
+  const identity = c.get('identity')
+  if (!identity) return c.json({ error: 'Authentication required' }, 401)
+
+  const body = await c.req.json<{ rating?: number; moodAfter?: number }>()
+  const rating = body.rating
+  if (typeof rating !== 'number' || rating < 1 || rating > 5) {
+    return c.json({ error: 'rating must be a number 1-5' }, 400)
+  }
+
+  const updated = await updateOutcome(c.env.DB!, identity, id, rating, body.moodAfter)
+  return c.json({ success: updated })
 })

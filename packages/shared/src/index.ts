@@ -5,6 +5,18 @@ export interface ToolParameter {
   required: boolean;
 }
 
+export type TopicTag =
+  | 'work-stress'
+  | 'anxiety'
+  | 'relationships'
+  | 'grief'
+  | 'self-worth'
+  | 'trauma'
+  | 'depression'
+  | 'life-direction'
+  | 'anger'
+  | 'other'
+
 export type TherapySchool =
   | "CBT"
   | "Psychodynamic"

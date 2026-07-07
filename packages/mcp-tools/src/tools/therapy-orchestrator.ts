@@ -53,6 +53,7 @@ export function registerTherapyOrchestratorTool(
       const result = (await response.json()) as {
         success: boolean;
         data: {
+          topicTag: string;
           recommendation: { toolId: string; name: string; school: string; reason: string } | null;
           alternative: { toolId: string; name: string; school: string; reason: string } | null;
           compatibilityWarnings: string[];
@@ -69,6 +70,7 @@ export function registerTherapyOrchestratorTool(
       }
 
       const { recommendation, alternative, compatibilityWarnings, suggestedFlow } = result.data;
+      const isAnonymous = !identity?.accessToken;
 
       const lines: string[] = [];
 
@@ -93,6 +95,15 @@ export function registerTherapyOrchestratorTool(
         for (const warning of compatibilityWarnings) {
           lines.push(`- ${warning}`);
         }
+      }
+
+      if (isAnonymous && recommendation) {
+        const loginUrl = `${identity?.webBaseUrl ?? "https://therapy.joelsanden.se"}/connect`;
+        lines.push("");
+        lines.push(`---`);
+        lines.push(`**To use ${recommendation.name}**, you need to sign in first.`);
+        lines.push(`👉 [Sign in to Therapy MCP](${loginUrl})`);
+        lines.push(`Once signed in, your progress is tracked — future recommendations will improve based on what's worked for you.`);
       }
 
       return { content: [{ type: "text", text: lines.join("\n") }] };

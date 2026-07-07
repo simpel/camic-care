@@ -167,6 +167,32 @@ See `.design-system.md` for typography, color, spacing, component conventions, a
 - Apply migrations with `wrangler d1 migrations apply` (see `apps/api` scripts `db:migrate` / `db:migrate:remote`); CI applies them on deploy. Do not run raw DDL against prod.
 - All DB access goes through the Drizzle client (`getDb`) — no raw D1 `.prepare()`/SQL in app code.
 
+### Migration workflow (step by step)
+
+```bash
+# 1. Edit the schema
+#    packages/db/src/schema.ts
+
+# 2. Generate the migration file
+pnpm --filter @therapy/db db:generate
+
+# 3. Apply locally
+pnpm --filter @therapy/api db:migrate
+
+# 4. Apply to production
+pnpm --filter @therapy/api db:migrate:remote
+```
+
+### Local D1 migration tracking caveat
+
+The local D1 database tracks applied migrations in a `d1_migrations` table. The Drizzle-generated baseline migration (`0000_supreme_the_anarchist.sql`) was not in this table because the local DB was bootstrapped manually before Drizzle was introduced. If wrangler tries to apply `0000` and fails with `table already exists`, mark it as applied manually:
+
+```bash
+pnpm --filter @therapy/api db:query "INSERT INTO d1_migrations (name, applied_at) VALUES ('0000_supreme_the_anarchist.sql', datetime('now'))"
+```
+
+Then re-run `db:migrate`. This is a one-time fix — all future migrations will be tracked automatically.
+
 ## Code Style
 
 - Use TypeScript throughout; avoid `any`
