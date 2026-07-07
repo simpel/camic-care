@@ -8,6 +8,7 @@ import { registerGetToolTool } from "./tools/get-tool.js";
 import { registerListSchoolsTool } from "./tools/list-schools.js";
 import { registerGetSchoolTool } from "./tools/get-school.js";
 import { registerLogOutcomeTool } from "./tools/log-outcome.js";
+import { registerPrivacyPolicyTool } from "./tools/privacy-policy.js";
 import type { ApiFetch, IdentityOptions } from "./client.js";
 
 export { type ApiFetch, type IdentityOptions } from "./client.js";
@@ -30,6 +31,7 @@ export async function registerAllTools(
   registerProgressCheckInTool(server, apiFetch, identity);
   registerExplainTechniqueTool(server, apiFetch, identity);
   registerLogOutcomeTool(server, apiFetch, identity);
+  registerPrivacyPolicyTool(server, identity);
 
   // Dynamically register DB-driven tools that have prompt templates
   try {
@@ -61,4 +63,5 @@ export {
   registerListSchoolsTool,
   registerGetSchoolTool,
   registerLogOutcomeTool,
+  registerPrivacyPolicyTool,
 };

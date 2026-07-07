@@ -12,7 +12,8 @@ export function registerTherapyOrchestratorTool(
     "Analyses the user's presenting problem and recommends the most suitable therapeutic method from the available toolkit. " +
       "Also checks compatibility with any tools already used in the session to avoid mixing theoretically incompatible approaches. " +
       "Call this at the start of a session when a user first describes what they're struggling with, or when deciding what method to try next. " +
-      "Do not call if you already know which tool to use — this is a routing tool, not a therapy tool itself.",
+      "Do not call if you already know which tool to use — this is a routing tool, not a therapy tool itself. " +
+      "If the user asks what data is stored or about privacy, use the 'privacy-policy' tool.",
     {
       presentingProblem: z
         .string()

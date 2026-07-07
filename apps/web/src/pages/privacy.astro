@@ -23,6 +23,14 @@ import Base from "@/layouts/Base.astro"
           <div class="mt-1 text-muted-foreground">For example: "Cognitive Reframing, CBT, 14 Jan 2025." This is what lets Claude say "last time we worked on reframing a thought about work."</div>
         </div>
         <div class="px-5 py-4">
+          <div class="font-medium text-foreground">Topic category</div>
+          <div class="mt-1 text-muted-foreground">A broad label like "anxiety", "work-stress", or "relationships" — inferred from what you described when starting the session. Not a transcript; just a coarse tag used to improve future tool recommendations.</div>
+        </div>
+        <div class="px-5 py-4">
+          <div class="font-medium text-foreground">Helpfulness rating and mood scores</div>
+          <div class="mt-1 text-muted-foreground">After a session Claude may ask "how helpful was that (1–5)?" and "how are you feeling now (1–10)?". If you answer, those numbers are stored. They're used to rank tools better for you over time — tools you found unhelpful are deprioritised in future recommendations.</div>
+        </div>
+        <div class="px-5 py-4">
           <div class="font-medium text-foreground">Which therapeutic school each tool belongs to</div>
           <div class="mt-1 text-muted-foreground">Used to avoid mixing incompatible approaches across a session (e.g. not combining psychodynamic and CBT in ways that conflict).</div>
         </div>
@@ -50,7 +58,7 @@ import Base from "@/layouts/Base.astro"
         The one thing that makes this tool meaningfully different from a generic AI is continuity. When Claude can say "last session you worked on cognitive reframing around a work situation, and found it helpful to examine the evidence" — that changes the quality of the conversation.
       </p>
       <p class="text-sm text-muted-foreground leading-relaxed">
-        To enable that recall, we need to store <em>which</em> tools you used and <em>when</em>. We store nothing about <em>what</em> you explored. The content stays entirely in the AI conversation — not in our database.
+        To enable that recall, we store <em>which</em> tools you used, <em>when</em>, and a coarse topic category. We also store any rating or mood score you provide after a session — so that tools you found helpful get recommended more, and tools you rated poorly get deprioritised. We store nothing about <em>what</em> you explored. The content stays entirely in the AI conversation — not in our database.
       </p>
     </section>
 
