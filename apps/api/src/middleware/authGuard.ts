@@ -1,8 +1,5 @@
 import type { MiddlewareHandler } from 'hono'
-import { getCookie } from 'hono/cookie'
-import { eq, and, gt } from 'drizzle-orm'
-import { getDb } from '@therapy/db'
-import { session, user } from '@therapy/db'
+import { createAuth } from '../auth.js'
 
 declare module 'hono' {
   interface ContextVariableMap {
@@ -12,28 +9,17 @@ declare module 'hono' {
 
 export function authGuard(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
-    const token = getCookie(c, 'better-auth.session_token')
+    const baseURL = c.env.WEB_ORIGIN ?? new URL(c.req.url).origin
+    const auth = createAuth(c.env, baseURL)
 
-    if (!token) return c.json({ error: 'Unauthorized' }, 401)
-    if (!c.env.DB) return c.json({ error: 'Database unavailable' }, 500)
+    const sessionData = await auth.api.getSession({ headers: c.req.raw.headers })
 
-    const db = getDb(c.env.DB)
-    const [row] = await db
-      .select({ role: user.role })
-      .from(session)
-      .innerJoin(user, eq(session.userId, user.id))
-      .where(
-        and(
-          eq(session.token, token),
-          gt(session.expiresAt, new Date()),
-          eq(user.emailVerified, true),
-        ),
-      )
-      .limit(1)
+    if (!sessionData?.user) return c.json({ error: 'Unauthorized' }, 401)
 
-    if (!row || row.role !== 'admin') return c.json({ error: 'Unauthorized' }, 401)
+    const role = (sessionData.user as { role?: string }).role
+    if (role !== 'admin') return c.json({ error: 'Unauthorized' }, 401)
 
-    c.set('admin', { role: row.role })
+    c.set('admin', { role: role! })
     await next()
   }
 }
