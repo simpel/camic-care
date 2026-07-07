@@ -10,13 +10,12 @@ function SeedAction({ label, type }: { label: string; type: SeedType }) {
 
 	async function handle() {
 		setLoading(true)
-		try {
-			await actions.seed[type]()
+		const { error } = await actions.seed[type]()
+		setLoading(false)
+		if (error) {
+			toast.error(`Failed: ${error.message}`)
+		} else {
 			toast.success(`${label} seeded`)
-		} catch (err) {
-			toast.error(`Failed: ${err instanceof Error ? err.message : err}`)
-		} finally {
-			setLoading(false)
 		}
 	}
 
