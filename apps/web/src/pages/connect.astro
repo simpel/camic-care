@@ -1,15 +1,11 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { getApiBase, apiFetch } from "@/lib/api-base"
+import { apiFetch } from "@/lib/api-base"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
 const { searchParams } = new URL(Astro.request.url)
-const redirectUri = searchParams.get("redirect_uri") ?? ""
-const state = searchParams.get("state") ?? ""
-
-const apiBase = getApiBase()
 
 const cookie = Astro.request.headers.get("cookie") ?? ""
 let isLoggedIn = false
@@ -21,7 +17,10 @@ try {
   }
 } catch {}
 
-const authorizeUrl = `${apiBase}/api/auth/mcp/authorize?${searchParams.toString()}`
+// Same-origin relative URLs: web + API share one origin in production, so no
+// build-time API base is needed (avoids a localhost URL being baked into the
+// client bundle). The OAuth authorize + anonymous sign-in are on this origin.
+const authorizeUrl = `/api/auth/mcp/authorize?${searchParams.toString()}`
 const loginUrl = `/login?next=/connect?${searchParams.toString()}`
 ---
 
@@ -97,7 +96,7 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
   </div>
 </Base>
 
-<script is:inline define:vars={{ redirectUri, state, apiBase }}>
+<script is:inline>
   document.getElementById("anon-btn")?.addEventListener("click", async () => {
     const btn = document.getElementById("anon-btn")
     if (!btn) return
@@ -105,8 +104,8 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
     btn.textContent = "Connecting..."
 
     try {
-      // Create an anonymous better-auth user + session
-      const res = await fetch(`${apiBase}/api/auth/sign-in/anonymous`, {
+      // Create an anonymous better-auth user + session (same-origin, relative URL)
+      const res = await fetch(`/api/auth/sign-in/anonymous`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -118,7 +117,7 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
       // Redirect to the better-auth OAuth authorize endpoint — session cookie
       // is now set, so better-auth will consent and redirect to redirect_uri.
       const params = new URLSearchParams(window.location.search)
-      window.location.href = `${apiBase}/api/auth/mcp/authorize?${params.toString()}`
+      window.location.href = `/api/auth/mcp/authorize?${params.toString()}`
     } catch (err) {
       btn.disabled = false
       btn.textContent = "Continue anonymously"
