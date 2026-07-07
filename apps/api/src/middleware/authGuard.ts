@@ -13,6 +13,7 @@ declare module 'hono' {
 export function authGuard(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
     const secret = c.env.BETTER_AUTH_SECRET
+    if (!secret) return c.json({ error: 'Unauthorized' }, 401)
     const token = await getSignedCookie(c, secret, 'better-auth.session_token')
 
     if (!token) return c.json({ error: 'Unauthorized' }, 401)
