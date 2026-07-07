@@ -47,7 +47,7 @@ interface AppNavProps {
 
 const personalLinks = [
 	{ href: '/me', label: 'Home', icon: Home },
-	{ href: '/history', label: 'History', icon: History },
+	{ href: '/me/history', label: 'History', icon: History },
 ]
 
 const adminLinks = [
