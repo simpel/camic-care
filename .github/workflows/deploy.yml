@@ -6,12 +6,52 @@ on:
       - main
 
 # This workflow deploys all three apps: web (Cloudflare Pages) + two Workers (api + mcp-remote).
-# deploy-web and build-packages run in parallel; deploy-api and deploy-mcp-remote
-# then run in parallel once the shared package builds are available.
+# typecheck, lint, and build-packages run in parallel after install.
+# deploy-web runs after install. deploy-api and deploy-mcp-remote run after build-packages.
+# All deploys require typecheck and lint to pass.
 
 jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
   build-packages:
     name: Build shared packages
+    needs: [typecheck, lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +81,7 @@ jobs:
 
   deploy-web:
     name: Deploy Web
+    needs: [typecheck, lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +106,7 @@ jobs:
 
   migrate-d1:
     name: Apply D1 Migrations
+    needs: [typecheck, lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

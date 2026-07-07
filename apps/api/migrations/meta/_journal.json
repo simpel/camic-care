@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1751500000000,
-      "tag": "0001_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1751700000000,
-      "tag": "0002_mcp_oauth",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1751800000000,
-      "tag": "0003_anonymous_plugin",
+      "when": 1783417316417,
+      "tag": "0000_supreme_the_anarchist",
       "breakpoints": true
     }
   ]

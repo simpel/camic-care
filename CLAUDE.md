@@ -159,6 +159,14 @@ This separation ensures:
 
 See `.design-system.md` for typography, color, spacing, component conventions, and admin UI edit patterns. All frontend work must follow these guidelines.
 
+## Database & Migrations
+
+- **Drizzle is the single source of truth.** The schema lives in `packages/db/src/schema.ts`. All schema changes start there.
+- **Never hand-write migration SQL.** Generate migrations with Drizzle: edit `schema.ts`, then run `pnpm --filter @therapy/db db:generate` (drizzle-kit). Commit the generated file in `apps/api/migrations/` together with its `meta/` snapshot.
+- **Never manually edit** generated migration files or the `meta/` snapshot — regenerate instead. Hand edits desync the snapshot and cause drift (e.g. a stale table silently skipped by `CREATE TABLE IF NOT EXISTS`).
+- Apply migrations with `wrangler d1 migrations apply` (see `apps/api` scripts `db:migrate` / `db:migrate:remote`); CI applies them on deploy. Do not run raw DDL against prod.
+- All DB access goes through the Drizzle client (`getDb`) — no raw D1 `.prepare()`/SQL in app code.
+
 ## Code Style
 
 - Use TypeScript throughout; avoid `any`
