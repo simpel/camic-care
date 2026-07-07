@@ -96,7 +96,7 @@ export function AppNav({ schools, isLoggedIn, isAdmin, userName, userEmail, curr
 			<SidebarContent>
 				{isLoggedIn && (
 					<SidebarGroup>
-						<SidebarGroupLabel>You</SidebarGroupLabel>
+						<SidebarGroupLabel>{userName ? `Hi, ${userName}` : "You"}</SidebarGroupLabel>
 						<SidebarGroupContent>
 							<SidebarMenu>
 								{personalLinks.map(({ href, label, icon: Icon }) => (
