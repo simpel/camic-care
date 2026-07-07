@@ -6,12 +6,16 @@ AI connector (Claude, Copilot, ChatGPT) exposing mental health techniques as MCP
 
 | Path | Port | Role |
 |------|------|------|
-| `apps/api` | 8787 | Tool registry + HTTP API — source of truth |
-| `apps/mcp` | 8791 | MCP adapter, routes to API, no business logic |
+| `apps/api` | 8787 | Tool registry + HTTP API + MCP endpoint (`/mcp`) + OAuth (better-auth) — source of truth |
 | `apps/web` | — | Landing page + admin (Astro + React) |
 | `packages/db` | — | Drizzle schema + migrations |
-| `packages/mcp-tools` | — | MCP tool registrations (called by `apps/mcp`) |
+| `packages/mcp-tools` | — | MCP tool registrations (mounted by `apps/api` at `/mcp`) |
 | `packages/shared` | — | Shared types |
+
+`apps/api` is both the OAuth 2.1 authorization server (better-auth `mcp()` plugin)
+and the MCP resource server. The `/mcp` route uses `withMcpAuth` for in-process
+token validation; discovery lives at root `/.well-known/oauth-*`. In production
+Cloudflare routes `/api/*`, `/mcp*`, and `/.well-known/oauth-*` to this worker.
 
 ## Commands
 
@@ -26,7 +30,7 @@ pnpm build                                  # all packages
 ## Adding a new tool — checklist
 
 1. **API** — `apps/api/src/tools/<name>.ts` + import in `apps/api/src/index.ts`
-2. **MCP** — `packages/mcp-tools/src/tools/<name>.ts` + register in `packages/mcp-tools/src/index.ts`
+2. **MCP tool** — `packages/mcp-tools/src/tools/<name>.ts` + register in `packages/mcp-tools/src/index.ts`
 3. **Web** — add to tools catalogue in `apps/web`
 
 See `apps/api/CLAUDE.md` for API tool pattern and DB rules.

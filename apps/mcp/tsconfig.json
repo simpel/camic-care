@@ -1,4 +1,0 @@
-{
-  "extends": "@therapy/tsconfig/worker.json",
-  "include": ["src"]
-}

@@ -21,7 +21,13 @@ export function createAuth(env: Env, baseURL: string) {
     baseURL,
     trustedOrigins: [env.WEB_ORIGIN ?? 'http://localhost:4321'],
     plugins: [
-      mcp({ loginPage: '/connect' }),
+      // `resource` binds issued tokens to the MCP resource server (RFC 8707 / 9728).
+      // It surfaces in the protected-resource metadata so clients know which
+      // server the token is for. Falls back to the local MCP worker in dev.
+      mcp({
+        loginPage: '/connect',
+        resource: env.MCP_RESOURCE_URL ?? 'http://localhost:8787/mcp',
+      }),
       admin(),
       anonymous(),
       magicLink({

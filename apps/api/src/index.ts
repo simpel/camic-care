@@ -18,16 +18,76 @@ import historyRouter from "./routes/history.js";
 import meRouter from "./routes/me.js";
 import { authGuard } from "./middleware/authGuard.js";
 import { createAuth } from "./auth.js";
+import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata, withMcpAuth } from "better-auth/plugins";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { registerAllTools, type ApiFetch } from "@therapy/mcp-tools";
 
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", logger());
-app.use("*", (c, next) =>
-  cors({
-    origin: c.env.WEB_ORIGIN ?? 'http://localhost:4321',
+
+// CORS is split by surface. The MCP endpoint and the OAuth/discovery endpoints
+// are public and read cross-origin by MCP clients, so they allow any origin
+// without credentials and expose the auth/session headers clients need.
+// Everything else is the cookie-authenticated app API, locked to the web origin.
+const isPublicPath = (path: string) =>
+  path === "/mcp" ||
+  path.startsWith("/mcp/") ||
+  path.startsWith("/.well-known/") ||
+  path.startsWith("/api/auth/mcp");
+
+app.use("*", (c, next) => {
+  if (isPublicPath(new URL(c.req.url).pathname)) {
+    return cors({
+      origin: "*",
+      allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+      allowHeaders: ["Content-Type", "Authorization", "mcp-session-id", "last-event-id"],
+      exposeHeaders: ["mcp-session-id", "WWW-Authenticate"],
+    })(c, next);
+  }
+  return cors({
+    origin: c.env.WEB_ORIGIN ?? "http://localhost:4321",
     credentials: true,
-  })(c, next)
+  })(c, next);
+});
+
+// OAuth discovery served at the ROOT well-known paths — this is where RFC 8414
+// (authorization server) and RFC 9728 (protected resource) clients look, given
+// the issuer is the bare origin. better-auth otherwise only mounts these under
+// /api/auth, which spec-compliant clients never probe.
+const withAuth = (c: { env: Env; req: { url: string; raw: Request } }) =>
+  createAuth(c.env, c.env.WEB_ORIGIN ?? new URL(c.req.url).origin);
+
+app.get("/.well-known/oauth-authorization-server", (c) =>
+  oAuthDiscoveryMetadata(withAuth(c))(c.req.raw)
 );
+app.get("/.well-known/oauth-protected-resource", (c) =>
+  oAuthProtectedResourceMetadata(withAuth(c))(c.req.raw)
+);
+// RFC 9728 §3.1 path-suffixed variant for the /mcp resource.
+app.get("/.well-known/oauth-protected-resource/mcp", (c) =>
+  oAuthProtectedResourceMetadata(withAuth(c))(c.req.raw)
+);
+
+// MCP protocol endpoint. This worker is both the OAuth 2.1 authorization server
+// (better-auth) and the resource server, so token validation happens in-process
+// via withMcpAuth — it returns a spec-compliant 401 + WWW-Authenticate challenge
+// (RFC 9728) when the bearer token is missing/invalid. Tool calls are dispatched
+// back through this same Hono app so no network hop or separate worker is needed.
+app.all("/mcp", (c) => {
+  const auth = createAuth(c.env, c.env.WEB_ORIGIN ?? new URL(c.req.url).origin);
+  const handler = withMcpAuth(auth, async (req) => {
+    const accessToken = req.headers.get("authorization")?.replace("Bearer ", "");
+    const selfFetch: ApiFetch = async (path, init) => app.request(path, init, c.env, c.executionCtx);
+    const server = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
+    await registerAllTools(server, selfFetch, { accessToken, webBaseUrl: c.env.WEB_ORIGIN });
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await server.connect(transport);
+    return transport.handleRequest(req);
+  });
+  return handler(c.req.raw);
+});
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/openapi.json", openapiRouter);

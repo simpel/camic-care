@@ -21,6 +21,7 @@
   "vars": {
     "COOKIE_DOMAIN": ".joelsanden.se",
     "WEB_ORIGIN": "https://therapy.joelsanden.se",
+    "MCP_RESOURCE_URL": "https://therapy.joelsanden.se/mcp",
     "ENVIRONMENT": "production"
   },
   "observability": {
