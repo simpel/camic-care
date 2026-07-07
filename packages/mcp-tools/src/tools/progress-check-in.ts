@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
+import { buildHeaders, buildAuthRequiredMessage, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerProgressCheckInTool(
   server: McpServer,
@@ -49,7 +49,7 @@ export function registerProgressCheckInTool(
       if (!response.ok) {
         if (response.status === 401) {
           return {
-            content: [{ type: "text", text: "Authentication required. Please authenticate with the Therapy MCP server to use this tool." }],
+            content: [{ type: "text", text: buildAuthRequiredMessage("Progress Check-in", identity?.webBaseUrl) }],
             isError: true,
           };
         }

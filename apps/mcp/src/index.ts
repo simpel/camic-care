@@ -75,7 +75,7 @@ app.all("/mcp", async (c) => {
   const accessToken = c.req.header("Authorization")?.replace("Bearer ", "");
 
   const mcpServer = new McpServer({ name: "therapy-mcp", version: "0.0.1" });
-  await registerAllTools(mcpServer, makeApiFetch(c.env), { accessToken });
+  await registerAllTools(mcpServer, makeApiFetch(c.env), { accessToken, webBaseUrl: c.env.WEB_BASE_URL });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, type ApiFetch, type IdentityOptions } from "../client.js";
+import { buildHeaders, buildAuthRequiredMessage, type ApiFetch, type IdentityOptions } from "../client.js";
 
 interface MethodParam {
   name: string;
@@ -74,12 +74,7 @@ export function registerDbMethodTool(
     if (!response.ok) {
       if (response.status === 401) {
         return {
-          content: [
-            {
-              type: "text",
-              text: "Authentication required. Please authenticate with the Therapy MCP server to use this tool.",
-            },
-          ],
+          content: [{ type: "text", text: buildAuthRequiredMessage(method.name, identity?.webBaseUrl) }],
           isError: true,
         };
       }
