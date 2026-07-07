@@ -39,7 +39,7 @@ router.post('/content', async (c) => {
       await db.insert(categories).values(rows).onConflictDoNothing()
 		console.log('[seed/content] categories done')
 
-    for (const rows of chunk(toolRows, 10))
+    for (const rows of chunk(toolRows, 1))
       await db.insert(tools).values(rows).onConflictDoNothing()
 		console.log('[seed/content] tools done')
 
