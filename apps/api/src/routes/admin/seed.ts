@@ -27,9 +27,11 @@ function chunk<T>(arr: T[], size: number): T[][] {
 
 router.post('/content', async (c) => {
   try {
-    const db = getDb(c.env.DB!)
+		const db = getDb(c.env.DB!)
 
-    for (const rows of chunk(schoolRows, 10))
+		console.log("content api", toolRows.length)
+
+		for (const rows of chunk(schoolRows, 10))
       await db.insert(schools).values(rows).onConflictDoNothing()
 
     for (const rows of chunk(categoryRows, 10))
@@ -43,7 +45,6 @@ router.post('/content', async (c) => {
 
     for (const rows of chunk(toolCategoryRows, 10))
       await db.insert(toolCategories).values(rows).onConflictDoNothing()
-
     return c.json({ success: true })
   } catch (err) {
     return c.json({ error: String(err) }, 500)
