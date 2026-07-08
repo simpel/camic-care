@@ -29,26 +29,34 @@ router.post('/content', async (c) => {
   try {
 		const db = getDb(c.env.DB!)
 
-		console.log('[seed/content] start', { schools: schoolRows.length, categories: categoryRows.length, tools: toolRows.length, params: paramRows.length, toolCategories: toolCategoryRows.length })
+		console.log('[seed/content] start — wiping existing content', { schools: schoolRows.length, categories: categoryRows.length, tools: toolRows.length, params: paramRows.length, toolCategories: toolCategoryRows.length })
+
+    // Delete in FK dependency order (children first)
+    await db.delete(toolCategories)
+    await db.delete(toolParameters)
+    await db.delete(tools)
+    await db.delete(categories)
+    await db.delete(schools)
+    console.log('[seed/content] wipe done')
 
 		for (const rows of chunk(schoolRows, 10))
-      await db.insert(schools).values(rows).onConflictDoNothing()
+      await db.insert(schools).values(rows)
 		console.log('[seed/content] schools done')
 
     for (const rows of chunk(categoryRows, 10))
-      await db.insert(categories).values(rows).onConflictDoNothing()
+      await db.insert(categories).values(rows)
 		console.log('[seed/content] categories done')
 
     for (const rows of chunk(toolRows, 1))
-      await db.insert(tools).values(rows).onConflictDoNothing()
+      await db.insert(tools).values(rows)
 		console.log('[seed/content] tools done')
 
     for (const rows of chunk(paramRows, 10))
-      await db.insert(toolParameters).values(rows).onConflictDoNothing()
+      await db.insert(toolParameters).values(rows)
 		console.log('[seed/content] params done')
 
     for (const rows of chunk(toolCategoryRows, 10))
-      await db.insert(toolCategories).values(rows).onConflictDoNothing()
+      await db.insert(toolCategories).values(rows)
 		console.log('[seed/content] toolCategories done')
 
     return c.json({ success: true })
