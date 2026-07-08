@@ -89,6 +89,8 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
         </Card>
       </div>
 
+      <div id="connect-error" class="hidden rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive text-center"></div>
+
       <p class="text-center text-xs text-muted-foreground">
         <a href="/info/privacy" class="hover:text-foreground underline">Privacy policy</a>
         · What we store and why
@@ -124,7 +126,11 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
     } catch (err) {
       btn.disabled = false
       btn.textContent = "Continue anonymously"
-      alert("Connection failed: " + (err instanceof Error ? err.message : "Unknown error"))
+      const errorEl = document.getElementById("connect-error")
+      if (errorEl) {
+        errorEl.textContent = "Connection failed. Please try again or use the login option."
+        errorEl.classList.remove("hidden")
+      }
     }
   })
 </script>
