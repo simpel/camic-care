@@ -2,7 +2,7 @@
 import Base from "@/layouts/Base.astro"
 import { ToolDetailTables } from "@/components/tool-detail-tables"
 import type { Tool, ToolParameter } from "@therapy/db"
-import { getApiBase } from "@/lib/api-base"
+import { apiFetch } from "@/lib/api-base"
 
 type ToolWithParams = Tool & {
   parameters: ToolParameter[]
@@ -12,12 +12,11 @@ type ToolWithParams = Tool & {
 }
 
 const { schoolSlug, toolSlug } = Astro.params
-const API_BASE = getApiBase()
 
 let tool: ToolWithParams
 
 try {
-  const res = await fetch(`${API_BASE}/tools/${toolSlug}`)
+  const res = await apiFetch(`/tools/${toolSlug}`)
   if (!res.ok) return new Response("Not Found", { status: 404 })
   tool = await res.json()
 } catch {

@@ -17,11 +17,14 @@ import seedAdminRouter from "./routes/admin/seed.js";
 import historyRouter from "./routes/history.js";
 import meRouter from "./routes/me.js";
 import { authGuard } from "./middleware/authGuard.js";
+import { identityMiddleware } from "./middleware/identity.js";
 import { createAuth } from "./auth.js";
 import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata, withMcpAuth } from "better-auth/plugins";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { registerAllTools, type ApiFetch } from "@therapy/mcp-tools";
+import { eq } from "drizzle-orm";
+import { getDb, user as userTable } from "@therapy/db";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -99,11 +102,41 @@ app.all("/mcp", async (c) => {
 });
 
 app.get("/health", (c) => c.json({ status: "ok" }));
+
+app.use("/api/me/identity", identityMiddleware());
+app.get("/api/me/identity", async (c) => {
+  const identity = c.get("identity");
+  if (!identity || identity.type !== "user") {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  if (!c.env.DB) return c.json({ error: "Database unavailable" }, 500);
+  const db = getDb(c.env.DB);
+  const [row] = await db
+    .select({ name: userTable.name, email: userTable.email, role: userTable.role })
+    .from(userTable)
+    .where(eq(userTable.id, identity.userId))
+    .limit(1);
+  if (!row) return c.json({ error: "User not found" }, 404);
+  return c.json({ name: row.name, email: row.email, role: row.role });
+});
+
 app.route("/openapi.json", openapiRouter);
 app.route("/tools", toolsRouter);
 app.route("/schools", schoolsRouter);
 app.route("/history", historyRouter);
 app.route("/api/me", meRouter);
+// When a client sends prompt=consent, better-auth auto-approves with an existing
+// session and never shows the connect page. Force a redirect so the user always
+// sees an explicit consent step before the code is issued.
+app.get("/api/auth/mcp/authorize", (c) => {
+  const url = new URL(c.req.url);
+  if (url.searchParams.get("prompt") === "consent") {
+    const webOrigin = c.env.WEB_ORIGIN ?? url.origin;
+    return c.redirect(`${webOrigin}/connect?${url.searchParams.toString()}`);
+  }
+  const baseURL = c.env.WEB_ORIGIN ?? url.origin;
+  return createAuth(c.env, baseURL).handler(c.req.raw);
+});
 app.on(["GET", "POST"], ["/auth/*", "/api/auth/*"], (c) => {
   const baseURL = c.env.WEB_ORIGIN ?? new URL(c.req.url).origin;
   return createAuth(c.env, baseURL).handler(c.req.raw);

@@ -1,18 +1,17 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { getApiBase } from "@/lib/api-base"
+import { apiFetch } from "@/lib/api-base"
 
 type School = { id: string; name: string; slug: string; description: string | null }
 type Tool = { id: string; name: string; headline: string | null; schoolSlug: string | null }
 
 const { slug } = Astro.params
-const API_BASE = getApiBase()
 
 let school: School
 let tools: Tool[] = []
 
 try {
-  const res = await fetch(`${API_BASE}/schools/${slug}`)
+  const res = await apiFetch(`/schools/${slug}`)
   if (!res.ok) return new Response("Not Found", { status: 404 })
   const data = await res.json() as { school: School; tools: Tool[] }
   school = data.school

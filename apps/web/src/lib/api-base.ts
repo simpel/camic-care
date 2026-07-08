@@ -1,9 +1,8 @@
 import { env } from "cloudflare:workers"
 
-export function getApiBase(): string {
+function resolveBase(): string {
   // Prefer the runtime worker var (set in wrangler.jsonc `vars`); fall back to
-  // the build-time value, then localhost for `astro dev`. Reading only
-  // import.meta.env baked `localhost` into the deployed bundle.
+  // the build-time value, then localhost for `astro dev`.
   return (
     (env?.PUBLIC_BASE_API_URL as string | undefined) ??
     (import.meta.env.PUBLIC_BASE_API_URL as string | undefined) ??
@@ -11,9 +10,15 @@ export function getApiBase(): string {
   )
 }
 
+/** Server-side API client. Uses the CF service binding when available. */
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   if (env.API) {
     return env.API.fetch(`https://internal${path}`, init)
   }
-  return fetch(`${getApiBase()}${path}`, init)
+  return fetch(`${resolveBase()}${path}`, init)
+}
+
+/** Public base URL for browser-side code (links, client scripts). Not for server fetches — use apiFetch instead. */
+export function getPublicBaseUrl(): string {
+  return resolveBase()
 }

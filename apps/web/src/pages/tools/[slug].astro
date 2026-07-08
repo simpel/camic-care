@@ -1,11 +1,10 @@
 ---
-import { getApiBase } from "@/lib/api-base"
+import { apiFetch } from "@/lib/api-base"
 
 const { slug } = Astro.params
-const API_BASE = getApiBase()
 
 try {
-  const res = await fetch(`${API_BASE}/tools/${slug}`)
+  const res = await apiFetch(`/tools/${slug}`)
   if (res.ok) {
     const tool = await res.json() as { schoolSlug?: string | null }
     if (tool.schoolSlug) {

@@ -1,6 +1,5 @@
 import type { APIRoute } from 'astro'
-import { env } from 'cloudflare:workers'
-import { getApiBase } from '@/lib/api-base'
+import { apiFetch } from '@/lib/api-base'
 
 // Transparent reverse-proxy for Better Auth. Forwards the original request
 // verbatim to the API and returns its response untouched, so Set-Cookie,
@@ -12,11 +11,5 @@ export const ALL: APIRoute = async (ctx) => {
   }
 
   const url = new URL(ctx.request.url)
-
-  if (env.API) {
-    const target = `https://internal${url.pathname}${url.search}`
-    return env.API.fetch(new Request(target, ctx.request))
-  }
-
-  return fetch(`${getApiBase()}${url.pathname}${url.search}`, ctx.request)
+  return apiFetch(`${url.pathname}${url.search}`, ctx.request)
 }
