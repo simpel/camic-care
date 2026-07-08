@@ -110,10 +110,12 @@ const loginUrl = `/login?next=/connect?${searchParams.toString()}`
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
+        redirect: "manual",
         body: JSON.stringify({}),
       })
 
-      if (!res.ok) throw new Error(await res.text())
+      // 2xx or 3xx = success; cookie is set in the redirect response
+      if (res.status >= 400) throw new Error(`Sign-in failed (${res.status})`)
 
       // Redirect to the better-auth OAuth authorize endpoint — session cookie
       // is now set, so better-auth will consent and redirect to redirect_uri.
