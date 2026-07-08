@@ -86,7 +86,12 @@ export function AppNav({ schools, isLoggedIn, isAdmin, userName, userEmail, curr
 	}
 
 	const handleSignOut = async () => {
-		await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' })
+		await fetch('/api/auth/sign-out', {
+			method: 'POST',
+			credentials: 'include',
+			headers: { 'content-type': 'application/json' },
+			body: '{}',
+		})
 		window.location.href = '/login'
 	}
 
