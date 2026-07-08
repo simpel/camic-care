@@ -115,8 +115,8 @@
 }
 
 @theme inline {
-  --font-heading: 'Lora Variable', serif;
-  --font-sans: 'Inter Variable', sans-serif;
+  --font-heading: 'Lora', serif;
+  --font-sans: 'Inter', sans-serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
