@@ -2,7 +2,7 @@
 import { registry } from "./registry.js";
 import { getSchoolRelationship } from "./compatibility/school-rules.js";
 import { getDb, tools as toolsTable } from "@therapy/db";
-import type { TherapySchool, ToolDefinition, TopicTag } from "@therapy/shared";
+import { therapyOrchestratorContract, type TherapySchool, type ToolDefinition, type TopicTag } from "@therapy/shared";
 import { getRecentHistory } from "../db/history.js";
 import type { Identity } from "../middleware/identity.js";
 
@@ -99,15 +99,23 @@ function scoreSchool(school: TherapySchool, problemLower: string): number {
   ).length;
 }
 
-registry.registerHandler("therapy-orchestrator", async (request) => {
-    const presentingProblem = (request.args["presentingProblem"] as string | undefined) ?? "";
-    const toolsAlreadyUsed = (request.args["toolsAlreadyUsed"] as string[] | undefined) ?? [];
+registry.registerHandler(therapyOrchestratorContract.id, async (request) => {
+    const parsed = therapyOrchestratorContract.schema.safeParse(request.args);
+    if (!parsed.success) {
+      return {
+        toolId: therapyOrchestratorContract.id,
+        success: false,
+        data: null,
+        error: parsed.error.issues[0]?.message ?? "Invalid arguments.",
+      };
+    }
+    const { presentingProblem, toolsAlreadyUsed = [] } = parsed.data;
     const identity = request.env?.["identity"] as Identity | undefined;
     const topicTag = classifyTopic(presentingProblem);
 
     if (!presentingProblem.trim()) {
       return {
-        toolId: "therapy-orchestrator",
+        toolId: therapyOrchestratorContract.id,
         success: false,
         data: null,
         error: "'presentingProblem' is required.",
@@ -313,7 +321,7 @@ registry.registerHandler("therapy-orchestrator", async (request) => {
     };
   },
   {
-    name: 'Therapy Orchestrator',
-    description: 'Analyses the presenting problem and recommends the most suitable therapeutic method, checking compatibility with tools already used.',
+    name: therapyOrchestratorContract.name,
+    description: therapyOrchestratorContract.description,
   }
 );

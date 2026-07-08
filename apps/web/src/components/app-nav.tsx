@@ -124,49 +124,19 @@ export function AppNav({ schools, isLoggedIn, isAdmin, userName, userEmail, curr
 					<SidebarGroupContent>
 						<SidebarMenu>
 							{schools.map((school) => {
-								const isOpen = openSlugs.has(school.slug)
-								const visibleTools = school.tools.slice(0, 4)
-								const hasMore = school.tools.length > 4
+
 								const schoolPath = `/school/${school.slug}`
 
 								return (
 									<SidebarMenuItem key={school.slug}>
 										<SidebarMenuButton
-											onClick={() => toggleSchool(school.slug)}
-											isActive={path === schoolPath}
-											className="h-auto whitespace-normal py-2 items-start [&>span:last-child]:whitespace-normal [&>span:last-child]:overflow-visible"
+											render={<a href={schoolPath} />} isActive={path === schoolPath}
 										>
 											<GraduationCap className="mt-0.5 shrink-0" />
 											<span>{school.name}</span>
-											<ChevronDown
-												className={`ml-auto size-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-											/>
+
 										</SidebarMenuButton>
-										{isOpen && (
-											<SidebarMenuSub>
-												{visibleTools.map((tool) => {
-													const toolPath = `/school/${school.slug}/tool/${tool.id}`
-													return (
-														<SidebarMenuSubItem key={tool.id}>
-															<SidebarMenuSubButton
-																render={<a href={toolPath} />}
-																isActive={path === toolPath}
-																className="h-auto py-1 [&>span:last-child]:whitespace-normal [&>span:last-child]:overflow-visible"
-															>
-																{tool.name}
-															</SidebarMenuSubButton>
-														</SidebarMenuSubItem>
-													)
-												})}
-												{hasMore && (
-													<SidebarMenuSubItem>
-														<SidebarMenuSubButton render={<a href={schoolPath} />} className="h-auto py-1">
-															View all {school.tools.length} tools
-														</SidebarMenuSubButton>
-													</SidebarMenuSubItem>
-												)}
-											</SidebarMenuSub>
-										)}
+
 									</SidebarMenuItem>
 								)
 							})}
