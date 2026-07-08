@@ -279,7 +279,6 @@ export interface HeroFullProps {
 export function HeroFull({ tools, providers, mcpUrl, isLoggedIn }: HeroFullProps) {
 
 
-	console.log(tools)
 
 	const [activeProvider, setActiveProvider] = useState<Provider | null>(null)
 	const [sheetOpen, setSheetOpen] = useState(false)
