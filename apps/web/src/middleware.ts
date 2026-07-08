@@ -1,12 +1,12 @@
 import { defineMiddleware } from 'astro:middleware'
 import type { UserWithRole, SessionWithImpersonatedBy } from 'better-auth/plugins/admin'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 type SessionResponse = { user: UserWithRole; session: SessionWithImpersonatedBy } | null
 
 async function getSession(cookie: string): Promise<SessionResponse> {
 	try {
-		const res = await apiFetch('/api/auth/get-session', { headers: { cookie } })
+		const res = await apiServerFetch({ path: '/api/auth/get-session', request: { headers: { cookie } } })
 		if (res.ok) return res.json()
 	} catch { }
 	return null

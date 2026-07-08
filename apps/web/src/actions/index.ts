@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions'
 import { z } from 'astro:schema'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 import { env } from 'cloudflare:workers'
 
 function forwardHeaders(context: { request: Request }) {
@@ -20,10 +20,13 @@ export const server = {
 					?? import.meta.env.PUBLIC_BASE_WEB_URL
 					?? 'http://localhost:4321'
 				const destination = `${webBase}${next ?? '/me'}`
-				const res = await apiFetch('/api/auth/sign-in/magic-link', {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify({ email, callbackURL: destination }),
+				const res = await apiServerFetch({
+					path: '/api/auth/sign-in/magic-link',
+					request: {
+						method: 'POST',
+						headers: forwardHeaders(ctx),
+						body: JSON.stringify({ email, callbackURL: destination }),
+					},
 				})
 				if (!res.ok) throw new Error(await res.text())
 			},
@@ -32,10 +35,13 @@ export const server = {
 		updateUser: defineAction({
 			input: z.object({ name: z.string().min(1).max(100) }),
 			handler: async ({ name }, ctx) => {
-				const res = await apiFetch('/api/auth/update-user', {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify({ name }),
+				const res = await apiServerFetch({
+					path: '/api/auth/update-user',
+					request: {
+						method: 'POST',
+						headers: forwardHeaders(ctx),
+						body: JSON.stringify({ name }),
+					},
 				})
 				if (!res.ok) throw new Error(await res.text())
 			},
@@ -45,7 +51,7 @@ export const server = {
 	tools: {
 		list: defineAction({
 			handler: async (_, ctx) => {
-				const res = await apiFetch('/api/admin/tools?includeInternal=true', { headers: forwardHeaders(ctx) })
+				const res = await apiServerFetch({ path: '/api/admin/tools?includeInternal=true', request: { headers: forwardHeaders(ctx) } })
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
 			},
@@ -54,7 +60,7 @@ export const server = {
 		get: defineAction({
 			input: z.object({ id: z.string() }),
 			handler: async ({ id }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${id}`, { headers: forwardHeaders(ctx) })
+				const res = await apiServerFetch({ path: `/api/admin/tools/${id}`, request: { headers: forwardHeaders(ctx) } })
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
 			},
@@ -73,10 +79,9 @@ export const server = {
 				enabled: z.boolean().optional(),
 			}),
 			handler: async ({ id, ...meta }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${id}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(meta),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${id}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify(meta) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -86,10 +91,9 @@ export const server = {
 		updatePrompt: defineAction({
 			input: z.object({ id: z.string(), prompt: z.string().nullable() }),
 			handler: async ({ id, prompt }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${id}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify({ prompt }),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${id}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify({ prompt }) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -99,10 +103,9 @@ export const server = {
 		toggle: defineAction({
 			input: z.object({ id: z.string(), enabled: z.boolean() }),
 			handler: async ({ id, enabled }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${id}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify({ enabled }),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${id}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify({ enabled }) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -112,9 +115,9 @@ export const server = {
 		delete: defineAction({
 			input: z.object({ id: z.string() }),
 			handler: async ({ id }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${id}`, {
-					method: 'DELETE',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${id}`,
+					request: { method: 'DELETE', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -135,10 +138,9 @@ export const server = {
 				sortOrder: z.number().int().optional(),
 			}),
 			handler: async ({ toolId, ...param }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${toolId}/parameters`, {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(param),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${toolId}/parameters`,
+					request: { method: 'POST', headers: forwardHeaders(ctx), body: JSON.stringify(param) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -158,10 +160,9 @@ export const server = {
 				sortOrder: z.number().int().optional(),
 			}),
 			handler: async ({ toolId, paramId, ...param }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${toolId}/parameters/${paramId}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(param),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${toolId}/parameters/${paramId}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify(param) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -171,9 +172,9 @@ export const server = {
 		remove: defineAction({
 			input: z.object({ toolId: z.string(), paramId: z.number() }),
 			handler: async ({ toolId, paramId }, ctx) => {
-				const res = await apiFetch(`/api/admin/tools/${toolId}/parameters/${paramId}`, {
-					method: 'DELETE',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/tools/${toolId}/parameters/${paramId}`,
+					request: { method: 'DELETE', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -184,7 +185,7 @@ export const server = {
 	schools: {
 		list: defineAction({
 			handler: async (_, ctx) => {
-				const res = await apiFetch(`/api/admin/schools`, { headers: forwardHeaders(ctx) })
+				const res = await apiServerFetch({ path: `/api/admin/schools`, request: { headers: forwardHeaders(ctx) } })
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
 			},
@@ -193,10 +194,9 @@ export const server = {
 		create: defineAction({
 			input: z.object({ id: z.string().min(1), name: z.string().min(1), slug: z.string().min(1), description: z.string().optional() }),
 			handler: async (data, ctx) => {
-				const res = await apiFetch(`/api/admin/schools`, {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(data),
+				const res = await apiServerFetch({
+					path: `/api/admin/schools`,
+					request: { method: 'POST', headers: forwardHeaders(ctx), body: JSON.stringify(data) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -206,10 +206,9 @@ export const server = {
 		update: defineAction({
 			input: z.object({ id: z.string(), name: z.string().min(1).optional(), slug: z.string().min(1).optional(), description: z.string().optional() }),
 			handler: async ({ id, ...rest }, ctx) => {
-				const res = await apiFetch(`/api/admin/schools/${id}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(rest),
+				const res = await apiServerFetch({
+					path: `/api/admin/schools/${id}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify(rest) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -219,9 +218,9 @@ export const server = {
 		delete: defineAction({
 			input: z.object({ id: z.string() }),
 			handler: async ({ id }, ctx) => {
-				const res = await apiFetch(`/api/admin/schools/${id}`, {
-					method: 'DELETE',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/schools/${id}`,
+					request: { method: 'DELETE', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -232,7 +231,7 @@ export const server = {
 	categories: {
 		list: defineAction({
 			handler: async (_, ctx) => {
-				const res = await apiFetch(`/api/admin/categories`, { headers: forwardHeaders(ctx) })
+				const res = await apiServerFetch({ path: `/api/admin/categories`, request: { headers: forwardHeaders(ctx) } })
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
 			},
@@ -241,10 +240,9 @@ export const server = {
 		create: defineAction({
 			input: z.object({ id: z.string().min(1), name: z.string().min(1) }),
 			handler: async (data, ctx) => {
-				const res = await apiFetch(`/api/admin/categories`, {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify(data),
+				const res = await apiServerFetch({
+					path: `/api/admin/categories`,
+					request: { method: 'POST', headers: forwardHeaders(ctx), body: JSON.stringify(data) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -254,10 +252,9 @@ export const server = {
 		update: defineAction({
 			input: z.object({ id: z.string(), name: z.string().min(1) }),
 			handler: async ({ id, name }, ctx) => {
-				const res = await apiFetch(`/api/admin/categories/${id}`, {
-					method: 'PUT',
-					headers: forwardHeaders(ctx),
-					body: JSON.stringify({ name }),
+				const res = await apiServerFetch({
+					path: `/api/admin/categories/${id}`,
+					request: { method: 'PUT', headers: forwardHeaders(ctx), body: JSON.stringify({ name }) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -267,9 +264,9 @@ export const server = {
 		delete: defineAction({
 			input: z.object({ id: z.string() }),
 			handler: async ({ id }, ctx) => {
-				const res = await apiFetch(`/api/admin/categories/${id}`, {
-					method: 'DELETE',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/categories/${id}`,
+					request: { method: 'DELETE', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) throw new Error(await res.text())
 				return res.json()
@@ -282,9 +279,9 @@ export const server = {
 			handler: async (_, ctx) => {
 				const h = forwardHeaders(ctx)
 				const [daily, invocations, schools] = await Promise.all([
-					apiFetch(`/api/admin/analytics/daily?days=30`, { headers: h }).then((r) => r.json()),
-					apiFetch(`/api/admin/analytics/invocations?days=30`, { headers: h }).then((r) => r.json()),
-					apiFetch(`/api/admin/analytics/schools`, { headers: h }).then((r) => r.json()),
+					apiServerFetch({ path: `/api/admin/analytics/daily?days=30`, request: { headers: h } }).then((r) => r.json()),
+					apiServerFetch({ path: `/api/admin/analytics/invocations?days=30`, request: { headers: h } }).then((r) => r.json()),
+					apiServerFetch({ path: `/api/admin/analytics/schools`, request: { headers: h } }).then((r) => r.json()),
 				])
 				return {
 					daily: (daily.daily ?? []) as Array<{ date: string; sessions: number }>,
@@ -298,9 +295,9 @@ export const server = {
 	seed: {
 		content: defineAction({
 			handler: async (_, ctx) => {
-				const res = await apiFetch(`/api/admin/seed/content`, {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/seed/content`,
+					request: { method: 'POST', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) {
 					const body = await res.text()
@@ -311,9 +308,9 @@ export const server = {
 
 		usage: defineAction({
 			handler: async (_, ctx) => {
-				const res = await apiFetch(`/api/admin/seed/usage`, {
-					method: 'POST',
-					headers: forwardHeaders(ctx),
+				const res = await apiServerFetch({
+					path: `/api/admin/seed/usage`,
+					request: { method: 'POST', headers: forwardHeaders(ctx) },
 				})
 				if (!res.ok) {
 					const body = await res.text()

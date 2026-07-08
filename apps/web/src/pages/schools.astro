@@ -1,13 +1,13 @@
 ---
 import Base from "@/layouts/Base.astro"
-import { apiFetch } from "@/lib/api-base"
+import { apiServerFetch } from "@/lib/api-base"
 
 type School = { id: string; name: string; slug: string; description: string | null }
 
 let schools: School[] = []
 
 try {
-  const res = await apiFetch("/schools")
+  const res = await apiServerFetch({ path: "/schools" })
   if (res.ok) {
     const data = await res.json() as { schools: School[] }
     schools = (data.schools ?? []).filter((s) => !!s.slug)

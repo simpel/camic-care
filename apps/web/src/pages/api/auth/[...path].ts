@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 // Transparent reverse-proxy for Better Auth. Forwards the original request
 // verbatim to the API and returns its response untouched, so Set-Cookie,
@@ -11,5 +11,5 @@ export const ALL: APIRoute = async (ctx) => {
   }
 
   const url = new URL(ctx.request.url)
-  return apiFetch(`${url.pathname}${url.search}`, ctx.request)
+  return apiServerFetch({ path: `${url.pathname}${url.search}`, request: ctx.request })
 }

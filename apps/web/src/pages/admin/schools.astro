@@ -1,13 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { SchoolManagementSection, type School } from '@/components/admin/SchoolManagementSection'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialSchools: School[] = []
 try {
-  const res = await apiFetch('/api/admin/schools', { headers: { cookie } })
+  const res = await apiServerFetch({ path: '/api/admin/schools', request: { headers: { cookie } } })
   if (res.ok) {
     const result = await res.json()
     initialSchools = result.schools ?? []

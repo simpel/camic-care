@@ -1,13 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { ToolManagementSection, type Tool } from '@/components/admin/ToolManagementSection'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialTools: Tool[] = []
 try {
-  const res = await apiFetch('/api/admin/tools?includeInternal=true', { headers: { cookie } })
+  const res = await apiServerFetch({ path: '/api/admin/tools?includeInternal=true', request: { headers: { cookie } } })
   if (res.ok) {
     const result = await res.json()
     initialTools = (result.tools ?? result).map((m: Record<string, unknown>) => ({

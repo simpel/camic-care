@@ -3,7 +3,7 @@ import Base from "@/layouts/Base.astro"
 import { HeroFull, type HeroFullProps } from "@/components/hero-full"
 import { providers } from "@/data/tools"
 import { env } from "cloudflare:workers"
-import { apiFetch } from "@/lib/api-base"
+import { apiServerFetch } from "@/lib/api-base"
 
 const mcpUrl = env.PUBLIC_BASE_MCP_URL ?? import.meta.env.PUBLIC_BASE_MCP_URL ?? "http://localhost:3002/mcp"
 
@@ -12,10 +12,8 @@ let isLoggedIn = false
 
 try {
   const [toolsRes, sessionRes] = await Promise.all([
-    apiFetch("/tools"),
-    apiFetch("/api/auth/get-session", {
-      headers: { cookie: Astro.request.headers.get("cookie") ?? "" },
-    }),
+    apiServerFetch({ path: "/tools" }),
+    apiServerFetch({ path: "/api/auth/get-session", request: { headers: { cookie: Astro.request.headers.get("cookie") ?? "" } } }),
   ])
   if (toolsRes.ok) {
     const data = await toolsRes.json() as { tools: HeroFullProps["tools"] }

@@ -1,13 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { HistoryTable, type HistoryEntry } from '@/components/history-table'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const user = Astro.locals.user!
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
-const historyRes = await apiFetch('/api/me/history', { headers: { cookie } })
+const historyRes = await apiServerFetch({ path: '/api/me/history', request: { headers: { cookie } } })
 const historyData = historyRes.ok ? await historyRes.json() : { history: [] }
 
 const history: HistoryEntry[] = (historyData.history ?? []).map(

@@ -1,12 +1,12 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { ToolEditor } from '@/components/admin/ToolEditor'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 const id = Astro.params.id!
 
-const res = await apiFetch(`/api/admin/tools/${id}`, { headers: { cookie } })
+const res = await apiServerFetch({ path: `/api/admin/tools/${id}`, request: { headers: { cookie } } })
 const initialTool = res.ok ? await res.json() : undefined
 ---
 

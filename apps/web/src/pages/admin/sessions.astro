@@ -1,11 +1,11 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { SessionsSection } from '@/components/admin/SessionsTable'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
-const sessionsRes = await apiFetch('/api/admin/analytics/sessions?page=1', { headers: { cookie } })
+const sessionsRes = await apiServerFetch({ path: '/api/admin/analytics/sessions?page=1', request: { headers: { cookie } } })
 const sessionsData = sessionsRes.ok ? await sessionsRes.json() : { sessions: [] }
 ---
 

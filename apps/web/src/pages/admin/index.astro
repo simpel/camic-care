@@ -3,15 +3,15 @@ import Base from '@/layouts/Base.astro'
 import { OverviewCards, type OverviewData } from '@/components/admin/OverviewCards'
 import { AnalyticsCharts } from '@/components/admin/AnalyticsCharts'
 import { SeedButton } from '@/components/admin/SeedButton'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 const [overviewRes, dailyRes, invocationsRes, schoolsRes] = await Promise.allSettled([
-  apiFetch('/api/admin/analytics/overview', { headers: { cookie } }),
-  apiFetch('/api/admin/analytics/daily?days=30', { headers: { cookie } }),
-  apiFetch('/api/admin/analytics/invocations?days=30', { headers: { cookie } }),
-  apiFetch('/api/admin/analytics/schools', { headers: { cookie } }),
+  apiServerFetch({ path: '/api/admin/analytics/overview', request: { headers: { cookie } } }),
+  apiServerFetch({ path: '/api/admin/analytics/daily?days=30', request: { headers: { cookie } } }),
+  apiServerFetch({ path: '/api/admin/analytics/invocations?days=30', request: { headers: { cookie } } }),
+  apiServerFetch({ path: '/api/admin/analytics/schools', request: { headers: { cookie } } }),
 ])
 
 const overview: OverviewData = overviewRes.status === 'fulfilled' && overviewRes.value.ok

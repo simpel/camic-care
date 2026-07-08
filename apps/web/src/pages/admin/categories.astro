@@ -1,13 +1,13 @@
 ---
 import Base from '@/layouts/Base.astro'
 import { CategoryManagementSection, type Category } from '@/components/admin/CategoryManagementSection'
-import { apiFetch } from '@/lib/api-base'
+import { apiServerFetch } from '@/lib/api-base'
 
 const cookie = Astro.request.headers.get('cookie') ?? ''
 
 let initialCategories: Category[] = []
 try {
-  const res = await apiFetch('/api/admin/categories', { headers: { cookie } })
+  const res = await apiServerFetch({ path: '/api/admin/categories', request: { headers: { cookie } } })
   if (res.ok) {
     const result = await res.json()
     initialCategories = result.categories ?? []
