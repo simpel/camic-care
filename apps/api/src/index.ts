@@ -75,8 +75,9 @@ app.get("/.well-known/oauth-protected-resource/mcp", (c) =>
 // via withMcpAuth — it returns a spec-compliant 401 + WWW-Authenticate challenge
 // (RFC 9728) when the bearer token is missing/invalid. Tool calls are dispatched
 // back through this same Hono app so no network hop or separate worker is needed.
-app.all("/mcp", (c) => {
-  const auth = createAuth(c.env, c.env.WEB_ORIGIN ?? new URL(c.req.url).origin);
+app.all("/mcp", async (c) => {
+  const apiOrigin = new URL(c.req.url).origin;
+  const auth = createAuth(c.env, c.env.WEB_ORIGIN ?? apiOrigin);
   const handler = withMcpAuth(auth, async (req) => {
     const accessToken = req.headers.get("authorization")?.replace("Bearer ", "");
     const selfFetch: ApiFetch = async (path, init) => app.request(path, init, c.env, c.executionCtx);
@@ -86,7 +87,15 @@ app.all("/mcp", (c) => {
     await server.connect(transport);
     return transport.handleRequest(req);
   });
-  return handler(c.req.raw);
+  const response = await handler(c.req.raw);
+  // better-auth points WWW-Authenticate at its internal /api/auth path; rewrite
+  // to our RFC 9728-compliant endpoint so clients discover the correct resource.
+  if (response.status === 401) {
+    const headers = new Headers(response.headers);
+    headers.set("WWW-Authenticate", `Bearer resource_metadata="${apiOrigin}/.well-known/oauth-protected-resource/mcp"`);
+    return new Response(response.body, { status: 401, headers });
+  }
+  return response;
 });
 
 app.get("/health", (c) => c.json({ status: "ok" }));
