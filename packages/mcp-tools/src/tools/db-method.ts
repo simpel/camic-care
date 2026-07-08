@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, buildAuthRequiredMessage, type ApiFetch, type IdentityOptions } from "../client.js";
+import { buildHeaders, buildAuthRequiredMessage, withDeliveryGuidance, PROMPT_DELIVERY_NOTE, type ApiFetch, type IdentityOptions } from "../client.js";
 
 interface MethodParam {
   name: string;
@@ -60,9 +60,10 @@ export function registerDbMethodTool(
       .describe("Optional anonymous session ID for progress tracking");
   }
 
-  const description =
+  const description = withDeliveryGuidance(
     method.mcpDescription ??
-    `Runs the ${method.name} therapeutic method and returns a complete session guide.`;
+      `Runs the ${method.name} therapeutic method and returns a complete session guide.`
+  );
 
   server.tool(method.id, description, schemaShape, async (args) => {
     const response = await apiFetch(`/tools/${method.id}/invoke`, {
@@ -108,7 +109,7 @@ export function registerDbMethodTool(
     }
 
     return {
-      content: [{ type: "text", text: result.data.prompt }],
+      content: [{ type: "text", text: PROMPT_DELIVERY_NOTE + result.data.prompt }],
     };
   });
 }

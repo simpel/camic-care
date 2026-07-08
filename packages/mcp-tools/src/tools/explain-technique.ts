@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, buildAuthRequiredMessage, type ApiFetch, type IdentityOptions } from "../client.js";
+import { buildHeaders, buildAuthRequiredMessage, withDeliveryGuidance, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerExplainTechniqueTool(
   server: McpServer,
@@ -9,9 +9,11 @@ export function registerExplainTechniqueTool(
 ): void {
   server.tool(
     "explain-technique",
-    "Explains a therapy technique in detail — what it is, how it works, when to use it, and what to expect. " +
-      "Use this tool when: the user asks what a method or technique is, the user wants to understand a technique before trying it, " +
-      "the user asks 'should I try X?' and needs context first, or the user wants to know which techniques exist.",
+    withDeliveryGuidance(
+      "Explains a therapy technique in detail — what it is, how it works, when to use it, and what to expect. " +
+        "Use this tool when: the user asks what a method or technique is, the user wants to understand a technique before trying it, " +
+        "the user asks 'should I try X?' and needs context first, or the user wants to know which techniques exist."
+    ),
     {
       techniqueId: z
         .string()

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildHeaders, buildAuthRequiredMessage, type ApiFetch, type IdentityOptions } from "../client.js";
+import { buildHeaders, buildAuthRequiredMessage, withDeliveryGuidance, type ApiFetch, type IdentityOptions } from "../client.js";
 
 export function registerProgressCheckInTool(
   server: McpServer,
@@ -9,10 +9,12 @@ export function registerProgressCheckInTool(
 ): void {
   server.tool(
     "progress-check-in",
-    "Reviews the current session's therapeutic journey and provides a structured progress assessment. " +
-      "Reads anonymised session metadata (which tools were used, in what order) from the session store, combines it with in-memory mood and reflection inputs, and returns a summary with a recommended next step. " +
-      "Call this periodically during a session or when a user asks how they are doing, whether to continue, or what to try next. " +
-      "Requires the same sessionId that was passed to other tools in this session.",
+    withDeliveryGuidance(
+      "Reviews the current session's therapeutic journey and provides a structured progress assessment. " +
+        "Reads anonymised session metadata (which tools were used, in what order) from the session store, combines it with in-memory mood and reflection inputs, and returns a summary with a recommended next step. " +
+        "Call this periodically during a session or when a user asks how they are doing, whether to continue, or what to try next. " +
+        "Requires the same sessionId that was passed to other tools in this session."
+    ),
     {
       sessionId: z
         .string()
