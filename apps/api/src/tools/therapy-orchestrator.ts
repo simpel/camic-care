@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+ import { eq } from "drizzle-orm";
 import { registry } from "./registry.js";
 import { getSchoolRelationship } from "./compatibility/school-rules.js";
 import { getDb, tools as toolsTable } from "@therapy/db";
@@ -311,5 +311,9 @@ registry.registerHandler("therapy-orchestrator", async (request) => {
         suggestedFlow,
       },
     };
+  },
+  {
+    name: 'Therapy Orchestrator',
+    description: 'Analyses the presenting problem and recommends the most suitable therapeutic method, checking compatibility with tools already used.',
   }
 );

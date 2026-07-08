@@ -29,11 +29,20 @@ pnpm build                                  # all packages
 
 ## Adding a new tool — checklist
 
-1. **API** — `apps/api/src/tools/<name>.ts` + import in `apps/api/src/index.ts`
-2. **MCP tool** — `packages/mcp-tools/src/tools/<name>.ts` + register in `packages/mcp-tools/src/index.ts`
-3. **Web** — add to tools catalogue in `apps/web`
+Two kinds of tool:
+
+- **DB-driven** (therapy techniques) — just a DB row/seed. Invoked generically via `/tools/:id/invoke`. No handler code.
+- **Code-based** (stateful/orchestration logic: `explain-technique`, `progress-check-in`, `therapy-orchestrator`) — needs a handler + MCP wrapper. Follow steps below.
+
+For a **code-based** tool:
+
+1. **Contract** — `packages/shared/src/tool-contracts/<name>.ts` exporting `<name>Contract` (`id`, `name`, `description`, Zod `schema`) + export from `packages/shared/src/index.ts`. This is the single source of truth for id/name/description/input schema — both the API handler and MCP wrapper import it.
+2. **API** — `apps/api/src/tools/<name>.ts` + import in `apps/api/src/index.ts`. Handler uses `contract.schema.safeParse(request.args)` to validate, and passes `{ name: contract.name, description: contract.description }` as the `registerHandler` meta.
+3. **MCP tool** — `packages/mcp-tools/src/tools/<name>.ts` + register in `packages/mcp-tools/src/index.ts`. Use `contract.id`, `contract.description`, and `contract.schema.shape` for `server.tool`.
+4. **Web** — add to tools catalogue in `apps/web`
 
 See `apps/api/CLAUDE.md` for API tool pattern and DB rules.
+See `packages/mcp-tools/CLAUDE.md` for the MCP wrapper pattern.
 See `apps/web/CLAUDE.md` for UI/admin patterns.
 
 ## Hard rules

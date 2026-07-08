@@ -24,6 +24,4 @@ export const toolSchoolRows = [
 	{ toolId: 're-authoring', schoolId: 'narrative' },
 	{ toolId: 'miracle-question', schoolId: 'sfbt' },
 	{ toolId: 'strengths-identification', schoolId: 'sfbt' },
-	{ toolId: 'therapy-orchestrator', schoolId: 'meta' },
-	{ toolId: 'progress-check-in', schoolId: 'meta' },
 ]

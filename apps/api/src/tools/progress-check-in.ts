@@ -1,6 +1,6 @@
 import { registry } from "./registry.js";
 import { getSessionHistory, recordCheckIn } from "../db/client.js";
-import type { TherapySchool } from "@therapy/shared";
+import { progressCheckInContract, type TherapySchool } from "@therapy/shared";
 
 function buildAssessment(
   toolsUsed: string[],
@@ -100,16 +100,22 @@ ${nextStepText}
 *Note: This check-in is based on anonymised session metadata only — no content from your sessions is stored. It is a self-reflection tool and not a substitute for professional mental health support.*`;
 }
 
-registry.registerHandler("progress-check-in",
+registry.registerHandler(progressCheckInContract.id,
   async (request) => {
-    const sessionId = (request.args["sessionId"] as string | undefined) ?? "";
-    const currentMood = (request.args["currentMood"] as string | undefined) ?? "";
-    const whatWorked = (request.args["whatWorked"] as string | undefined) ?? "";
-    const stillStrugglingWith = (request.args["stillStrugglingWith"] as string | undefined) ?? "";
+    const parsed = progressCheckInContract.schema.safeParse(request.args);
+    if (!parsed.success) {
+      return {
+        toolId: progressCheckInContract.id,
+        success: false,
+        data: null,
+        error: parsed.error.issues[0]?.message ?? "Invalid arguments.",
+      };
+    }
+    const { sessionId, currentMood, whatWorked = "", stillStrugglingWith = "" } = parsed.data;
 
     if (!sessionId.trim()) {
       return {
-        toolId: "progress-check-in",
+        toolId: progressCheckInContract.id,
         success: false,
         data: null,
         error: "'sessionId' is required to retrieve session history.",
@@ -118,7 +124,7 @@ registry.registerHandler("progress-check-in",
 
     if (!currentMood.trim()) {
       return {
-        toolId: "progress-check-in",
+        toolId: progressCheckInContract.id,
         success: false,
         data: null,
         error: "'currentMood' is required for the check-in.",
@@ -162,5 +168,9 @@ registry.registerHandler("progress-check-in",
         checkInId,
       },
     };
+  },
+  {
+    name: progressCheckInContract.name,
+    description: progressCheckInContract.description,
   }
 );

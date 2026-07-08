@@ -87,17 +87,13 @@ router.get('/', async (c) => {
     const includeInternal = c.req.query('includeInternal') === 'true'
     if (!includeInternal) return c.json(dbTools)
 
-    const dbIds = new Set(rows.map((r) => r.id))
-    const handlerOnlyIds = registry.listHandlerIds().filter((id) => !dbIds.has(id))
-    const handlerOnlyEntries = handlerOnlyIds.map((id) => ({
-      id,
-      name: id,
-      description: null,
+    const internalTools = registry.listInternalTools().map((t) => ({
+      ...t,
       internal: true,
       enabled: null,
     }))
 
-    return c.json([...dbTools, ...handlerOnlyEntries])
+    return c.json([...dbTools, ...internalTools])
   } catch (err) {
     console.error('Error listing tools:', err)
     return c.json({ error: 'Failed to list tools' }, 500)

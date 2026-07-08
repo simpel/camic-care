@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
+    "@therapy/shared": "workspace:*",
     "zod": "^4.0.0"
   },
   "devDependencies": {

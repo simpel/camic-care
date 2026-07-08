@@ -5,7 +5,6 @@ import { Trash2, Plus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
-import { Badge } from '@/components/ui/badge'
 import { DataTable, SectionHeader } from '@/components/ui/data-table'
 import { Input } from '@/components/ui/input'
 import { ToolFormModal, type ToolFormData } from './ToolFormModal'
@@ -33,12 +32,42 @@ interface Props {
 	initialTools: Tool[]
 }
 
-interface ToolsTableHandle {
+interface DbToolsTableHandle {
 	startAdding: () => void
 }
 
-const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFilter: string }>(
-	function ToolsTable({ initialTools, globalFilter }, ref) {
+const internalColumns: ColumnDef<Tool>[] = [
+	{
+		accessorKey: 'name',
+		header: 'Name',
+		cell: ({ row }) => (
+			<span className='font-medium'>{row.original.name}</span>
+		),
+		filterFn: 'includesString',
+	},
+	{
+		accessorKey: 'description',
+		header: 'Description',
+		cell: ({ getValue }) => (
+			<span className='text-sm text-muted-foreground block max-w-sm truncate'>{getValue() as string}</span>
+		),
+	},
+]
+
+function InternalToolsTable({ tools, globalFilter }: { tools: Tool[]; globalFilter: string }) {
+	return (
+		<DataTable
+			columns={internalColumns}
+			data={tools}
+			pageSize={20}
+			filterValue={globalFilter}
+			emptyMessage="No internal tools found."
+		/>
+	)
+}
+
+const DbToolsTable = forwardRef<DbToolsTableHandle, { initialTools: Tool[]; globalFilter: string }>(
+	function DbToolsTable({ initialTools, globalFilter }, ref) {
 		const [tools, setTools] = useState<Tool[]>(initialTools)
 		const [isModalOpen, setIsModalOpen] = useState(false)
 		const [pendingDelete, setPendingDelete] = useState<string | null>(null)
@@ -49,14 +78,15 @@ const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFi
 			const { data, error } = await actions.tools.list()
 			if (error) { console.error('Failed to fetch tools:', error); return }
 			setTools(
-				((data as Record<string, unknown>[]) ?? []).map((m) => ({
-					id: m.id as string,
-					name: m.name as string,
-					description: ((m.headline ?? m.concept ?? m.description ?? '') as string),
-					category: (m.schoolName as string | undefined) ?? undefined,
-					enabled: m.enabled as number | null,
-					internal: m.internal === true,
-				}))
+				((data as Record<string, unknown>[]) ?? [])
+					.filter((m) => m.internal !== true)
+					.map((m) => ({
+						id: m.id as string,
+						name: m.name as string,
+						description: ((m.headline ?? m.concept ?? m.description ?? '') as string),
+						category: (m.schoolName as string | undefined) ?? undefined,
+						enabled: m.enabled as number | null,
+					}))
 			)
 		}
 
@@ -87,19 +117,11 @@ const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFi
 				{
 					accessorKey: 'name',
 					header: 'Name',
-					cell: ({ row }) => {
-						const tool = row.original
-						return (
-							<div className='flex items-center gap-2'>
-								<a href={`/admin/tools/${tool.id}`}>
-									<span className='font-medium hover:underline'>{tool.name}</span>
-								</a>
-								{tool.internal && (
-									<Badge variant='secondary' className='text-xs'>Internal</Badge>
-								)}
-							</div>
-						)
-					},
+					cell: ({ row }) => (
+						<a href={`/admin/tools/${row.original.id}`}>
+							<span className='font-medium hover:underline'>{row.original.name}</span>
+						</a>
+					),
 					filterFn: 'includesString',
 				},
 				{
@@ -120,53 +142,45 @@ const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFi
 				{
 					id: 'enabled',
 					header: 'Enabled',
-					cell: ({ row }) => {
-						const tool = row.original
-						if (tool.internal) return null
-						return (
-							<Switch
-								checked={tool.enabled === 1}
-								onCheckedChange={() => handleToggleTool(tool.id)}
-							/>
-						)
-					},
+					cell: ({ row }) => (
+						<Switch
+							checked={row.original.enabled === 1}
+							onCheckedChange={() => handleToggleTool(row.original.id)}
+						/>
+					),
 				},
 				{
 					id: 'actions',
 					header: '',
-					cell: ({ row }) => {
-						const tool = row.original
-						if (tool.internal) return null
-						return (
-							<TooltipProvider>
-								<div className='flex items-center justify-end gap-2'>
-									<Tooltip>
-										<TooltipTrigger>
-											<a href={`/admin/tools/${tool.id}`}>
-												<Button variant='ghost' size='icon' className='size-8'>
-													<Pencil className='h-3.5 w-3.5' />
-												</Button>
-											</a>
-										</TooltipTrigger>
-										<TooltipContent>Edit tool</TooltipContent>
-									</Tooltip>
-									<Tooltip>
-										<TooltipTrigger>
-											<Button
-												variant='ghost'
-												size='icon'
-												className='size-8 text-destructive hover:text-destructive'
-												onClick={() => setPendingDelete(tool.id)}
-											>
-												<Trash2 className='h-3.5 w-3.5' />
+					cell: ({ row }) => (
+						<TooltipProvider>
+							<div className='flex items-center justify-end gap-2'>
+								<Tooltip>
+									<TooltipTrigger>
+										<a href={`/admin/tools/${row.original.id}`}>
+											<Button variant='ghost' size='icon' className='size-8'>
+												<Pencil className='h-3.5 w-3.5' />
 											</Button>
-										</TooltipTrigger>
-										<TooltipContent>Delete tool</TooltipContent>
-									</Tooltip>
-								</div>
-							</TooltipProvider>
-						)
-					},
+										</a>
+									</TooltipTrigger>
+									<TooltipContent>Edit tool</TooltipContent>
+								</Tooltip>
+								<Tooltip>
+									<TooltipTrigger>
+										<Button
+											variant='ghost'
+											size='icon'
+											className='size-8 text-destructive hover:text-destructive'
+											onClick={() => setPendingDelete(row.original.id)}
+										>
+											<Trash2 className='h-3.5 w-3.5' />
+										</Button>
+									</TooltipTrigger>
+									<TooltipContent>Delete tool</TooltipContent>
+								</Tooltip>
+							</div>
+						</TooltipProvider>
+					),
 				},
 			],
 			[tools]
@@ -208,28 +222,40 @@ const ToolsTable = forwardRef<ToolsTableHandle, { initialTools: Tool[]; globalFi
 )
 
 export function ToolManagementSection({ initialTools }: Props) {
-	const tableRef = useRef<ToolsTableHandle>(null)
+	const tableRef = useRef<DbToolsTableHandle>(null)
 	const [globalFilter, setGlobalFilter] = useState('')
 
+	const dbTools = initialTools.filter((t) => !t.internal)
+	const internalTools = initialTools.filter((t) => t.internal)
+
 	return (
-		<SectionHeader
-			heading="Tool Management"
-			actions={
-				<Button onClick={() => tableRef.current?.startAdding()}>
-					<Plus className='h-4 w-4' />
-					Add Tool
-				</Button>
-			}
-			filter={
-				<Input
-					placeholder="Filter tools..."
-					value={globalFilter}
-					onChange={(e) => setGlobalFilter(e.target.value)}
-					className="w-full"
-				/>
-			}
-		>
-			<ToolsTable ref={tableRef} initialTools={initialTools} globalFilter={globalFilter} />
-		</SectionHeader>
+		<div className='space-y-10'>
+			<SectionHeader
+				heading="Tools"
+				actions={
+					<Button onClick={() => tableRef.current?.startAdding()}>
+						<Plus className='h-4 w-4' />
+						Add Tool
+					</Button>
+				}
+				filter={
+					<Input
+						placeholder="Filter tools..."
+						value={globalFilter}
+						onChange={(e) => setGlobalFilter(e.target.value)}
+						className="w-full"
+					/>
+				}
+			>
+				<DbToolsTable ref={tableRef} initialTools={dbTools} globalFilter={globalFilter} />
+			</SectionHeader>
+
+			<SectionHeader heading="Built-in Tools">
+				<p className='text-sm text-muted-foreground mb-4'>
+					Code-based tools shipped with the platform. Not editable.
+				</p>
+				<InternalToolsTable tools={internalTools} globalFilter={globalFilter} />
+			</SectionHeader>
+		</div>
 	)
 }

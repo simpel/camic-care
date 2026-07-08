@@ -59,10 +59,4 @@ export const schoolRows = [
 		slug: "sfbt",
 		description: "Solution-Focused Brief Therapy emphasizes identifying exceptions to problems and building on existing strengths to achieve rapid change."
 	},
-	{
-		id: 'meta',
-		name: 'Meta',
-		slug: "meta",
-		description: "Combines elements from multiple therapy schools, taking a flexible, integrative approach tailored to individual client needs and preferences."
-	},
 ]

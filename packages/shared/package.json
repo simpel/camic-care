@@ -19,6 +19,9 @@
     "lint:fix": "eslint . --fix",
     "clean": "rm -rf dist"
   },
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
   "devDependencies": {
     "@therapy/eslint-config": "workspace:*",
     "@therapy/tsconfig": "workspace:*",

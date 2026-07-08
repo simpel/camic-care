@@ -7,9 +7,15 @@ interface RegisteredTool {
   handler: ToolHandler;
 }
 
+interface HandlerMeta {
+  name: string;
+  description: string;
+}
+
 class ToolRegistry {
   private tools = new Map<string, RegisteredTool>();
   private handlers = new Map<string, ToolHandler>();
+  private handlerMeta = new Map<string, HandlerMeta>();
 
   // Legacy: register with definition (used during transition)
   register(definition: ToolDefinition, handler: ToolHandler): void {
@@ -20,12 +26,13 @@ class ToolRegistry {
     this.handlers.set(definition.id, handler);
   }
 
-  // Register handler only — definition comes from DB
-  registerHandler(id: string, handler: ToolHandler): void {
+  // Register handler only — definition comes from DB or inline meta
+  registerHandler(id: string, handler: ToolHandler, meta?: HandlerMeta): void {
     if (this.tools.has(id) || this.handlers.has(id)) {
       throw new Error(`Tool "${id}" is already registered`);
     }
     this.handlers.set(id, handler);
+    if (meta) this.handlerMeta.set(id, meta);
   }
 
   getHandler(id: string): ToolHandler | undefined {
@@ -34,6 +41,14 @@ class ToolRegistry {
 
   listHandlerIds(): string[] {
     return Array.from(this.handlers.keys());
+  }
+
+  listInternalTools(): Array<{ id: string; name: string; description: string }> {
+    return Array.from(this.handlerMeta.entries()).map(([id, meta]) => ({
+      id,
+      name: meta.name,
+      description: meta.description,
+    }));
   }
 
   // Legacy list methods (used by openapi route — will query DB instead going forward)

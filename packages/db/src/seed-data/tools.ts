@@ -111,8 +111,8 @@ Write your own version in your own words — it will feel more real that way.
 ---
 
 *This session follows the Cognitive Behavioral Therapy (CBT) thought record framework, grounded in the work of Aaron Beck and Albert Ellis. It is a self-reflection tool and is not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'medium',
+		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a CBT cognitive reframing (thought record) session. If the person shows signs of active psychosis, severe dissociation, or is in crisis, do not call this tool — redirect to immediate professional support. BEFORE calling this tool, ask these questions one at a time and wait for each answer: (1) "What situation happened that\'s bothering you — what specifically triggered this?" (2) "What\'s the automatic thought that comes to mind? The thought that feels most true right now, even if you suspect it might not be fair." (3) "What emotions does that thought bring — and roughly how intense, 0–10?" Then call the tool with those answers. Once the session is returned, guide the user through one step at a time — present a step, ask them to respond, acknowledge what they share, then proceed to the next step.',
 	},
 	{
@@ -219,8 +219,8 @@ Over a week, aim for:
 ---
 
 *This session follows the Behavioural Activation model developed by Peter Lewinsohn and refined by Christopher Martell. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'medium',
+		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a Behavioural Activation session for low mood and depression. Targets mood via reward-based activity scheduling — mechanism is reinforcement, not meaning. For existential emptiness or values-alignment, use values-clarification instead. BEFORE calling this tool, ask: (1) "How has your mood been over the past few days — what has that been like?" (2) "What activities have you been doing or avoiding? What used to feel meaningful or enjoyable that you\'ve been doing less of?" Then call the tool. Walk through each step with the user — after "Step 2: Build Your Activity Menu", ask them to choose activities from each category and share them before proceeding to schedule one.',
 	},
 	{
@@ -315,8 +315,8 @@ If significant material has emerged that feels too large to hold alone, this is 
 ---
 
 *This session is based on the technique of free association introduced by Sigmund Freud as the foundational method of psychoanalysis. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'high',
+		sessionPhase: 'exploration',
 		mcpDescription: 'Guides a psychodynamic free association session — open, unstructured exploration where whatever arises belongs. If the person is in active crisis, acutely dissociated, or needs immediate regulation, use grounding-techniques instead. BEFORE calling this tool, ask: "What\'s on your mind right now — a feeling, a word, a person, a memory, or a theme you\'d like to start from? Don\'t overthink it. Just tell me what comes first." Then call the tool with their starting point. After the tool runs, encourage them to actually free-associate in the chat — respond to whatever emerges, notice repetitions and blockages together, and after 5–10 exchanges, help them reflect on what surprised them.',
 	},
 	{
@@ -424,8 +424,8 @@ If this has opened something very large — grief, rage, or a memory you weren't
 ---
 
 *This session is based on the Empty Chair technique developed by Fritz Perls within Gestalt therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'high',
+		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a Gestalt empty chair session for unfinished emotional business with an EXTERNAL other — a person (living or dead), a relationship, an emotion, or a lost object. For internal critic-vs-self conflict, use two-chair instead. If the person shows signs of acute trauma activation or dissociation, do not call this tool — offer grounding-techniques first. BEFORE calling this tool, ask: (1) "Who or what would you like to put in the empty chair? This should be a specific person or something external to you — not a part of yourself." (2) "What is the unfinished business — what hasn\'t been said or fully expressed?" Then call the tool. Guide them through Part 1 (speaking to the chair), prompt them to actually write or say what comes, acknowledge what they share, then move to Part 2 (switching chairs) and Part 3 (returning), pausing between each.',
 	},
 	{
@@ -525,8 +525,8 @@ This is not a goal to achieve. It is a step taken *because it matters to you* �
 ---
 
 *This session is based on the Values Clarification process in Acceptance and Commitment Therapy (ACT), developed by Steven Hayes. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'medium',
+		sessionPhase: 'exploration',
 		mcpDescription: 'Guides an ACT values clarification session. ACT values work targets direction of living regardless of mood or outcome — distinct from Behavioural Activation (which targets mood via reward) and from goal-setting. Use when someone needs to discover what matters to them, not when they need a schedule of activities. BEFORE calling this tool, ask: "Is there a particular area of life you\'d most like to focus on — relationships, work, health, creativity, family, community, or something else? Or would you prefer to explore broadly?" Then call the tool. After presenting each reflective question in the session, pause and ask the user to respond. Acknowledge what they share before moving to the next question. When they name their values in Part 2, reflect them back and ask "does that feel genuinely yours, or does it feel more like something you think you should value?"',
 	},
 	{
@@ -651,8 +651,8 @@ Notice over the next few days: are there moments where the fighting softens, eve
 ---
 
 *This session is based on Radical Acceptance, a core DBT (Dialectical Behaviour Therapy) skill developed by Marsha Linehan. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'high',
+		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a DBT Distress Tolerance skill — Radical Acceptance. Use for situations that CANNOT be changed (past events, others\' behaviour, permanent losses). If the person needs urgent safety planning or the situation requires immediate practical action, do not call this tool. Distinct from mindfulness non-judgment: Radical Acceptance is specifically for immovable facts, not all present-moment experience. BEFORE calling this tool, ask: (1) "What is it that you\'re struggling to accept — what keeps coming up that you fight against or refuse to let be real?" (2) "On a scale of 0–10, how intensely are you currently fighting or resisting this right now?" Then call the tool. Guide them through the Recognition Step first — ask them to complete "I am refusing to accept that ___". After they do, acknowledge it and move to the Turning the Mind section. Check in after each step: "What do you notice happening as you try this?"',
 	},
 	{
@@ -761,8 +761,8 @@ If your fear is severe, clinically debilitating, or involves trauma, this self-g
 ---
 
 *This session is based on Systematic Desensitisation developed by Joseph Wolpe, and is a foundational technique of behavioural therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'high',
+		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a systematic desensitisation session for specific conditioned phobias. Do not use for trauma-related avoidance (requires trauma-specific protocols such as PE or EMDR), genuine-risk situations, or active panic disorder without prior stabilisation. The mechanism is prediction error and inhibitory learning — repeated exposure without catastrophe extinguishes the conditioned response; relaxation is an arousal aid, not the mechanism. BEFORE calling this tool, ask: (1) "What specifically are you afraid of? Be as concrete as you can." (2) "When you just think about it right now — not face it, just think about it — what\'s your anxiety level, 0 being completely calm and 10 being maximum distress?" Then call the tool. Work through Step 1 (relaxation) together before building the hierarchy. When building the hierarchy in Step 2, construct it collaboratively — ask "what would step 3 look like for you specifically?" for each rung.',
 	},
 	{
@@ -853,8 +853,8 @@ Take a moment before you move. Notice what you are carrying from this practice.
 ---
 
 *This session is based on the Body Scan practice developed by Jon Kabat-Zinn as part of Mindfulness-Based Stress Reduction (MBSR). It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'low',
+		sessionPhase: 'opening',
 		mcpDescription: 'Guides a mindfulness body scan — a CULTIVATION practice for building interoceptive awareness from a stable baseline. For acute anxiety, panic, or dissociation, use grounding-techniques instead (grounding = acute regulation; body scan = awareness cultivation). If the person has severe trauma with known somatic triggers, check whether body-focused attention feels safe before proceeding. BEFORE calling this tool, ask: "How much time do you have — would you prefer a short (5–8 min), medium (15–20 min), or long (30–40 min) body scan?" Then call the tool with "short", "medium", or "long". Read each section slowly with a felt sense of pacing — do not rush. After "Closing", ask: "What did you notice? Was there anywhere in your body that held your attention — or anywhere you felt resistance?" Let them share and reflect briefly before closing.',
 	},
 	{
@@ -966,8 +966,8 @@ Grounding is a stabilisation tool, not a resolution. If you find yourself freque
 ---
 
 *This session draws on techniques from Somatic Experiencing (Peter Levine), Polyvagal Theory (Stephen Porges), and trauma-informed stabilisation practice. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'low',
+		sessionPhase: 'opening',
 		mcpDescription: 'Guides grounding techniques for ACUTE anxiety, panic, or dissociation — first-aid for an activated nervous system. Use when someone is dysregulated right now. For building interoceptive awareness from a stable baseline, use body-scan instead. This tool has no contraindications — it can be used in all states. BEFORE calling this tool, ask only: "What\'s your distress level right now — 0 being completely calm, 10 being maximum distress?" Then call the tool immediately — do not delay when someone is in distress. After presenting the first technique, check in: "How is that landing? What\'s your level now?" Adjust based on their answer — if still high, repeat or try another technique from the tool output. Stay calm, directive, and present throughout.',
 	},
 	{
@@ -1084,8 +1084,8 @@ This is not a story where the problem disappears. It is a story where you step m
 ---
 
 *This session is based on Externalization, developed by Michael White and David Epston within Narrative Therapy. It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'medium',
+		sessionPhase: 'exploration',
 		mcpDescription: 'Guides a Narrative Therapy externalization session. Externalization is categorically different from CBT reframing: reframing changes a thought\'s meaning within the same self-concept; externalization changes the person\'s relationship to the problem itself ("I am depressed" → "Depression visits me"). Use when someone feels fused with or defined by a problem. For changing a specific thought, use reframing instead. BEFORE calling this tool, ask: (1) "What is the problem that feels like it has taken over or defined you? Give it a name — it could be depression, anxiety, the inner critic, the fog, or anything that fits." (2) "How does it show up day to day — what does it do to your life?" Then call the tool. After each question in Parts 1–4, wait for their response. Reflect back what you hear before proceeding: "So [The Critic] tells you ___. What else does it say?" Build the picture collaboratively before moving to unique outcomes.',
 	},
 	{
@@ -1198,8 +1198,8 @@ This step doesn't solve everything. It doesn't need to. It is simply a move in t
 ---
 
 *This session is based on the Miracle Question developed by Steve de Shazer and Insoo Kim Berg within Solution-Focused Brief Therapy (SFBT). It is a self-reflection tool and not a substitute for professional mental health support.*`,
-		intensity: null,
-		sessionPhase: null,
+		intensity: 'low',
+		sessionPhase: 'exploration',
 		mcpDescription: 'Guides an SFBT miracle question session — use when someone is stuck in problem-saturated thinking and cannot see a way forward. The question bypasses problem analysis by projecting directly to the preferred future. For identifying existing resources and capabilities, use strengths-identification instead. BEFORE calling this tool, ask: "What\'s the main challenge or difficulty you\'re dealing with right now — what would you most want to be different?" Then call the tool with their answer as currentChallenge. Deliver the miracle question slowly, then give them real space before asking "What comes for you?" Go deeper with each answer: "And what else would be different?" / "Who would notice first?" / "What would that feel like in your body?" Work through Parts 2–4 conversationally, not as a form to fill in.',
 	},
 	{
@@ -1515,46 +1515,6 @@ What is the next experiment — slightly more challenging, or testing a related 
 		intensity: 'medium',
 		sessionPhase: 'intervention',
 		mcpDescription: 'Guides a CBT behavioural experiment — testing a specific belief or prediction empirically in the real world. Distinct from cognitive reframing (which argues with thought content) and systematic desensitisation (which is for conditioned phobic responses): behavioural experiments test specific predictions by running actions and comparing predicted vs actual outcomes. Use when someone is avoiding something based on an untested prediction, or when intellectual challenging of thoughts has stalled. If the experiment involves physical risk or medical considerations, flag this and do not proceed without professional oversight. BEFORE calling this tool, ask: "What specifically do you predict will happen — state it as precisely as you can." Then call the tool with their answer as prediction. In Step 2, help them design the experiment collaboratively — the key is specificity: "how will you know, unambiguously, what the outcome was?"',
-	},
-	{
-		id: 'therapy-orchestrator',
-		name: 'Therapy Orchestrator',
-		schoolId: 'meta',
-		headline: 'Your intelligent guide to finding the right therapeutic approach for what you are facing right now.',
-		concept: `The Therapy Orchestrator is a meta-level tool designed to help people navigate the landscape of therapeutic methods available and identify which approach is most likely to be helpful given their current situation, goals, and emotional state. It draws on the evidence base for different therapeutic modalities and the established research on treatment matching — the principle that different problems, personality styles, and therapeutic goals respond best to different interventions.
-
-This tool is not a therapeutic method itself but a navigation and triage function. It serves the same role as an initial assessment in a clinical setting: gathering enough information about what the person is experiencing to make an informed recommendation about how to proceed. Good clinical matching requires understanding not only the presenting problem but the person's preferences, their history with therapy, their current level of distress, and what they are hoping to get from the session.
-
-The orchestrator draws on a taxonomy of therapeutic approaches — CBT, psychodynamic, humanistic, ACT, DBT, narrative, solution-focused, somatic, and mindfulness-based — and understands the relative indications and contraindications for each, as well as the phase of the therapeutic process (opening, assessment, intervention, closure) that different tools are most suited to.`,
-		howItWorks: `The orchestrator begins by inviting the person to share what brings them to the session and what they are hoping for. It listens for the nature of the presenting difficulty (thought patterns, emotional avoidance, unresolved past experience, interpersonal conflict, loss of meaning, acute distress, and so on), the person's level of current distress, and any preferences they express. Based on this information, it recommends one or more therapeutic tools, explains its reasoning, and invites the person to confirm or redirect. It can also handle situations where the person is uncertain what they need, where they present with multiple difficulties, or where they have previously had unhelpful experiences with certain approaches.`,
-		whenToUse: `["You are not sure which therapeutic approach would suit what you are going through", "You want to describe your situation and have a recommendation made about how to proceed", "You are new to therapy and want help understanding what different approaches do", "You have multiple things going on and want help prioritising", "You have tried specific techniques before and want something different", "You want a brief orientation to the therapeutic work before beginning"]`,
-		useCases: `["A person who is feeling low, stressed, and overwhelmed and does not know where to start", "Someone who has heard of different therapy approaches but doesn't know which one fits their situation", "A person who wants to do meaningful inner work but wants guidance on the best entry point", "Someone returning to therapy after a gap and wanting to orient before diving in"]`,
-		examplePrompts: `["I'm not sure what I need right now. Can you help me figure out which tool to use?", "I've got a lot going on. Help me work out where to start", "What kind of therapy would be best for what I'm dealing with?"]`,
-		notSuitableWhen: null,
-		prompt: null,
-		intensity: null,
-		sessionPhase: null,
-		mcpDescription: 'Routes the session to the most appropriate therapeutic tool. Ask the user: "What brings you here today — what are you most wanting to explore or work on?" Listen carefully to their answer, then call this tool with their presenting problem. Use the recommendation to explain which tool you\'re suggesting and why, then invoke that tool — beginning with the guided intake questions for that tool before calling it.',
-	},
-	{
-		id: 'progress-check-in',
-		name: 'Progress Check-In',
-		schoolId: 'meta',
-		headline: 'Pause and take stock — how far have you come, and what do you need next?',
-		concept: `The Progress Check-In is a structured reflective tool that supports the ongoing monitoring of therapeutic progress, the identification of what is and is not working, and the collaborative adjustment of the therapeutic approach based on feedback. It is grounded in the research tradition of Routine Outcome Monitoring (ROM) and feedback-informed treatment, pioneered by Scott Miller, Barry Duncan, and colleagues under the banner of the Partners for Change Outcome Management System (PCOMS).
-
-The research is compelling: therapists who routinely monitor client progress using structured feedback measures and adjust their approach accordingly achieve substantially better outcomes than those who do not. This is true even for experienced clinicians who believe they are tracking progress well — the research shows that therapist perception of client progress is frequently inaccurate without structured monitoring. The Progress Check-In operationalises this feedback loop in a collaborative, person-centred way.
-
-Beyond outcome monitoring, the check-in draws on the concept of "rupture and repair" from relational and attachment-informed therapies — the understanding that misattunements and mismatches between what the person needs and what the therapeutic process offers are normal and inevitable, and that identifying and addressing them is one of the most powerful drivers of therapeutic change.`,
-		howItWorks: `The check-in invites the person to reflect on several dimensions: how they are feeling overall compared to when they began; what changes, if any, they have noticed in the presenting difficulty; what has felt most useful in the therapeutic process so far; what has felt less useful or has not resonated; and what they are hoping for from the next phase of work. The facilitator receives this feedback openly and non-defensively, acknowledges what is working and what is not, and collaboratively adjusts the approach. The check-in also includes a moment of explicitly acknowledging and validating the work the person has done.`,
-		whenToUse: `["You want to pause and reflect on how your therapeutic work is going", "You have completed a specific technique or tool and want to integrate what happened", "You have been working for a while and want to assess whether the approach is still the right fit", "Something in the session has not felt right and you want to name and address it", "You are feeling uncertain about whether you are making progress", "You want to clarify your goals for the next phase of the work before continuing"]`,
-		useCases: `["A person who has completed several sessions and wants to take stock before deciding whether to continue", "Someone who felt that the last technique didn't quite fit and wants to give feedback before trying something else", "A person who has noticed real changes and wants to acknowledge and consolidate them", "Someone who is feeling discouraged and wants to review the evidence of progress"]`,
-		examplePrompts: `["I'd like to do a progress check-in — how are we doing so far?", "Something about the last exercise didn't quite land for me. Can we check in and adjust?", "I want to take stock of where I am before we continue. Let's do a check-in"]`,
-		notSuitableWhen: null,
-		prompt: null,
-		intensity: null,
-		sessionPhase: null,
-		mcpDescription: 'Runs a structured progress check-in for the current therapy session. BEFORE calling this tool, ask: (1) "How are you feeling right now compared to when we started — what has shifted, even if slightly?" (2) "What felt most helpful in what we\'ve done today?" (3) "What are you still sitting with or working through?" Then call the tool with the session ID and their answers. After presenting the assessment, ask: "Is there anything in that reflection that you\'d want to take forward into the next session?"',
 	},
 	{
 		id: 'inner-child',

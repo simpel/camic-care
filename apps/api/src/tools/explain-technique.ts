@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { getDb } from '@therapy/db'
 import { tools, schools } from '@therapy/db'
+import { explainTechniqueContract } from '@therapy/shared'
 import { registry } from './registry.js'
 
 function buildExplanation(row: typeof tools.$inferSelect, schoolName: string | null): string {
@@ -36,12 +37,23 @@ function buildExplanation(row: typeof tools.$inferSelect, schoolName: string | n
   return sections.join('\n')
 }
 
-registry.registerHandler('explain-technique', async (request) => {
-    const techniqueId = (request.args['techniqueId'] as string | undefined) ?? ''
+registry.registerHandler(
+  explainTechniqueContract.id,
+  async (request) => {
+    const parsed = explainTechniqueContract.schema.safeParse(request.args)
+    if (!parsed.success) {
+      return {
+        toolId: explainTechniqueContract.id,
+        success: false,
+        data: null,
+        error: parsed.error.issues[0]?.message ?? 'Invalid arguments.',
+      }
+    }
+    const { techniqueId } = parsed.data
 
     if (!techniqueId.trim()) {
       return {
-        toolId: 'explain-technique',
+        toolId: explainTechniqueContract.id,
         success: false,
         data: null,
         error: "'techniqueId' is required to explain a technique.",
@@ -83,5 +95,9 @@ registry.registerHandler('explain-technique', async (request) => {
         explanation,
       },
     }
+  },
+  {
+    name: explainTechniqueContract.name,
+    description: explainTechniqueContract.description,
   }
 )

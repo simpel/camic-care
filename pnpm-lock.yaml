@@ -283,6 +283,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.0.0
         version: 1.29.0(zod@4.4.3)
+      '@therapy/shared':
+        specifier: workspace:*
+        version: link:../shared
       zod:
         specifier: ^4.0.0
         version: 4.4.3
@@ -301,6 +304,10 @@ importers:
         version: 5.9.3
 
   packages/shared:
+    dependencies:
+      zod:
+        specifier: ^4.0.0
+        version: 4.4.3
     devDependencies:
       '@therapy/eslint-config':
         specifier: workspace:*
