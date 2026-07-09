@@ -4,6 +4,10 @@ import { seedSchoolsAndCategories } from "./schools-and-categories";
 import { seedTechniques } from "./techniques";
 
 async function main() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Seeding is not allowed in production");
+  }
+
   await seedDevUsers();
   await seedSchoolsAndCategories();
   await seedTechniques();
