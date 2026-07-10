@@ -1,8 +1,305 @@
 import { headers } from "next/headers";
+import Link from "next/link";
+import { BookOpen } from "lucide-react";
+import { prisma } from "@repo/db";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { PageHeader } from "@repo/ui/components/page-header";
+import { Card, CardContent } from "@repo/ui/shadcn/components/ui/card";
 import { auth } from "@/lib/auth";
+import { WordMark } from "@repo/ui/components/word-mark";
+import { UsageChart } from "./usage-chart";
+
+
+const RECENT_COUNT = 5;
+const CHART_DAYS = 30;
+
+const GREETINGS_BY_PERIOD: Record<"night" | "morning" | "afternoon" | "evening", string[]> = {
+	night: [
+		"Hi there, night owl",
+		"Burning the midnight oil?",
+		"Still up? Let's make it count",
+		"Quiet hours, clear mind",
+	],
+	morning: [
+		"Good morning!",
+		"Rise and shine",
+		"Morning! Ready for today?",
+		"Fresh start, good morning",
+	],
+	afternoon: [
+		"Good afternoon!",
+		"Hope your day's going well",
+		"Afternoon check-in",
+		"Halfway through the day",
+	],
+	evening: [
+		"Good evening!",
+		"Winding down?",
+		"Evening! How was today?",
+		"Time to reflect",
+	],
+};
+
+function periodForHour(hour: number): keyof typeof GREETINGS_BY_PERIOD {
+	if (hour < 5) return "night";
+	if (hour < 12) return "morning";
+	if (hour < 17) return "afternoon";
+	if (hour < 22) return "evening";
+	return "night";
+}
+
+function greetingForHour(hour: number): string {
+	const options = GREETINGS_BY_PERIOD[periodForHour(hour)];
+	return options[Math.floor(Math.random() * options.length)]!;
+}
+
+type Trend = "up" | "down" | "steady" | "new";
+
+const TREND_SENTENCES: Record<Trend, string[]> = {
+	up: [
+		"You've been picking this up more lately{school}.",
+		"Busier week than usual{school} — nice momentum.",
+		"You're leaning into this more these days{school}.",
+	],
+	down: [
+		"Things have been quieter lately{school}.",
+		"You've slowed down a bit recently{school}.",
+		"Fewer sessions than before{school} — all good, pick it back up anytime.",
+	],
+	steady: [
+		"You've kept a steady rhythm{school}.",
+		"Consistent as ever{school}.",
+		"Same steady pace{school}.",
+	],
+	new: [
+		"You're just getting started{school}.",
+		"Early days{school} — more will show up here as you go.",
+		"Fresh start{school}.",
+	],
+};
+
+function trendSentence(trend: Trend, favoriteSchool: string | null): string {
+	const options = TREND_SENTENCES[trend];
+	const template = options[Math.floor(Math.random() * options.length)]!;
+	const school = favoriteSchool ? `, mostly around ${favoriteSchool}` : "";
+	return template.replace("{school}", school);
+}
+
+function mostCommon(names: string[]): string | null {
+	if (names.length === 0) return null;
+	const counts = new Map<string, number>();
+	for (const name of names) {
+		counts.set(name, (counts.get(name) ?? 0) + 1);
+	}
+	return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+}
+
+function relativeTime(date: Date): string {
+	const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+	const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+	const divisions: [number, Intl.RelativeTimeFormatUnit][] = [
+		[60, "seconds"],
+		[60, "minutes"],
+		[24, "hours"],
+		[7, "days"],
+		[4.34524, "weeks"],
+		[12, "months"],
+		[Number.POSITIVE_INFINITY, "years"],
+	];
+
+	let duration = seconds;
+	for (const [amount, unit] of divisions) {
+		if (Math.abs(duration) < amount) {
+			return rtf.format(Math.round(duration), unit);
+		}
+		duration /= amount;
+	}
+	return rtf.format(Math.round(duration), "years");
+}
 
 export default async function DashboardPage() {
-  const session = await auth.api.getSession({ headers: await headers() });
+	const session = await auth.api.getSession({ headers: await headers() });
+	const user = session!.user;
 
-  return <p>Signed in as {session?.user.email}</p>;
+	const usages = await prisma.techniqueUsage.findMany({
+		where: { userId: user.id },
+		include: { technique: { include: { category: true, school: true } } },
+		orderBy: { createdAt: "desc" },
+	});
+
+	const uniqueTechniques = new Set(usages.map((u) => u.techniqueId)).size;
+	const favoriteSchool = mostCommon(usages.map((u) => u.technique.school.name));
+	const favoriteCategory = mostCommon(usages.map((u) => u.technique.category.name));
+	const recent = usages.slice(0, RECENT_COUNT);
+
+	const firstName = (user.name || user.email).split(" ")[0];
+	const greeting = greetingForHour(new Date().getHours());
+
+	const now = Date.now();
+	const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+	const recentWeekCount = usages.filter((u) => now - u.createdAt.getTime() < WEEK_MS).length;
+	const priorWeekCount = usages.filter((u) => {
+		const age = now - u.createdAt.getTime();
+		return age >= WEEK_MS && age < 2 * WEEK_MS;
+	}).length;
+
+	let trend: Trend = "new";
+	if (priorWeekCount > 0 || recentWeekCount > 0) {
+		if (priorWeekCount === 0) trend = "up";
+		else if (recentWeekCount > priorWeekCount) trend = "up";
+		else if (recentWeekCount < priorWeekCount) trend = "down";
+		else trend = "steady";
+	}
+
+	const description =
+		usages.length === 0
+			? "Your session history and favorite techniques will show up here once you start using them through Claude."
+			: trendSentence(trend, favoriteSchool);
+
+	const techniqueCountsByDay = new Map<string, Map<string, number>>();
+	for (const usage of usages) {
+		const key = usage.createdAt.toISOString().slice(0, 10);
+		const byTechnique = techniqueCountsByDay.get(key) ?? new Map<string, number>();
+		byTechnique.set(usage.technique.name, (byTechnique.get(usage.technique.name) ?? 0) + 1);
+		techniqueCountsByDay.set(key, byTechnique);
+	}
+	const chartData = Array.from({ length: CHART_DAYS }, (_, i) => {
+		const date = new Date(now - (CHART_DAYS - 1 - i) * 24 * 60 * 60 * 1000);
+		const key = date.toISOString().slice(0, 10);
+		const byTechnique = techniqueCountsByDay.get(key);
+		const techniques = byTechnique
+			? [...byTechnique.entries()].map(([name, count]) => ({ name, count }))
+			: [];
+		const calls = techniques.reduce((sum, t) => sum + t.count, 0);
+		return { date: key, calls, techniques };
+	});
+
+	console.log({ user, usages, uniqueTechniques, favoriteCategory, favoriteSchool, recent })
+
+	return (
+		<div className="flex flex-col">
+
+			<PageHeader>
+				<PageHeader.Breadcrumb>
+					<Breadcrumb>
+						<BreadcrumbList>
+							<BreadcrumbItem>
+								<BreadcrumbLink
+									render={<Link href="/" />}
+									className="text-accent-foreground/70 hover:text-accent-foreground"
+								>
+									Home
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator className="text-accent-foreground/50" />
+
+							<BreadcrumbSeparator className="text-accent-foreground/50" />
+							<BreadcrumbItem>
+								<BreadcrumbPage className="text-accent-foreground">
+									Dashboard
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<WordMark>Therapy</WordMark>
+					</PageHeader.BreadcrumbActions>
+				</PageHeader.Breadcrumb>
+
+				<PageHeader.Body>
+					<PageHeader.Main>
+						<PageHeader.Eyebrow>
+							{greeting}
+						</PageHeader.Eyebrow>
+						<PageHeader.Title>Hi, {firstName}</PageHeader.Title>
+						<PageHeader.Description>
+							{description}
+						</PageHeader.Description>
+
+
+					</PageHeader.Main>
+
+
+				</PageHeader.Body>
+			</PageHeader>
+
+			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+				{usages.length === 0 ? (
+					<section className="flex flex-col items-start gap-4">
+						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
+						<p className="max-w-md text-lg text-muted-foreground text-balance">
+							Techniques are used through Claude &mdash; ask it for help with
+							something and it&rsquo;ll draw from this library. Your activity
+							will show up here.
+						</p>
+						<Button render={<Link href="/techniques" />} nativeButton={false}>
+							<BookOpen /> Browse techniques
+						</Button>
+					</section>
+				) : (
+					<>
+						<section className="flex flex-col gap-6">
+							<h2 className="text-2xl font-semibold">Your activity</h2>
+							<div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+								<div className="flex flex-col gap-1">
+									<span className="text-sm text-muted-foreground">Sessions total</span>
+									<span className="text-3xl font-semibold tabular-nums">
+										{usages.length}
+									</span>
+								</div>
+								<div className="flex flex-col gap-1">
+									<span className="text-sm text-muted-foreground">Frequent school</span>
+									<span className="font-heading text-2xl font-normal">
+										{favoriteSchool ?? "—"}
+									</span>
+								</div>
+								<div className="flex flex-col gap-1">
+									<span className="text-sm text-muted-foreground">Most used category</span>
+									<span className="font-heading text-2xl font-normal">
+										{favoriteCategory ?? "—"}
+									</span>
+								</div>
+							</div>
+
+
+							<UsageChart data={chartData} />
+						</section>
+
+						<section className="flex flex-col gap-6">
+							<h2 className="text-2xl font-semibold">Recent techniques</h2>
+							<div className="flex flex-col gap-5">
+								{recent.map((usage) => (
+									<Link
+										key={usage.id}
+										href={`/techniques/${usage.technique.slug}`}
+										className="group flex items-baseline justify-between gap-4"
+									>
+										<div className="flex flex-col gap-1">
+											<span className="font-heading text-xs font-normal text-muted-foreground">
+												{usage.technique.category.name}
+											</span>
+											<span className="text-base font-medium group-hover:underline">
+												{usage.technique.name}
+											</span>
+										</div>
+										<span className="shrink-0 text-sm text-muted-foreground">
+											{relativeTime(usage.createdAt)}
+										</span>
+									</Link>
+								))}
+							</div>
+						</section>
+					</>
+				)}
+			</div>
+		</div>
+	);
 }

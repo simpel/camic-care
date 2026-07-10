@@ -2,6 +2,7 @@ import "dotenv/config";
 import { seedDevUsers } from "./dev-users";
 import { seedSchoolsAndCategories } from "./schools-and-categories";
 import { seedTechniques } from "./techniques";
+import { seedTechniqueUsage } from "./technique-usage";
 
 async function main() {
   if (process.env.NODE_ENV === "production") {
@@ -11,6 +12,7 @@ async function main() {
   await seedDevUsers();
   await seedSchoolsAndCategories();
   await seedTechniques();
+  await seedTechniqueUsage();
 }
 
 main()

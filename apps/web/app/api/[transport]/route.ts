@@ -1,12 +1,17 @@
 import { NextRequest } from "next/server";
 import { withMcpAuth } from "better-auth/plugins";
-import { mcpHandler } from "@repo/mcp";
+import { mcpHandler, requestContext } from "@repo/mcp";
 import { auth } from "@/lib/auth";
 
 // Real auth path: any app user connects an MCP client (Claude Desktop, etc.)
 // via OAuth — Better Auth's `mcp()` plugin issues per-user access tokens
 // against this same account, discoverable via the /.well-known routes.
-const oAuthGatedHandler = withMcpAuth(auth, (req) => mcpHandler(req));
+// The session's userId is threaded through AsyncLocalStorage so tool
+// handlers (e.g. techniques_get) can attribute usage without a wider
+// signature change to mcp-handler's request/response contract.
+const oAuthGatedHandler = withMcpAuth(auth, (req, session) =>
+  requestContext.run({ userId: session.userId }, () => mcpHandler(req)),
+);
 
 // Dev-only shortcut for tools without an OAuth flow (e.g. MCP Inspector's
 // CLI mode): a shared MCP_API_KEY bearer token. Never enabled in production.

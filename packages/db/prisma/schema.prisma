@@ -1,11 +1,13 @@
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  extensions = [pg_trgm]
 }
 
 model User {
@@ -23,6 +25,7 @@ model User {
   oauthapplications OauthApplication[]
   oauthaccesstokens OauthAccessToken[]
   oauthconsents     OauthConsent[]
+  techniqueUsages   TechniqueUsage[]
 
   isAnonymous Boolean? @default(false)
 
@@ -159,18 +162,65 @@ model Category {
 }
 
 model Technique {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String
-  prompt      String   @db.Text
-  schoolId    String
-  school      School   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  categoryId  String
-  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                String              @id @default(cuid())
+  name              String              @unique
+  slug              String              @unique
+  description       String
+  prompt            String              @db.Text
+  evidenceSource    String?             @db.Text
+  indications       String?             @db.Text
+  contraindications String?             @db.Text
+  triggerExamples   String[]            @default([])
+  tagline           String?
+  benefitSummary    String?             @db.Text
+  bestForSummary    String?             @db.Text
+  safetyNote        String?             @db.Text
+  icon              String?
+  usageCount        Int                 @default(0)
+  schoolId          String
+  school            School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  categoryId        String
+  category          Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variables         TechniqueVariable[]
+  usages            TechniqueUsage[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([schoolId])
   @@index([categoryId])
   @@map("technique")
+}
+
+model TechniqueUsage {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  techniqueId String
+  technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([techniqueId])
+  @@map("technique_usage")
+}
+
+model TechniqueVariable {
+  id          String    @id @default(cuid())
+  techniqueId String
+  technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+  name        String
+  label       String
+  /// "string" | "number" | "select" | "boolean"
+  type        String
+  description String
+  placeholder String?
+  required    Boolean   @default(true)
+  options     String[]  @default([])
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([techniqueId, name])
+  @@index([techniqueId])
+  @@map("technique_variable")
 }

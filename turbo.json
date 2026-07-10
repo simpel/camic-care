@@ -42,6 +42,22 @@
 		"dev": {
 			"cache": false,
 			"persistent": true
+		},
+		"db:generate": {
+			"cache": false
+		},
+		"db:migrate": {
+			"cache": false
+		},
+		"db:deploy": {
+			"cache": false
+		},
+		"db:studio": {
+			"cache": false,
+			"persistent": true
+		},
+		"db:seed": {
+			"cache": false
 		}
 	}
 }

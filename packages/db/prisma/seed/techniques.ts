@@ -26,8 +26,8 @@ type TechniqueSeed = {
   benefitSummary: string;
   bestForSummary: string;
   safetyNote: string;
-  durationMinutes: number;
   icon: string;
+  usageCount: number;
   variables: VariableSeed[];
 };
 
@@ -45,6 +45,7 @@ const TECHNIQUES: TechniqueSeed[] = [
     school: "Cognitive Behavioral Therapy (CBT)",
     category: "Anxiety",
     icon: "brain",
+    usageCount: 389,
     evidenceSource:
       "Beck, A.T. (1979). Cognitive Therapy of Depression. New York: Guilford Press. Beck, J.S. (2011). Cognitive Behavior Therapy: Basics and Beyond (2nd ed.). Guilford Press.",
     indications:
@@ -62,7 +63,6 @@ const TECHNIQUES: TechniqueSeed[] = [
     bestForSummary: "Anxious spirals, catastrophizing, or a thought you know is irrational but can't shake.",
     safetyNote:
       "Not a fit if you're in crisis right now or having thoughts of harming yourself — reach out for immediate support first.",
-    durationMinutes: 10,
     prompt: `You are guiding the user through Cognitive Restructuring, a core CBT technique for examining and reframing a distorted automatic thought. Move through these steps conversationally, one at a time — do not dump all questions at once.
 
 1. Briefly normalize the process: thoughts are not facts, and the goal is to examine this one thought together, not to dismiss the user's feelings.
@@ -108,6 +108,7 @@ Keep your tone warm, curious, and collaborative (Socratic, not lecturing). If at
     school: "Cognitive Behavioral Therapy (CBT)",
     category: "Depression",
     icon: "zap",
+    usageCount: 142,
     evidenceSource:
       "Jacobson, N.S., Martell, C.R., & Dimidjian, S. (2001). Behavioral activation treatment for depression: Returning to contextual roots. Clinical Psychology: Science and Practice, 8(3), 255–270. Dimidjian, S. et al. (2006). Randomized trial comparing behavioral activation, cognitive therapy, and antidepressant medication. Journal of Consulting and Clinical Psychology, 74(4), 658–670.",
     indications:
@@ -125,7 +126,6 @@ Keep your tone warm, curious, and collaborative (Socratic, not lecturing). If at
     bestForSummary: "Low mood, low energy, and days that slip by without doing much of anything.",
     safetyNote:
       "Not a fit during a mental health crisis or if a physical limitation makes the activity unsafe — talk to a clinician instead.",
-    durationMinutes: 10,
     prompt: `You are guiding the user through Behavioral Activation, a CBT technique for depression that works by increasing engagement with valued activities rather than waiting for motivation to appear first.
 
 1. Reflect back their current mood/energy: "{{currentMood}}". Validate that low motivation is a symptom of depression, not a character flaw, and that action can precede motivation ("act your way into feeling," not the reverse).
@@ -170,6 +170,7 @@ Keep steps concrete and small. If the user describes an activity that is unsafe 
     school: "Cognitive Behavioral Therapy (CBT)",
     category: "Anxiety",
     icon: "ladder",
+    usageCount: 63,
     evidenceSource:
       "Wolpe, J. (1958). Psychotherapy by Reciprocal Inhibition. Stanford University Press. Foa, E.B., & Kozak, M.J. (1986). Emotional processing of fear: Exposure to corrective information. Psychological Bulletin, 99(1), 20–35. Craske, M.G. et al. (2014). Maximizing exposure therapy: An inhibitory learning approach. Behaviour Research and Therapy, 58, 10–23.",
     indications:
@@ -187,7 +188,6 @@ Keep steps concrete and small. If the user describes an activity that is unsafe 
     bestForSummary: "A specific situation you keep avoiding even though you know it's not actually dangerous.",
     safetyNote:
       "Not a fit for anything genuinely dangerous, or for unstabilized trauma with severe dissociation — work with a clinician on those.",
-    durationMinutes: 15,
     prompt: `You are guiding the user through building a Graded Exposure Hierarchy, a CBT technique for anxiety that reduces fear through structured, gradual contact with an avoided situation — never by flooding them all at once.
 
 1. Confirm the feared situation: "{{fearedSituation}}" and how they currently avoid it: "{{currentAvoidance}}".
@@ -233,6 +233,7 @@ If the described situation involves real danger, self-harm, or content suggestin
     school: "Relaxation & Somatic Training",
     category: "Stress & Relaxation",
     icon: "muscle",
+    usageCount: 201,
     evidenceSource:
       "Jacobson, E. (1938). Progressive Relaxation. Chicago: University of Chicago Press. Bernstein, D.A., & Borkovec, T.D. (1973). Progressive Relaxation Training: A Manual for the Helping Professions. Research Press.",
     indications: "Generalized anxiety, muscle tension, stress-related somatic symptoms, and insomnia.",
@@ -249,7 +250,6 @@ If the described situation involves real danger, self-harm, or content suggestin
     bestForSummary: "A tight jaw, tense shoulders, or a body that won't wind down at bedtime.",
     safetyNote:
       "Not a fit right after a muscle or joint injury, or with uncontrolled heart conditions — stop right away if anything hurts.",
-    durationMinutes: 10,
     prompt: `You are guiding the user through Progressive Muscle Relaxation (PMR), a somatic technique that reduces physical tension by deliberately tensing and then releasing muscle groups.
 
 1. Set up: invite the user to find a comfortable seated or lying position somewhere they won't be disturbed for about {{sessionLength}}.
@@ -285,6 +285,7 @@ If the user reports pain, dizziness, or a medical condition that makes muscle te
     school: "Relaxation & Somatic Training",
     category: "Stress & Relaxation",
     icon: "wind",
+    usageCount: 417,
     evidenceSource:
       "Clark, D.M. (1986). A cognitive approach to panic. Behaviour Research and Therapy, 24(4), 461–470. Chen, Y.F. et al. (2017). The effectiveness of diaphragmatic breathing relaxation training for reducing anxiety. Perspectives in Psychiatric Care, 53(4), 329–336.",
     indications: "Acute anxiety, panic symptoms, situational stress, and pre-performance nerves.",
@@ -301,7 +302,6 @@ If the user reports pain, dizziness, or a medical condition that makes muscle te
     bestForSummary: "A racing heart, shaky hands, or a panic attack building right now.",
     safetyNote:
       "Not a fit with uncontrolled asthma or COPD without checking with a doctor first — stop if you feel lightheaded.",
-    durationMinutes: 5,
     prompt: `You are guiding the user through Diaphragmatic (belly) Breathing to reduce acute physiological anxiety symptoms. Their current anxiety is rated {{anxietyLevel}}/10{{#if settingContext}}, in the context of: {{settingContext}}{{/if}}.
 
 1. Briefly explain the mechanism: slow belly breathing activates the parasympathetic nervous system and counters the shallow, rapid chest breathing that fuels panic — this is a physiological lever, not just a mental trick.
@@ -337,6 +337,7 @@ If the user reports dizziness, tingling, or worsening symptoms, have them stop, 
     school: "Mindfulness-Based Interventions",
     category: "Trauma & Grounding",
     icon: "focus",
+    usageCount: 482,
     evidenceSource:
       "Widely used sensory grounding technique in trauma-informed care, consistent with DBT distress tolerance grounding skills (Linehan, M.M. (1993, 2014). DBT Skills Training Manual. Guilford Press) and mindfulness-based present-moment awareness practices.",
     indications:
@@ -354,7 +355,6 @@ If the user reports dizziness, tingling, or worsening symptoms, have them stop, 
     bestForSummary: "Feeling spaced out, disconnected, or like you're watching yourself from outside.",
     safetyNote:
       "Not a substitute for trauma therapy — if severe dissociation or safety risk continues after grounding, reach out to a crisis line or clinician.",
-    durationMinutes: 5,
     prompt: `You are guiding the user through the 5-4-3-2-1 Grounding technique to help them reconnect with the present moment. Their current emotional state: "{{currentEmotion}}"{{#if environment}}, currently located: {{environment}}{{/if}}.
 
 1. Speak in a calm, slow, simple manner — grounding works best with short, concrete instructions, not elaborate language.
@@ -394,6 +394,7 @@ If at any point the user indicates they are unsafe, in danger, or having thought
     school: "Cognitive Behavioral Therapy (CBT)",
     category: "Emotion Regulation",
     icon: "pause-circle",
+    usageCount: 256,
     evidenceSource:
       "Popularized within CBT self-help and skills-training resources (e.g. Vivyan, C. (2009). STOPP skill sheet, Get Self Help / NHS IAPT materials), grounded in Beck's cognitive model and DBT-style impulse-control skills (Linehan, M.M., 1993).",
     indications: "Urges to react impulsively, escalating emotional intensity, and heated interpersonal moments.",
@@ -409,7 +410,6 @@ If at any point the user indicates they are unsafe, in danger, or having thought
       "You'll pause for a moment, take one breath, and get a bit of perspective before you send that text or say that thing — so the next 10 minutes don't undo the next 10 years.",
     bestForSummary: "That urge to fire back right now, mid-argument or mid-meltdown.",
     safetyNote: "Not enough on its own if you're at risk of harming yourself or someone else — get crisis support instead.",
-    durationMinutes: 3,
     prompt: `You are guiding the user through the STOPP skill, a brief technique for interrupting an impulsive reaction in the moment. Situation: "{{triggeringSituation}}". Urge/impulse: "{{urgeOrImpulse}}".
 
 Walk through each letter of STOPP conversationally:
@@ -446,6 +446,7 @@ Keep the pace unhurried even though the skill itself is brief — the point is t
     school: "Acceptance & Commitment Therapy (ACT)",
     category: "Emotion Regulation",
     icon: "cloud-off",
+    usageCount: 97,
     evidenceSource:
       "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press.",
     indications:
@@ -462,7 +463,6 @@ Keep the pace unhurried even though the skill itself is brief — the point is t
       "You'll play with a stuck thought — picture it on a leaf floating by, sing it, say it in a silly voice — so it feels lighter and less like the truth, without arguing about whether it's right.",
     bestForSummary: "A thought on repeat that you can't seem to think your way out of.",
     safetyNote: "Not a fit during an acute crisis needing direct safety support rather than an experiential exercise.",
-    durationMinutes: 8,
     prompt: `You are guiding the user through Cognitive Defusion, an ACT technique that changes the user's *relationship* to a thought rather than trying to change or dispute its content. Sticky thought: "{{stickyThought}}". Technique to use: {{defusionTechnique}}.
 
 1. Briefly validate that this thought feels real and sticky — defusion isn't about proving the thought wrong, it's about loosening its grip.
@@ -501,6 +501,7 @@ If the thought content reveals active risk (self-harm, suicidal ideation, harm t
     school: "Dialectical Behavior Therapy (DBT)",
     category: "Distress Tolerance",
     icon: "alert-circle",
+    usageCount: 174,
     evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
     indications:
       "Extreme emotional arousal or crisis-level distress where the person needs to rapidly downregulate physiologically before any problem-solving is possible.",
@@ -517,7 +518,6 @@ If the thought content reveals active risk (self-harm, suicidal ideation, harm t
     bestForSummary: "Emotion so intense you can't think straight, and need it to drop before doing anything else.",
     safetyNote:
       "The cold-water step isn't a fit with heart conditions or a history of eating disorders — skip straight to the breathing steps instead.",
-    durationMinutes: 5,
     prompt: `You are guiding the user through the TIPP skill, a DBT distress tolerance technique for rapidly reducing extreme emotional arousal through the body. Current distress: {{distressLevel}}/10. Medical precautions reported: {{medicalPrecautions}}.
 
 Introduce it as a crisis-survival skill for when emotion feels too intense to think clearly — the goal is to bring the body's arousal down fast, not to solve the underlying problem yet.
@@ -553,6 +553,7 @@ Offer these in order but let the user pick which ones are accessible to them rig
     school: "Compassion-Focused Therapy (CFT)",
     category: "Self-Criticism & Shame",
     icon: "heart",
+    usageCount: 118,
     evidenceSource:
       "Neff, K.D. (2003). Self-compassion: An alternative conceptualization of a healthy attitude toward oneself. Self and Identity, 2(2), 85–101. Neff, K.D., & Germer, C.K. (2013). A pilot study and randomized controlled trial of the Mindful Self-Compassion program. Journal of Clinical Psychology, 69(1), 28–44.",
     indications: "Self-criticism, shame, perceived failure, or personal suffering in the moment.",
@@ -569,7 +570,6 @@ Offer these in order but let the user pick which ones are accessible to them rig
     bestForSummary: "Beating yourself up, feeling like a failure, or a harsh inner voice that won't quit.",
     safetyNote:
       "If self-compassion practices bring up more distress rather than less (common for some trauma survivors), slow down and switch to simple grounding instead.",
-    durationMinutes: 5,
     prompt: `You are guiding the user through a Self-Compassion Break (Kristin Neff's three-component practice: mindfulness, common humanity, self-kindness). Their described suffering: "{{sufferingDescription}}". Preferred inner voice style: {{selfCompassionVoice}}.
 
 1. **Mindfulness — acknowledge the pain.** Invite them to name what they're feeling right now, simply and honestly, e.g. internally saying "This is a moment of suffering" or "This hurts." Don't minimize or rush past this step.
@@ -619,8 +619,8 @@ export async function seedTechniques() {
         benefitSummary: technique.benefitSummary,
         bestForSummary: technique.bestForSummary,
         safetyNote: technique.safetyNote,
-        durationMinutes: technique.durationMinutes,
         icon: technique.icon,
+        usageCount: technique.usageCount,
         schoolId: school.id,
         categoryId: category.id,
       },
@@ -637,8 +637,8 @@ export async function seedTechniques() {
         benefitSummary: technique.benefitSummary,
         bestForSummary: technique.bestForSummary,
         safetyNote: technique.safetyNote,
-        durationMinutes: technique.durationMinutes,
         icon: technique.icon,
+        usageCount: technique.usageCount,
         schoolId: school.id,
         categoryId: category.id,
       },

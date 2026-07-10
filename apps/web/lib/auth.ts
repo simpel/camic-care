@@ -4,6 +4,15 @@ import { anonymous, magicLink, mcp } from "better-auth/plugins";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
 
+// Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
+// signs in as seeded users via the magic-link flow without an inbox to
+// check, so it tags its request and reads the token back out here instead
+// of sending an email.
+export const DEV_MAGIC_LINK_HEADER = "x-dev-user-switch";
+declare global {
+  var __devMagicLinkToken: string | undefined;
+}
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
@@ -32,7 +41,14 @@ export const auth = betterAuth({
   plugins: [
     anonymous(),
     magicLink({
-      sendMagicLink: async ({ email, url }) => {
+      sendMagicLink: async ({ email, token, url }, ctx) => {
+        if (
+          process.env.NODE_ENV !== "production" &&
+          ctx?.headers?.get(DEV_MAGIC_LINK_HEADER)
+        ) {
+          globalThis.__devMagicLinkToken = token;
+          return;
+        }
         const resend = new Resend(process.env.RESEND_API_KEY);
         await resend.emails.send({
           from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",

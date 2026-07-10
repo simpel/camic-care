@@ -1,0 +1,202 @@
+import * as React from "react";
+import { cn } from "@repo/ui/shadcn/lib/utils";
+
+function PageHeader({ className, ...props }: React.ComponentProps<"header">) {
+	return (
+		<header
+			data-slot="page-header"
+			className={cn(
+				"flex flex-col border-b border-accent-foreground/20 bg-accent text-accent-foreground",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+function PageHeaderBreadcrumb({
+	className,
+	children,
+	...props
+}: React.ComponentProps<"div">) {
+	const items = React.Children.toArray(children);
+	const actions = items.filter(
+		(item) => React.isValidElement(item) && item.type === PageHeaderBreadcrumbActions
+	);
+	const rest = items.filter(
+		(item) => !(React.isValidElement(item) && item.type === PageHeaderBreadcrumbActions)
+	);
+
+	return (
+		<div
+			data-slot="page-header-breadcrumb"
+			className={cn(
+				"mx-auto flex w-full max-w-5xl items-stretch justify-between",
+				className
+			)}
+			{...props}
+		>
+			<div className="inline-flex w-fit items-center border-r border-accent-foreground/20 p-6">
+				{rest}
+			</div>
+			{actions}
+		</div>
+	);
+}
+
+function PageHeaderBreadcrumbActions({
+	className,
+	...props
+}: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-breadcrumb-actions"
+			className={cn(
+				"inline-flex h-full w-fit items-center border-l border-accent-foreground/20 p-6",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+function PageHeaderBody({ className, ...props }: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-body"
+			className={className}
+			{...props}
+		>
+			<div className="h-px w-full bg-accent-foreground/20" />
+			<div
+				data-slot="page-header-content"
+				className={cn(
+					"mx-auto grid w-full max-w-5xl grid-cols-1 gap-y-4 has-[[data-slot=page-header-aside]]:sm:grid-cols-2"
+				)}
+			>
+				{props.children}
+			</div>
+		</div>
+	);
+}
+
+function PageHeaderMain({
+	className,
+	children,
+	...props
+}: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-main"
+			className={cn(
+				"relative flex max-w-2xl flex-col items-start gap-y-4 p-6 border-accent-foreground/20 border-r",
+				className
+			)}
+			{...props}
+		>
+			{children}
+
+		</div>
+	);
+}
+
+function PageHeaderAside({
+	className,
+	children,
+	...props
+}: React.ComponentProps<"div">) {
+	if (React.Children.count(children) === 0) {
+		return null;
+	}
+
+	return (
+		<div
+			data-slot="page-header-aside"
+			className={cn(
+				"hidden h-full flex-col justify-center p-6 sm:flex",
+				className
+			)}
+			{...props}
+		>
+			{children}
+		</div>
+	);
+}
+
+function PageHeaderEyebrow({ className, ...props }: React.ComponentProps<"p">) {
+	return (
+		<p
+			data-slot="page-header-eyebrow"
+			className={cn(
+				"font-heading text-lg font-normal text-accent-foreground/80",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+function PageHeaderTitle({ className, ...props }: React.ComponentProps<"h1">) {
+	return (
+		<h1
+			data-slot="page-header-title"
+			className={cn(
+				"text-5xl font-semibold text-balance sm:text-6xl lg:text-7xl",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+function PageHeaderDescription({
+	className,
+	...props
+}: React.ComponentProps<"p">) {
+	return (
+		<p
+			data-slot="page-header-description"
+			className={cn(
+				"max-w-xl text-xl text-accent-foreground/80 text-balance",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+function PageHeaderMeta({ className, ...props }: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-meta"
+			className={cn(
+				"flex items-center border-2 border-accent-foreground/30 bg-accent-foreground/10 text-sm font-medium",
+				className
+			)}
+			{...props}
+		/>
+	);
+}
+
+PageHeader.Breadcrumb = PageHeaderBreadcrumb;
+PageHeader.BreadcrumbActions = PageHeaderBreadcrumbActions;
+PageHeader.Body = PageHeaderBody;
+PageHeader.Main = PageHeaderMain;
+PageHeader.Aside = PageHeaderAside;
+PageHeader.Eyebrow = PageHeaderEyebrow;
+PageHeader.Title = PageHeaderTitle;
+PageHeader.Description = PageHeaderDescription;
+PageHeader.Meta = PageHeaderMeta;
+
+export {
+	PageHeader,
+	PageHeaderBreadcrumb,
+	PageHeaderBreadcrumbActions,
+	PageHeaderBody,
+	PageHeaderMain,
+	PageHeaderAside,
+	PageHeaderEyebrow,
+	PageHeaderTitle,
+	PageHeaderDescription,
+	PageHeaderMeta,
+};

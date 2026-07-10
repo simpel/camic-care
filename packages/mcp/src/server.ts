@@ -1,5 +1,7 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { getTechnique } from "./techniques-get";
+import { searchTechniques } from "./techniques-search";
 
 /**
  * Stateless Streamable HTTP MCP handler.
@@ -25,6 +27,65 @@ export const mcpHandler = createMcpHandler(
       async () => {
         return {
           content: [{ type: "text", text: "pong" }],
+        };
+      },
+    );
+
+    server.registerTool(
+      "techniques_search",
+      {
+        title: "Search techniques",
+        description:
+          "Find therapy techniques by keyword, client situation, category, or school. " +
+          "`query` matches against name, description, and trigger example phrases " +
+          "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
+          "trigger example is phrased differently). Returns a short list — call " +
+          "techniques_get with a slug for the full technique.",
+        inputSchema: {
+          query: z
+            .string()
+            .optional()
+            .describe(
+              "Keyword or client situation to match, e.g. 'rumination after conflict'",
+            ),
+          category: z.string().optional().describe("Filter by category name"),
+          school: z.string().optional().describe("Filter by school name"),
+        },
+      },
+      async ({ query, category, school }) => {
+        const results = await searchTechniques({ query, category, school });
+        return {
+          content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
+        };
+      },
+    );
+
+    server.registerTool(
+      "techniques_get",
+      {
+        title: "Get technique",
+        description:
+          "Fetch the full technique record by slug: prompt template, fillable " +
+          "variables, indications/contraindications, and trigger examples. Call " +
+          "techniques_search first to find the slug.",
+        inputSchema: {
+          slug: z.string().describe("Technique slug, from techniques_search"),
+        },
+      },
+      async ({ slug }) => {
+        const technique = await getTechnique(slug);
+        if (!technique) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: `No technique found for slug "${slug}"` },
+            ],
+          };
+        }
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(technique, null, 2) },
+          ],
         };
       },
     );

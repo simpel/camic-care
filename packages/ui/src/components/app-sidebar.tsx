@@ -1,10 +1,13 @@
 "use client";
 
+import type { ComponentType } from "react";
 import { ChevronsUpDown, LogOut } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -24,12 +27,21 @@ export type AppSidebarUser = {
   role: "user" | "admin";
 };
 
+export type AppSidebarNavItem = {
+  title: string;
+  url: string;
+  icon: ComponentType<{ className?: string }>;
+  isActive?: boolean;
+};
+
 export function AppSidebar({
   user,
   onLogout,
+  navItems = [],
 }: {
   user: AppSidebarUser;
   onLogout: () => void;
+  navItems?: AppSidebarNavItem[];
 }) {
   const initial = user.name.charAt(0).toUpperCase();
 
@@ -38,7 +50,25 @@ export function AppSidebar({
       <SidebarHeader>
         <span className="px-2 text-sm font-semibold">App</span>
       </SidebarHeader>
-      <SidebarContent />
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.map((item) => (
+                <SidebarMenuItem key={item.url}>
+                  <SidebarMenuButton
+                    isActive={item.isActive}
+                    render={<a href={item.url} />}
+                  >
+                    <item.icon className="size-4" />
+                    <span>{item.title}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>

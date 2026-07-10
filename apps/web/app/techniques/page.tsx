@@ -1,0 +1,97 @@
+import { prisma } from "@repo/db";
+import Link from "next/link";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { PageHeader } from "@repo/ui/components/page-header";
+import { WordMark } from "@repo/ui/components/word-mark";
+import { FeaturedTechniqueCard } from "./featured-technique-card";
+import { TechniqueMiniCard } from "./technique-mini-card";
+
+const FEATURED_COUNT = 3;
+
+export default async function TechniquesPage() {
+  const techniques = await prisma.technique.findMany({
+    include: { school: true, category: true },
+    orderBy: { name: "asc" },
+  });
+
+  const featured = [...techniques]
+    .sort((a, b) => b.usageCount - a.usageCount)
+    .slice(0, FEATURED_COUNT);
+  const featuredIds = new Set(featured.map((technique) => technique.id));
+  const rest = techniques.filter((technique) => !featuredIds.has(technique.id));
+
+  return (
+    <div className="flex flex-col">
+      <PageHeader>
+        <PageHeader.Breadcrumb>
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink
+                  render={<Link href="/" />}
+                  className="text-accent-foreground/70 hover:text-accent-foreground"
+                >
+                  Home
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="text-accent-foreground/50" />
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-accent-foreground">
+                  Techniques
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <PageHeader.BreadcrumbActions>
+            <WordMark>Therapy</WordMark>
+          </PageHeader.BreadcrumbActions>
+        </PageHeader.Breadcrumb>
+
+        <PageHeader.Body>
+          <PageHeader.Main>
+            <PageHeader.Title>A technique for every moment</PageHeader.Title>
+            <PageHeader.Description>
+              A library of evidence-based techniques from CBT, ACT, DBT and
+              beyond &mdash; each one guides a real conversation, not just a
+              worksheet.
+            </PageHeader.Description>
+          </PageHeader.Main>
+        </PageHeader.Body>
+      </PageHeader>
+
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+        {featured.length > 0 && (
+          <section className="flex flex-col gap-6">
+            <h2 className="text-2xl font-semibold">Most used</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {featured.map((technique) => (
+                <FeaturedTechniqueCard
+                  key={technique.id}
+                  technique={technique}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {rest.length > 0 && (
+          <section className="flex flex-col gap-6">
+            <h2 className="text-2xl font-semibold">All techniques</h2>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+              {rest.map((technique) => (
+                <TechniqueMiniCard key={technique.id} technique={technique} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
