@@ -12,7 +12,6 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
-import { Card, CardContent } from "@repo/ui/shadcn/components/ui/card";
 import { auth } from "@/lib/auth";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { UsageChart } from "./usage-chart";

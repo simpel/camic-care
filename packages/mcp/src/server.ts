@@ -175,7 +175,16 @@ export const mcpHandler = createMcpHandler(
       },
     );
   },
-  {},
+  {
+    instructions:
+      "At the start of a new conversation, before responding substantively, " +
+      "call recall_conversation_summaries once to check for relevant prior context. " +
+      "If it returns entries, weave the most relevant one in naturally (e.g. 'we " +
+      "discussed X a couple of weeks ago...'). If it's empty, this is a new user or " +
+      "a fresh topic — proceed normally without mentioning it. Call " +
+      "save_conversation_summary near the end of a substantive conversation, or " +
+      "whenever the user asks you to remember or save this session.",
+  },
   {
     basePath: "/api",
     disableSse: true,
