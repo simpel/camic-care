@@ -26,6 +26,7 @@ model User {
   oauthaccesstokens OauthAccessToken[]
   oauthconsents     OauthConsent[]
   techniqueUsages   TechniqueUsage[]
+  mcpToolEvents     McpToolEvent[]
 
   isAnonymous Boolean? @default(false)
 
@@ -223,4 +224,19 @@ model TechniqueVariable {
   @@unique([techniqueId, name])
   @@index([techniqueId])
   @@map("technique_variable")
+}
+
+model McpToolEvent {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toolName      String
+  techniqueSlug String?
+  success       Boolean
+  durationMs    Int
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([toolName])
+  @@map("mcp_tool_event")
 }

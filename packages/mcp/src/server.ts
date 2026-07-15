@@ -2,6 +2,7 @@ import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
+import { withEventLogging } from "./with-event-logging";
 
 /**
  * Stateless Streamable HTTP MCP handler.
@@ -24,11 +25,11 @@ export const mcpHandler = createMcpHandler(
         description: "Placeholder tool that always replies with pong.",
         inputSchema: {},
       },
-      async () => {
+      withEventLogging("ping", async () => {
         return {
           content: [{ type: "text", text: "pong" }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -52,12 +53,12 @@ export const mcpHandler = createMcpHandler(
           school: z.string().optional().describe("Filter by school name"),
         },
       },
-      async ({ query, category, school }) => {
+      withEventLogging("techniques_search", async ({ query, category, school }) => {
         const results = await searchTechniques({ query, category, school });
         return {
           content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -72,22 +73,26 @@ export const mcpHandler = createMcpHandler(
           slug: z.string().describe("Technique slug, from techniques_search"),
         },
       },
-      async ({ slug }) => {
-        const technique = await getTechnique(slug);
-        if (!technique) {
+      withEventLogging(
+        "techniques_get",
+        async ({ slug }) => {
+          const technique = await getTechnique(slug);
+          if (!technique) {
+            return {
+              isError: true,
+              content: [
+                { type: "text", text: `No technique found for slug "${slug}"` },
+              ],
+            };
+          }
           return {
-            isError: true,
             content: [
-              { type: "text", text: `No technique found for slug "${slug}"` },
+              { type: "text", text: JSON.stringify(technique, null, 2) },
             ],
           };
-        }
-        return {
-          content: [
-            { type: "text", text: JSON.stringify(technique, null, 2) },
-          ],
-        };
-      },
+        },
+        ({ slug }) => slug,
+      ),
     );
   },
   {},

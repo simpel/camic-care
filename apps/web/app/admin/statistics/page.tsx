@@ -1,20 +1,41 @@
 import Link from "next/link";
 import { prisma } from "@repo/db";
+import { getMcpToolStats, STATS_WINDOW_DAYS } from "@/lib/mcp-analytics";
+
+function formatDuration(ms: number): string {
+  if (ms <= 0) return "—";
+  const totalSeconds = Math.round(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
+
+function formatPercent(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`;
+}
 
 export default async function AdminStatisticsPage() {
-  const [userCount, techniqueCount, schoolCount, categoryCount, usageCount, mostUsed] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.technique.count(),
-      prisma.school.count(),
-      prisma.category.count(),
-      prisma.techniqueUsage.count(),
-      prisma.technique.findMany({
-        orderBy: { usageCount: "desc" },
-        take: 5,
-        include: { category: true },
-      }),
-    ]);
+  const [
+    userCount,
+    techniqueCount,
+    schoolCount,
+    categoryCount,
+    usageCount,
+    mostUsed,
+    mcpToolStats,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.technique.count(),
+    prisma.school.count(),
+    prisma.category.count(),
+    prisma.techniqueUsage.count(),
+    prisma.technique.findMany({
+      orderBy: { usageCount: "desc" },
+      take: 5,
+      include: { category: true },
+    }),
+    getMcpToolStats(),
+  ]);
 
   const stats = [
     { label: "Users", value: userCount },
@@ -22,6 +43,14 @@ export default async function AdminStatisticsPage() {
     { label: "Schools", value: schoolCount },
     { label: "Categories", value: categoryCount },
     { label: "Sessions logged", value: usageCount },
+  ];
+
+  const toolActivityStats = [
+    { label: "Tool calls", value: mcpToolStats.totalCalls },
+    { label: "Active users", value: mcpToolStats.activeUsers },
+    { label: "Sessions", value: mcpToolStats.sessionCount },
+    { label: "Avg session length", value: formatDuration(mcpToolStats.avgSessionDurationMs) },
+    { label: "Error rate", value: formatPercent(mcpToolStats.errorRate) },
   ];
 
   return (
@@ -59,6 +88,36 @@ export default async function AdminStatisticsPage() {
                 {technique.usageCount} uses
               </span>
             </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-2xl font-semibold">Tool activity</h2>
+          <p className="text-sm text-muted-foreground">
+            Last {STATS_WINDOW_DAYS} days. Sessions are derived from tool-call
+            gaps ({process.env.MCP_SESSION_IDLE_MINUTES ?? "30"} min idle
+            timeout) — a proxy for engaged time, not an exact measurement.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
+          {toolActivityStats.map((stat) => (
+            <div key={stat.label} className="flex flex-col gap-1">
+              <span className="text-3xl font-semibold tabular-nums">{stat.value}</span>
+              <span className="text-sm text-muted-foreground">{stat.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-5">
+          {mcpToolStats.callsByTool.map((tool) => (
+            <div key={tool.toolName} className="flex items-baseline justify-between gap-4">
+              <span className="text-base font-medium">{tool.toolName}</span>
+              <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                {tool.count} calls
+              </span>
+            </div>
           ))}
         </div>
       </section>
