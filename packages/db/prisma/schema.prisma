@@ -22,10 +22,11 @@ model User {
   sessions      Session[]
   accounts      Account[]
 
-  oauthapplications OauthApplication[]
-  oauthaccesstokens OauthAccessToken[]
-  oauthconsents     OauthConsent[]
-  techniqueUsages   TechniqueUsage[]
+  oauthapplications     OauthApplication[]
+  oauthaccesstokens     OauthAccessToken[]
+  oauthconsents         OauthConsent[]
+  techniqueUsages       TechniqueUsage[]
+  conversationSummaries ConversationSummary[]
 
   isAnonymous Boolean? @default(false)
 
@@ -202,6 +203,18 @@ model TechniqueUsage {
   @@index([userId])
   @@index([techniqueId])
   @@map("technique_usage")
+}
+
+model ConversationSummary {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  summary   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("conversation_summary")
 }
 
 model TechniqueVariable {
