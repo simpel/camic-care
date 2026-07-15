@@ -1,5 +1,11 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import {
+  DEFAULT_SUMMARY_LIMIT,
+  MAX_SUMMARY_LIMIT,
+  listConversationSummaries,
+} from "./conversation-summary-list";
+import { saveConversationSummary } from "./conversation-summary-save";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
 
@@ -89,8 +95,96 @@ export const mcpHandler = createMcpHandler(
         };
       },
     );
+
+    server.registerTool(
+      "recall_conversation_summaries",
+      {
+        title: "Recall past conversation summaries",
+        description:
+          "Fetch summaries of this user's past conversations, most recent first, so " +
+          "you can pick up the thread instead of starting cold, e.g. 'We discussed X " +
+          "a couple of weeks ago, and your thoughts were focused on Y.' Call this near " +
+          "the start of a new conversation, especially before the user has said much, " +
+          "or whenever they refer back to something from before. Returns each entry's " +
+          "title, summary, and when it was saved. An empty result means there's no " +
+          "prior history yet, which is normal for a new user.",
+        inputSchema: {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_SUMMARY_LIMIT)
+            .optional()
+            .describe(
+              `Max number of summaries to return, most recent first (default ${DEFAULT_SUMMARY_LIMIT})`,
+            ),
+        },
+      },
+      async ({ limit }) => {
+        const summaries = await listConversationSummaries(limit);
+        if (summaries === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(summaries, null, 2) }],
+        };
+      },
+    );
+
+    server.registerTool(
+      "save_conversation_summary",
+      {
+        title: "Save conversation summary",
+        description:
+          "Persist a summary of the current conversation so a future thread can " +
+          "recall it via recall_conversation_summaries. Call this when the user asks " +
+          "you to save, remember, or summarize this session, or proactively near the " +
+          "end of a substantive conversation so the next thread can pick up where " +
+          "this one left off. Write `summary` as a few sentences in third person, " +
+          "past tense, capturing what was discussed and where the user's thinking " +
+          "ended up (e.g. 'Discussed rumination after a conflict with a coworker and " +
+          "worked through the mistake-replay technique; by the end the focus had " +
+          "shifted toward setting boundaries directly.'). `title` is a short label " +
+          "(under ~8 words) for the thread.",
+        inputSchema: {
+          title: z.string().min(1).describe("Short label for this conversation"),
+          summary: z
+            .string()
+            .min(1)
+            .describe("A few sentences summarizing what was discussed"),
+        },
+      },
+      async ({ title, summary }) => {
+        const saved = await saveConversationSummary({ title, summary });
+        if (saved === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      },
+    );
   },
-  {},
+  {
+    instructions:
+      "At the start of a new conversation, before responding substantively, " +
+      "call recall_conversation_summaries once to check for relevant prior context. " +
+      "If it returns entries, weave the most relevant one in naturally (e.g. 'we " +
+      "discussed X a couple of weeks ago...'). If it's empty, this is a new user or " +
+      "a fresh topic — proceed normally without mentioning it. Call " +
+      "save_conversation_summary near the end of a substantive conversation, or " +
+      "whenever the user asks you to remember or save this session.",
+  },
   {
     basePath: "/api",
     disableSse: true,
