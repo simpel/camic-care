@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { prisma } from "@repo/db";
@@ -13,6 +14,7 @@ import {
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { auth } from "@/lib/auth";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { UsageChart } from "./usage-chart";
 
@@ -125,8 +127,12 @@ function relativeTime(date: Date): string {
 }
 
 export default async function DashboardPage() {
-	const session = await auth.api.getSession({ headers: await headers() });
-	const user = session!.user;
+	const h = await headers();
+	const session = await auth.api.getSession({ headers: h });
+	if (!session) {
+		redirect(signInUrl(h.get(PATHNAME_HEADER)));
+	}
+	const user = session.user;
 
 	const usages = await prisma.techniqueUsage.findMany({
 		where: { userId: user.id },
@@ -134,7 +140,6 @@ export default async function DashboardPage() {
 		orderBy: { createdAt: "desc" },
 	});
 
-	const uniqueTechniques = new Set(usages.map((u) => u.techniqueId)).size;
 	const favoriteSchool = mostCommon(usages.map((u) => u.technique.school.name));
 	const favoriteCategory = mostCommon(usages.map((u) => u.technique.category.name));
 	const recent = usages.slice(0, RECENT_COUNT);
@@ -180,8 +185,6 @@ export default async function DashboardPage() {
 		const calls = techniques.reduce((sum, t) => sum + t.count, 0);
 		return { date: key, calls, techniques };
 	});
-
-	console.log({ user, usages, uniqueTechniques, favoriteCategory, favoriteSchool, recent })
 
 	return (
 		<div className="flex flex-col">
