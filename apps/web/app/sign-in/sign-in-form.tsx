@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -12,7 +12,6 @@ import { authClient } from "@/lib/auth-client";
 type Pending = "magic-link" | "google" | "guest" | null;
 
 export function SignInForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -63,7 +62,12 @@ export function SignInForm() {
       toast.error(error.message ?? "Couldn't continue as guest. Try again.");
       return;
     }
-    router.push(callbackURL);
+    // A real browser navigation, not router.push: when resuming an MCP
+    // OAuth flow, callbackURL points at /api/auth/mcp/authorize, a backend
+    // endpoint that issues its own HTTP redirects — Next's client router
+    // only knows how to soft-navigate to app routes and silently no-ops on
+    // this URL instead.
+    window.location.href = callbackURL;
   }
 
   return (
