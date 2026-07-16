@@ -55,6 +55,10 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          prisma.conversationSummary.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
         ]);
       },
     }),

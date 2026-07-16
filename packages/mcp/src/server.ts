@@ -22,22 +22,6 @@ import { withEventLogging } from "./with-event-logging";
  */
 export const mcpHandler = createMcpHandler(
   (server) => {
-    // TODO: register real tools here. This is a placeholder to prove the
-    // stateless Streamable HTTP wiring works end to end.
-    server.registerTool(
-      "ping",
-      {
-        title: "Ping",
-        description: "Placeholder tool that always replies with pong.",
-        inputSchema: {},
-      },
-      withEventLogging("ping", async () => {
-        return {
-          content: [{ type: "text", text: "pong" }],
-        };
-      }),
-    );
-
     server.registerTool(
       "techniques_search",
       {
