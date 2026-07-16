@@ -28,10 +28,20 @@ export const auth = betterAuth({
       },
     },
   },
-  // MCP Inspector's UI (localhost:6274) needs to be trusted so its
-  // credentialed requests during the OAuth flow aren't CORS-blocked.
-  trustedOrigins:
-    process.env.NODE_ENV !== "production" ? ["http://localhost:6274"] : undefined,
+  // Origins Better Auth accepts credentialed requests from (CSRF check
+  // compares the request Origin against baseURL + these).
+  //   - AUTH_TRUSTED_ORIGINS — comma-separated extras (see .env.example); in
+  //     local dev set it to the MCP Inspector UI origin (http://localhost:6274)
+  //     so its OAuth flow isn't rejected.
+  //   - VERCEL_URL — the current deployment's own domain. On preview/branch
+  //     deploys the browser origin is the *.vercel.app URL, not the apex
+  //     BETTER_AUTH_URL, so same-origin auth calls would otherwise fail CSRF.
+  trustedOrigins: [
+    ...(process.env.AUTH_TRUSTED_ORIGINS?.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean) ?? []),
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ],
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID as string,

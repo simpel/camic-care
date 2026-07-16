@@ -38,35 +38,60 @@ export function SignInForm() {
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
     setPending("magic-link");
-    const { error } = await authClient.signIn.magicLink({
-      email,
-      callbackURL,
-    });
-    setPending(null);
-    if (error) {
-      toast.error(error.message ?? "Couldn't send the link. Try again.");
-      return;
+    try {
+      const { error } = await authClient.signIn.magicLink({
+        email,
+        callbackURL,
+      });
+      setPending(null);
+      if (error) {
+        console.error("[sign-in] magic-link error", error);
+        toast.error(error.message ?? "Couldn't send the link. Try again.");
+        return;
+      }
+      setSent(true);
+    } catch (err) {
+      // Network-level failure (e.g. a cross-origin/CORS block) rejects rather
+      // than returning { error } — catch it so it isn't an unhandled rejection.
+      setPending(null);
+      console.error("[sign-in] magic-link fetch failed", err);
+      toast.error("Couldn't reach the server. Try again.");
     }
-    setSent(true);
   }
 
   async function handleGoogle() {
     setPending("google");
-    const { error } = await authClient.signIn.social({
-      provider: "google",
-      callbackURL,
-    });
-    if (error) {
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL,
+      });
+      if (error) {
+        setPending(null);
+        console.error("[sign-in] google error", error);
+        toast.error(error.message ?? "Couldn't continue with Google. Try again.");
+      }
+    } catch (err) {
       setPending(null);
-      toast.error(error.message ?? "Couldn't continue with Google. Try again.");
+      console.error("[sign-in] google fetch failed", err);
+      toast.error("Couldn't reach the server. Try again.");
     }
   }
 
   async function handleGuest() {
     setPending("guest");
-    const { error } = await authClient.signIn.anonymous();
+    let error;
+    try {
+      ({ error } = await authClient.signIn.anonymous());
+    } catch (err) {
+      setPending(null);
+      console.error("[sign-in] guest fetch failed", err);
+      toast.error("Couldn't reach the server. Try again.");
+      return;
+    }
     setPending(null);
     if (error) {
+      console.error("[sign-in] guest error", error);
       toast.error(error.message ?? "Couldn't continue as guest. Try again.");
       return;
     }
