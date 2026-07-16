@@ -39,7 +39,25 @@ export const auth = betterAuth({
     },
   },
   plugins: [
-    anonymous(),
+    anonymous({
+      // Better Auth hard-deletes the anonymous User row (cascading to all
+      // its data) once the guest signs in for real — the identified user
+      // gets a different id. Reassign tracked history to the new id here,
+      // before that delete happens, or it's silently lost on conversion.
+      onLinkAccount: async ({ anonymousUser, newUser }) => {
+        if (anonymousUser.user.id === newUser.user.id) return;
+        await prisma.$transaction([
+          prisma.techniqueUsage.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          prisma.mcpToolEvent.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+        ]);
+      },
+    }),
     magicLink({
       sendMagicLink: async ({ email, token, url }, ctx) => {
         if (

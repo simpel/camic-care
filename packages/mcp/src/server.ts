@@ -8,6 +8,7 @@ import {
 import { saveConversationSummary } from "./conversation-summary-save";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
+import { withEventLogging } from "./with-event-logging";
 
 /**
  * Stateless Streamable HTTP MCP handler.
@@ -30,11 +31,11 @@ export const mcpHandler = createMcpHandler(
         description: "Placeholder tool that always replies with pong.",
         inputSchema: {},
       },
-      async () => {
+      withEventLogging("ping", async () => {
         return {
           content: [{ type: "text", text: "pong" }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -58,12 +59,12 @@ export const mcpHandler = createMcpHandler(
           school: z.string().optional().describe("Filter by school name"),
         },
       },
-      async ({ query, category, school }) => {
+      withEventLogging("techniques_search", async ({ query, category, school }) => {
         const results = await searchTechniques({ query, category, school });
         return {
           content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -78,22 +79,26 @@ export const mcpHandler = createMcpHandler(
           slug: z.string().describe("Technique slug, from techniques_search"),
         },
       },
-      async ({ slug }) => {
-        const technique = await getTechnique(slug);
-        if (!technique) {
+      withEventLogging(
+        "techniques_get",
+        async ({ slug }) => {
+          const technique = await getTechnique(slug);
+          if (!technique) {
+            return {
+              isError: true,
+              content: [
+                { type: "text", text: `No technique found for slug "${slug}"` },
+              ],
+            };
+          }
           return {
-            isError: true,
             content: [
-              { type: "text", text: `No technique found for slug "${slug}"` },
+              { type: "text", text: JSON.stringify(technique, null, 2) },
             ],
           };
-        }
-        return {
-          content: [
-            { type: "text", text: JSON.stringify(technique, null, 2) },
-          ],
-        };
-      },
+        },
+        ({ slug }) => slug,
+      ),
     );
 
     server.registerTool(
@@ -120,7 +125,7 @@ export const mcpHandler = createMcpHandler(
             ),
         },
       },
-      async ({ limit }) => {
+      withEventLogging("recall_conversation_summaries", async ({ limit }) => {
         const summaries = await listConversationSummaries(limit);
         if (summaries === null) {
           return {
@@ -133,7 +138,7 @@ export const mcpHandler = createMcpHandler(
         return {
           content: [{ type: "text", text: JSON.stringify(summaries, null, 2) }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -159,7 +164,7 @@ export const mcpHandler = createMcpHandler(
             .describe("A few sentences summarizing what was discussed"),
         },
       },
-      async ({ title, summary }) => {
+      withEventLogging("save_conversation_summary", async ({ title, summary }) => {
         const saved = await saveConversationSummary({ title, summary });
         if (saved === null) {
           return {
@@ -172,7 +177,7 @@ export const mcpHandler = createMcpHandler(
         return {
           content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
         };
-      },
+      }),
     );
   },
   {
