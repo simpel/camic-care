@@ -23,9 +23,14 @@ export function SignInForm() {
   // "Connect"), the query string is the /api/auth/mcp/authorize request
   // Better Auth redirected here with. After signing in we must resume that
   // request there instead of going to /dashboard, or the OAuth flow never
-  // gets its authorization code back to the client.
-  const query = searchParams.toString();
-  const callbackURL = query ? `/api/auth/mcp/authorize?${query}` : "/dashboard";
+  // gets its authorization code back to the client. Gate on the actual
+  // OAuth markers, not just any query, so stray params (utm_*, ref, …)
+  // don't shove a normal sign-in into the authorize endpoint.
+  const isOAuthFlow =
+    searchParams.has("client_id") && searchParams.get("response_type") === "code";
+  const callbackURL = isOAuthFlow
+    ? `/api/auth/mcp/authorize?${searchParams.toString()}`
+    : "/dashboard";
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
