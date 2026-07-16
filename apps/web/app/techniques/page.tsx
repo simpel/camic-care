@@ -50,7 +50,9 @@ export default async function TechniquesPage() {
             </BreadcrumbList>
           </Breadcrumb>
           <PageHeader.BreadcrumbActions>
-            <WordMark>Therapy</WordMark>
+            <PageHeader.BreadcrumbAction>
+              <WordMark>Therapy</WordMark>
+            </PageHeader.BreadcrumbAction>
           </PageHeader.BreadcrumbActions>
         </PageHeader.Breadcrumb>
 

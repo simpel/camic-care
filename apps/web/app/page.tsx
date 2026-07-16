@@ -65,7 +65,9 @@ export default async function Home() {
 						<LogIn /> Log in
 					</Button>
 					<PageHeader.BreadcrumbActions>
-						<WordMark>Therapy</WordMark>
+						<PageHeader.BreadcrumbAction>
+							<WordMark>Therapy</WordMark>
+						</PageHeader.BreadcrumbAction>
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

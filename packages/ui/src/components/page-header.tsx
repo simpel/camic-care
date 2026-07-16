@@ -51,8 +51,24 @@ function PageHeaderBreadcrumbActions({
 	return (
 		<div
 			data-slot="page-header-breadcrumb-actions"
+			className={cn("inline-flex h-full w-fit items-stretch", className)}
+			{...props}
+		/>
+	);
+}
+
+// A single bordered cell inside BreadcrumbActions. Each cell carries its own
+// left border, so laying two side by side (e.g. a logout action next to the
+// word mark) renders the same divider style used elsewhere in the header.
+function PageHeaderBreadcrumbAction({
+	className,
+	...props
+}: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-breadcrumb-action"
 			className={cn(
-				"inline-flex h-full w-fit items-center border-l border-accent-foreground/20 p-6",
+				"inline-flex h-full items-center border-l border-accent-foreground/20 p-6",
 				className
 			)}
 			{...props}
@@ -180,6 +196,7 @@ function PageHeaderMeta({ className, ...props }: React.ComponentProps<"div">) {
 
 PageHeader.Breadcrumb = PageHeaderBreadcrumb;
 PageHeader.BreadcrumbActions = PageHeaderBreadcrumbActions;
+PageHeader.BreadcrumbAction = PageHeaderBreadcrumbAction;
 PageHeader.Body = PageHeaderBody;
 PageHeader.Main = PageHeaderMain;
 PageHeader.Aside = PageHeaderAside;
@@ -192,6 +209,7 @@ export {
 	PageHeader,
 	PageHeaderBreadcrumb,
 	PageHeaderBreadcrumbActions,
+	PageHeaderBreadcrumbAction,
 	PageHeaderBody,
 	PageHeaderMain,
 	PageHeaderAside,

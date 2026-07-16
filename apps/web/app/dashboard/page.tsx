@@ -17,6 +17,7 @@ import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { UsageChart } from "./usage-chart";
+import { LogoutButton } from "./logout-button";
 
 
 const RECENT_COUNT = 5;
@@ -212,7 +213,12 @@ export default async function DashboardPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<WordMark>Therapy</WordMark>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<LogoutButton />
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction>
+							<WordMark>Therapy</WordMark>
+						</PageHeader.BreadcrumbAction>
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
