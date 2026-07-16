@@ -16,14 +16,23 @@ const oAuthGatedHandler = withMcpAuth(auth, (req, session) =>
 // Dev-only shortcut for tools without an OAuth flow (e.g. MCP Inspector's
 // CLI mode): a shared MCP_API_KEY bearer token. Never enabled in production.
 async function handler(req: NextRequest) {
+  const { pathname } = new URL(req.url);
+  const hasAuth = Boolean(req.headers.get("authorization"));
+  const start = Date.now();
+  console.log(`[mcp] ${req.method} ${pathname} auth-header=${hasAuth}`);
+
   if (process.env.NODE_ENV !== "production" && process.env.MCP_API_KEY) {
     const apiKey = req.headers.get("authorization")?.replace(/^Bearer /, "");
     if (apiKey === process.env.MCP_API_KEY) {
-      return mcpHandler(req);
+      const res = await mcpHandler(req);
+      console.log(`[mcp] ${req.method} ${pathname} (api-key) -> ${res.status} (${Date.now() - start}ms)`);
+      return res;
     }
   }
 
-  return oAuthGatedHandler(req);
+  const res = await oAuthGatedHandler(req);
+  console.log(`[mcp] ${req.method} ${pathname} (oauth) -> ${res.status} (${Date.now() - start}ms)`);
+  return res;
 }
 
 export { handler as GET, handler as POST, handler as DELETE };
