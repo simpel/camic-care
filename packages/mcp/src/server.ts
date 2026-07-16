@@ -125,7 +125,7 @@ export const mcpHandler = createMcpHandler(
             ),
         },
       },
-      async ({ limit }) => {
+      withEventLogging("recall_conversation_summaries", async ({ limit }) => {
         const summaries = await listConversationSummaries(limit);
         if (summaries === null) {
           return {
@@ -138,7 +138,7 @@ export const mcpHandler = createMcpHandler(
         return {
           content: [{ type: "text", text: JSON.stringify(summaries, null, 2) }],
         };
-      },
+      }),
     );
 
     server.registerTool(
@@ -164,7 +164,7 @@ export const mcpHandler = createMcpHandler(
             .describe("A few sentences summarizing what was discussed"),
         },
       },
-      async ({ title, summary }) => {
+      withEventLogging("save_conversation_summary", async ({ title, summary }) => {
         const saved = await saveConversationSummary({ title, summary });
         if (saved === null) {
           return {
@@ -177,7 +177,7 @@ export const mcpHandler = createMcpHandler(
         return {
           content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
         };
-      },
+      }),
     );
   },
   {
