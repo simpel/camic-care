@@ -56,6 +56,11 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_with_pooler }}
           DIRECT_URL: ${{ steps.create_neon_branch.outputs.db_url }}
+      - name: Seed Database
+        run: pnpm --filter @repo/db db:seed
+        env:
+          DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_with_pooler }}
+          DIRECT_URL: ${{ steps.create_neon_branch.outputs.db_url }}
 
   delete_neon_branch:
     name: Delete Neon Branch
