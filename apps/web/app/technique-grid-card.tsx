@@ -19,7 +19,7 @@ export function TechniqueGridCard({
 		<Link
 			href={`/techniques/${technique.slug}`}
 			className={cn(
-				"group flex h-full flex-col justify-between gap-2 overflow-hidden border-r border-b border-border p-5",
+				"group flex h-full flex-col justify-between gap-2 overflow-hidden border-r border-b border-foreground/20 p-5",
 				size === "large" && styles.large,
 				size === "wide" && styles.wide
 			)}

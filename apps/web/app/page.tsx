@@ -81,9 +81,9 @@ export default async function Home() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
 				<section className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-foreground/20">
-					<div className="flex flex-col gap-4 sm:pr-8">
+					<div className="flex flex-col gap-4 sm:py-12 sm:pr-12">
 						<div className="flex flex-col gap-2">
 							<span className="font-heading text-sm font-normal text-muted-foreground">
 								01
@@ -96,7 +96,7 @@ export default async function Home() {
 						<McpUrlCopy url={mcpUrl} />
 					</div>
 
-					<div className="flex flex-col gap-4 sm:pl-8">
+					<div className="flex flex-col gap-4 sm:py-12 sm:pl-12">
 						<div className="flex flex-col gap-2">
 							<span className="font-heading text-sm font-normal text-muted-foreground">
 								02
@@ -110,10 +110,10 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+				<section className="-mx-4 mt-8 grid grid-cols-1 gap-8 border-t border-b border-foreground/20 px-4 py-12 sm:mx-0 sm:mt-0 sm:grid-cols-3 sm:gap-12 sm:border sm:px-12 sm:py-12">
 					{FEATURES.map((feature) => (
-						<div key={feature.title} className="flex flex-col gap-3">
-							<h2 className="text-lg font-semibold">{feature.title}</h2>
+						<div key={feature.title} className="flex flex-col gap-1">
+							<h3 className="text-sm font-medium">{feature.title}</h3>
 							<p className="text-sm text-muted-foreground text-balance">
 								{feature.description}
 							</p>
@@ -122,9 +122,13 @@ export default async function Home() {
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="flex flex-col gap-6">
-						<h2 className="text-2xl font-semibold">A technique for every moment</h2>
-						<div className={styles.wrap}>
+					<section className="flex flex-col">
+						<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
+							<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
+								A technique for every moment
+							</h2>
+						</div>
+						<div className={`${styles.wrap} -mx-4 sm:mx-0`}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
 									<TechniqueGridCard
@@ -137,6 +141,13 @@ export default async function Home() {
 						</div>
 					</section>
 				)}
+
+				<footer className="relative left-1/2 w-screen -translate-x-1/2 border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
+					Made with ♥ by{" "}
+					<a href="mailto:me@joelsanden.se" className="underline">
+						Joel Sandén
+					</a>
+				</footer>
 			</div>
 		</div>
 	);
