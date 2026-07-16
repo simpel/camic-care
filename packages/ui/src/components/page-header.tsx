@@ -6,7 +6,7 @@ function PageHeader({ className, ...props }: React.ComponentProps<"header">) {
 		<header
 			data-slot="page-header"
 			className={cn(
-				"flex flex-col border-b border-accent-foreground/20 bg-accent text-accent-foreground",
+				"flex flex-col border-accent-foreground/20 bg-accent text-accent-foreground",
 				className
 			)}
 			{...props}
