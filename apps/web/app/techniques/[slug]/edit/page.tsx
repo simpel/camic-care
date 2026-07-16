@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { TechniqueEditForm } from "./technique-edit-form";
 
 export default async function TechniqueEditPage({
@@ -11,9 +12,10 @@ export default async function TechniqueEditPage({
 }) {
   const { slug } = await params;
 
-  const session = await auth.api.getSession({ headers: await headers() });
+  const h = await headers();
+  const session = await auth.api.getSession({ headers: h });
   if (!session) {
-    redirect("/sign-in");
+    redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }
   if (session.user.role !== "admin") {
     notFound();

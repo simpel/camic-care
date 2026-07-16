@@ -8,6 +8,7 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Label } from "@repo/ui/shadcn/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { safeRedirectPath } from "@/lib/redirect";
 
 type Pending = "magic-link" | "google" | "guest" | null;
 
@@ -19,18 +20,20 @@ export function SignInForm() {
 
   const anyPending = pending !== null;
 
-  // If we were sent here mid MCP OAuth flow (e.g. from claude.ai's
-  // "Connect"), the query string is the /api/auth/mcp/authorize request
-  // Better Auth redirected here with. After signing in we must resume that
-  // request there instead of going to /dashboard, or the OAuth flow never
-  // gets its authorization code back to the client. Gate on the actual
-  // OAuth markers, not just any query, so stray params (utm_*, ref, …)
-  // don't shove a normal sign-in into the authorize endpoint.
+  // Where to send the user after a successful sign-in, in priority order:
+  //   1. Mid MCP OAuth flow (e.g. claude.ai's "Connect") — the query string
+  //      is the /api/auth/mcp/authorize request Better Auth bounced here
+  //      with; resume it so the OAuth code gets back to the client. Gate on
+  //      the real OAuth markers so stray params (utm_*, ref, …) don't shove
+  //      a normal sign-in into the authorize endpoint.
+  //   2. A `redirect` param — set by an authed page that bounced an
+  //      unauthenticated visitor here; return them to where they were going.
+  //   3. Otherwise the dashboard.
   const isOAuthFlow =
     searchParams.has("client_id") && searchParams.get("response_type") === "code";
   const callbackURL = isOAuthFlow
     ? `/api/auth/mcp/authorize?${searchParams.toString()}`
-    : "/dashboard";
+    : (safeRedirectPath(searchParams.get("redirect")) ?? "/dashboard");
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
@@ -67,11 +70,12 @@ export function SignInForm() {
       toast.error(error.message ?? "Couldn't continue as guest. Try again.");
       return;
     }
-    // A real browser navigation, not router.push: when resuming an MCP
+    // A real browser navigation, not router.push. When resuming an MCP
     // OAuth flow, callbackURL points at /api/auth/mcp/authorize, a backend
     // endpoint that issues its own HTTP redirects — Next's client router
-    // only knows how to soft-navigate to app routes and silently no-ops on
-    // this URL instead.
+    // only soft-navigates app routes and silently no-ops on this URL. A full
+    // load also guarantees the fresh session cookie is picked up server-side
+    // for the redirect-param case.
     window.location.href = callbackURL;
   }
 
