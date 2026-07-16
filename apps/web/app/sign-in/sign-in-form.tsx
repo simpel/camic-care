@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -13,6 +13,7 @@ import { safeRedirectPath } from "@/lib/redirect";
 type Pending = "magic-link" | "google" | "guest" | null;
 
 export function SignInForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -95,13 +96,19 @@ export function SignInForm() {
       toast.error(error.message ?? "Couldn't continue as guest. Try again.");
       return;
     }
-    // A real browser navigation, not router.push. When resuming an MCP
-    // OAuth flow, callbackURL points at /api/auth/mcp/authorize, a backend
-    // endpoint that issues its own HTTP redirects — Next's client router
-    // only soft-navigates app routes and silently no-ops on this URL. A full
-    // load also guarantees the fresh session cookie is picked up server-side
-    // for the redirect-param case.
-    window.location.href = callbackURL;
+    if (callbackURL.startsWith("/api/")) {
+      // Resuming an MCP OAuth flow: callbackURL points at
+      // /api/auth/mcp/authorize, a backend endpoint that issues its own HTTP
+      // redirects. Next's client router only soft-navigates app routes and
+      // no-ops here, so this needs a real browser navigation.
+      window.location.href = callbackURL;
+    } else {
+      // Normal in-app destination (/dashboard, redirect param): a soft SPA
+      // navigation is smoother than a full page reload. refresh() re-runs the
+      // server components so they pick up the just-created session.
+      router.push(callbackURL);
+      router.refresh();
+    }
   }
 
   return (
