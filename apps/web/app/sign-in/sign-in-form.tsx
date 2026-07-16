@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -13,18 +13,27 @@ type Pending = "magic-link" | "google" | "guest" | null;
 
 export function SignInForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
 
   const anyPending = pending !== null;
 
+  // If we were sent here mid MCP OAuth flow (e.g. from claude.ai's
+  // "Connect"), the query string is the /api/auth/mcp/authorize request
+  // Better Auth redirected here with. After signing in we must resume that
+  // request there instead of going to /dashboard, or the OAuth flow never
+  // gets its authorization code back to the client.
+  const query = searchParams.toString();
+  const callbackURL = query ? `/api/auth/mcp/authorize?${query}` : "/dashboard";
+
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
     setPending("magic-link");
     const { error } = await authClient.signIn.magicLink({
       email,
-      callbackURL: "/dashboard",
+      callbackURL,
     });
     setPending(null);
     if (error) {
@@ -38,7 +47,7 @@ export function SignInForm() {
     setPending("google");
     const { error } = await authClient.signIn.social({
       provider: "google",
-      callbackURL: "/dashboard",
+      callbackURL,
     });
     if (error) {
       setPending(null);
@@ -54,7 +63,7 @@ export function SignInForm() {
       toast.error(error.message ?? "Couldn't continue as guest. Try again.");
       return;
     }
-    router.push("/dashboard");
+    router.push(callbackURL);
   }
 
   return (
