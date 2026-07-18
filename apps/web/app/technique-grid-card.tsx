@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Category, School, Technique } from "@repo/db";
+import { WordMark } from "@repo/ui/components/word-mark";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import styles from "./techniques-grid.module.css";
 
@@ -28,14 +29,19 @@ export function TechniqueGridCard({
 				{technique.category.name}
 			</span>
 			<div className="flex min-w-0 flex-col gap-1.5">
-				<h3
-					className={cn(
-						"line-clamp-2 font-medium text-balance group-hover:underline",
-						size === "large" ? "text-2xl" : "text-base"
-					)}
-				>
-					{technique.name}
-				</h3>
+				<div className="flex items-baseline gap-1.5">
+					<h3
+						className={cn(
+							"line-clamp-2 font-medium text-balance group-hover:underline",
+							size === "large" ? "text-2xl" : "text-base"
+						)}
+					>
+						{technique.name}
+					</h3>
+					<WordMark className="text-base text-muted-foreground group-hover:text-foreground">
+						&gt;
+					</WordMark>
+				</div>
 				<p className="truncate text-sm text-muted-foreground">
 					{technique.tagline ?? technique.description}
 				</p>
