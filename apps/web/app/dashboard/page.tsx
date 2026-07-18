@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { prisma } from "@repo/db";
+import { relativeTime } from "@/lib/relative-time";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -104,29 +105,6 @@ function mostCommon(names: string[]): string | null {
 	return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
-function relativeTime(date: Date): string {
-	const seconds = Math.round((date.getTime() - Date.now()) / 1000);
-	const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-	const divisions: [number, Intl.RelativeTimeFormatUnit][] = [
-		[60, "seconds"],
-		[60, "minutes"],
-		[24, "hours"],
-		[7, "days"],
-		[4.34524, "weeks"],
-		[12, "months"],
-		[Number.POSITIVE_INFINITY, "years"],
-	];
-
-	let duration = seconds;
-	for (const [amount, unit] of divisions) {
-		if (Math.abs(duration) < amount) {
-			return rtf.format(Math.round(duration), unit);
-		}
-		duration /= amount;
-	}
-	return rtf.format(Math.round(duration), "years");
-}
-
 export default async function DashboardPage() {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
@@ -135,11 +113,18 @@ export default async function DashboardPage() {
 	}
 	const user = session.user;
 
-	const usages = await prisma.techniqueUsage.findMany({
-		where: { userId: user.id },
-		include: { technique: { include: { category: true, school: true } } },
-		orderBy: { createdAt: "desc" },
-	});
+	const [usages, summaries] = await Promise.all([
+		prisma.techniqueUsage.findMany({
+			where: { userId: user.id },
+			include: { technique: { include: { category: true, school: true } } },
+			orderBy: { createdAt: "desc" },
+		}),
+		prisma.conversationSummary.findMany({
+			where: { userId: user.id },
+			orderBy: { createdAt: "desc" },
+			take: RECENT_COUNT,
+		}),
+	]);
 
 	const favoriteSchool = mostCommon(usages.map((u) => u.technique.school.name));
 	const favoriteCategory = mostCommon(usages.map((u) => u.technique.category.name));
@@ -164,10 +149,10 @@ export default async function DashboardPage() {
 		else trend = "steady";
 	}
 
-	const description =
-		usages.length === 0
-			? "Your session history and favorite techniques will show up here once you start using them through Claude."
-			: trendSentence(trend, favoriteSchool);
+	const hasActivity = usages.length > 0 || summaries.length > 0;
+	const description = hasActivity
+		? trendSentence(trend, favoriteSchool)
+		: "Your session history and favorite techniques will show up here once you start using them through Claude.";
 
 	const techniqueCountsByDay = new Map<string, Map<string, number>>();
 	for (const usage of usages) {
@@ -240,13 +225,13 @@ export default async function DashboardPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
-				{usages.length === 0 ? (
+				{!hasActivity ? (
 					<section className="flex flex-col items-start gap-4">
 						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
 						<p className="max-w-md text-lg text-muted-foreground text-balance">
-							Techniques are used through Claude &mdash; ask it for help with
-							something and it&rsquo;ll draw from this library. Your activity
-							will show up here.
+							Sessions and techniques are used through Claude &mdash; ask it for
+							help with something and it&rsquo;ll draw from this library. Your
+							activity will show up here.
 						</p>
 						<Button render={<Link href="/techniques" />} nativeButton={false}>
 							<BookOpen /> Browse techniques
@@ -254,57 +239,90 @@ export default async function DashboardPage() {
 					</section>
 				) : (
 					<>
-						<section className="flex flex-col gap-6">
-							<h2 className="text-2xl font-semibold">Your activity</h2>
-							<div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-								<div className="flex flex-col gap-1">
-									<span className="text-sm text-muted-foreground">Sessions total</span>
-									<span className="text-3xl font-semibold tabular-nums">
-										{usages.length}
-									</span>
-								</div>
-								<div className="flex flex-col gap-1">
-									<span className="text-sm text-muted-foreground">Frequent school</span>
-									<span className="font-heading text-2xl font-normal">
-										{favoriteSchool ?? "—"}
-									</span>
-								</div>
-								<div className="flex flex-col gap-1">
-									<span className="text-sm text-muted-foreground">Most used category</span>
-									<span className="font-heading text-2xl font-normal">
-										{favoriteCategory ?? "—"}
-									</span>
-								</div>
-							</div>
-
-
-							<UsageChart data={chartData} />
-						</section>
-
-						<section className="flex flex-col gap-6">
-							<h2 className="text-2xl font-semibold">Recent techniques</h2>
-							<div className="flex flex-col gap-5">
-								{recent.map((usage) => (
+						{summaries.length > 0 && (
+							<section className="flex flex-col gap-6">
+								<div className="flex items-baseline justify-between gap-4">
+									<h2 className="text-2xl font-semibold">Recent sessions</h2>
 									<Link
-										key={usage.id}
-										href={`/techniques/${usage.technique.slug}`}
-										className="group flex items-baseline justify-between gap-4"
+										href="/dashboard/sessions"
+										className="text-sm text-muted-foreground hover:text-foreground hover:underline"
 									>
-										<div className="flex flex-col gap-1">
-											<span className="font-heading text-xs font-normal text-muted-foreground">
-												{usage.technique.category.name}
-											</span>
-											<span className="text-base font-medium group-hover:underline">
-												{usage.technique.name}
-											</span>
-										</div>
-										<span className="shrink-0 text-sm text-muted-foreground">
-											{relativeTime(usage.createdAt)}
-										</span>
+										View all
 									</Link>
-								))}
-							</div>
-						</section>
+								</div>
+								<div className="flex flex-col gap-5">
+									{summaries.map((summary) => (
+										<div key={summary.id} className="flex flex-col gap-1">
+											<div className="flex items-baseline justify-between gap-4">
+												<span className="text-base font-medium">{summary.title}</span>
+												<span className="shrink-0 text-sm text-muted-foreground">
+													{relativeTime(summary.createdAt)}
+												</span>
+											</div>
+											<p className="line-clamp-2 text-sm text-muted-foreground">
+												{summary.summary}
+											</p>
+										</div>
+									))}
+								</div>
+							</section>
+						)}
+
+						{usages.length > 0 && (
+							<section className="flex flex-col gap-6">
+								<h2 className="text-2xl font-semibold">Your activity</h2>
+								<div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+									<div className="flex flex-col gap-1">
+										<span className="text-sm text-muted-foreground">Sessions total</span>
+										<span className="text-3xl font-semibold tabular-nums">
+											{usages.length}
+										</span>
+									</div>
+									<div className="flex flex-col gap-1">
+										<span className="text-sm text-muted-foreground">Frequent school</span>
+										<span className="font-heading text-2xl font-normal">
+											{favoriteSchool ?? "—"}
+										</span>
+									</div>
+									<div className="flex flex-col gap-1">
+										<span className="text-sm text-muted-foreground">Most used category</span>
+										<span className="font-heading text-2xl font-normal">
+											{favoriteCategory ?? "—"}
+										</span>
+									</div>
+								</div>
+
+
+								<UsageChart data={chartData} />
+							</section>
+						)}
+
+						{usages.length > 0 && (
+							<section className="flex flex-col gap-6">
+								<h2 className="text-2xl font-semibold">Recent techniques</h2>
+								<div className="flex flex-col gap-5">
+									{recent.map((usage) => (
+										<Link
+											key={usage.id}
+											href={`/techniques/${usage.technique.slug}`}
+											className="group flex items-baseline justify-between gap-4"
+										>
+											<div className="flex flex-col gap-1">
+												<span className="font-heading text-xs font-normal text-muted-foreground">
+													{usage.technique.category.name}
+												</span>
+												<span className="text-base font-medium group-hover:underline">
+													{usage.technique.name}
+												</span>
+											</div>
+											<span className="shrink-0 text-sm text-muted-foreground">
+												{relativeTime(usage.createdAt)}
+											</span>
+										</Link>
+									))}
+								</div>
+							</section>
+						)}
 					</>
 				)}
 			</div>

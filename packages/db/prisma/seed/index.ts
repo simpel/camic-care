@@ -3,6 +3,7 @@ import { seedDevUsers } from "./dev-users";
 import { seedSchoolsAndCategories } from "./schools-and-categories";
 import { seedTechniques } from "./techniques";
 import { seedTechniqueUsage } from "./technique-usage";
+import { seedConversationSummaries } from "./conversation-summaries";
 
 async function main() {
   if (process.env.NODE_ENV === "production") {
@@ -13,6 +14,7 @@ async function main() {
   await seedSchoolsAndCategories();
   await seedTechniques();
   await seedTechniqueUsage();
+  await seedConversationSummaries();
 }
 
 main()
