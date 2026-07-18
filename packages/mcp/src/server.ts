@@ -1,5 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
 import {
   DEFAULT_SUMMARY_LIMIT,
   MAX_SUMMARY_LIMIT,
@@ -168,6 +169,52 @@ export const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
+      "checkins_save",
+      {
+        title: "Save a mood check-in",
+        description:
+          "Record how the user is feeling right now as a single 1-5 rating (1 = " +
+          "very low/distressed, 3 = okay/neutral, 5 = very good), with an optional " +
+          "short note in their words. Call this when you've asked something like " +
+          "'how are you feeling right now, 1 to 5?' and the user answers, or " +
+          "whenever they spontaneously report their current mood — even in a brief " +
+          "exchange that won't get a full save_conversation_summary. This is a " +
+          "lightweight outcome signal tracked over time (surfaced back via " +
+          "sessions_analyze), so prefer capturing it in the moment over batching. " +
+          "Only save a rating the user actually gave — don't infer or invent one.",
+        inputSchema: {
+          rating: z
+            .number()
+            .int()
+            .min(MIN_MOOD_RATING)
+            .max(MAX_MOOD_RATING)
+            .describe(
+              "How the user feels right now, 1-5 (1 very low, 3 neutral, 5 very good)",
+            ),
+          note: z
+            .string()
+            .max(500)
+            .optional()
+            .describe("Optional short note in the user's own words, if they gave one"),
+        },
+      },
+      withEventLogging("checkins_save", async ({ rating, note }) => {
+        const saved = await saveMoodCheckin({ rating, note });
+        if (saved === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
       "sessions_list",
       {
         title: "List past sessions",
@@ -255,7 +302,10 @@ export const mcpHandler = createMcpHandler(
           "see?', 'what approach have we been leaning on?', or 'how am I doing " +
           "overall?'. Note the school breakdown reflects which techniques were " +
           "used, not the content of saved summaries — there's no reliable way to " +
-          "classify freeform summary text by school.",
+          "classify freeform summary text by school. Also reports the user's " +
+          "average mood check-in (1-5, from checkins_save) for the window versus " +
+          "the prior one, so you can see whether they're actually feeling better " +
+          "over time, not just how much they've been using techniques.",
         inputSchema: {
           windowDays: z
             .number()

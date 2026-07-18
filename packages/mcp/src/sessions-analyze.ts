@@ -9,6 +9,14 @@ export type SchoolBreakdown = {
   share: number;
 };
 
+export type MoodStats = {
+  checkinCount: number;
+  averageRating: number | null;
+  priorAverageRating: number | null;
+  delta: number | null;
+  trend: "up" | "down" | "steady" | "new";
+};
+
 export type SessionsAnalysis = {
   windowDays: number;
   totalConversationSummaries: number;
@@ -16,7 +24,17 @@ export type SessionsAnalysis = {
   schoolBreakdown: SchoolBreakdown[];
   mostUsedSchool: string | null;
   trend: "up" | "down" | "steady" | "new";
+  mood: MoodStats;
 };
+
+// Ignores trivial wobble on a 1-5 self-report scale when deciding "up"/"down".
+const MOOD_TREND_EPSILON = 0.25;
+
+function averageRating(checkins: { rating: number }[]): number | null {
+  if (checkins.length === 0) return null;
+  const sum = checkins.reduce((total, c) => total + c.rating, 0);
+  return Math.round((sum / checkins.length) * 10) / 10;
+}
 
 /**
  * Pattern-level view across a user's history, grounded in TechniqueUsage
@@ -37,7 +55,13 @@ export async function analyzeSessions(
   const since = new Date(now - windowMs);
   const priorSince = new Date(now - 2 * windowMs);
 
-  const [usages, priorUsageCount, summaryCount] = await Promise.all([
+  const [
+    usages,
+    priorUsageCount,
+    summaryCount,
+    moodCheckins,
+    priorMoodCheckins,
+  ] = await Promise.all([
     prisma.techniqueUsage.findMany({
       where: { userId, createdAt: { gte: since } },
       include: { technique: { include: { school: true } } },
@@ -47,6 +71,14 @@ export async function analyzeSessions(
     }),
     prisma.conversationSummary.count({
       where: { userId, createdAt: { gte: since } },
+    }),
+    prisma.moodCheckin.findMany({
+      where: { userId, createdAt: { gte: since } },
+      select: { rating: true },
+    }),
+    prisma.moodCheckin.findMany({
+      where: { userId, createdAt: { gte: priorSince, lt: since } },
+      select: { rating: true },
     }),
   ]);
 
@@ -72,6 +104,18 @@ export async function analyzeSessions(
     else trend = "steady";
   }
 
+  const currentMoodAvg = averageRating(moodCheckins);
+  const priorMoodAvg = averageRating(priorMoodCheckins);
+
+  let moodDelta: number | null = null;
+  let moodTrend: MoodStats["trend"] = "new";
+  if (currentMoodAvg !== null && priorMoodAvg !== null) {
+    moodDelta = Math.round((currentMoodAvg - priorMoodAvg) * 10) / 10;
+    if (moodDelta > MOOD_TREND_EPSILON) moodTrend = "up";
+    else if (moodDelta < -MOOD_TREND_EPSILON) moodTrend = "down";
+    else moodTrend = "steady";
+  }
+
   return {
     windowDays,
     totalConversationSummaries: summaryCount,
@@ -79,5 +123,12 @@ export async function analyzeSessions(
     schoolBreakdown,
     mostUsedSchool: schoolBreakdown[0]?.school ?? null,
     trend,
+    mood: {
+      checkinCount: moodCheckins.length,
+      averageRating: currentMoodAvg,
+      priorAverageRating: priorMoodAvg,
+      delta: moodDelta,
+      trend: moodTrend,
+    },
   };
 }

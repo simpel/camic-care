@@ -27,6 +27,7 @@ model User {
   techniqueUsages       TechniqueUsage[]
   conversationSummaries ConversationSummary[]
   mcpToolEvents         McpToolEvent[]
+  moodCheckins          MoodCheckin[]
 
   isAnonymous Boolean? @default(false)
 
@@ -215,6 +216,18 @@ model ConversationSummary {
 
   @@index([userId])
   @@map("conversation_summary")
+}
+
+model MoodCheckin {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  note      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("mood_checkin")
 }
 
 model TechniqueVariable {

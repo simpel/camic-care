@@ -18,6 +18,7 @@ import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { UsageChart } from "./usage-chart";
+import { MoodChart } from "./mood-chart";
 import { LogoutButton } from "./logout-button";
 
 
@@ -105,6 +106,11 @@ function mostCommon(names: string[]): string | null {
 	return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
+function average(values: number[]): number | null {
+	if (values.length === 0) return null;
+	return Math.round((values.reduce((sum, v) => sum + v, 0) / values.length) * 10) / 10;
+}
+
 export default async function DashboardPage() {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
@@ -113,7 +119,7 @@ export default async function DashboardPage() {
 	}
 	const user = session.user;
 
-	const [usages, summaries] = await Promise.all([
+	const [usages, summaries, moodCheckins] = await Promise.all([
 		prisma.techniqueUsage.findMany({
 			where: { userId: user.id },
 			include: { technique: { include: { category: true, school: true } } },
@@ -123,6 +129,10 @@ export default async function DashboardPage() {
 			where: { userId: user.id },
 			orderBy: { createdAt: "desc" },
 			take: RECENT_COUNT,
+		}),
+		prisma.moodCheckin.findMany({
+			where: { userId: user.id },
+			orderBy: { createdAt: "desc" },
 		}),
 	]);
 
@@ -149,7 +159,7 @@ export default async function DashboardPage() {
 		else trend = "steady";
 	}
 
-	const hasActivity = usages.length > 0 || summaries.length > 0;
+	const hasActivity = usages.length > 0 || summaries.length > 0 || moodCheckins.length > 0;
 	const description = hasActivity
 		? trendSentence(trend, favoriteSchool)
 		: "Your session history and favorite techniques will show up here once you start using them through Claude.";
@@ -171,6 +181,30 @@ export default async function DashboardPage() {
 		const calls = techniques.reduce((sum, t) => sum + t.count, 0);
 		return { date: key, calls, techniques };
 	});
+
+	const moodByDay = new Map<string, { sum: number; count: number; note: string | null }>();
+	for (const checkin of moodCheckins) {
+		const key = checkin.createdAt.toISOString().slice(0, 10);
+		const entry = moodByDay.get(key) ?? { sum: 0, count: 0, note: null };
+		entry.sum += checkin.rating;
+		entry.count += 1;
+		if (entry.note === null) entry.note = checkin.note;
+		moodByDay.set(key, entry);
+	}
+	const moodChartData = Array.from({ length: CHART_DAYS }, (_, i) => {
+		const date = new Date(now - (CHART_DAYS - 1 - i) * 24 * 60 * 60 * 1000);
+		const key = date.toISOString().slice(0, 10);
+		const entry = moodByDay.get(key);
+		return {
+			date: key,
+			rating: entry ? Math.round((entry.sum / entry.count) * 10) / 10 : null,
+			note: entry?.note ?? null,
+		};
+	});
+
+	const recentMoodAvg = average(
+		moodCheckins.filter((c) => now - c.createdAt.getTime() < WEEK_MS).map((c) => c.rating)
+	);
 
 	return (
 		<div className="flex flex-col">
@@ -265,6 +299,20 @@ export default async function DashboardPage() {
 										</div>
 									))}
 								</div>
+							</section>
+						)}
+
+						{moodCheckins.length > 0 && (
+							<section className="flex flex-col gap-6">
+								<div className="flex items-baseline justify-between gap-4">
+									<h2 className="text-2xl font-semibold">How you&rsquo;ve been feeling</h2>
+									<span className="shrink-0 text-sm text-muted-foreground">
+										{recentMoodAvg !== null
+											? `${recentMoodAvg} / 5 this week`
+											: `${moodCheckins.length} check-in${moodCheckins.length === 1 ? "" : "s"}`}
+									</span>
+								</div>
+								<MoodChart data={moodChartData} />
 							</section>
 						)}
 
