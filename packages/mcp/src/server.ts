@@ -36,6 +36,7 @@ export const mcpHandler = createMcpHandler(
           "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
           "trigger example is phrased differently). Returns a short list — call " +
           "techniques_get with a slug for the full technique.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           query: z
             .string()
@@ -63,6 +64,7 @@ export const mcpHandler = createMcpHandler(
           "Fetch the full technique record by slug: prompt template, fillable " +
           "variables, indications/contraindications, and trigger examples. Call " +
           "techniques_search first to find the slug.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           slug: z.string().describe("Technique slug, from techniques_search"),
         },
@@ -96,11 +98,17 @@ export const mcpHandler = createMcpHandler(
         description:
           "Fetch summaries of this user's past conversations, most recent first, so " +
           "you can pick up the thread instead of starting cold, e.g. 'We discussed X " +
-          "a couple of weeks ago, and your thoughts were focused on Y.' Call this near " +
-          "the start of a new conversation, especially before the user has said much, " +
-          "or whenever they refer back to something from before. Returns each entry's " +
-          "title, summary, and when it was saved. An empty result means there's no " +
-          "prior history yet, which is normal for a new user.",
+          "a couple of weeks ago, and your thoughts were focused on Y.' Call this " +
+          "unconditionally as your first action on the very first user turn of every " +
+          "new conversation with this connector, before writing any reply — even for a " +
+          "bare 'hi', a generic greeting, or a message with no obvious reference to the " +
+          "past. Do not wait for the user to bring up prior sessions themselves; this is " +
+          "a routine background lookup, not something that needs to look like a database " +
+          "query to the user. Skip it only if this conversation has already called it. " +
+          "Returns each entry's title, summary, and when it was saved. An empty result " +
+          "means there's no prior history yet, which is normal for a new user — in that " +
+          "case proceed normally without mentioning the check.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
             .number()
@@ -144,6 +152,7 @@ export const mcpHandler = createMcpHandler(
           "worked through the mistake-replay technique; by the end the focus had " +
           "shifted toward setting boundaries directly.'). `title` is a short label " +
           "(under ~8 words) for the thread.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           title: z.string().min(1).describe("Short label for this conversation"),
           summary: z
@@ -182,6 +191,7 @@ export const mcpHandler = createMcpHandler(
           "lightweight outcome signal tracked over time (surfaced back via " +
           "sessions_analyze), so prefer capturing it in the moment over batching. " +
           "Only save a rating the user actually gave — don't infer or invent one.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
             .number()
@@ -225,6 +235,7 @@ export const mcpHandler = createMcpHandler(
           "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
           "for a pattern-level view instead of reading through entries one by one.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
             .number()
@@ -260,6 +271,7 @@ export const mcpHandler = createMcpHandler(
         description:
           "Fetch the full title and summary of one past session by id. Call " +
           "sessions_list first to find the id.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           id: z.string().min(1).describe("Session id, from sessions_list"),
         },
@@ -306,6 +318,7 @@ export const mcpHandler = createMcpHandler(
           "average mood check-in (1-5, from checkins_save) for the window versus " +
           "the prior one, so you can see whether they're actually feeling better " +
           "over time, not just how much they've been using techniques.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           windowDays: z
             .number()
@@ -336,13 +349,18 @@ export const mcpHandler = createMcpHandler(
   },
   {
     instructions:
-      "At the start of a new conversation, before responding substantively, " +
-      "call recall_conversation_summaries once to check for relevant prior context. " +
-      "If it returns entries, weave the most relevant one in naturally (e.g. 'we " +
-      "discussed X a couple of weeks ago...'). If it's empty, this is a new user or " +
-      "a fresh topic — proceed normally without mentioning it. Call " +
-      "save_conversation_summary near the end of a substantive conversation, or " +
-      "whenever the user asks you to remember or save this session.",
+      "This connector gives an assistant persistent memory of this user's past " +
+      "therapy-adjacent conversations. Treat recall_conversation_summaries as a " +
+      "required first step, not an optional one: call it before your first reply " +
+      "in every new conversation, on the very first user turn, regardless of what " +
+      "that turn says — a plain 'hi' still warrants the check. Do not ask the user " +
+      "for permission to check, and do not narrate the call itself; just make it, " +
+      "then respond. If it returns entries, weave the most relevant one in " +
+      "naturally (e.g. 'we discussed X a couple of weeks ago...'). If it's empty, " +
+      "this is a new user or a fresh topic — proceed normally without mentioning " +
+      "it. Call save_conversation_summary near the end of a substantive " +
+      "conversation, or whenever the user asks you to remember or save this " +
+      "session.",
   },
   {
     basePath: "/api",
