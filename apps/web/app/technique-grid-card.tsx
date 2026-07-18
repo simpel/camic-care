@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import type { Category, School, Technique } from "@repo/db";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import styles from "./techniques-grid.module.css";
 
@@ -16,6 +16,8 @@ export function TechniqueGridCard({
 	technique: TechniqueWithRelations;
 	size: "large" | "wide" | "regular";
 }) {
+	const isLarge = size === "large";
+
 	return (
 		<Link
 			href={`/techniques/${technique.slug}`}
@@ -29,23 +31,21 @@ export function TechniqueGridCard({
 				{technique.category.name}
 			</span>
 			<div className="flex min-w-0 flex-col gap-1.5">
-				<div className="flex items-baseline justify-between gap-1.5">
+				<div className="flex items-start justify-between gap-1.5">
 					<h3
 						className={cn(
 							"line-clamp-2 min-w-0 font-medium text-balance group-hover:underline",
-							size === "large" ? "text-2xl" : "text-base"
+							isLarge ? "text-base sm:text-2xl" : "text-base"
 						)}
 					>
 						{technique.name}
 					</h3>
-					<WordMark
+					<ChevronRight
 						className={cn(
 							"shrink-0 text-muted-foreground group-hover:text-foreground",
-							size === "large" ? "text-4xl" : "text-2xl"
+							isLarge ? "size-5 sm:size-8" : "size-5"
 						)}
-					>
-						&gt;
-					</WordMark>
+					/>
 				</div>
 				<p className="truncate text-sm text-muted-foreground">
 					{technique.tagline ?? technique.description}
