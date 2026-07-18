@@ -29,16 +29,21 @@ export function TechniqueGridCard({
 				{technique.category.name}
 			</span>
 			<div className="flex min-w-0 flex-col gap-1.5">
-				<div className="flex items-baseline gap-1.5">
+				<div className="flex items-baseline justify-between gap-1.5">
 					<h3
 						className={cn(
-							"line-clamp-2 font-medium text-balance group-hover:underline",
+							"line-clamp-2 min-w-0 font-medium text-balance group-hover:underline",
 							size === "large" ? "text-2xl" : "text-base"
 						)}
 					>
 						{technique.name}
 					</h3>
-					<WordMark className="text-base text-muted-foreground group-hover:text-foreground">
+					<WordMark
+						className={cn(
+							"shrink-0 text-muted-foreground group-hover:text-foreground",
+							size === "large" ? "text-4xl" : "text-2xl"
+						)}
+					>
 						&gt;
 					</WordMark>
 				</div>
