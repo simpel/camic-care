@@ -1,9 +1,11 @@
+import { headers } from "next/headers";
 import Link from "next/link";
-import { LogIn } from "lucide-react";
+import { LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { auth } from "@/lib/auth";
 import { ExamplePromptRotator } from "./example-prompt-rotator";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
@@ -36,6 +38,7 @@ const FEATURES = [
 ];
 
 export default async function Home() {
+	const session = await auth.api.getSession({ headers: await headers() });
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const techniques = await prisma.technique.findMany({
@@ -61,9 +64,15 @@ export default async function Home() {
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
-					<Button render={<Link href="/sign-in" />} nativeButton={false}>
-						<LogIn /> Log in
-					</Button>
+					{session ? (
+						<Button render={<Link href="/dashboard" />} nativeButton={false}>
+							<LayoutDashboard /> Dashboard
+						</Button>
+					) : (
+						<Button render={<Link href="/sign-in" />} nativeButton={false}>
+							<LogIn /> Log in
+						</Button>
+					)}
 					<PageHeader.BreadcrumbActions>
 						<PageHeader.BreadcrumbAction>
 							<WordMark>Therapy</WordMark>
