@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { Category, School, Technique } from "@repo/db";
+import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import styles from "./techniques-grid.module.css";
 
@@ -27,9 +28,9 @@ export function TechniqueGridCard({
 				size === "wide" && styles.wide
 			)}
 		>
-			<span className="font-heading text-xs font-normal text-muted-foreground">
+			<Badge variant="secondary" className="self-start">
 				{technique.category.name}
-			</span>
+			</Badge>
 			<div className="flex min-w-0 flex-col gap-1.5">
 				<div className="flex items-start justify-between gap-1.5">
 					<h3
