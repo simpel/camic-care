@@ -10,14 +10,6 @@ import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
-const EXAMPLE_PROMPTS = [
-	"I'm spiraling before a big meeting, help me calm down",
-	"Walk me through box breathing",
-	"I can't stop ruminating about something I said",
-	"Give me a technique for falling back asleep",
-	"I'm dreading a hard conversation with my manager",
-];
-
 const FEATURES = [
 	{
 		title: "Evidence-based",
@@ -87,51 +79,13 @@ export default async function Home() {
 							beyond &mdash; each one guides a real conversation, not just a
 							worksheet.
 						</PageHeader.Description>
+						<McpUrlCopy url={mcpUrl} />
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
-				<section className="flex flex-col gap-10 py-8 sm:gap-12 sm:py-12">
-					<div className="flex flex-col gap-4">
-						<div className="flex flex-col gap-2">
-							<span className="font-heading text-sm font-normal text-muted-foreground">
-								01
-							</span>
-							<h2 className="text-2xl font-semibold sm:text-3xl">Connect in Claude</h2>
-							<p className="max-w-lg text-base text-muted-foreground text-balance">
-								Paste this URL and add Therapy as a custom connector.
-							</p>
-						</div>
-						<McpUrlCopy url={mcpUrl} />
-					</div>
-
-					<div className="flex flex-col gap-4 border-t border-foreground/20 pt-8 sm:pt-12">
-						<div className="flex flex-col gap-2">
-							<span className="font-heading text-sm font-normal text-muted-foreground">
-								02
-							</span>
-							<h2 className="text-xl font-semibold text-muted-foreground">
-								Start using it
-							</h2>
-							<p className="text-base text-muted-foreground text-balance">
-								Just tell Claude what&apos;s going on.
-							</p>
-						</div>
-						<div className="flex flex-wrap gap-2">
-							{EXAMPLE_PROMPTS.map((prompt) => (
-								<span
-									key={prompt}
-									className="border-2 border-border bg-secondary px-3 py-2 text-sm text-foreground shadow-sm"
-								>
-									{prompt}
-								</span>
-							))}
-						</div>
-					</div>
-				</section>
-
-				<section className="mt-8 grid grid-cols-1 gap-x-8 gap-y-10 border-t border-foreground/20 pt-12 sm:grid-cols-3 sm:gap-12">
+				<section className="grid grid-cols-1 gap-x-8 gap-y-10 py-8 sm:grid-cols-3 sm:gap-12 sm:py-12">
 					{FEATURES.map((feature) => (
 						<div
 							key={feature.title}
