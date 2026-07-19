@@ -123,11 +123,15 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="-mx-4 mt-8 grid grid-cols-1 gap-8 border-t border-b border-foreground/20 px-4 py-12 sm:mx-0 sm:mt-0 sm:grid-cols-3 sm:gap-12 sm:border sm:px-12 sm:py-12">
+				<section className="mt-8 grid grid-cols-1 gap-x-8 gap-y-10 border-t border-foreground/20 pt-12 sm:grid-cols-3 sm:gap-12">
 					{FEATURES.map((feature) => (
-						<div key={feature.title} className="flex flex-col gap-3">
-							<div className="h-1 w-10 bg-primary" aria-hidden />
-							<h3 className="text-base font-semibold">{feature.title}</h3>
+						<div
+							key={feature.title}
+							className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
+						>
+							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
+								{feature.title}
+							</h3>
 							<p className="text-sm text-muted-foreground text-balance">
 								{feature.description}
 							</p>
