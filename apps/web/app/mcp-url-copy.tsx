@@ -14,13 +14,13 @@ export function McpUrlCopy({ url }: { url: string }) {
 	}
 
 	return (
-		<div className="flex w-full items-center gap-2 border-2 border-border bg-secondary p-3">
+		<div className="flex w-full items-center gap-2 border-2 border-primary bg-primary/5 p-3">
 			<code className="min-w-0 flex-1 truncate font-mono text-sm text-foreground">
 				{url}
 			</code>
 			<Button
 				type="button"
-				variant="outline"
+				variant="default"
 				size="icon"
 				onClick={handleCopy}
 				aria-label={copied ? "MCP URL copied" : "Copy MCP URL"}

@@ -93,26 +93,28 @@ export default async function Home() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
-				<section className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-foreground/20">
-					<div className="flex flex-col gap-4 sm:py-12 sm:pr-12">
+				<section className="flex flex-col gap-10 py-8 sm:gap-12 sm:py-12">
+					<div className="flex flex-col gap-4">
 						<div className="flex flex-col gap-2">
 							<span className="font-heading text-sm font-normal text-muted-foreground">
 								01
 							</span>
-							<h2 className="text-2xl font-semibold">Connect in Claude</h2>
-							<p className="text-base text-muted-foreground text-balance">
+							<h2 className="text-2xl font-semibold sm:text-3xl">Connect in Claude</h2>
+							<p className="max-w-lg text-base text-muted-foreground text-balance">
 								Paste this URL and add Therapy as a custom connector.
 							</p>
 						</div>
 						<McpUrlCopy url={mcpUrl} />
 					</div>
 
-					<div className="flex flex-col gap-4 sm:py-12 sm:pl-12">
+					<div className="flex flex-col gap-4 border-t border-foreground/20 pt-8 sm:pt-12">
 						<div className="flex flex-col gap-2">
 							<span className="font-heading text-sm font-normal text-muted-foreground">
 								02
 							</span>
-							<h2 className="text-2xl font-semibold">Start using it</h2>
+							<h2 className="text-xl font-semibold text-muted-foreground">
+								Start using it
+							</h2>
 							<p className="text-base text-muted-foreground text-balance">
 								Just tell Claude what&apos;s going on.
 							</p>
@@ -121,10 +123,15 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="-mx-4 mt-8 grid grid-cols-1 gap-8 border-t border-b border-foreground/20 px-4 py-12 sm:mx-0 sm:mt-0 sm:grid-cols-3 sm:gap-12 sm:border sm:px-12 sm:py-12">
+				<section className="mt-8 grid grid-cols-1 gap-x-8 gap-y-10 border-t border-foreground/20 pt-12 sm:grid-cols-3 sm:gap-12">
 					{FEATURES.map((feature) => (
-						<div key={feature.title} className="flex flex-col gap-1">
-							<h3 className="text-sm font-medium">{feature.title}</h3>
+						<div
+							key={feature.title}
+							className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
+						>
+							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
+								{feature.title}
+							</h3>
 							<p className="text-sm text-muted-foreground text-balance">
 								{feature.description}
 							</p>
@@ -152,6 +159,14 @@ export default async function Home() {
 						</div>
 					</section>
 				)}
+
+				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
+					<h2 className="text-2xl font-semibold">Ready to start?</h2>
+					<p className="max-w-lg text-base text-muted-foreground text-balance">
+						Paste this URL and add Therapy as a custom connector in Claude.
+					</p>
+					<McpUrlCopy url={mcpUrl} />
+				</section>
 
 				<footer className="relative left-1/2 w-screen -translate-x-1/2 border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
 					Made with ♥ by{" "}
