@@ -1,5 +1,6 @@
 import { prisma } from "@repo/db";
 import { requestContext } from "./request-context";
+import { techniqueUrl } from "./site-url";
 
 export type TechniqueDetail = {
   slug: string;
@@ -11,6 +12,7 @@ export type TechniqueDetail = {
   indications: string | null;
   contraindications: string | null;
   triggerExamples: string[];
+  url: string;
   variables: {
     name: string;
     label: string;
@@ -56,6 +58,7 @@ export async function getTechnique(
     indications: technique.indications,
     contraindications: technique.contraindications,
     triggerExamples: technique.triggerExamples,
+    url: techniqueUrl(technique.slug),
     variables: technique.variables.map((v) => ({
       name: v.name,
       label: v.label,

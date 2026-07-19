@@ -1,5 +1,6 @@
 import { prisma } from "@repo/db";
 import { requestContext } from "./request-context";
+import { sessionUrl } from "./site-url";
 
 export type SaveConversationSummaryInput = {
   title: string;
@@ -11,6 +12,7 @@ export type SavedConversationSummary = {
   title: string;
   summary: string;
   createdAt: Date;
+  url: string;
 };
 
 export async function saveConversationSummary({
@@ -20,8 +22,10 @@ export async function saveConversationSummary({
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  return prisma.conversationSummary.create({
+  const saved = await prisma.conversationSummary.create({
     data: { userId, title, summary },
     select: { id: true, title: true, summary: true, createdAt: true },
   });
+
+  return { ...saved, url: sessionUrl(saved.id) };
 }

@@ -103,7 +103,11 @@ export default async function SessionsPage() {
 				) : (
 					<section className="flex flex-col gap-10">
 						{summaries.map((summary) => (
-							<article key={summary.id} className="flex flex-col gap-2">
+							<article
+								key={summary.id}
+								id={summary.id}
+								className="flex flex-col gap-2 scroll-mt-24"
+							>
 								<div className="flex items-baseline justify-between gap-4">
 									<h2 className="text-xl font-semibold">{summary.title}</h2>
 									<span className="shrink-0 text-sm text-muted-foreground">
