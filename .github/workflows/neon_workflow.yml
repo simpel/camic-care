@@ -70,9 +70,21 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
     steps:
-      - name: Delete Neon Branch
+      - name: Delete Neon Branch (created by this workflow)
         uses: neondatabase/delete-branch-action@v3
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+      # Vercel's own Neon integration independently creates a second branch for
+      # the same PR, named without the "pr-<number>-" prefix (preview/<branch>).
+      # It doesn't get cleaned up on its own, so PRs slowly eat into the
+      # project's branch limit until new branch creation starts failing with a
+      # 422 (see the "Create Neon Branch" flake this fixed). Delete it too.
+      - name: Delete Neon Branch (created by Vercel's integration)
+        continue-on-error: true
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: preview/${{ needs.setup.outputs.branch }}
           api_key: ${{ secrets.NEON_API_KEY }}
