@@ -79,6 +79,10 @@ export default async function Home() {
 							beyond &mdash; each one guides a real conversation, not just a
 							worksheet.
 						</PageHeader.Description>
+						<p className="text-sm font-medium text-accent-foreground/80">
+							Paste this URL into Claude, add it as a custom connector, and just
+							tell Claude what&apos;s going on.
+						</p>
 						<McpUrlCopy url={mcpUrl} />
 					</PageHeader.Main>
 				</PageHeader.Body>
