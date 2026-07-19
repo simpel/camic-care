@@ -13,6 +13,15 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@repo/ui/shadcn/components/ui/table";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -23,6 +32,7 @@ import { LogoutButton } from "./logout-button";
 
 
 const RECENT_COUNT = 5;
+const SESSIONS_TABLE_COUNT = 8;
 const CHART_DAYS = 30;
 
 const GREETINGS_BY_PERIOD: Record<"night" | "morning" | "afternoon" | "evening", string[]> = {
@@ -119,7 +129,7 @@ export default async function DashboardPage() {
 	}
 	const user = session.user;
 
-	const [usages, summaries, moodCheckins] = await Promise.all([
+	const [usages, summaries, sessionsTotal, moodCheckins] = await Promise.all([
 		prisma.techniqueUsage.findMany({
 			where: { userId: user.id },
 			include: { technique: { include: { category: true, school: true } } },
@@ -128,8 +138,9 @@ export default async function DashboardPage() {
 		prisma.conversationSummary.findMany({
 			where: { userId: user.id },
 			orderBy: { createdAt: "desc" },
-			take: RECENT_COUNT,
+			take: SESSIONS_TABLE_COUNT,
 		}),
+		prisma.conversationSummary.count({ where: { userId: user.id } }),
 		prisma.moodCheckin.findMany({
 			where: { userId: user.id },
 			orderBy: { createdAt: "desc" },
@@ -138,6 +149,7 @@ export default async function DashboardPage() {
 
 	const favoriteSchool = mostCommon(usages.map((u) => u.technique.school.name));
 	const favoriteCategory = mostCommon(usages.map((u) => u.technique.category.name));
+	const favoriteTechnique = mostCommon(usages.map((u) => u.technique.name));
 	const recent = usages.slice(0, RECENT_COUNT);
 
 	const firstName = (user.name || user.email).split(" ")[0];
@@ -275,29 +287,68 @@ export default async function DashboardPage() {
 					<>
 						{summaries.length > 0 && (
 							<section className="flex flex-col gap-6">
-								<div className="flex items-baseline justify-between gap-4">
-									<h2 className="text-2xl font-semibold">Recent sessions</h2>
-									<Link
-										href="/dashboard/sessions"
-										className="text-sm text-muted-foreground hover:text-foreground hover:underline"
-									>
-										View all
-									</Link>
+								<h2 className="text-2xl font-semibold">Your sessions</h2>
+								<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+									<Card>
+										<CardHeader>
+											<CardDescription>Sessions</CardDescription>
+											<CardTitle className="text-3xl font-semibold tabular-nums">
+												{sessionsTotal}
+											</CardTitle>
+										</CardHeader>
+									</Card>
+									<Card>
+										<CardHeader>
+											<CardDescription>Favorite technique</CardDescription>
+											<CardTitle className="font-heading text-2xl font-normal">
+												{favoriteTechnique ?? "—"}
+											</CardTitle>
+										</CardHeader>
+									</Card>
+									<Card>
+										<CardHeader>
+											<CardDescription>Most used category</CardDescription>
+											<CardTitle className="font-heading text-2xl font-normal">
+												{favoriteCategory ?? "—"}
+											</CardTitle>
+										</CardHeader>
+									</Card>
 								</div>
-								<div className="flex flex-col gap-5">
-									{summaries.map((summary) => (
-										<div key={summary.id} className="flex flex-col gap-1">
-											<div className="flex items-baseline justify-between gap-4">
-												<span className="text-base font-medium">{summary.title}</span>
-												<span className="shrink-0 text-sm text-muted-foreground">
-													{relativeTime(summary.createdAt)}
-												</span>
-											</div>
-											<p className="line-clamp-2 text-sm text-muted-foreground">
-												{summary.summary}
-											</p>
-										</div>
-									))}
+
+								<div className="flex flex-col gap-3">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Session</TableHead>
+												<TableHead className="text-right">Date</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{summaries.map((summary) => (
+												<TableRow key={summary.id}>
+													<TableCell className="whitespace-normal">
+														<Link
+															href={`/dashboard/sessions/${summary.id}`}
+															className="font-medium hover:underline"
+														>
+															{summary.title}
+														</Link>
+													</TableCell>
+													<TableCell className="text-right text-muted-foreground">
+														{relativeTime(summary.createdAt)}
+													</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+									{sessionsTotal > summaries.length && (
+										<Link
+											href="/dashboard/sessions"
+											className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline"
+										>
+											View all
+										</Link>
+									)}
 								</div>
 							</section>
 						)}
@@ -318,29 +369,7 @@ export default async function DashboardPage() {
 
 						{usages.length > 0 && (
 							<section className="flex flex-col gap-6">
-								<h2 className="text-2xl font-semibold">Your activity</h2>
-								<div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-									<div className="flex flex-col gap-1">
-										<span className="text-sm text-muted-foreground">Sessions total</span>
-										<span className="text-3xl font-semibold tabular-nums">
-											{usages.length}
-										</span>
-									</div>
-									<div className="flex flex-col gap-1">
-										<span className="text-sm text-muted-foreground">Frequent school</span>
-										<span className="font-heading text-2xl font-normal">
-											{favoriteSchool ?? "—"}
-										</span>
-									</div>
-									<div className="flex flex-col gap-1">
-										<span className="text-sm text-muted-foreground">Most used category</span>
-										<span className="font-heading text-2xl font-normal">
-											{favoriteCategory ?? "—"}
-										</span>
-									</div>
-								</div>
-
-
+								<h2 className="text-2xl font-semibold">Technique usage</h2>
 								<UsageChart data={chartData} />
 							</section>
 						)}
