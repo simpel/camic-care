@@ -6,7 +6,6 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
-import { ExamplePromptRotator } from "./example-prompt-rotator";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
@@ -21,19 +20,19 @@ const EXAMPLE_PROMPTS = [
 
 const FEATURES = [
 	{
-		title: "Guided, not generic",
-		description:
-			"Every technique walks Claude through a real conversation with you — not a static worksheet dropped into the chat.",
-	},
-	{
 		title: "Evidence-based",
 		description:
 			"Drawn from CBT, ACT, DBT and beyond, each technique is grounded in an established therapeutic approach.",
 	},
 	{
-		title: "Works where you already are",
+		title: "Picks up where you left off",
 		description:
-			"No new app to learn. Connect once and Claude can reach for the right technique right inside your conversation.",
+			"Claude remembers what you've worked through before, so every conversation builds on the last instead of starting cold.",
+	},
+	{
+		title: "See what's actually working",
+		description:
+			"Mood check-ins and session patterns roll up into a dashboard, so progress is something you can see, not just feel.",
 	},
 ];
 
@@ -119,7 +118,16 @@ export default async function Home() {
 								Just tell Claude what&apos;s going on.
 							</p>
 						</div>
-						<ExamplePromptRotator prompts={EXAMPLE_PROMPTS} />
+						<div className="flex flex-wrap gap-2">
+							{EXAMPLE_PROMPTS.map((prompt) => (
+								<span
+									key={prompt}
+									className="border-2 border-border bg-secondary px-3 py-2 text-sm text-foreground shadow-sm"
+								>
+									{prompt}
+								</span>
+							))}
+						</div>
 					</div>
 				</section>
 
