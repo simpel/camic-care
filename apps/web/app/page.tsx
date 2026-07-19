@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { BookOpen, Compass, LayoutDashboard, LogIn, Plug } from "lucide-react";
+import { LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
@@ -21,19 +21,16 @@ const EXAMPLE_PROMPTS = [
 
 const FEATURES = [
 	{
-		icon: Compass,
 		title: "Guided, not generic",
 		description:
 			"Every technique walks Claude through a real conversation with you — not a static worksheet dropped into the chat.",
 	},
 	{
-		icon: BookOpen,
 		title: "Evidence-based",
 		description:
 			"Drawn from CBT, ACT, DBT and beyond, each technique is grounded in an established therapeutic approach.",
 	},
 	{
-		icon: Plug,
 		title: "Works where you already are",
 		description:
 			"No new app to learn. Connect once and Claude can reach for the right technique right inside your conversation.",
@@ -127,9 +124,11 @@ export default async function Home() {
 				</section>
 
 				<section className="-mx-4 mt-8 grid grid-cols-1 gap-8 border-t border-b border-foreground/20 px-4 py-12 sm:mx-0 sm:mt-0 sm:grid-cols-3 sm:gap-12 sm:border sm:px-12 sm:py-12">
-					{FEATURES.map((feature) => (
+					{FEATURES.map((feature, index) => (
 						<div key={feature.title} className="flex flex-col gap-2">
-							<feature.icon className="size-6 text-primary" aria-hidden />
+							<span className="font-heading text-4xl font-semibold text-primary/25">
+								{String(index + 1).padStart(2, "0")}
+							</span>
 							<h3 className="text-base font-semibold">{feature.title}</h3>
 							<p className="text-sm text-muted-foreground text-balance">
 								{feature.description}
