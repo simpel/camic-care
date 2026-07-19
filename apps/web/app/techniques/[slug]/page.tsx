@@ -110,9 +110,9 @@ export default async function TechniqueDetailPage({
 			</div>
 
 			{(technique.benefitSummary || technique.variables.length > 0) && (
-				<div className="mx-auto max-w-4xl pl-32 py-16 bg-accent/20 relative">
+				<div className="relative mx-auto max-w-4xl bg-accent/20 px-4 py-16 md:pl-32">
 					{technique.benefitSummary && (
-						<section className="mr-52 my-8 flex flex-col gap-4">
+						<section className="my-8 flex flex-col gap-4 md:mr-52">
 							<h2 className="text-2xl font-semibold">Why it works</h2>
 							<p className="text-lg leading-relaxed text-muted-foreground">
 								{technique.benefitSummary}
@@ -121,7 +121,7 @@ export default async function TechniqueDetailPage({
 					)}
 
 					{technique.variables.length > 0 && (
-						<div className="absolute right-0 top-1/2 w-96 shrink-0 self-start border-2 translate-x-1/2 -translate-y-1/2 border-border bg-secondary p-6 pt-10 shadow-sm">
+						<div className="mt-8 w-full shrink-0 self-start border-2 border-border bg-secondary p-6 pt-10 shadow-sm md:absolute md:right-0 md:top-1/2 md:mt-0 md:w-96 md:translate-x-1/2 md:-translate-y-1/2">
 							<h2 className="absolute top-0 left-6 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm">
 								What you&rsquo;ll bring
 							</h2>
