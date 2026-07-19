@@ -35,7 +35,9 @@ export const mcpHandler = createMcpHandler(
           "`query` matches against name, description, and trigger example phrases " +
           "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
           "trigger example is phrased differently). Returns a short list — call " +
-          "techniques_get with a slug for the full technique.",
+          "techniques_get with a slug for the full technique. Each result includes a " +
+          "`url` to that technique's page on the website — link the name to it (markdown " +
+          "link) when you mention a technique by name.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           query: z
@@ -63,7 +65,8 @@ export const mcpHandler = createMcpHandler(
         description:
           "Fetch the full technique record by slug: prompt template, fillable " +
           "variables, indications/contraindications, and trigger examples. Call " +
-          "techniques_search first to find the slug.",
+          "techniques_search first to find the slug. Includes a `url` to the " +
+          "technique's page on the website — link to it when you name the technique.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           slug: z.string().describe("Technique slug, from techniques_search"),
@@ -107,7 +110,9 @@ export const mcpHandler = createMcpHandler(
           "query to the user. Skip it only if this conversation has already called it. " +
           "Returns each entry's title, summary, and when it was saved. An empty result " +
           "means there's no prior history yet, which is normal for a new user — in that " +
-          "case proceed normally without mentioning the check.",
+          "case proceed normally without mentioning the check. Each entry includes a " +
+          "`url` to that session on the website — link the title to it (markdown link) " +
+          "when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -151,7 +156,9 @@ export const mcpHandler = createMcpHandler(
           "ended up (e.g. 'Discussed rumination after a conflict with a coworker and " +
           "worked through the mistake-replay technique; by the end the focus had " +
           "shifted toward setting boundaries directly.'). `title` is a short label " +
-          "(under ~8 words) for the thread.",
+          "(under ~8 words) for the thread. The saved result includes a `url` to this " +
+          "session on the website — mention it (e.g. 'saved, you can revisit it " +
+          "[here](url)') so the user can find it later.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           title: z.string().min(1).describe("Short label for this conversation"),
@@ -190,7 +197,9 @@ export const mcpHandler = createMcpHandler(
           "exchange that won't get a full save_conversation_summary. This is a " +
           "lightweight outcome signal tracked over time (surfaced back via " +
           "sessions_analyze), so prefer capturing it in the moment over batching. " +
-          "Only save a rating the user actually gave — don't infer or invent one.",
+          "Only save a rating the user actually gave — don't infer or invent one. " +
+          "The saved result includes a `url` to the mood chart on the website, worth " +
+          "mentioning occasionally so the user knows their check-ins are visible there.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
@@ -234,7 +243,9 @@ export const mcpHandler = createMcpHandler(
           "many). Call this when the user wants to browse or review their session " +
           "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
-          "for a pattern-level view instead of reading through entries one by one.",
+          "for a pattern-level view instead of reading through entries one by one. " +
+          "Each entry includes a `url` to that session on the website — link the " +
+          "title to it (markdown link) when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -270,7 +281,8 @@ export const mcpHandler = createMcpHandler(
         title: "Get session detail",
         description:
           "Fetch the full title and summary of one past session by id. Call " +
-          "sessions_list first to find the id.",
+          "sessions_list first to find the id. Includes a `url` to this session on " +
+          "the website — link the title to it when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           id: z.string().min(1).describe("Session id, from sessions_list"),
@@ -317,7 +329,9 @@ export const mcpHandler = createMcpHandler(
           "classify freeform summary text by school. Also reports the user's " +
           "average mood check-in (1-5, from checkins_save) for the window versus " +
           "the prior one, so you can see whether they're actually feeling better " +
-          "over time, not just how much they've been using techniques.",
+          "over time, not just how much they've been using techniques. Includes a " +
+          "`url` to the user's dashboard on the website, worth offering as a place " +
+          "to see the fuller picture.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           windowDays: z
@@ -360,7 +374,12 @@ export const mcpHandler = createMcpHandler(
       "this is a new user or a fresh topic — proceed normally without mentioning " +
       "it. Call save_conversation_summary near the end of a substantive " +
       "conversation, or whenever the user asks you to remember or save this " +
-      "session.",
+      "session. Many tool results include a `url` field pointing back to the " +
+      "corresponding page on the website (a past session, a technique, the mood " +
+      "dashboard). When you refer to that item in your reply, surface the url as a " +
+      "markdown link on the natural anchor text (the session title, the technique " +
+      "name) rather than just naming it or pasting the raw url — that's how the " +
+      "user gets back to the site to see more.",
   },
   {
     basePath: "/api",

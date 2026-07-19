@@ -1,5 +1,6 @@
 import { prisma } from "@repo/db";
 import { requestContext } from "./request-context";
+import { dashboardUrl } from "./site-url";
 
 export const DEFAULT_ANALYSIS_WINDOW_DAYS = 90;
 
@@ -25,6 +26,7 @@ export type SessionsAnalysis = {
   mostUsedSchool: string | null;
   trend: "up" | "down" | "steady" | "new";
   mood: MoodStats;
+  url: string;
 };
 
 // Ignores trivial wobble on a 1-5 self-report scale when deciding "up"/"down".
@@ -130,5 +132,6 @@ export async function analyzeSessions(
       delta: moodDelta,
       trend: moodTrend,
     },
+    url: dashboardUrl(),
   };
 }

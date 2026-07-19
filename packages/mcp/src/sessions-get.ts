@@ -1,11 +1,13 @@
 import { prisma } from "@repo/db";
 import { requestContext } from "./request-context";
+import { sessionUrl } from "./site-url";
 
 export type SessionDetail = {
   id: string;
   title: string;
   summary: string;
   createdAt: Date;
+  url: string;
 };
 
 export type GetSessionResult =
@@ -27,5 +29,5 @@ export async function getSession(id: string): Promise<GetSessionResult> {
   });
   if (!session) return { status: "not_found" };
 
-  return { status: "ok", session };
+  return { status: "ok", session: { ...session, url: sessionUrl(session.id) } };
 }
