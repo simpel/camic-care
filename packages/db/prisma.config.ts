@@ -9,6 +9,8 @@ export default defineConfig({
   },
   datasource: {
     // Direct/unpooled connection — used by Prisma CLI for migrations.
-    url: process.env.DIRECT_URL,
+    // Local dev and the neon_workflow GitHub Action set DIRECT_URL;
+    // Vercel's native Neon integration instead sets DATABASE_URL_UNPOOLED.
+    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED,
   },
 });

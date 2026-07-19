@@ -12,6 +12,14 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@repo/ui/shadcn/components/ui/table";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -101,25 +109,31 @@ export default async function SessionsPage() {
 						</Button>
 					</section>
 				) : (
-					<section className="flex flex-col gap-10">
-						{summaries.map((summary) => (
-							<article
-								key={summary.id}
-								id={summary.id}
-								className="flex flex-col gap-2 scroll-mt-24"
-							>
-								<div className="flex items-baseline justify-between gap-4">
-									<h2 className="text-xl font-semibold">{summary.title}</h2>
-									<span className="shrink-0 text-sm text-muted-foreground">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Session</TableHead>
+								<TableHead className="text-right">Date</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summaries.map((summary) => (
+								<TableRow key={summary.id}>
+									<TableCell className="whitespace-normal">
+										<Link
+											href={`/dashboard/sessions/${summary.id}`}
+											className="font-medium hover:underline"
+										>
+											{summary.title}
+										</Link>
+									</TableCell>
+									<TableCell className="text-right text-muted-foreground">
 										{relativeTime(summary.createdAt)}
-									</span>
-								</div>
-								<p className="text-base text-muted-foreground text-balance">
-									{summary.summary}
-								</p>
-							</article>
-						))}
-					</section>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
 				)}
 			</div>
 		</div>
