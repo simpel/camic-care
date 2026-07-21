@@ -100,9 +100,8 @@ export default async function SessionsPage() {
 					<section className="flex flex-col items-start gap-4">
 						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
 						<p className="max-w-md text-lg text-muted-foreground text-balance">
-							When you talk to Claude through the Therapy MCP server, it can
-							save a summary of the conversation &mdash; those summaries will
-							show up here.
+							When you talk to Claude, it can save a summary of the
+							conversation &mdash; those summaries will show up here.
 						</p>
 						<Button render={<Link href="/dashboard" />} nativeButton={false}>
 							<LayoutDashboard /> Back to dashboard

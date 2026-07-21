@@ -61,7 +61,7 @@ export function EffectivenessCard({ result }: EffectivenessCardProps) {
 				) : !hasTechniques ? (
 					<InsightEmptyState
 						title="Not enough technique usage yet"
-						hint="Once a technique's been used 3+ times through Claude, with mood check-ins around those conversations, its effect on your mood shows up here."
+						hint="Once a technique's been used 3+ times — through Claude or the in-app chat — with mood check-ins around those conversations, its effect on your mood shows up here."
 					/>
 				) : (
 					<>

@@ -118,7 +118,7 @@ export function ThemesCard({ result }: ThemesCardProps) {
 				) : !hasThemes ? (
 					<InsightEmptyState
 						title="Not enough sessions yet"
-						hint="Ask Claude to save a summary after a couple more conversations, and recurring themes will start showing up here."
+						hint="Talk things through with Claude or the in-app chat a couple more times, and recurring themes will start showing up here."
 					/>
 				) : (
 					<>

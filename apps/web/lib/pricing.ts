@@ -20,8 +20,8 @@ export type PricingFeature = {
 };
 
 export const FREE_FEATURES: PricingFeature[] = [
-	{ label: "All current MCP tools, right inside Claude" },
-	{ label: "Dashboard with sessions, techniques and mood history" },
+	{ label: "Talk through techniques with Claude, free forever" },
+	{ label: "Sessions, techniques and mood history, collected automatically" },
 	{ label: "Full techniques library" },
 	{ label: "Mood check-ins" },
 	{ label: "SQL-based session analysis" },

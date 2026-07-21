@@ -1,8 +1,9 @@
 # therapy
 
-Turborepo monorepo for a therapy-support app: a free MCP server (used from Claude
-or any MCP client) plus a paid "Deep Analytics" tier with LLM insights, in-app
-chat, and emailed progress reports.
+Turborepo monorepo for a therapy-support app: talk through techniques with
+Claude for free via a bundled MCP server, or subscribe to the paid "Deep
+Analytics" tier for in-app chat (no Claude needed), LLM insights, and emailed
+progress reports.
 
 See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature.
 

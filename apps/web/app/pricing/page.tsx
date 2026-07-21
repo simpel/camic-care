@@ -29,7 +29,7 @@ import { PrivacyNote } from "./privacy-note";
 export const metadata: Metadata = {
 	title: "Pricing",
 	description:
-		"Free vs Deep Analytics — what's included with every account, and what a $9/month subscription adds on top.",
+		"Free vs Deep Analytics — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
 };
 
 export default async function PricingPage() {
@@ -103,9 +103,10 @@ export default async function PricingPage() {
 					<PageHeader.Main>
 						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
 						<PageHeader.Description>
-							Everything you need to work with techniques through Claude is
-							free. {PAID_PLAN_NAME} adds AI-powered insight on top, for $
-							{PAID_PLAN_PRICE_USD}/month.
+							Talking through techniques with Claude is free, forever.{" "}
+							{PAID_PLAN_NAME} adds the full app experience — chat without
+							Claude, AI-powered insight into your progress, and emailed
+							reports — for ${PAID_PLAN_PRICE_USD}/month.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>

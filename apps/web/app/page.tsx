@@ -14,14 +14,14 @@ import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
 const FREE_PITCH = [
-	"Every technique, right inside Claude",
-	"Session history & mood check-ins",
+	"Talk to Claude, free forever",
+	"It remembers every session, technique, and mood check-in",
 	"No signup needed to connect",
 ];
 
 const PAID_PITCH = [
-	"AI insights into your themes, patterns & progress",
 	"Chat about it anytime, right in the app — no Claude needed",
+	"AI insights into your themes, patterns & progress",
 	"Weekly & monthly progress reports by email",
 ];
 
@@ -110,8 +110,8 @@ export default async function Home() {
 							worksheet.
 						</PageHeader.Description>
 						<p className="text-sm font-medium text-accent-foreground/80">
-							Paste this URL into Claude, add it as a custom connector, and just
-							tell Claude what&apos;s going on.
+							Copy the link below into Claude (Settings &rarr; Connectors),
+							then just tell Claude what&apos;s going on. Free, forever.
 						</p>
 						<McpUrlCopy url={mcpUrl} />
 					</PageHeader.Main>
@@ -216,7 +216,8 @@ export default async function Home() {
 				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
 					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Paste this URL and add Therapy as a custom connector in Claude.
+						Copy the link below into Claude (Settings &rarr; Connectors) to
+						get started — free, forever.
 					</p>
 					<McpUrlCopy url={mcpUrl} />
 				</section>
