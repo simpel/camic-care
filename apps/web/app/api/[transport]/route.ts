@@ -3,6 +3,11 @@ import { withMcpAuth } from "better-auth/plugins";
 import { mcpHandler, requestContext } from "@repo/mcp";
 import { auth } from "@/lib/auth";
 
+// insights_deep can run three LLM calls (themes/effectiveness/patterns) plus
+// their grounding queries in one request when nothing is cached yet — well
+// past the platform's 10s default for this route.
+export const maxDuration = 120;
+
 // Real auth path: any app user connects an MCP client (Claude Desktop, etc.)
 // via OAuth — Better Auth's `mcp()` plugin issues per-user access tokens
 // against this same account, discoverable via the /.well-known routes.

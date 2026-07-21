@@ -1,0 +1,168 @@
+import { createHash } from "node:crypto";
+import { Prisma, prisma } from "@repo/db";
+import { getEntitlements } from "@repo/billing";
+import type { Defer } from "../run-llm";
+import { computeEffectiveness } from "./effectiveness";
+import type { InsightKind } from "./kinds";
+import { computePatterns } from "./patterns";
+import { computeThemes } from "./themes";
+import {
+  EffectivenessInsightSchema,
+  PatternsInsightSchema,
+  ThemesInsightSchema,
+  type EffectivenessInsight,
+  type PatternsInsight,
+  type ThemesInsight,
+} from "./types";
+
+/** A cached row younger than this is served as-is without recomputing,
+ * even if entitled — insights are expensive LLM calls, not live queries. */
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type InsightPayloadFor<K extends InsightKind> = K extends "themes"
+  ? ThemesInsight
+  : K extends "effectiveness"
+    ? EffectivenessInsight
+    : PatternsInsight;
+
+export type GetInsightResult<K extends InsightKind> = {
+  payload: InsightPayloadFor<K>;
+  computedAt: Date;
+  /** True when this is a cached-but-outdated (or inputs changed) payload
+   * served because the user currently can't trigger a recompute (e.g. out
+   * of included tokens) — never true for a value just freshly computed. */
+  stale: boolean;
+};
+
+const SCHEMAS = {
+  themes: ThemesInsightSchema,
+  effectiveness: EffectivenessInsightSchema,
+  patterns: PatternsInsightSchema,
+} as const;
+
+const COMPUTE: Record<
+  InsightKind,
+  (userId: string, windowDays: number, opts?: { defer?: Defer }) => Promise<unknown>
+> = {
+  themes: computeThemes,
+  effectiveness: computeEffectiveness,
+  patterns: computePatterns,
+};
+
+/**
+ * Fingerprints the data an insight is computed from: row counts and the
+ * most recent `createdAt` across ConversationSummary/MoodCheckin/
+ * TechniqueUsage in the window. A cached Insight row is only considered
+ * fresh if this hash still matches what it was computed against — any new
+ * session, check-in, or technique usage in the window changes the hash and
+ * forces a recompute (subject to entitlement — see getInsight below).
+ */
+async function fingerprint(userId: string, windowDays: number): Promise<string> {
+  const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+  const where = { userId, createdAt: { gte: since } };
+
+  const [summaries, checkins, usages] = await Promise.all([
+    prisma.conversationSummary.aggregate({ where, _count: true, _max: { createdAt: true } }),
+    prisma.moodCheckin.aggregate({ where, _count: true, _max: { createdAt: true } }),
+    prisma.techniqueUsage.aggregate({ where, _count: true, _max: { createdAt: true } }),
+  ]);
+
+  const fingerprintParts = [
+    summaries._count,
+    summaries._max.createdAt?.toISOString() ?? "",
+    checkins._count,
+    checkins._max.createdAt?.toISOString() ?? "",
+    usages._count,
+    usages._max.createdAt?.toISOString() ?? "",
+  ].join("|");
+
+  return createHash("sha256").update(fingerprintParts).digest("hex");
+}
+
+/**
+ * Reads (and, when needed/allowed, recomputes) one insight for a user.
+ *
+ * - A cached row is returned as-is (`stale: false`) if its `inputHash`
+ *   still matches the current data fingerprint and it's younger than
+ *   `CACHE_TTL_MS`.
+ * - Otherwise, if the user can't currently make LLM calls
+ *   (`getEntitlements(userId).canUseLlm` is false — free plan, or out of
+ *   included tokens with overage off), the stale cached row is returned
+ *   with `stale: true`, or `null` if there's no cached row at all.
+ * - Otherwise the relevant compute function runs, the result is upserted
+ *   into the Insight table, and it's returned fresh.
+ *
+ * A cached payload that fails schema validation (e.g. shape drift from an
+ * older version of this pipeline) is treated as a cache miss, not an
+ * error — it's discarded and recomputed under the same entitlement rules
+ * as an outdated hash would be.
+ */
+export async function getInsight<K extends InsightKind>(
+  userId: string,
+  kind: K,
+  windowDays = 90,
+  opts?: { defer?: Defer },
+): Promise<GetInsightResult<K> | null> {
+  const schema = SCHEMAS[kind];
+
+  const [inputHash, cached] = await Promise.all([
+    fingerprint(userId, windowDays),
+    prisma.insight.findUnique({
+      where: { userId_kind_windowDays: { userId, kind, windowDays } },
+    }),
+  ]);
+
+  const parseCached = (): InsightPayloadFor<K> | null => {
+    if (!cached) return null;
+    const result = schema.safeParse(cached.payload);
+    return result.success ? (result.data as InsightPayloadFor<K>) : null;
+  };
+
+  const cacheIsFresh =
+    !!cached &&
+    cached.inputHash === inputHash &&
+    Date.now() - cached.computedAt.getTime() < CACHE_TTL_MS;
+
+  if (cacheIsFresh) {
+    const payload = parseCached();
+    if (payload) {
+      return { payload, computedAt: cached.computedAt, stale: false };
+    }
+    // Fell through: cached payload didn't parse, treat as a cache miss.
+  }
+
+  const entitlements = await getEntitlements(userId);
+  if (!entitlements.canUseLlm) {
+    const payload = parseCached();
+    if (payload && cached) {
+      return { payload, computedAt: cached.computedAt, stale: true };
+    }
+    return null;
+  }
+
+  const compute = COMPUTE[kind] as (
+    userId: string,
+    windowDays: number,
+    opts?: { defer?: Defer },
+  ) => Promise<InsightPayloadFor<K>>;
+  const computed = await compute(userId, windowDays, opts);
+  const payload = schema.parse(computed) as InsightPayloadFor<K>;
+
+  const row = await prisma.insight.upsert({
+    where: { userId_kind_windowDays: { userId, kind, windowDays } },
+    create: {
+      userId,
+      kind,
+      windowDays,
+      payload: payload as unknown as Prisma.InputJsonValue,
+      inputHash,
+    },
+    update: {
+      payload: payload as unknown as Prisma.InputJsonValue,
+      inputHash,
+      computedAt: new Date(),
+    },
+  });
+
+  return { payload, computedAt: row.computedAt, stale: false };
+}
