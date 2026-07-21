@@ -1,0 +1,224 @@
+import { tool, type ToolSet } from "ai";
+import { z } from "zod";
+import {
+  DEFAULT_SESSIONS_LIST_LIMIT,
+  MAX_SESSIONS_LIST_LIMIT,
+  DEFAULT_SUMMARY_LIMIT,
+  MAX_SUMMARY_LIMIT,
+  MIN_MOOD_RATING,
+  MAX_MOOD_RATING,
+  searchTechniques,
+  getTechnique,
+  listSessions,
+  getSession,
+  saveMoodCheckin,
+  saveConversationSummary,
+  listConversationSummaries,
+} from "@repo/db/queries";
+
+const DEFAULT_APP_URL = "http://localhost:3000";
+
+/**
+ * Builds an absolute URL to a page on the web app. Mirrors
+ * packages/mcp/src/site-url.ts (kept as a local, dependency-free helper
+ * here rather than importing from @repo/mcp, since chat tools shouldn't
+ * pull in the MCP package just for a URL formatter).
+ */
+function appUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL;
+}
+
+function siteUrl(path: string): string {
+  return `${appUrl()}${path}`;
+}
+
+function techniqueUrl(slug: string): string {
+  return siteUrl(`/techniques/${slug}`);
+}
+
+function sessionUrl(id: string): string {
+  return siteUrl(`/dashboard/sessions#${id}`);
+}
+
+function dashboardUrl(): string {
+  return siteUrl("/dashboard");
+}
+
+/**
+ * The in-app chat's tool surface, mirroring packages/mcp/src/server.ts's
+ * tool registrations (same zod input shapes, same delegation to
+ * @repo/db/queries, same consent language) so chat behaves consistently
+ * with the MCP connector. Deliberately a subset of the MCP surface —
+ * sessions_analyze isn't exposed here.
+ *
+ * Unlike the MCP handler (stateless, userId threaded through
+ * AsyncLocalStorage), this runs inside an authenticated Next.js API route
+ * that already knows the caller, so `userId` is just a closure variable.
+ */
+export function buildChatTools(userId: string): ToolSet {
+  return {
+    techniques_search: tool({
+      description:
+        "Find therapy techniques by keyword, client situation, category, or school. " +
+        "`query` matches against name, description, and trigger example phrases " +
+        "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
+        "trigger example is phrased differently). Returns a short list — call " +
+        "techniques_get with a slug for the full technique. Each result includes a " +
+        "`url` to that technique's page on the website — link the name to it (markdown " +
+        "link) when you mention a technique by name.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .optional()
+          .describe("Keyword or client situation to match, e.g. 'rumination after conflict'"),
+        category: z.string().optional().describe("Filter by category name"),
+        school: z.string().optional().describe("Filter by school name"),
+      }),
+      execute: async ({ query, category, school }) => {
+        const results = await searchTechniques({ query, category, school });
+        return results.map((r) => ({ ...r, url: techniqueUrl(r.slug) }));
+      },
+    }),
+
+    techniques_get: tool({
+      description:
+        "Fetch the full technique record by slug: prompt template, fillable " +
+        "variables, indications/contraindications, and trigger examples. Call " +
+        "techniques_search first to find the slug. Includes a `url` to the " +
+        "technique's page on the website — link to it when you name the technique.",
+      inputSchema: z.object({
+        slug: z.string().describe("Technique slug, from techniques_search"),
+      }),
+      execute: async ({ slug }) => {
+        const technique = await getTechnique(slug, userId);
+        if (!technique) {
+          return { error: `No technique found for slug "${slug}"` };
+        }
+        return { ...technique, url: techniqueUrl(technique.slug) };
+      },
+    }),
+
+    sessions_list: tool({
+      description:
+        "List this user's saved sessions, most recent first — id, title, and " +
+        "when it was saved (no summary text, to keep this cheap when there are " +
+        "many). Call this when the user wants to browse or review their session " +
+        "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
+        "Call sessions_get with an id for the full summary. Each entry includes a " +
+        "`url` to that session on the website — link the title to it (markdown " +
+        "link) when you refer back to it.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SESSIONS_LIST_LIMIT)
+          .optional()
+          .describe(
+            `Max number of sessions to return (default ${DEFAULT_SESSIONS_LIST_LIMIT}, max ${MAX_SESSIONS_LIST_LIMIT})`,
+          ),
+      }),
+      execute: async ({ limit }) => {
+        const sessions = await listSessions(userId, limit);
+        return sessions.map((s) => ({ ...s, url: sessionUrl(s.id) }));
+      },
+    }),
+
+    sessions_get: tool({
+      description:
+        "Fetch the full title and summary of one past session by id. Call " +
+        "sessions_list first to find the id. Includes a `url` to this session on " +
+        "the website — link the title to it when you refer back to it.",
+      inputSchema: z.object({
+        id: z.string().min(1).describe("Session id, from sessions_list"),
+      }),
+      execute: async ({ id }) => {
+        const result = await getSession(userId, id);
+        if (result.status === "not_found") {
+          return { error: `No session found for id "${id}".` };
+        }
+        return { ...result.session, url: sessionUrl(result.session.id) };
+      },
+    }),
+
+    checkins_save: tool({
+      description:
+        "Record how the user is feeling right now as a single 1-5 rating (1 = " +
+        "very low/distressed, 3 = okay/neutral, 5 = very good), with an optional " +
+        "short note in their words. Call this when you've asked something like " +
+        "'how are you feeling right now, 1 to 5?' and the user answers, or " +
+        "whenever they spontaneously report their current mood. This is a " +
+        "lightweight outcome signal tracked over time, so prefer capturing it in " +
+        "the moment over batching. Only save a rating the user actually gave — " +
+        "don't infer or invent one. The saved result includes a `url` to the mood " +
+        "chart on the website, worth mentioning occasionally so the user knows " +
+        "their check-ins are visible there.",
+      inputSchema: z.object({
+        rating: z
+          .number()
+          .int()
+          .min(MIN_MOOD_RATING)
+          .max(MAX_MOOD_RATING)
+          .describe("How the user feels right now, 1-5 (1 very low, 3 neutral, 5 very good)"),
+        note: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("Optional short note in the user's own words, if they gave one"),
+      }),
+      execute: async ({ rating, note }) => {
+        const saved = await saveMoodCheckin(userId, { rating, note });
+        return { ...saved, url: dashboardUrl() };
+      },
+    }),
+
+    save_conversation_summary: tool({
+      description:
+        "Persist a summary of the current conversation so a future thread can " +
+        "recall it via recall_conversation_summaries. Call this when the user asks " +
+        "you to save, remember, or summarize this session, or proactively near the " +
+        "end of a substantive conversation so the next thread can pick up where " +
+        "this one left off. Write `summary` as a few sentences in third person, " +
+        "past tense, capturing what was discussed and where the user's thinking " +
+        "ended up. `title` is a short label (under ~8 words) for the thread. The " +
+        "saved result includes a `url` to this session on the website — mention it " +
+        "(e.g. 'saved, you can revisit it here') so the user can find it later.",
+      inputSchema: z.object({
+        title: z.string().min(1).describe("Short label for this conversation"),
+        summary: z.string().min(1).describe("A few sentences summarizing what was discussed"),
+      }),
+      execute: async ({ title, summary }) => {
+        const saved = await saveConversationSummary(userId, { title, summary });
+        return { ...saved, url: sessionUrl(saved.id) };
+      },
+    }),
+
+    recall_conversation_summaries: tool({
+      description:
+        "Fetch summaries of this user's past conversations, most recent first, so " +
+        "you can pick up the thread instead of starting cold, e.g. 'We discussed X " +
+        "a couple of weeks ago, and your thoughts were focused on Y.' An empty " +
+        "result means there's no prior history yet, which is normal for a new " +
+        "user — in that case proceed normally without mentioning the check. Each " +
+        "entry includes a `url` to that session on the website — link the title to " +
+        "it (markdown link) when you refer back to it.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SUMMARY_LIMIT)
+          .optional()
+          .describe(
+            `Max number of summaries to return, most recent first (default ${DEFAULT_SUMMARY_LIMIT})`,
+          ),
+      }),
+      execute: async ({ limit }) => {
+        const summaries = await listConversationSummaries(userId, limit);
+        return summaries.map((s) => ({ ...s, url: sessionUrl(s.id) }));
+      },
+    }),
+  };
+}
+
+export type ChatTools = ReturnType<typeof buildChatTools>;
