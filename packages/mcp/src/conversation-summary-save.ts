@@ -1,11 +1,11 @@
-import { prisma } from "@repo/db";
+import {
+  saveConversationSummary as saveConversationSummaryQuery,
+  type SaveConversationSummaryInput,
+} from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
-export type SaveConversationSummaryInput = {
-  title: string;
-  summary: string;
-};
+export type { SaveConversationSummaryInput };
 
 export type SavedConversationSummary = {
   id: string;
@@ -22,10 +22,7 @@ export async function saveConversationSummary({
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const saved = await prisma.conversationSummary.create({
-    data: { userId, title, summary },
-    select: { id: true, title: true, summary: true, createdAt: true },
-  });
+  const saved = await saveConversationSummaryQuery(userId, { title, summary });
 
   return { ...saved, url: sessionUrl(saved.id) };
 }

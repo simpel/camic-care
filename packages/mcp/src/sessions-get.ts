@@ -1,4 +1,4 @@
-import { prisma } from "@repo/db";
+import { getSession as getSessionQuery } from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
@@ -23,11 +23,11 @@ export async function getSession(id: string): Promise<GetSessionResult> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return { status: "unauthenticated" };
 
-  const session = await prisma.conversationSummary.findFirst({
-    where: { id, userId },
-    select: { id: true, title: true, summary: true, createdAt: true },
-  });
-  if (!session) return { status: "not_found" };
+  const result = await getSessionQuery(userId, id);
+  if (result.status === "not_found") return { status: "not_found" };
 
-  return { status: "ok", session: { ...session, url: sessionUrl(session.id) } };
+  return {
+    status: "ok",
+    session: { ...result.session, url: sessionUrl(result.session.id) },
+  };
 }

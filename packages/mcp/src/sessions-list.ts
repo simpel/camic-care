@@ -1,9 +1,12 @@
-import { prisma } from "@repo/db";
+import {
+  DEFAULT_SESSIONS_LIST_LIMIT,
+  MAX_SESSIONS_LIST_LIMIT,
+  listSessions as listSessionsQuery,
+} from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
-export const DEFAULT_SESSIONS_LIST_LIMIT = 20;
-export const MAX_SESSIONS_LIST_LIMIT = 50;
+export { DEFAULT_SESSIONS_LIST_LIMIT, MAX_SESSIONS_LIST_LIMIT };
 
 export type SessionListItem = {
   id: string;
@@ -23,12 +26,7 @@ export async function listSessions(
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const sessions = await prisma.conversationSummary.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: Math.min(limit, MAX_SESSIONS_LIST_LIMIT),
-    select: { id: true, title: true, createdAt: true },
-  });
+  const sessions = await listSessionsQuery(userId, limit);
 
   return sessions.map((session) => ({ ...session, url: sessionUrl(session.id) }));
 }

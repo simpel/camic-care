@@ -1,4 +1,4 @@
-import { prisma } from "@repo/db";
+import { getTechnique as getTechniqueQuery } from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { techniqueUrl } from "./site-url";
 
@@ -26,46 +26,25 @@ export type TechniqueDetail = {
 export async function getTechnique(
   slug: string,
 ): Promise<TechniqueDetail | null> {
-  const technique = await prisma.technique.findUnique({
-    where: { slug },
-    include: {
-      category: true,
-      school: true,
-      variables: { orderBy: { order: "asc" } },
-    },
-  });
-  if (!technique) return null;
-
   const userId = requestContext.getStore()?.userId;
 
-  await prisma.$transaction([
-    prisma.technique.update({
-      where: { slug },
-      data: { usageCount: { increment: 1 } },
-    }),
-    ...(userId
-      ? [prisma.techniqueUsage.create({ data: { userId, techniqueId: technique.id } })]
-      : []),
-  ]);
+  const technique = await getTechniqueQuery(slug, userId);
+  if (!technique) return null;
 
+  // Field order matters here: it must match the pre-refactor serialized
+  // JSON output exactly (url before variables), so this can't be a plain
+  // `{ ...technique, url }` spread.
   return {
     slug: technique.slug,
     name: technique.name,
     description: technique.description,
     prompt: technique.prompt,
-    category: technique.category.name,
-    school: technique.school.name,
+    category: technique.category,
+    school: technique.school,
     indications: technique.indications,
     contraindications: technique.contraindications,
     triggerExamples: technique.triggerExamples,
     url: techniqueUrl(technique.slug),
-    variables: technique.variables.map((v) => ({
-      name: v.name,
-      label: v.label,
-      type: v.type,
-      description: v.description,
-      required: v.required,
-      options: v.options,
-    })),
+    variables: technique.variables,
   };
 }
