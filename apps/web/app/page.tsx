@@ -67,6 +67,11 @@ export default async function Home() {
 						</Button>
 					)}
 					<PageHeader.BreadcrumbActions>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button variant="ghost" render={<Link href="/pricing" />} nativeButton={false}>
+								Pricing
+							</Button>
+						</PageHeader.BreadcrumbAction>
 						<PageHeader.BreadcrumbAction>
 							<WordMark>Therapy</WordMark>
 						</PageHeader.BreadcrumbAction>
@@ -149,6 +154,10 @@ export default async function Home() {
 				</section>
 
 				<footer className="relative left-1/2 w-screen -translate-x-1/2 border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
+					<Link href="/pricing" className="underline">
+						Pricing
+					</Link>
+					<span className="mx-2">&middot;</span>
 					Made with ♥ by{" "}
 					<a href="mailto:me@joelsanden.se" className="underline">
 						Joel Sandén
