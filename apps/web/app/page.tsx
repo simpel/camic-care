@@ -134,16 +134,18 @@ export default async function Home() {
 				</section>
 
 				<section className="flex flex-col gap-8 border-t border-foreground/20">
-					<SectionHeading>Free to start. More when you&rsquo;re ready.</SectionHeading>
+					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Connecting through Claude costs nothing, always. Upgrade any
-						time to turn what you&rsquo;ve shared into real insight.
+						Talk to Claude and your sessions, techniques, and mood
+						check-ins build into a history automatically &mdash; no
+						signup, no cost. When you want the full picture, or want to
+						skip Claude entirely, {PAID_PLAN_NAME} unlocks the rest.
 					</p>
 
 					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free
+								Step 1 &middot; Free
 							</h3>
 							<p className="text-3xl font-semibold">
 								$0
@@ -167,7 +169,7 @@ export default async function Home() {
 
 						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
 							<h3 className="text-xs font-semibold text-accent-foreground/70 uppercase tracking-wide">
-								{PAID_PLAN_NAME}
+								Step 2 &middot; {PAID_PLAN_NAME}
 							</h3>
 							<p className="text-3xl font-semibold">
 								${PAID_PLAN_PRICE_USD}
