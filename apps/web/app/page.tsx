@@ -14,15 +14,15 @@ import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
 const FREE_PITCH = [
-	"Talk to Claude, free forever",
-	"It remembers every session, technique, and mood check-in",
-	"No signup needed to connect",
+	"Every technique, guided through Claude",
+	"Grounded in CBT, ACT, DBT and beyond",
+	"Free forever",
 ];
 
 const PAID_PITCH = [
-	"Chat about it anytime, right in the app — no Claude needed",
+	"Your full history, memory & mood tracking",
 	"AI insights into your themes, patterns & progress",
-	"Weekly & monthly progress reports by email",
+	"In-app chat & emailed progress reports — no Claude needed",
 ];
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
@@ -42,14 +42,14 @@ const FEATURES = [
 			"Drawn from CBT, ACT, DBT and beyond, each technique is grounded in an established therapeutic approach.",
 	},
 	{
-		title: "Picks up where you left off",
+		title: "Nothing gets lost",
 		description:
-			"Claude remembers what you've worked through before, so every conversation builds on the last instead of starting cold.",
+			"Every conversation, technique and check-in is saved as you go — so when you're ready for the full picture, your whole history is already there.",
 	},
 	{
 		title: "See what's actually working",
 		description:
-			"Mood check-ins and session patterns roll up into a dashboard, so progress is something you can see, not just feel.",
+			"With Deep Analytics, mood check-ins and session patterns roll up into a dashboard and AI insights — progress you can see, not just feel.",
 	},
 ];
 
@@ -136,10 +136,11 @@ export default async function Home() {
 				<section className="flex flex-col gap-8 border-t border-foreground/20">
 					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Talk to Claude and your sessions, techniques, and mood
-						check-ins build into a history automatically &mdash; no
-						signup, no cost. When you want the full picture, or want to
-						skip Claude entirely, {PAID_PLAN_NAME} unlocks the rest.
+						Start free: work through any technique with Claude, at no
+						cost. Everything you share keeps saving in the background &mdash;
+						so when you want the full picture, or want to skip Claude
+						entirely, {PAID_PLAN_NAME} unlocks your history, insights, and
+						in-app chat.
 					</p>
 
 					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">

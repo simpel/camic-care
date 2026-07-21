@@ -117,7 +117,12 @@ export const mcpHandler = createMcpHandler(
           "means there's no prior history yet, which is normal for a new user — in that " +
           "case proceed normally without mentioning the check. Each entry includes a " +
           "`url` to that session on the website — link the title to it (markdown link) " +
-          "when you refer back to it.",
+          "when you refer back to it. Persistent memory across conversations is a paid " +
+          "Deep Analytics feature: on the Free plan this returns a short upgrade note " +
+          "instead of history — treat that exactly like an empty result (proceed " +
+          "normally, don't surface the upsell), and only mention upgrading if the user " +
+          "themselves asks about remembering past sessions. Summaries still save in the " +
+          "background on every plan, so nothing is lost before an upgrade.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -132,8 +137,8 @@ export const mcpHandler = createMcpHandler(
         },
       },
       withEventLogging("recall_conversation_summaries", async ({ limit }) => {
-        const summaries = await listConversationSummaries(limit);
-        if (summaries === null) {
+        const result = await listConversationSummaries(limit);
+        if (result === null) {
           return {
             isError: true,
             content: [
@@ -141,8 +146,11 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(summaries, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(result.summaries, null, 2) }],
         };
       }),
     );
@@ -250,7 +258,10 @@ export const mcpHandler = createMcpHandler(
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
           "for a pattern-level view instead of reading through entries one by one. " +
           "Each entry includes a `url` to that session on the website — link the " +
-          "title to it (markdown link) when you refer back to it.",
+          "title to it (markdown link) when you refer back to it. Browsing saved " +
+          "sessions is a paid Deep Analytics feature: on the Free plan this returns a " +
+          "short upgrade note (pointing to /pricing) instead of the list, with sessions " +
+          "still saving in the background so the full history unlocks on upgrade.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -265,8 +276,8 @@ export const mcpHandler = createMcpHandler(
         },
       },
       withEventLogging("sessions_list", async ({ limit }) => {
-        const sessions = await listSessions(limit);
-        if (sessions === null) {
+        const result = await listSessions(limit);
+        if (result === null) {
           return {
             isError: true,
             content: [
@@ -274,8 +285,11 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(sessions, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(result.sessions, null, 2) }],
         };
       }),
     );
@@ -287,7 +301,9 @@ export const mcpHandler = createMcpHandler(
         description:
           "Fetch the full title and summary of one past session by id. Call " +
           "sessions_list first to find the id. Includes a `url` to this session on " +
-          "the website — link the title to it when you refer back to it.",
+          "the website — link the title to it when you refer back to it. Reading saved " +
+          "sessions is a paid Deep Analytics feature: on the Free plan this returns a " +
+          "short upgrade note instead of the summary.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           id: z.string().min(1).describe("Session id, from sessions_list"),
@@ -302,6 +318,9 @@ export const mcpHandler = createMcpHandler(
               { type: "text", text: "No authenticated user for this request." },
             ],
           };
+        }
+        if (result.status === "locked") {
+          return { content: [{ type: "text", text: result.message }] };
         }
         if (result.status === "not_found") {
           return {
@@ -336,7 +355,12 @@ export const mcpHandler = createMcpHandler(
           "the prior one, so you can see whether they're actually feeling better " +
           "over time, not just how much they've been using techniques. Includes a " +
           "`url` to the user's dashboard on the website, worth offering as a place " +
-          "to see the fuller picture.",
+          "to see the fuller picture. Session analysis is a paid Deep Analytics " +
+          "feature: on the Free plan this returns a short upgrade note (pointing to " +
+          "/pricing) instead of the analysis. Sessions, technique usage, and mood " +
+          "check-ins still record in the background on every plan, so the full picture " +
+          "is there to unlock on upgrade — safe to call proactively to surface the " +
+          "option when a free user asks 'how am I doing?'.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           windowDays: z
@@ -351,8 +375,8 @@ export const mcpHandler = createMcpHandler(
         },
       },
       withEventLogging("sessions_analyze", async ({ windowDays }) => {
-        const analysis = await analyzeSessions(windowDays);
-        if (analysis === null) {
+        const result = await analyzeSessions(windowDays);
+        if (result === null) {
           return {
             isError: true,
             content: [
@@ -360,8 +384,11 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(analysis, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(result.analysis, null, 2) }],
         };
       }),
     );
@@ -434,7 +461,10 @@ export const mcpHandler = createMcpHandler(
       "then respond. If it returns entries, weave the most relevant one in " +
       "naturally (e.g. 'we discussed X a couple of weeks ago...'). If it's empty, " +
       "this is a new user or a fresh topic — proceed normally without mentioning " +
-      "it. Call save_conversation_summary near the end of a substantive " +
+      "it. If it returns a Free-plan upgrade note instead of entries, treat that " +
+      "the same as empty: proceed normally and don't surface the upsell unless the " +
+      "user asks about remembering past sessions. Call save_conversation_summary " +
+      "near the end of a substantive " +
       "conversation, or whenever the user asks you to remember or save this " +
       "session. Many tool results include a `url` field pointing back to the " +
       "corresponding page on the website (a past session, a technique, the mood " +

@@ -2,7 +2,14 @@
  * Copy + structured feature data for the Free vs Deep Analytics comparison,
  * shared between the public /pricing page and the /dashboard/billing upsell
  * (kept here, not in the pages, so the two stay in sync automatically).
+ *
+ * Which column each row lands in is derived from the billing feature
+ * registry (`@repo/billing/features` — imported as a pure subpath so no
+ * server-only code reaches the client bundle). Flip a feature's tier in
+ * `FEATURE_TIER` there and it moves between the Free and Deep Analytics
+ * columns here automatically, in lockstep with the actual gate.
  */
+import { type Feature, featureTier } from "@repo/billing/features";
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
 export const PAID_PLAN_NAME = "Deep Analytics";
@@ -17,35 +24,51 @@ export type PricingFeature = {
 	label: string;
 	/** /learn slugs (see lib/learn.ts) that explain this feature in depth. */
 	learnSlugs?: string[];
+	/** When set, this row's Free/Paid column is derived from the feature
+	 *  registry rather than being hard-coded. */
+	feature?: Feature;
 };
 
-export const FREE_FEATURES: PricingFeature[] = [
-	{ label: "Talk through techniques with Claude, free forever" },
-	{ label: "Sessions, techniques and mood history, collected automatically" },
-	{ label: "Full techniques library" },
-	{ label: "Mood check-ins" },
-	{ label: "SQL-based session analysis" },
-];
-
-export const PAID_FEATURES: PricingFeature[] = [
-	{ label: "Everything in Free" },
+/**
+ * Every comparison row, tied to a registry `feature`. Order is the display
+ * order within a column. Multiple rows may share a feature (e.g. the three
+ * insight rows all map to `deepInsights`) so they move together.
+ */
+const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
+	{ feature: "techniques", label: "Full techniques library, guided through Claude" },
+	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
+	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
+	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
 	{
+		feature: "deepInsights",
 		label: "AI insights: themes & emotional trajectory",
 		learnSlugs: LEARN_SLUGS.themes,
 	},
 	{
+		feature: "deepInsights",
 		label: "AI insights: technique effectiveness",
 		learnSlugs: LEARN_SLUGS.effectiveness,
 	},
 	{
+		feature: "deepInsights",
 		label: "AI insights: patterns, triggers & goals",
 		learnSlugs: LEARN_SLUGS.patterns,
 	},
-	{ label: "In-app AI chat" },
+	{ feature: "inAppChat", label: "In-app AI chat — no Claude needed" },
 	{
+		feature: "progressReports",
 		label: "Weekly & monthly email progress reports",
 		learnSlugs: LEARN_SLUGS.report,
 	},
+];
+
+export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(
+	(row) => featureTier(row.feature) === "free",
+);
+
+export const PAID_FEATURES: PricingFeature[] = [
+	{ label: "Everything in Free" },
+	...FEATURE_ROWS.filter((row) => featureTier(row.feature) === "paid"),
 ];
 
 /** Resolves a feature's learnSlugs to the /learn article titles, for

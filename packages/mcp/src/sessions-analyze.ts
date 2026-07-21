@@ -4,6 +4,8 @@ import {
   type MoodStats,
   type SchoolBreakdown,
 } from "@repo/db/queries";
+import { canAccessFeature } from "@repo/billing";
+import { paidMemoryUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { dashboardUrl } from "./site-url";
 
@@ -21,13 +23,21 @@ export type SessionsAnalysis = {
   url: string;
 };
 
+export type AnalyzeSessionsResult =
+  | { paid: false; message: string }
+  | { paid: true; analysis: SessionsAnalysis };
+
 export async function analyzeSessions(
   windowDays: number = DEFAULT_ANALYSIS_WINDOW_DAYS,
-): Promise<SessionsAnalysis | null> {
+): Promise<AnalyzeSessionsResult | null> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
+  if (!(await canAccessFeature(userId, "sessionAnalysis"))) {
+    return { paid: false, message: paidMemoryUpsellMessage("Session analysis") };
+  }
+
   const analysis = await analyzeSessionsQuery(userId, windowDays);
 
-  return { ...analysis, url: dashboardUrl() };
+  return { paid: true, analysis: { ...analysis, url: dashboardUrl() } };
 }
