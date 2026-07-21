@@ -6,6 +6,8 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { ARTICLES } from "@/lib/learn";
+import { LearnArticlesGrid } from "./learn-articles-grid";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
@@ -132,6 +134,18 @@ export default async function Home() {
 						Paste this URL and add Therapy as a custom connector in Claude.
 					</p>
 					<McpUrlCopy url={mcpUrl} />
+				</section>
+
+				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
+					<h2 className="text-2xl font-semibold">
+						Learn how the insights work
+					</h2>
+					<p className="max-w-lg text-base text-muted-foreground text-balance">
+						Every insight on your dashboard is built from something you
+						already shared &mdash; a session summary, a mood check-in.
+						Here&rsquo;s how each one actually works.
+					</p>
+					<LearnArticlesGrid articles={ARTICLES} />
 				</section>
 
 				<footer className="relative left-1/2 w-screen -translate-x-1/2 border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
