@@ -84,11 +84,11 @@ rules apply everywhere:
   work stress"), not the raw text that produced it.
 
 These features are routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway),
-which in turn calls a specific underlying model per feature. As of this
-writing that's an OpenAI model for in-app chat and an Amazon (Bedrock)
-model for insights and reports — we pick models mainly for cost and
-capability and expect to change them over time, so treat this as
-illustrative rather than a permanent commitment to a specific provider.
+which in turn calls Anthropic's models — the same company that makes
+Claude, which is also who processes things on the free tier described
+above. We pick which specific Anthropic model per feature mainly for
+cost and capability and expect to change that over time, but the
+provider itself — Anthropic — is not expected to change.
 
 None of this is a clinical read on you. It's reflection tooling built on
 top of what you've already shared — it doesn't evaluate, diagnose, or
@@ -104,10 +104,11 @@ sees only what it needs to do its job:
 - **Neon** — hosts the Postgres database everything above lives in.
 - **Vercel** — hosts the app itself, and routes AI model calls through
   the AI Gateway described above.
-- **OpenAI** and **Amazon (Bedrock)** — process the specific text sent
-  to them for paid AI features, per the redaction rules above. Free-tier
-  MCP usage inside Claude does not go through these — see
-  [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Anthropic** — processes what you share, either directly (the free
+  tier, inside Claude) or via the Vercel AI Gateway (paid-tier chat and
+  insights), per the redaction rules above. See
+  [Two very different ways you might use this](#two-very-different-ways-you-might-use-this)
+  for how those two paths differ.
 - **Resend** — sends the two kinds of email this app sends: a sign-in
   link when you log in, and (paid tier, opt-in) progress report emails.
 - **Stripe** — handles all payment processing for the paid tier.
