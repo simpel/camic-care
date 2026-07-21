@@ -1,0 +1,22 @@
+{
+  "name": "@repo/billing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "setup:stripe": "tsx scripts/stripe-setup.ts"
+  },
+  "dependencies": {
+    "@repo/db": "workspace:*",
+    "stripe": "^20.4.1"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "tsx": "^4.23.0",
+    "typescript": "5.9.2"
+  }
+}
