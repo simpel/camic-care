@@ -21,7 +21,7 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { LogoutButton } from "../logout-button";
 import { CadencePicker } from "./cadence-picker";
-import type { ReportCadence } from "./actions";
+import type { ReportCadence } from "./cadence";
 
 export const metadata: Metadata = {
 	title: "Settings",

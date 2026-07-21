@@ -4,9 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
-
-export const REPORT_CADENCES = ["weekly", "monthly", "off"] as const;
-export type ReportCadence = (typeof REPORT_CADENCES)[number];
+import { REPORT_CADENCES, type ReportCadence } from "./cadence";
 
 export type SetReportCadenceResult = { ok: true } | { ok: false; error: string };
 

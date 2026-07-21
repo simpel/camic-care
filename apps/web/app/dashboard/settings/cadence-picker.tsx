@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { REPORT_CADENCES, setReportCadence, type ReportCadence } from "./actions";
+import { setReportCadence } from "./actions";
+import { REPORT_CADENCES, type ReportCadence } from "./cadence";
 
 const LABELS: Record<ReportCadence, string> = {
 	weekly: "Weekly",
