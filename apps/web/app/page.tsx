@@ -213,7 +213,7 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20">
+				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
 					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Paste this URL and add Therapy as a custom connector in Claude.
