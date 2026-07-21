@@ -1,6 +1,6 @@
 import { prisma } from "@repo/db";
 import { getStripe } from "./stripe";
-import { METER_EVENT_NAME } from "./plans";
+import { METER_EVENT_NAME, METER_VALUE_KEY } from "./plans";
 
 /**
  * Report one LlmUsage row's token count to Stripe as a billing meter event,
@@ -33,7 +33,7 @@ export async function reportUsageToStripe(usageRowId: string): Promise<void> {
     identifier: row.id,
     payload: {
       stripe_customer_id: billingAccount.stripeCustomerId,
-      tokens: String(row.totalTokens),
+      [METER_VALUE_KEY]: String(row.totalTokens),
     },
     timestamp: Math.floor(row.createdAt.getTime() / 1000),
   });

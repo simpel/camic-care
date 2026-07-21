@@ -11,9 +11,12 @@ tier: subscription state, the LLM-token billing meter, and the single
 
 - `pnpm --filter @repo/billing check-types` — type-check the package.
 - `pnpm --filter @repo/billing setup:stripe` — idempotent one-time setup of
-  the billing meter (`llm_tokens`), the "Deep Analytics" product, the base
-  monthly price, and the metered graduated price. Reads `STRIPE_SECRET_KEY`;
-  prints the env lines to copy. Safe to re-run; skips anything that exists.
+  the billing meter (`therapy_usage_billing`, summing payload key `value` —
+  matching the dashboard-created meter), the "Deep Analytics" product, the
+  base monthly price, and the metered graduated price. Reads
+  `STRIPE_SECRET_KEY`; prints the env lines to copy. Safe to re-run; skips
+  anything that exists. Run once per account **and mode** (test/sandbox and
+  live each need their own meter/product/prices).
 
 ## Conventions
 

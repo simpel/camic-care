@@ -149,10 +149,11 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
 - **Products/prices** (account `acct_1TvZX7B1XS1qfRE3`, "Therapy"):
   - Product **Deep Analytics** — `prod_UvQtwdZ47HFtgc`
   - Base **$9/month** — `price_1Tva2TB1XS1qfRE3q8AzZguq`
-  - Metered price on the `llm_tokens` billing meter with graduated tiers:
-    first 2,000,000 tokens **$0**, then **$5 per 1M**. *(Meter + metered
-    price still need creating — dashboard or `pnpm --filter @repo/billing
-    setup:stripe`.)*
+  - Metered price on the `therapy_usage_billing` billing meter (sums payload
+    key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then
+    **$5 per 1M**. The meter exists in the test sandbox; the metered price
+    comes from `pnpm --filter @repo/billing setup:stripe` (run once per
+    account/mode).
 - **Metering**: every model call (chat, insights, reports) records exact
   input+output tokens to `LlmUsage` and pushes an idempotent meter event to
   Stripe. All tokens are reported; the $0 first tier implements the
@@ -221,8 +222,9 @@ disclaimer.
 | Required env vars | root `.env.example` |
 | Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |
 
-**Still to do before go-live**: create the `llm_tokens` meter + metered price
-(dashboard or setup script), add the Stripe webhook endpoint
-(`/api/stripe/webhook`) and env vars (`STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`, `STRIPE_PRICE_METERED`,
-`CRON_SECRET`, `REPORT_UNSUBSCRIBE_SECRET`) in Vercel.
+**Still to do before go-live**: run the setup script in live mode (creates
+the live meter + metered price; the live product/base price already exist),
+add the Stripe webhook endpoint (`/api/stripe/webhook`) and env vars
+(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`,
+`STRIPE_PRICE_METERED`, `CRON_SECRET`, `REPORT_UNSUBSCRIBE_SECRET`) in
+Vercel.

@@ -30,7 +30,7 @@
  *     the feature's model mix shifts toward Sonnet/Opus.
  */
 import { getStripe } from "../src/stripe";
-import { INCLUDED_TOKENS_PER_PERIOD, METER_EVENT_NAME } from "../src/plans";
+import { INCLUDED_TOKENS_PER_PERIOD, METER_EVENT_NAME, METER_VALUE_KEY } from "../src/plans";
 
 const PRODUCT_NAME = "Deep Analytics";
 const BASE_PRICE_LOOKUP_KEY = "deep_analytics_base_monthly";
@@ -56,7 +56,7 @@ async function findOrCreateMeter(stripe: ReturnType<typeof getStripe>) {
       event_payload_key: "stripe_customer_id",
     },
     value_settings: {
-      event_payload_key: "tokens",
+      event_payload_key: METER_VALUE_KEY,
     },
   });
   console.log(`[meter] created meter ${created.id} (${METER_EVENT_NAME})`);
