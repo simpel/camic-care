@@ -13,7 +13,7 @@ import { ProgressReportEmail } from "@/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
 import { reportUnsubscribeUrl } from "@/lib/report-unsubscribe";
 
-// Generation (one `runGenerateObject` call at the "smart" tier) plus a
+// Generation (one `runGenerateObject` call for the "report" feature) plus a
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits
 // inside Vercel's max serverless duration on the plans this app targets.
 export const maxDuration = 300;

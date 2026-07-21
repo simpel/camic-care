@@ -1,0 +1,176 @@
+export const metadata = {
+	title: "Privacy",
+	description:
+		"What Therapy collects, why, who it's shared with, and how to get it deleted.",
+};
+
+# Privacy
+
+_Last updated July 21, 2026._
+
+Therapy is a one-person project, built and run by
+[Joel Sandén](mailto:me@joelsanden.se). This page describes, in plain
+language, what data the app collects, what it's used for, who else sees
+it, and what to do if you want it gone. If anything here is unclear,
+email [me@joelsanden.se](mailto:me@joelsanden.se) — that's a real inbox,
+not a form that goes nowhere.
+
+## Two very different ways you might use this
+
+Most of what Therapy offers — the technique library, session history,
+mood check-ins — works as an MCP connector **inside Claude**. When you
+use it that way, your actual conversation happens inside Claude, and is
+governed by [Anthropic's own privacy policy](https://www.anthropic.com/legal/privacy),
+not this one. What Therapy's own servers see from that is narrow: which
+tool Claude called, whether it succeeded, how long it took, and — for
+technique-related calls — which technique. Never the conversation itself,
+never your prompt, never Claude's reply.
+
+The paid tier adds a second surface: an in-app AI chat and generated
+insights/reports that run on Therapy's own servers, not inside Claude.
+Those are covered in more detail below.
+
+## What we collect
+
+**Account.** Email, and optionally a name/avatar if you sign in with
+Google. You can also use the app as an anonymous guest without an email
+at all — an anonymous account's data is permanently deleted the moment
+you never convert it to a real sign-in, and is otherwise merged into your
+real account the moment you do.
+
+**Sessions.** Signing in creates a session record: a session token, an
+expiry, and — standard for most web sessions — the IP address and browser
+user-agent used to sign in. This is what keeps you logged in; it's not
+used for tracking beyond that.
+
+**What you actually log.** Mood check-ins (a 1-5 rating plus an optional
+note), technique usage (which technique, when), and conversation
+summaries (a short written recap of a session — never the full
+transcript). This is the data everything else is built from.
+
+**Paid-tier extras.** If you're on Deep Analytics: cached AI-generated
+insights (themes, technique effectiveness, patterns), sent progress
+reports, your report cadence preference, and in-app chat history
+(threads and messages) if you use the in-app chat.
+
+**Billing.** A Stripe customer ID and a mirror of your subscription
+status (active, canceled, etc.) — not your card number. See
+[Payments](#payments) below.
+
+**Usage metering.** For paid AI features, we record how many tokens each
+call used — never the prompt or the response, just the count, so usage
+can be billed accurately.
+
+We do not run any analytics, advertising, or behavioral-tracking script
+on this site. The only cookie is the one that keeps you signed in.
+
+## How the AI features handle your data
+
+For the paid features that call a language model (in-app chat, and the
+themes / effectiveness / patterns insights and progress reports), a few
+rules apply everywhere:
+
+- Before anything goes to a model, email addresses and phone-number-like
+  text are stripped out automatically. This is a best-effort filter, not
+  a guarantee — please avoid typing another person's contact details into
+  a note if you can help it.
+- You're never referred to by name in a prompt — the model only ever
+  knows "the user."
+- Timestamps are collapsed to the day, never the exact time.
+- Prompt and response content is never logged or stored anywhere, by us
+  or, to our knowledge, by the model provider through the routing path we
+  use. What we keep afterward is a token count, for billing, and — for
+  insights — the resulting structured output (e.g. "recurring theme:
+  work stress"), not the raw text that produced it.
+
+These features are routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway),
+which in turn calls a specific underlying model per feature. As of this
+writing that's an OpenAI model for in-app chat and an Amazon (Bedrock)
+model for insights and reports — we pick models mainly for cost and
+capability and expect to change them over time, so treat this as
+illustrative rather than a permanent commitment to a specific provider.
+
+None of this is a clinical read on you. It's reflection tooling built on
+top of what you've already shared — it doesn't evaluate, diagnose, or
+treat anything. See [how the insights actually work](/learn) for the
+full picture, including what they can't tell you.
+
+## Who else sees it
+
+We don't sell data, and we don't share it for advertising. The
+below are the outside services this app relies on to run at all — each
+sees only what it needs to do its job:
+
+- **Neon** — hosts the Postgres database everything above lives in.
+- **Vercel** — hosts the app itself, and routes AI model calls through
+  the AI Gateway described above.
+- **OpenAI** and **Amazon (Bedrock)** — process the specific text sent
+  to them for paid AI features, per the redaction rules above. Free-tier
+  MCP usage inside Claude does not go through these — see
+  [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Resend** — sends the two kinds of email this app sends: a sign-in
+  link when you log in, and (paid tier, opt-in) progress report emails.
+- **Stripe** — handles all payment processing for the paid tier.
+- **Google** — if you choose to sign in with Google rather than email.
+
+## Payments
+
+If you subscribe to Deep Analytics, Stripe handles the actual payment.
+We never see or store your card number — only a Stripe customer ID and
+your subscription status (active, canceled, and so on), which is how the
+app knows what you're entitled to.
+
+## Emails we send
+
+Two, and only two: a sign-in link when you log in without a password,
+and — only if you're on the paid tier and haven't turned it off — a
+weekly or monthly progress report. Every report email has a one-click
+unsubscribe link that works without logging in, and the same toggle is
+in your account settings. Turning it off doesn't touch any saved session
+or check-in data — it only stops the emails.
+
+## Retention and deletion
+
+Right now, deleting your account isn't a self-service button in the
+app yet — email [me@joelsanden.se](mailto:me@joelsanden.se) and ask, and
+we'll delete it. The data model behind the app is built so that once an
+account is deleted, everything tied to it — sessions, check-ins,
+conversation summaries, cached insights, reports, chat history, usage
+records — is deleted along with it in the same operation, not left
+behind in some other table.
+
+If you'd rather just stop receiving something specific, see
+[Emails we send](#emails-we-send) above for reports, or email us for
+anything else.
+
+## Your choices
+
+- **Use it anonymously.** You don't need to hand over an email to try
+  the free tier.
+- **Ask what we have.** Email us and we'll tell you.
+- **Ask us to delete it.** See [Retention and deletion](#retention-and-deletion).
+- **Turn off emails.** See [Emails we send](#emails-we-send).
+
+If you're in a jurisdiction with specific data rights (for example the
+EU/UK's GDPR or California's CCPA) and want to exercise them formally,
+email us and we'll do our best to help — this is a small, independently
+run project rather than one with a dedicated legal/privacy team, so
+please be patient with us.
+
+## Not a clinical service
+
+Therapy — the app and this policy both — is reflection tooling, not
+clinical assessment, diagnosis, or treatment, and using it doesn't create
+a relationship with a healthcare provider. If you're struggling, please
+consider reaching out to a qualified mental health professional, or, if
+you're in crisis, a local emergency service or crisis line.
+
+## Changes to this page
+
+If this policy changes in a way that matters, we'll update the date at
+the top. Checking back occasionally is the best way to stay current.
+
+## Contact
+
+[me@joelsanden.se](mailto:me@joelsanden.se) — for anything on this page,
+including data requests and deletion.

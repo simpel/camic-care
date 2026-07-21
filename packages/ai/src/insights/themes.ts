@@ -97,7 +97,6 @@ export async function computeThemes(
   const { themes, trajectory } = await runGenerateObject({
     userId,
     feature: "insight_themes",
-    tier: "fast",
     schema: LlmThemesOutputSchema,
     prompt: buildPrompt(windowDays, corpusLines),
     defer: opts?.defer,

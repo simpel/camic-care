@@ -1,4 +1,4 @@
-export { MODELS, MAX_OUTPUT_TOKENS, type ModelTier, type Feature } from "./models";
+export { DEFAULT_MODELS, MAX_OUTPUT_TOKENS, getModel, type Feature } from "./models";
 export {
   runGenerateText,
   runGenerateObject,

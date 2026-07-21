@@ -23,10 +23,15 @@ generation.
   the model call with `MAX_OUTPUT_TOKENS[feature]`, an `LlmUsage` row, and
   a deferred `reportUsageToStripe`. Usage-recording failures never fail the
   user-facing call.
-- Model/tier selection lives in `src/models.ts` only: `fast` (Haiku-class)
-  for extraction/classification, `smart` (Sonnet-class) for chat and
-  narrative reports. Plain `"provider/model"` strings route through the AI
-  Gateway automatically when `AI_GATEWAY_API_KEY` is set.
+- Model selection lives in `src/models.ts` only, one model per `Feature`
+  (`DEFAULT_MODELS`), not a shared tier — swap a single feature without
+  touching the others. `getModel(feature)` checks an `AI_MODEL_<FEATURE>`
+  env var first (e.g. `AI_MODEL_CHAT`) before falling back to the default,
+  so a model can be changed per environment without a code deploy. Plain
+  `"provider/model"` strings route through the AI Gateway automatically
+  when `AI_GATEWAY_API_KEY` is set. Current defaults are chosen for lowest
+  cost, not quality — see the comment in `src/models.ts` before changing
+  them.
 - Privacy rules for prompts: only redacted free text and coarse
   (day-granularity) dates go to the model — never user ids, names, or
   emails. Use `src/redact.ts` (`redactPii`, `buildCorpusEntry`) when

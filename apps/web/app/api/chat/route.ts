@@ -142,7 +142,6 @@ export async function POST(req: Request) {
   const result = await runStreamText({
     userId,
     feature: "chat",
-    tier: "smart",
     system: CHAT_SYSTEM_PROMPT,
     messages: await convertToModelMessages(messages),
     tools: buildChatTools(userId),

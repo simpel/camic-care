@@ -166,7 +166,6 @@ export async function generateReportContent(
   const raw = await runGenerateObject({
     userId,
     feature: "report",
-    tier: "smart",
     schema: ReportContentSchema,
     prompt: buildPrompt(cadence, periodStart, periodEnd, data),
     defer: opts?.defer,

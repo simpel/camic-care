@@ -171,7 +171,6 @@ export async function computePatterns(
   const { triggers, goals } = await runGenerateObject({
     userId,
     feature: "insight_patterns",
-    tier: "fast",
     schema: LlmPatternsOutputSchema,
     prompt: buildPrompt(windowDays, corpusLines),
     defer: opts?.defer,

@@ -29,7 +29,6 @@ async function main() {
   const text = await runGenerateText({
     userId,
     feature: "chat",
-    tier: "fast",
     prompt: "Reply with a single short sentence confirming you received this.",
   });
 

@@ -236,6 +236,10 @@ export default async function Home() {
 						Pricing
 					</Link>
 					<span className="mx-2">&middot;</span>
+					<Link href="/privacy" className="underline">
+						Privacy
+					</Link>
+					<span className="mx-2">&middot;</span>
 					Made with ♥ by{" "}
 					<a href="mailto:me@joelsanden.se" className="underline">
 						Joel Sandén
