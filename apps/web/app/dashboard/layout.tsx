@@ -19,7 +19,23 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {children}
       {/* On desktop, Billing/logout live in each page's header; on mobile
           there's no room there, so surface them in a footer instead. */}
-      <footer className="mt-auto flex gap-2 border-t border-border p-4 sm:hidden">
+      <footer className="mt-auto flex flex-wrap gap-2 border-t border-border p-4 sm:hidden">
+        <Button
+          variant="outline"
+          render={<Link href="/dashboard/insights" />}
+          nativeButton={false}
+          className="flex-1"
+        >
+          Insights
+        </Button>
+        <Button
+          variant="outline"
+          render={<Link href="/dashboard/chat" />}
+          nativeButton={false}
+          className="flex-1"
+        >
+          Chat
+        </Button>
         <Button
           variant="outline"
           render={<Link href="/dashboard/billing" />}
