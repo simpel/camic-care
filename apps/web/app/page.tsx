@@ -121,15 +121,10 @@ export default async function Home() {
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
 				<section className="flex flex-col gap-8 py-12 sm:py-16">
 					<SectionHeading>Why it works</SectionHeading>
-					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-3 sm:gap-12">
+					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 						{FEATURES.map((feature) => (
-							<div
-								key={feature.title}
-								className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
-							>
-								<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
-									{feature.title}
-								</h3>
+							<div key={feature.title} className="flex flex-col gap-2 p-6">
+								<h3 className="text-base font-semibold">{feature.title}</h3>
 								<p className="text-sm text-muted-foreground text-balance">
 									{feature.description}
 								</p>
@@ -145,9 +140,9 @@ export default async function Home() {
 						time to turn what you&rsquo;ve shared into real insight.
 					</p>
 
-					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
-						<div className="relative flex flex-col gap-5 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
-							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
+					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+						<div className="flex flex-col gap-5 p-6">
+							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
 								Free
 							</h3>
 							<p className="text-3xl font-semibold">
@@ -170,13 +165,14 @@ export default async function Home() {
 							</ul>
 						</div>
 
-						<div className="relative flex flex-col gap-5 border-2 border-primary bg-primary/5 p-6 pt-9 shadow-md">
-							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
+						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
+							<h3 className="text-xs font-semibold text-accent-foreground/70 uppercase tracking-wide">
 								{PAID_PLAN_NAME}
 							</h3>
 							<p className="text-3xl font-semibold">
 								${PAID_PLAN_PRICE_USD}
-								<span className="text-base font-normal text-muted-foreground">
+								<span className="text-base font-normal text-accent-foreground/70">
+									{" "}
 									/month
 								</span>
 							</p>
