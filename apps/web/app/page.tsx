@@ -1,16 +1,39 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { LayoutDashboard, LogIn } from "lucide-react";
+import { Check, LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
+import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { LearnArticlesGrid } from "./learn-articles-grid";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
+
+const FREE_PITCH = [
+	"Every technique, right inside Claude",
+	"Session history & mood check-ins",
+	"No signup needed to connect",
+];
+
+const PAID_PITCH = [
+	"AI insights into your themes, patterns & progress",
+	"Chat about it anytime, right in the app — no Claude needed",
+	"Weekly & monthly progress reports by email",
+];
+
+function SectionHeading({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
+			<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
+				{children}
+			</h2>
+		</div>
+	);
+}
 
 const FEATURES = [
 	{
@@ -96,29 +119,86 @@ export default async function Home() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
-				<section className="grid grid-cols-1 gap-x-8 gap-y-10 py-8 sm:grid-cols-3 sm:gap-12 sm:py-12">
-					{FEATURES.map((feature) => (
-						<div
-							key={feature.title}
-							className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
-						>
-							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
-								{feature.title}
+				<section className="flex flex-col gap-8">
+					<SectionHeading>Why it works</SectionHeading>
+					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+						{FEATURES.map((feature) => (
+							<div key={feature.title} className="flex flex-col gap-2 p-6">
+								<h3 className="text-base font-semibold">{feature.title}</h3>
+								<p className="text-sm text-muted-foreground text-balance">
+									{feature.description}
+								</p>
+							</div>
+						))}
+					</div>
+				</section>
+
+				<section className="flex flex-col gap-8 border-t border-foreground/20">
+					<SectionHeading>Free to start. More when you&rsquo;re ready.</SectionHeading>
+					<p className="max-w-lg text-base text-muted-foreground text-balance">
+						Connecting through Claude costs nothing, always. Upgrade any
+						time to turn what you&rsquo;ve shared into real insight.
+					</p>
+
+					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+						<div className="flex flex-col gap-5 p-6">
+							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+								Free
 							</h3>
-							<p className="text-sm text-muted-foreground text-balance">
-								{feature.description}
+							<p className="text-3xl font-semibold">
+								$0
+								<span className="text-base font-normal text-muted-foreground">
+									{" "}
+									forever
+								</span>
 							</p>
+							<ul className="flex flex-col gap-3">
+								{FREE_PITCH.map((label) => (
+									<li key={label} className="flex items-start gap-3 text-sm">
+										<Check
+											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
+											aria-hidden
+										/>
+										<span className="text-balance">{label}</span>
+									</li>
+								))}
+							</ul>
 						</div>
-					))}
+
+						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
+							<h3 className="text-xs font-semibold text-accent-foreground/70 uppercase tracking-wide">
+								{PAID_PLAN_NAME}
+							</h3>
+							<p className="text-3xl font-semibold">
+								${PAID_PLAN_PRICE_USD}
+								<span className="text-base font-normal text-accent-foreground/70">
+									{" "}
+									/month
+								</span>
+							</p>
+							<ul className="flex flex-col gap-3">
+								{PAID_PITCH.map((label) => (
+									<li key={label} className="flex items-start gap-3 text-sm">
+										<Check
+											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
+											aria-hidden
+										/>
+										<span className="text-balance">{label}</span>
+									</li>
+								))}
+							</ul>
+							<div className="mt-auto pt-2">
+								<Button render={<Link href="/pricing" />} nativeButton={false}>
+									See what&rsquo;s included
+								</Button>
+							</div>
+						</div>
+					</div>
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="flex flex-col">
-						<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
-							<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
-								A technique for every moment
-							</h2>
-						</div>
+					<section className="flex flex-col border-t border-foreground/20">
+						<SectionHeading>A technique for every moment</SectionHeading>
 						<div className={`${styles.wrap} -mx-4 sm:mx-0`}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
@@ -133,18 +213,16 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
-					<h2 className="text-2xl font-semibold">Ready to start?</h2>
+				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
+					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Paste this URL and add Therapy as a custom connector in Claude.
 					</p>
 					<McpUrlCopy url={mcpUrl} />
 				</section>
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
-					<h2 className="text-2xl font-semibold">
-						Learn how the insights work
-					</h2>
+				<section className="flex flex-col gap-4 border-t border-foreground/20">
+					<SectionHeading>Learn how the insights work</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
 						already shared &mdash; a session summary, a mood check-in.
