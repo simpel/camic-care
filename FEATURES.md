@@ -1,0 +1,230 @@
+# Features
+
+This document describes every feature of the therapy app in detail: what it
+does, how it works under the hood, and how the free and paid tiers differ.
+
+---
+
+## The two tiers at a glance
+
+| | **Free** | **Deep Analytics — $9/month** |
+|---|---|---|
+| MCP server (use from Claude etc.) | ✔ all 8 core tools | ✔ plus `insights_deep` |
+| Dashboard, techniques library, mood check-ins | ✔ | ✔ |
+| Session analysis | SQL aggregates (counts, school breakdown, mood trend) | ✔ plus LLM deep insights |
+| AI insights (themes, trajectory, effectiveness, patterns) | Locked previews | ✔ |
+| In-app AI chat | Paywall | ✔ |
+| Emailed progress reports | — | ✔ weekly or monthly |
+| Included LLM tokens | — | 2,000,000 / month |
+| Overage | — | Opt-in, $5 per additional 1M tokens |
+
+The dividing line is deliberate: everything deterministic (SQL over your own
+rows) is free; everything that spends LLM tokens on the server is paid.
+
+---
+
+## Free tier
+
+### MCP server (`/api/mcp`)
+
+Any MCP client (Claude Desktop, claude.ai, …) connects via OAuth (Better
+Auth's `mcp` plugin issues per-user tokens). Tools:
+
+- `techniques_search` / `techniques_get` — the techniques library (CBT/DBT/ACT
+  etc.), with fuzzy search (`pg_trgm`). `techniques_get` records a
+  `TechniqueUsage` row — the raw signal behind usage analytics.
+- `sessions_list` / `sessions_get` — your saved conversation summaries
+  ("sessions"). No raw transcripts are ever stored — only the title + summary
+  the assistant writes with your consent.
+- `save_conversation_summary` / `recall_conversation_summaries` — the
+  assistant's persistent memory across conversations.
+- `checkins_save` — 1–5 mood check-ins with an optional note. Consent rule:
+  the assistant only saves a rating you actually gave.
+- `sessions_analyze` — free analysis: technique/school breakdown with trend
+  vs. the prior window, mood average/trend, summary counts. Pure SQL, no LLM.
+  Its output format is frozen — connected assistants parse it.
+
+Every tool call is logged to `McpToolEvent` (tool name, success, duration —
+never content). Admin statistics build on this.
+
+### Web app
+
+- **Dashboard** (`/dashboard`) — greeting, technique-usage chart, mood chart,
+  recent sessions.
+- **Techniques** (`/techniques`) — public browsing; admin CRUD at `/admin`.
+- **Anonymous → real accounts** — guests get a working account immediately;
+  on sign-up all their data (check-ins, summaries, usage, chat threads, …)
+  is reassigned to the real account. (This work fixed a bug where anonymous
+  users' mood check-ins were silently deleted on sign-up.)
+
+---
+
+## Paid tier: Deep Analytics
+
+### 1. AI insights (`/dashboard/insights` + the `insights_deep` MCP tool)
+
+Three insight families, computed by a cheap fast-tier model (Haiku-class)
+over your **redacted** data and cached per user:
+
+**Themes & emotional trajectory** (`themes`)
+- Reads your session summaries and check-in notes over the window (90 days
+  by default), extracts recurring themes — each with a label, description,
+  how many sessions it appeared in, and first/last seen dates.
+- Alongside: a weekly *tone score* (−1..1) derived from your text, plotted
+  against your actual numeric mood ratings — so you can see whether how you
+  write matches how you rate.
+
+**Technique effectiveness** (`effectiveness`)
+- Pure statistics first: for each technique you've used ≥3 times, your
+  average mood in the 48h *after* using it vs. your baseline for the window
+  → a delta with sample size. Anything under 5 samples is flagged
+  `lowConfidence` — the UI says "not enough data yet" rather than showing a
+  misleadingly precise number.
+- The LLM only phrases the computed numbers into 2–3 grounded
+  recommendations; it never sees your summary text for this insight.
+
+**Patterns, triggers & goals** (`patterns`)
+- Weekday and time-of-day mood averages (computed in code, not by the LLM).
+- An **early warning**: if your trailing 7-day mood average drops >0.5 vs.
+  the prior 7 days (with ≥3 check-ins on each side), a supportive banner
+  appears — deliberately phrased as "might be a good time to consider
+  reaching out for support", never as a clinical alert.
+- LLM extraction of recurring triggers and stated goals (with a
+  mentioned/progressing/achieved status) from your text.
+
+**Caching & cost control** — results are stored in the `Insight` table keyed
+by user/kind/window with a fingerprint of the source data. Nothing recomputes
+unless your data changed (or the 7-day freshness TTL lapses). If you're out
+of tokens, you see your last cached insight marked "still catching up"
+instead of burning overage. Insights with too little data skip the LLM
+entirely.
+
+**Via MCP** — the `insights_deep` tool returns all three payloads to any
+connected assistant. Free users get a friendly explanation + `/pricing` link
+(which doubles as in-conversation discovery).
+
+### 2. In-app AI chat (`/dashboard/chat`)
+
+A full chat interface for subscribers who don't use Claude — powered by the
+Vercel AI SDK + AI Gateway (Sonnet-class model).
+
+- Same capabilities as the MCP surface: the chat model has tools to search
+  and read techniques, list/read your sessions, save summaries, recall past
+  conversations, and save mood check-ins (same consent language — it never
+  invents a rating).
+- Persona: warm, supportive reflection companion; explicitly **not therapy,
+  not diagnosis**; points to professional/crisis resources when appropriate.
+- Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
+  auto-set from your first message. Tool activity renders as subtle status
+  lines ("Checked your sessions"), not raw JSON.
+- Tool loops are capped at 8 steps per response; output tokens capped per
+  feature — spend can't run away.
+- Free users see a paywall page; the API enforces it regardless (403), and
+  out-of-tokens users get a clear message linking to Billing (402).
+
+### 3. Progress reports (email)
+
+- A narrative report generated by the smart-tier model, grounded **only** in
+  your computed insights and stats for the period — the prompt forbids
+  invented claims and diagnosis. Structure: subject, greeting, 3–5 sections
+  (each optionally linking a `/learn` article), encouragement.
+- **Cadence**: weekly (previous ISO week) by default; monthly (previous
+  calendar month) or off in `/dashboard/settings`. Free users can set the
+  preference; it becomes active when they subscribe.
+- **Delivery**: React Email template via Resend, with the non-clinical
+  disclaimer, a settings link, and a one-click unsubscribe link (HMAC-signed,
+  no login needed) + `List-Unsubscribe` header.
+- **Scheduling**: a Vercel cron hits `/api/cron/reports` **daily at 06:00
+  UTC** (bearer `CRON_SECRET`, fails closed if unset). One run drains all due
+  users within a time budget. Duplicate sends are impossible by construction:
+  a unique claim row per (user, cadence, period) is created before anything
+  else. Users with no activity in a period are quietly skipped. Failures
+  release the claim and retry the next day.
+- Every sent report is archived (`NarrativeReport.bodyMarkdown`).
+- The same cron run sweeps any LLM-usage rows that weren't yet reported to
+  the Stripe meter (reconciliation).
+
+### 4. Billing (Stripe)
+
+- **Products/prices** (account `acct_1TvZX7B1XS1qfRE3`, "Therapy"):
+  - Product **Deep Analytics** — `prod_UvQtwdZ47HFtgc`
+  - Base **$9/month** — `price_1Tva2TB1XS1qfRE3q8AzZguq`
+  - Metered price on the `therapy_usage_billing` billing meter (sums payload
+    key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then
+    **$5 per 1M**. The meter exists in the test sandbox; the metered price
+    comes from `pnpm --filter @repo/billing setup:stripe` (run once per
+    account/mode).
+- **Metering**: every model call (chat, insights, reports) records exact
+  input+output tokens to `LlmUsage` and pushes an idempotent meter event to
+  Stripe. All tokens are reported; the $0 first tier implements the
+  allowance, so invoices are self-explanatory and the allowance resets
+  automatically each period.
+- **Overage is opt-in**: with the toggle off (default), AI features simply
+  pause when the 2M allowance is exhausted (insights serve cached results,
+  chat/report generation declines politely) — the metered line item stays $0.
+  With it on, usage beyond 2M bills at $5/1M.
+- **Enforcement** is entirely local (`getEntitlements`: subscription status +
+  a token sum over the current period) — no Stripe API call ever sits on a
+  request path.
+- **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
+  must upgrade to a real account first); `/dashboard/billing` shows status,
+  renewal, a usage bar (used/included) with a per-feature breakdown, the
+  overage toggle, and the Stripe customer portal for cancel/payment changes.
+- **Webhooks** keep the local `Subscription` row in sync (idempotent via a
+  processed-event table; re-fetches the subscription rather than trusting
+  event order).
+
+### 5. Support articles (`/learn`)
+
+Six MDX articles — statically rendered, SEO-friendly, written to be honest
+marketing *and* user education. Each explains what an insight is, how it's
+computed (in plain language), how to read it, and what it can't tell you:
+
+1. **Themes & Topics** — `/learn/themes-and-topics`
+2. **Emotional Trajectory** — `/learn/emotional-trajectory`
+3. **Technique Effectiveness** — `/learn/technique-effectiveness` (includes
+   the honest small-sample-size section)
+4. **Mood Patterns** — `/learn/mood-patterns` (early warning explained,
+   explicitly not a clinical alert)
+5. **Triggers & Goals** — `/learn/triggers-and-goals`
+6. **Progress Reports** — `/learn/progress-reports`
+
+They're linked from: the homepage (card section at the bottom — top 3 with
+"View more"), the pricing page's feature rows, every insight card's "How
+this works" footer, report email sections, and the chat persona's repertoire.
+Every article carries the reflection-tooling-not-clinical-assessment
+disclaimer.
+
+---
+
+## Privacy posture
+
+- Prompts receive **only** redacted free text (emails/phones stripped) and
+  day-granularity dates — never names, emails, or user IDs.
+- Prompt/response bodies are never logged; `LlmUsage` stores token counts
+  only, mirroring the MCP event log's long-standing "no content" rule.
+- Derived data (insight payloads, report bodies, chat messages) cascades on
+  account deletion.
+- Every user-facing AI surface repeats the non-clinical framing; the early
+  warning is supportive, not diagnostic.
+
+---
+
+## Operations quick reference
+
+| Thing | Where |
+|---|---|
+| Plan constants (allowance, meter name) | `packages/billing/src/plans.ts` |
+| Model choice per feature | `packages/ai/src/models.ts` |
+| Insight cache TTL / thresholds | `packages/ai/src/insights/` |
+| Report cron schedule | `vercel.json` (daily 06:00 UTC) |
+| Stripe object setup | `pnpm --filter @repo/billing setup:stripe` |
+| Required env vars | root `.env.example` |
+| Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |
+
+**Still to do before go-live**: run the setup script in live mode (creates
+the live meter + metered price; the live product/base price already exist),
+add the Stripe webhook endpoint (`/api/stripe/webhook`) and env vars
+(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`,
+`STRIPE_PRICE_METERED`, `CRON_SECRET`, `REPORT_UNSUBSCRIBE_SECRET`) in
+Vercel.

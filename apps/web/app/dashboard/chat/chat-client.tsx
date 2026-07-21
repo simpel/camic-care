@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import type { UIMessage } from "ai";
+import { ArrowUp, Loader2 } from "lucide-react";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
+import { cn } from "@repo/ui/shadcn/lib/utils";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
+
+// Friendly, non-technical status lines for tool calls — mirrors the tool
+// names in packages/ai/src/chat/tools.ts. Anything not listed here (there
+// shouldn't be any) falls back to a generic "Used <name>" label.
+const TOOL_STATUS_LABELS: Record<string, string> = {
+	techniques_search: "Looked through techniques",
+	techniques_get: "Checked a technique",
+	sessions_list: "Checked your sessions",
+	sessions_get: "Checked a past session",
+	recall_conversation_summaries: "Recalled past conversations",
+	checkins_save: "Saved a mood check-in",
+	save_conversation_summary: "Saved a summary of this conversation",
+};
+
+function toolStatusLabel(toolName: string): string {
+	return TOOL_STATUS_LABELS[toolName] ?? `Used ${toolName}`;
+}
+
+type ChatErrorInfo =
+	| { kind: "not_subscribed" }
+	| { kind: "token_limit" }
+	| { kind: "generic"; message: string };
+
+function parseError(error: Error): ChatErrorInfo {
+	try {
+		const data = JSON.parse(error.message) as { error?: string };
+		if (data.error === "not_subscribed") return { kind: "not_subscribed" };
+		if (data.error === "token_limit") return { kind: "token_limit" };
+	} catch {
+		// Not a JSON error body (e.g. a network failure) — fall through.
+	}
+	return { kind: "generic", message: error.message || "Something went wrong." };
+}
+
+function MessagePart({ part }: { part: UIMessage["parts"][number] }) {
+	if (part.type === "text") {
+		if (!part.text) return null;
+		return <p className="whitespace-pre-wrap text-balance">{part.text}</p>;
+	}
+
+	const isToolPart = part.type === "dynamic-tool" || part.type.startsWith("tool-");
+	if (!isToolPart) return null;
+
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		type: string;
+		toolName?: string;
+		state?: string;
+	};
+	const toolName = part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
+	const state = toolPart.state;
+	const label = toolStatusLabel(toolName);
+
+	if (state === "output-error") {
+		return <p className="text-xs text-destructive italic">Couldn&rsquo;t finish: {label.toLowerCase()}</p>;
+	}
+	if (state === "output-available") {
+		return <p className="text-xs text-muted-foreground italic">{label}</p>;
+	}
+	return <p className="text-xs text-muted-foreground italic">{label}…</p>;
+}
+
+function ChatMessageRow({ message }: { message: UIMessage }) {
+	const isUser = message.role === "user";
+	// Rendered in original order (not grouped by type) so a tool call that
+	// happened between two text segments shows up between them, matching
+	// how the exchange actually unfolded rather than lumping all status
+	// lines above or below the message text.
+	const renderableParts = message.parts.filter(
+		(p) => (p.type === "text" && p.text.trim().length > 0) || p.type !== "text"
+	);
+
+	return (
+		<div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
+			<div
+				className={cn(
+					"flex max-w-[85%] flex-col gap-1.5 px-4 py-3 sm:max-w-[75%]",
+					isUser
+						? "border-2 border-primary bg-primary text-primary-foreground"
+						: "border-2 border-border bg-secondary"
+				)}
+			>
+				{renderableParts.length > 0 ? (
+					renderableParts.map((part, i) => <MessagePart key={i} part={part} />)
+				) : (
+					<p className="text-sm text-muted-foreground italic">…</p>
+				)}
+			</div>
+		</div>
+	);
+}
+
+export function ChatClient({
+	threadId,
+	initialMessages,
+}: {
+	threadId?: string;
+	initialMessages: UIMessage[];
+}) {
+	const [input, setInput] = useState("");
+	const currentThreadId = useRef(threadId);
+	const bottomRef = useRef<HTMLDivElement>(null);
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+	const [transport] = useState(
+		() =>
+			new DefaultChatTransport({
+				api: "/api/chat",
+				body: () => ({ threadId: currentThreadId.current }),
+			})
+	);
+
+	const { messages, sendMessage, status, error, regenerate, clearError } = useChat({
+		transport,
+		messages: initialMessages,
+	});
+
+	const isBusy = status === "submitted" || status === "streaming";
+
+	// Once the server assigns a thread id (a brand-new chat's first
+	// response), track it locally so the transport's `body()` sends it on
+	// every later turn, and move the URL to the thread's permalink without
+	// a navigation/remount — a plain history update is enough since the
+	// hook already holds all the state the permalink page would load fresh.
+	useEffect(() => {
+		const last = messages.at(-1);
+		const metaThreadId = (last?.metadata as { threadId?: string } | undefined)?.threadId;
+		if (metaThreadId && metaThreadId !== currentThreadId.current) {
+			const wasNewChat = !currentThreadId.current;
+			currentThreadId.current = metaThreadId;
+			if (wasNewChat) {
+				window.history.replaceState(null, "", `/dashboard/chat/${metaThreadId}`);
+			}
+		}
+	}, [messages]);
+
+	useEffect(() => {
+		bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+	}, [messages]);
+
+	function submit() {
+		const text = input.trim();
+		if (!text || isBusy) return;
+		setInput("");
+		sendMessage({ text });
+	}
+
+	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			submit();
+		}
+	}
+
+	const errorInfo = error ? parseError(error) : null;
+
+	return (
+		<div className="flex min-h-[70vh] flex-col">
+			<div className="flex flex-1 flex-col gap-4 overflow-y-auto py-8">
+				{messages.length === 0 && (
+					<p className="text-lg text-muted-foreground text-balance">
+						What&rsquo;s on your mind?
+					</p>
+				)}
+				{messages.map((message) => (
+					<ChatMessageRow key={message.id} message={message} />
+				))}
+				<div ref={bottomRef} />
+			</div>
+
+			{errorInfo && (
+				<div className="mb-4 flex items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+					{errorInfo.kind === "not_subscribed" && (
+						<p>
+							Chat is part of {PAID_PLAN_NAME}.{" "}
+							<Link href="/pricing" className="underline hover:no-underline">
+								Upgrade to keep chatting
+							</Link>
+							.
+						</p>
+					)}
+					{errorInfo.kind === "token_limit" && (
+						<p>
+							You&rsquo;ve used this month&rsquo;s included tokens.{" "}
+							<Link href="/dashboard/billing" className="underline hover:no-underline">
+								See usage &amp; options
+							</Link>
+							.
+						</p>
+					)}
+					{errorInfo.kind === "generic" && (
+						<>
+							<p className="text-balance">{errorInfo.message}</p>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									clearError();
+									regenerate();
+								}}
+							>
+								Try again
+							</Button>
+						</>
+					)}
+				</div>
+			)}
+
+			<div className="flex items-end gap-2 border-2 border-border bg-secondary p-2">
+				<Textarea
+					ref={textareaRef}
+					value={input}
+					onChange={(e) => setInput(e.target.value)}
+					onKeyDown={handleKeyDown}
+					placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
+					disabled={isBusy}
+					className="min-h-11 flex-1 resize-none border-none bg-transparent shadow-none focus-visible:ring-0"
+				/>
+				<Button
+					type="button"
+					size="icon"
+					disabled={isBusy || input.trim().length === 0}
+					onClick={submit}
+					aria-label="Send message"
+				>
+					{isBusy ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+				</Button>
+			</div>
+		</div>
+	);
+}

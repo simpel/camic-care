@@ -1,14 +1,14 @@
-import { prisma } from "@repo/db";
+import {
+  MAX_MOOD_RATING,
+  MIN_MOOD_RATING,
+  saveMoodCheckin as saveMoodCheckinQuery,
+  type SaveMoodCheckinInput,
+} from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { dashboardUrl } from "./site-url";
 
-export const MIN_MOOD_RATING = 1;
-export const MAX_MOOD_RATING = 5;
-
-export type SaveMoodCheckinInput = {
-  rating: number;
-  note?: string;
-};
+export { MAX_MOOD_RATING, MIN_MOOD_RATING };
+export type { SaveMoodCheckinInput };
 
 export type SavedMoodCheckin = {
   id: string;
@@ -25,10 +25,7 @@ export async function saveMoodCheckin({
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const saved = await prisma.moodCheckin.create({
-    data: { userId, rating, note: note ?? null },
-    select: { id: true, rating: true, note: true, createdAt: true },
-  });
+  const saved = await saveMoodCheckinQuery(userId, { rating, note });
 
   return { ...saved, url: dashboardUrl() };
 }

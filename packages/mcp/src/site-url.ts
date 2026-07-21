@@ -24,6 +24,17 @@ export function dashboardUrl(): string {
   return siteUrl("/dashboard");
 }
 
+/** The paid-tier deep insights dashboard — themes/trajectory, technique
+ * effectiveness, and mood patterns/triggers/goals, with charts. */
+export function insightsUrl(): string {
+  return siteUrl("/dashboard/insights");
+}
+
+/** The public pricing page, for upselling paid-only tools/features. */
+export function pricingUrl(): string {
+  return siteUrl("/pricing");
+}
+
 /** A technique's detail page. */
 export function techniqueUrl(slug: string): string {
   return siteUrl(`/techniques/${slug}`);

@@ -69,6 +69,35 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          // Fixes a live bug: anonymous users' mood check-ins were previously
+          // dropped on signup because nothing reassigned them before Better
+          // Auth hard-deletes the anonymous User row.
+          prisma.moodCheckin.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          prisma.chatThread.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          prisma.llmUsage.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          prisma.narrativeReport.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          // Insight and ReportPreference are unique-per-user (recomputable
+          // caches / defaulted prefs) — reassigning could collide with rows
+          // the new user already has, so drop the anonymous user's copies
+          // instead of moving them.
+          prisma.insight.deleteMany({
+            where: { userId: anonymousUser.user.id },
+          }),
+          prisma.reportPreference.deleteMany({
+            where: { userId: anonymousUser.user.id },
+          }),
         ]);
       },
     }),

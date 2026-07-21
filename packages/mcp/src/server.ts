@@ -7,6 +7,11 @@ import {
   listConversationSummaries,
 } from "./conversation-summary-list";
 import { saveConversationSummary } from "./conversation-summary-save";
+import {
+  DEFAULT_INSIGHTS_WINDOW_DAYS,
+  MAX_INSIGHTS_WINDOW_DAYS,
+  getDeepInsights,
+} from "./insights-deep";
 import { DEFAULT_ANALYSIS_WINDOW_DAYS, analyzeSessions } from "./sessions-analyze";
 import { getSession } from "./sessions-get";
 import { MAX_SESSIONS_LIST_LIMIT, listSessions } from "./sessions-list";
@@ -357,6 +362,63 @@ export const mcpHandler = createMcpHandler(
         }
         return {
           content: [{ type: "text", text: JSON.stringify(analysis, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "insights_deep",
+      {
+        title: "Deep insights (paid)",
+        description:
+          "Returns the paid-tier AI insights engine's output for this user, three " +
+          "parts: (1) recurring themes pulled from their saved session summaries, with a " +
+          "weekly emotional-trajectory tone score alongside their 1-5 mood check-in " +
+          "average; (2) which techniques' usage correlates with a better mood in the 48 " +
+          "hours after, with sample sizes and a lowConfidence flag when a technique's " +
+          "sample is small — never presented as more certain than the data supports; and " +
+          "(3) weekday/time-of-day mood patterns plus recurring triggers and self-stated " +
+          "goals extracted from their history, with a supportive (never clinical) " +
+          "heads-up if the last week looks like a meaningful dip versus the week before. " +
+          "Each part can come back empty if there isn't enough saved history yet — that's " +
+          "normal for a newer user, not an error. Results are cached for a while and only " +
+          "recomputed periodically, so a `stale` flag on a part means it's showing an " +
+          "older snapshot (e.g. this billing period's included tokens ran out). This is a " +
+          "Deep Analytics paid-plan feature: for a free-plan user, this returns an upsell " +
+          "message pointing to /pricing instead of insight data, with no charge and " +
+          "nothing computed — so it's safe to call this proactively (e.g. if the user " +
+          "asks 'what deeper patterns are you seeing?' or 'is this technique actually " +
+          "helping?') even before you know whether they're subscribed, to surface the " +
+          "option. On success, includes a `dashboardUrl` to the fuller visual dashboard " +
+          "with charts — worth mentioning.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          windowDays: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_INSIGHTS_WINDOW_DAYS)
+            .optional()
+            .describe(
+              `Size of the analysis window in days (default ${DEFAULT_INSIGHTS_WINDOW_DAYS})`,
+            ),
+        },
+      },
+      withEventLogging("insights_deep", async ({ windowDays }) => {
+        const result = await getDeepInsights(windowDays);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         };
       }),
     );

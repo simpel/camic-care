@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { BookOpen } from "lucide-react";
+import { BookOpen, CreditCard, MessageCircle, Settings, Sparkles } from "lucide-react";
 import { prisma } from "@repo/db";
 import { relativeTime } from "@/lib/relative-time";
 import {
@@ -244,6 +244,42 @@ export default async function DashboardPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button
+								variant="ghost"
+								render={<Link href="/dashboard/insights" />}
+								nativeButton={false}
+							>
+								<Sparkles /> Insights
+							</Button>
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button
+								variant="ghost"
+								render={<Link href="/dashboard/chat" />}
+								nativeButton={false}
+							>
+								<MessageCircle /> Chat
+							</Button>
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button
+								variant="ghost"
+								render={<Link href="/dashboard/billing" />}
+								nativeButton={false}
+							>
+								<CreditCard /> Billing
+							</Button>
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button
+								variant="ghost"
+								render={<Link href="/dashboard/settings" />}
+								nativeButton={false}
+							>
+								<Settings /> Settings
+							</Button>
+						</PageHeader.BreadcrumbAction>
 						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
 							<LogoutButton />
 						</PageHeader.BreadcrumbAction>

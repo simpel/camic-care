@@ -1,0 +1,27 @@
+{
+  "name": "@repo/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./insights": "./src/insights/index.ts",
+    "./insights/kinds": "./src/insights/kinds.ts",
+    "./chat": "./src/chat/index.ts",
+    "./reports": "./src/reports/index.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/billing": "workspace:*",
+    "@repo/db": "workspace:*",
+    "ai": "^7.0.32",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "tsx": "^4.23.0",
+    "typescript": "5.9.2"
+  }
+}

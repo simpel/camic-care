@@ -24,3 +24,17 @@ Better Auth session check before delegating to `mcpHandler`.
   serverless assumption this package is built on.
 - `src/index.ts` re-exports the public surface (`mcpHandler`), imported by
   `apps/web/app/api/mcp/route.ts`.
+- Tool modules are thin adapters: read `requestContext` for the userId,
+  delegate the actual work to `@repo/db/queries`, then re-attach
+  presentation (`site-url.ts` links) on the way out. New tool logic
+  belongs in the query layer so the in-app chat tools stay behaviorally
+  identical.
+- The serialized JSON output of the free tools is a **compatibility
+  contract** — connected assistants parse it. Don't reorder fields,
+  rename keys, or "improve" wording in existing tool responses or
+  descriptions.
+- Paid gating happens **inside** a handler (see `insights-deep.ts`:
+  `getEntitlements()` from `@repo/billing`, upsell text with a /pricing
+  link for free users). Never register tools conditionally per user —
+  stateless mode gives you no reliable per-request registration point,
+  and a stable tool list with gated behavior is what MCP clients expect.

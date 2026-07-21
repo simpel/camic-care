@@ -1,9 +1,12 @@
-import { prisma } from "@repo/db";
+import {
+  DEFAULT_SUMMARY_LIMIT,
+  MAX_SUMMARY_LIMIT,
+  listConversationSummaries as listConversationSummariesQuery,
+} from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
-export const DEFAULT_SUMMARY_LIMIT = 5;
-export const MAX_SUMMARY_LIMIT = 20;
+export { DEFAULT_SUMMARY_LIMIT, MAX_SUMMARY_LIMIT };
 
 export type ConversationSummaryListItem = {
   id: string;
@@ -19,12 +22,7 @@ export async function listConversationSummaries(
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const summaries = await prisma.conversationSummary.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: Math.min(limit, MAX_SUMMARY_LIMIT),
-    select: { id: true, title: true, summary: true, createdAt: true },
-  });
+  const summaries = await listConversationSummariesQuery(userId, limit);
 
   return summaries.map((summary) => ({ ...summary, url: sessionUrl(summary.id) }));
 }

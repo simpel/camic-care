@@ -1,0 +1,283 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import type { Metadata } from "next";
+import { CheckCircle2 } from "lucide-react";
+import { prisma } from "@repo/db";
+import { getEntitlements } from "@repo/billing";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@repo/ui/shadcn/components/ui/card";
+import { PageHeader } from "@repo/ui/components/page-header";
+import { WordMark } from "@repo/ui/components/word-mark";
+import { auth } from "@/lib/auth";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import {
+	INCLUDED_TOKENS_LABEL,
+	OVERAGE_PRICE_LABEL,
+	PAID_FEATURES,
+	PAID_PLAN_NAME,
+	PAID_PLAN_PRICE_USD,
+} from "@/lib/pricing";
+import { CheckoutButton } from "../../checkout-button";
+import { FeatureList } from "../../feature-list";
+import { LogoutButton } from "../logout-button";
+import { ManageSubscriptionButton } from "./manage-subscription-button";
+import { OverageToggle } from "./overage-toggle";
+
+export const metadata: Metadata = {
+	title: "Billing",
+};
+
+// Friendly labels for LlmUsage.feature values (keys match @repo/ai's
+// Feature type). Unknown feature strings fall back to a title-cased
+// rendering of the raw key instead of disappearing or throwing.
+const FEATURE_LABELS: Record<string, string> = {
+	chat: "Chat",
+	insight_themes: "Insights: themes",
+	insight_effectiveness: "Insights: effectiveness",
+	insight_patterns: "Insights: patterns",
+	report: "Reports",
+};
+
+function friendlyFeatureLabel(feature: string): string {
+	if (FEATURE_LABELS[feature]) return FEATURE_LABELS[feature];
+	return feature
+		.replace(/[._-]+/g, " ")
+		.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatTokens(n: number): string {
+	if (n >= 1_000_000) {
+		const v = n / 1_000_000;
+		return `${Number.isInteger(v) ? v : v.toFixed(1)}M`;
+	}
+	if (n >= 1_000) {
+		const v = n / 1_000;
+		return `${Number.isInteger(v) ? v : v.toFixed(1)}K`;
+	}
+	return `${n}`;
+}
+
+function formatDate(date: Date): string {
+	return date.toLocaleDateString("en-US", {
+		month: "long",
+		day: "numeric",
+		year: "numeric",
+	});
+}
+
+export default async function BillingPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ checkout?: string }>;
+}) {
+	const h = await headers();
+	const session = await auth.api.getSession({ headers: h });
+	if (!session) {
+		redirect(signInUrl(h.get(PATHNAME_HEADER)));
+	}
+	const user = session.user;
+	const { checkout } = await searchParams;
+
+	const [entitlements, subscription] = await Promise.all([
+		getEntitlements(user.id),
+		prisma.subscription.findUnique({ where: { userId: user.id } }),
+	]);
+
+	const usageByFeature =
+		entitlements.paid && entitlements.periodStart && entitlements.periodEnd
+			? await prisma.llmUsage.groupBy({
+					by: ["feature"],
+					_sum: { totalTokens: true },
+					where: {
+						userId: user.id,
+						createdAt: { gte: entitlements.periodStart, lt: entitlements.periodEnd },
+					},
+				})
+			: [];
+
+	const usagePercent =
+		entitlements.includedTokens > 0
+			? Math.min(100, Math.round((entitlements.usedTokens / entitlements.includedTokens) * 100))
+			: 0;
+
+	return (
+		<div className="flex flex-col">
+			<PageHeader>
+				<PageHeader.Breadcrumb>
+					<Breadcrumb>
+						<BreadcrumbList>
+							<BreadcrumbItem>
+								<BreadcrumbLink
+									render={<Link href="/" />}
+									className="text-accent-foreground/70 hover:text-accent-foreground"
+								>
+									Home
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator className="text-accent-foreground/50" />
+							<BreadcrumbItem>
+								<BreadcrumbLink
+									render={<Link href="/dashboard" />}
+									className="text-accent-foreground/70 hover:text-accent-foreground"
+								>
+									Dashboard
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator className="text-accent-foreground/50" />
+							<BreadcrumbItem>
+								<BreadcrumbPage className="text-accent-foreground">
+									Billing
+								</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<LogoutButton />
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction>
+							<WordMark>Therapy</WordMark>
+						</PageHeader.BreadcrumbAction>
+					</PageHeader.BreadcrumbActions>
+				</PageHeader.Breadcrumb>
+
+				<PageHeader.Body>
+					<PageHeader.Main>
+						<PageHeader.Title>Billing</PageHeader.Title>
+						<PageHeader.Description>
+							{entitlements.paid
+								? `Your ${PAID_PLAN_NAME} subscription, usage this period, and overage settings.`
+								: "You're on the Free plan. Upgrade for AI-powered insight on top of everything you already have."}
+						</PageHeader.Description>
+					</PageHeader.Main>
+				</PageHeader.Body>
+			</PageHeader>
+
+			<div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:py-16">
+				{checkout === "success" && (
+					<div className="flex items-start gap-3 border-2 border-success bg-success/10 p-4 text-sm text-foreground">
+						<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+						<p className="text-balance">
+							Thanks for subscribing. Your subscription can take a few seconds
+							to activate while we hear back from Stripe &mdash; if the status
+							or usage below still looks like the Free plan, refresh in a
+							moment.
+						</p>
+					</div>
+				)}
+
+				{!entitlements.paid ? (
+					<section className="flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
+						<div className="flex flex-col gap-1">
+							<h2 className="text-2xl font-semibold">
+								Upgrade to {PAID_PLAN_NAME}
+							</h2>
+							<p className="text-muted-foreground text-balance">
+								${PAID_PLAN_PRICE_USD}/month &middot; includes{" "}
+								{INCLUDED_TOKENS_LABEL} &middot; optional overage{" "}
+								{OVERAGE_PRICE_LABEL}, off by default
+							</p>
+						</div>
+						<FeatureList features={PAID_FEATURES} />
+						<CheckoutButton />
+					</section>
+				) : (
+					<>
+						<section className="flex flex-col gap-4">
+							<h2 className="text-2xl font-semibold">Subscription</h2>
+							<Card>
+								<CardHeader>
+									<CardDescription>Status</CardDescription>
+									<CardTitle className="text-lg font-medium capitalize">
+										{entitlements.status ?? "unknown"}
+									</CardTitle>
+								</CardHeader>
+								{entitlements.periodEnd && (
+									<CardContent className="text-sm text-muted-foreground">
+										{subscription?.cancelAtPeriodEnd
+											? `Cancels at the end of the current period, on ${formatDate(entitlements.periodEnd)}.`
+											: `Renews on ${formatDate(entitlements.periodEnd)}.`}
+									</CardContent>
+								)}
+							</Card>
+							<ManageSubscriptionButton className="self-start" />
+						</section>
+
+						<section className="flex flex-col gap-4">
+							<h2 className="text-2xl font-semibold">Usage this period</h2>
+							<Card>
+								<CardHeader>
+									<CardDescription>Included tokens</CardDescription>
+									<CardTitle className="text-lg font-medium tabular-nums">
+										{formatTokens(entitlements.usedTokens)} /{" "}
+										{formatTokens(entitlements.includedTokens)} tokens
+									</CardTitle>
+								</CardHeader>
+								<CardContent className="flex flex-col gap-4">
+									<div className="h-3 w-full border-2 border-border bg-secondary">
+										<div
+											className="h-full bg-primary transition-[width]"
+											style={{ width: `${usagePercent}%` }}
+										/>
+									</div>
+									{usageByFeature.length > 0 && (
+										<ul className="flex flex-col gap-2 text-sm">
+											{usageByFeature
+												.filter((row) => (row._sum.totalTokens ?? 0) > 0)
+												.sort(
+													(a, b) =>
+														(b._sum.totalTokens ?? 0) - (a._sum.totalTokens ?? 0)
+												)
+												.map((row) => (
+													<li
+														key={row.feature}
+														className="flex items-center justify-between gap-4"
+													>
+														<span className="text-muted-foreground">
+															{friendlyFeatureLabel(row.feature)}
+														</span>
+														<span className="tabular-nums">
+															{formatTokens(row._sum.totalTokens ?? 0)}
+														</span>
+													</li>
+												))}
+										</ul>
+									)}
+								</CardContent>
+							</Card>
+						</section>
+
+						<section className="flex flex-col gap-4">
+							<h2 className="text-2xl font-semibold">Overage</h2>
+							<Card>
+								<CardHeader>
+									<CardDescription className="text-balance">
+										Beyond your included 2M tokens: $5 per 1M tokens. Off = AI
+										features pause until next period.
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									<OverageToggle initialOptIn={entitlements.overageOptIn} />
+								</CardContent>
+							</Card>
+						</section>
+					</>
+				)}
+			</div>
+		</div>
+	);
+}

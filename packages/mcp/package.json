@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@repo/ai": "workspace:*",
+    "@repo/billing": "workspace:*",
     "@repo/db": "workspace:*",
     "mcp-handler": "^1.1.0",
     "zod": "^4.4.3"
