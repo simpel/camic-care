@@ -34,9 +34,11 @@ Those are covered in more detail below.
 
 **Account.** Email, and optionally a name/avatar if you sign in with
 Google. You can also use the app as an anonymous guest without an email
-at all — an anonymous account's data is permanently deleted the moment
-you never convert it to a real sign-in, and is otherwise merged into your
-real account the moment you do.
+at all. If you later sign in for real, your guest data is merged into
+the new account and the anonymous one is removed. If you never convert
+it, it isn't automatically deleted — it just sits there like any other
+account until you ask us to remove it (see
+[Retention and deletion](#retention-and-deletion)).
 
 **Sessions.** Signing in creates a session record: a session token, an
 expiry, and — standard for most web sessions — the IP address and browser
@@ -45,50 +47,68 @@ used for tracking beyond that.
 
 **What you actually log.** Mood check-ins (a 1-5 rating plus an optional
 note), technique usage (which technique, when), and conversation
-summaries (a short written recap of a session — never the full
-transcript). This is the data everything else is built from.
+summaries — a short recap Claude writes at the end of an MCP session,
+not a transcript; the actual conversation happens inside Claude and
+never reaches our servers at all. This is the data the free tier and
+most insights are built from. The in-app chat feature (paid tier) works
+differently — see the next paragraph.
 
 **Paid-tier extras.** If you're on Deep Analytics: cached AI-generated
 insights (themes, technique effectiveness, patterns), sent progress
-reports, your report cadence preference, and in-app chat history
-(threads and messages) if you use the in-app chat.
+reports, your report cadence preference, and — unlike the session
+summaries above — the full message history of any in-app chat you use,
+stored as-is so the conversation can pick back up later.
 
-**Billing.** A Stripe customer ID and a mirror of your subscription
-status (active, canceled, etc.) — not your card number. See
-[Payments](#payments) below.
+**Billing.** A Stripe customer ID and a mirror of your subscription —
+plan, status, renewal dates, and whether you've opted into overage
+billing — not your card number. See [Payments](#payments) below.
 
 **Usage metering.** For paid AI features, we record how many tokens each
 call used — never the prompt or the response, just the count, so usage
 can be billed accurately.
 
 We do not run any analytics, advertising, or behavioral-tracking script
-on this site. The only cookie is the one that keeps you signed in.
+on this site. The only cookies we set are our sign-in system's own —
+a session cookie plus a couple of short-lived helper cookies used
+during the sign-in flow itself — nothing for tracking.
 
 ## How the AI features handle your data
 
-For the paid features that call a language model (in-app chat, and the
-themes / effectiveness / patterns insights and progress reports), a few
-rules apply everywhere:
+These paid features call a language model on our own servers (not
+inside Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway)
+to Anthropic. We pick which specific Anthropic model per feature mainly
+for cost and capability and expect that choice to change over time, but
+the provider — Anthropic — is not expected to.
 
-- Before anything goes to a model, email addresses and phone-number-like
-  text are stripped out automatically. This is a best-effort filter, not
-  a guarantee — please avoid typing another person's contact details into
-  a note if you can help it.
-- You're never referred to by name in a prompt — the model only ever
-  knows "the user."
+**Insights (themes, effectiveness, patterns) and progress reports** are
+built from your saved summaries and check-ins, put through a filter
+first, every time:
+
+- Email addresses and phone-number-like text are stripped out
+  automatically before anything is sent. This is a best-effort filter,
+  not a guarantee — please avoid typing someone else's contact details
+  into a note if you can help it.
+- You're addressed only as "the user" in these prompts, never by name.
 - Timestamps are collapsed to the day, never the exact time.
-- Prompt and response content is never logged or stored anywhere, by us
-  or, to our knowledge, by the model provider through the routing path we
-  use. What we keep afterward is a token count, for billing, and — for
-  insights — the resulting structured output (e.g. "recurring theme:
-  work stress"), not the raw text that produced it.
 
-These features are routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway),
-which in turn calls Anthropic's models — the same company that makes
-Claude, which is also who processes things on the free tier described
-above. We pick which specific Anthropic model per feature mainly for
-cost and capability and expect to change that over time, but the
-provider itself — Anthropic — is not expected to change.
+**In-app chat works more like an ordinary AI chat product** — what you
+type goes to the model close to as-is, in real time, so we don't run the
+same filtering step there. If you ask the assistant to look something
+up (a past session, a check-in), the tool result — including its exact
+timestamp — becomes part of what the model sees for that reply. If
+you'd rather keep something out of a chat prompt entirely, not
+mentioning it there is the more private option, or use the MCP
+connector inside Claude instead, which never reaches our model-calling
+code at all.
+
+**Across both:** prompt and response content is never logged or stored
+by us beyond what's already described on this page — there's no
+separate "AI request log." What we keep afterward is a token count, for
+billing, and — for insights — the resulting structured output (e.g.
+"recurring theme: work stress"), not the raw text that produced it.
+In-app chat is the one exception: the messages themselves are kept in
+full as your chat history, as described above, so the conversation can
+continue later.
 
 None of this is a clinical read on you. It's reflection tooling built on
 top of what you've already shared — it doesn't evaluate, diagnose, or
@@ -106,9 +126,9 @@ sees only what it needs to do its job:
   the AI Gateway described above.
 - **Anthropic** — processes what you share, either directly (the free
   tier, inside Claude) or via the Vercel AI Gateway (paid-tier chat and
-  insights), per the redaction rules above. See
-  [Two very different ways you might use this](#two-very-different-ways-you-might-use-this)
-  for how those two paths differ.
+  insights) — see
+  [How the AI features handle your data](#how-the-ai-features-handle-your-data)
+  for how those paths actually differ.
 - **Resend** — sends the two kinds of email this app sends: a sign-in
   link when you log in, and (paid tier, opt-in) progress report emails.
 - **Stripe** — handles all payment processing for the paid tier.
