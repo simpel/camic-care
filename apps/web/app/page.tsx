@@ -119,7 +119,7 @@ export default async function Home() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
-				<section className="flex flex-col gap-8 py-12 sm:py-16">
+				<section className="flex flex-col gap-8 pt-12 sm:pt-16">
 					<SectionHeading>Why it works</SectionHeading>
 					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 						{FEATURES.map((feature) => (
@@ -133,7 +133,7 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="flex flex-col gap-8 py-12 sm:py-16">
+				<section className="flex flex-col gap-8 border-t border-foreground/20 pt-12 sm:pt-16">
 					<SectionHeading>Free to start. More when you&rsquo;re ready.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Connecting through Claude costs nothing, always. Upgrade any
@@ -197,7 +197,7 @@ export default async function Home() {
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="flex flex-col py-12 sm:py-16">
+					<section className="flex flex-col border-t border-foreground/20 pt-12 sm:pt-16">
 						<SectionHeading>A technique for every moment</SectionHeading>
 						<div className={`${styles.wrap} -mx-4 sm:mx-0`}>
 							<div className={styles.grid}>
@@ -213,7 +213,7 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 py-12 sm:py-16">
+				<section className="flex flex-col gap-4 border-t border-foreground/20 pt-12 sm:pt-16">
 					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Paste this URL and add Therapy as a custom connector in Claude.
@@ -221,7 +221,7 @@ export default async function Home() {
 					<McpUrlCopy url={mcpUrl} />
 				</section>
 
-				<section className="flex flex-col gap-4 py-12 sm:py-16">
+				<section className="flex flex-col gap-4 border-t border-foreground/20 pt-12 sm:pt-16">
 					<SectionHeading>Learn how the insights work</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
