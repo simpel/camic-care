@@ -45,9 +45,14 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
 
 - `getEntitlements(userId)` / `assertLlmAllowed(userId)` in
   `src/entitlements.ts` are the only sanctioned way to answer "paid?" /
-  "has tokens left?". They are pure DB reads (Subscription + BillingAccount
-  + a `LlmUsage` sum over the current period) — **never** call the Stripe
-  API on a request hot path.
+  "has tokens left?". They are pure DB reads (User email + Subscription +
+  BillingAccount + a `LlmUsage` sum over the current period) — **never**
+  call the Stripe API on a request hot path.
+- `ADMIN_EMAILS` (comma-separated, case-insensitive, see `.env.example`) is
+  an allowlist checked inside `getEntitlements` — a matching email gets
+  `paid`/`canUseLlm` for free with no Subscription row, no Stripe customer
+  involved. This is separate from `User.role === "admin"` (gates the
+  content-management `/admin` CMS area, unrelated to billing).
 - Included allowance and pricing knobs live in `src/plans.ts`
   (`INCLUDED_TOKENS_PER_PERIOD`, `METER_EVENT_NAME`, env price-ID
   accessors). Change numbers there, nowhere else.

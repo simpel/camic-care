@@ -5,6 +5,22 @@ import { NotSubscribedError, TokenLimitError } from "./errors";
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
 const PAID_STATUSES = new Set(["active", "trialing", "past_due"]);
 
+/**
+ * Comma-separated allowlist (`ADMIN_EMAILS` in the environment) of emails
+ * that get every paid feature for free, no Subscription row required.
+ * Compared case-insensitively.
+ */
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return !!email && ADMIN_EMAILS.has(email.toLowerCase());
+}
+
 export type Entitlements = {
   paid: boolean;
   status: string | null;
@@ -15,21 +31,24 @@ export type Entitlements = {
   remainingTokens: number;
   overageOptIn: boolean;
   canUseLlm: boolean;
+  isAdmin: boolean;
 };
 
 /**
- * Read-only view of a user's billing state. Pure DB reads (Subscription +
- * BillingAccount + an LlmUsage aggregate) — never calls the Stripe API, so
- * this is safe to call on every LLM-gated request.
+ * Read-only view of a user's billing state. Pure DB reads (User email +
+ * Subscription + BillingAccount + an LlmUsage aggregate) — never calls the
+ * Stripe API, so this is safe to call on every LLM-gated request.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
-  const [subscription, billingAccount] = await Promise.all([
+  const [user, subscription, billingAccount] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
     prisma.subscription.findUnique({ where: { userId } }),
     prisma.billingAccount.findUnique({ where: { userId } }),
   ]);
 
+  const isAdmin = isAdminEmail(user?.email);
   const status = subscription?.status ?? null;
-  const paid = status !== null && PAID_STATUSES.has(status);
+  const paid = isAdmin || (status !== null && PAID_STATUSES.has(status));
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
   const overageOptIn = billingAccount?.overageOptIn ?? false;
@@ -47,8 +66,10 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     usedTokens = usage._sum.totalTokens ?? 0;
   }
 
-  const remainingTokens = Math.max(includedTokens - usedTokens, 0);
-  const canUseLlm = paid && (remainingTokens > 0 || overageOptIn);
+  const remainingTokens = isAdmin
+    ? Number.MAX_SAFE_INTEGER
+    : Math.max(includedTokens - usedTokens, 0);
+  const canUseLlm = isAdmin || (paid && (remainingTokens > 0 || overageOptIn));
 
   return {
     paid,
@@ -60,6 +81,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     remainingTokens,
     overageOptIn,
     canUseLlm,
+    isAdmin,
   };
 }
 
