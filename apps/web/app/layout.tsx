@@ -28,7 +28,8 @@ const mrBedfort = Mr_Bedfort({
 
 export const metadata: Metadata = {
 	title: "Therapy",
-	description: "A guide through therapeutic techniques, inside Claude.",
+	description:
+		"A guide through evidence-based therapeutic techniques. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.",
 };
 
 export default function RootLayout({

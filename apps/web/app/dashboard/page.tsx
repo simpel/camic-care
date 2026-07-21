@@ -1,8 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { BookOpen, CreditCard, MessageCircle, Settings, Sparkles } from "lucide-react";
+import { BookOpen, CreditCard, Lock, MessageCircle, Settings, Sparkles } from "lucide-react";
 import { prisma } from "@repo/db";
+import { getEntitlements } from "@repo/billing";
 import { relativeTime } from "@/lib/relative-time";
 import {
 	Breadcrumb,
@@ -128,6 +129,16 @@ export default async function DashboardPage() {
 		redirect(signInUrl(h.get(PATHNAME_HEADER)));
 	}
 	const user = session.user;
+	const firstName = (user.name || user.email).split(" ")[0] ?? user.email;
+	const greeting = greetingForHour(new Date().getHours());
+
+	// The dashboard is a paid (Deep Analytics) surface. Free users see a
+	// locked view that shows what's already saved and waiting, but not the
+	// data itself — data keeps recording in the background regardless of plan.
+	const entitlements = await getEntitlements(user.id);
+	if (!entitlements.paid) {
+		return <LockedDashboard userId={user.id} firstName={firstName} greeting={greeting} />;
+	}
 
 	const [usages, summaries, sessionsTotal, moodCheckins] = await Promise.all([
 		prisma.techniqueUsage.findMany({
@@ -151,9 +162,6 @@ export default async function DashboardPage() {
 	const favoriteCategory = mostCommon(usages.map((u) => u.technique.category.name));
 	const favoriteTechnique = mostCommon(usages.map((u) => u.technique.name));
 	const recent = usages.slice(0, RECENT_COUNT);
-
-	const firstName = (user.name || user.email).split(" ")[0];
-	const greeting = greetingForHour(new Date().getHours());
 
 	const now = Date.now();
 	const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -438,6 +446,136 @@ export default async function DashboardPage() {
 						)}
 					</>
 				)}
+			</div>
+		</div>
+	);
+}
+
+// Locked dashboard for free users. Shows aggregate counts of what's already
+// saved (a conversion nudge — "your history is here, waiting") without
+// rendering the sessions/mood data itself, which is the paid product.
+async function LockedDashboard({
+	userId,
+	firstName,
+	greeting,
+}: {
+	userId: string;
+	firstName: string;
+	greeting: string;
+}) {
+	const [sessionsTotal, techniqueUsageTotal, moodCheckinTotal] = await Promise.all([
+		prisma.conversationSummary.count({ where: { userId } }),
+		prisma.techniqueUsage.count({ where: { userId } }),
+		prisma.moodCheckin.count({ where: { userId } }),
+	]);
+	const hasData = sessionsTotal + techniqueUsageTotal + moodCheckinTotal > 0;
+
+	return (
+		<div className="flex flex-col">
+			<PageHeader>
+				<PageHeader.Breadcrumb>
+					<Breadcrumb>
+						<BreadcrumbList>
+							<BreadcrumbItem>
+								<BreadcrumbLink
+									render={<Link href="/" />}
+									className="text-accent-foreground/70 hover:text-accent-foreground"
+								>
+									Home
+								</BreadcrumbLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator className="text-accent-foreground/50" />
+							<BreadcrumbItem>
+								<BreadcrumbPage className="text-accent-foreground">Dashboard</BreadcrumbPage>
+							</BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button variant="ghost" render={<Link href="/dashboard/billing" />} nativeButton={false}>
+								<CreditCard /> Billing
+							</Button>
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button variant="ghost" render={<Link href="/dashboard/settings" />} nativeButton={false}>
+								<Settings /> Settings
+							</Button>
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<LogoutButton />
+						</PageHeader.BreadcrumbAction>
+						<PageHeader.BreadcrumbAction>
+							<WordMark>Therapy</WordMark>
+						</PageHeader.BreadcrumbAction>
+					</PageHeader.BreadcrumbActions>
+				</PageHeader.Breadcrumb>
+
+				<PageHeader.Body>
+					<PageHeader.Main>
+						<PageHeader.Eyebrow>{greeting}</PageHeader.Eyebrow>
+						<PageHeader.Title>Hi, {firstName}</PageHeader.Title>
+						<PageHeader.Description>
+							{hasData
+								? "Everything you've worked through so far is saved and waiting — unlock Deep Analytics to see it."
+								: "Start talking through techniques with Claude and your history will collect here, ready to unlock with Deep Analytics."}
+						</PageHeader.Description>
+					</PageHeader.Main>
+				</PageHeader.Body>
+			</PageHeader>
+
+			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+				<section className="flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
+					<div className="flex flex-col gap-2">
+						<div className="flex items-center gap-2">
+							<Lock className="size-5 text-primary" aria-hidden />
+							<h2 className="text-2xl font-semibold">Unlock your dashboard</h2>
+						</div>
+						<p className="max-w-2xl text-muted-foreground text-balance">
+							Deep Analytics turns everything you talk through into a dashboard &mdash;
+							session history, mood over time, technique usage, and AI insight into your
+							themes and progress. It also unlocks in-app chat, so you can skip Claude
+							entirely.
+						</p>
+					</div>
+
+					{hasData && (
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+							<Card>
+								<CardHeader>
+									<CardDescription>Sessions saved</CardDescription>
+									<CardTitle className="text-3xl font-semibold tabular-nums">
+										{sessionsTotal}
+									</CardTitle>
+								</CardHeader>
+							</Card>
+							<Card>
+								<CardHeader>
+									<CardDescription>Techniques used</CardDescription>
+									<CardTitle className="text-3xl font-semibold tabular-nums">
+										{techniqueUsageTotal}
+									</CardTitle>
+								</CardHeader>
+							</Card>
+							<Card>
+								<CardHeader>
+									<CardDescription>Mood check-ins</CardDescription>
+									<CardTitle className="text-3xl font-semibold tabular-nums">
+										{moodCheckinTotal}
+									</CardTitle>
+								</CardHeader>
+							</Card>
+						</div>
+					)}
+
+					<div className="flex flex-wrap gap-3">
+						<Button render={<Link href="/pricing" />} nativeButton={false}>
+							See plans
+						</Button>
+						<Button variant="outline" render={<Link href="/techniques" />} nativeButton={false}>
+							<BookOpen /> Browse techniques
+						</Button>
+					</div>
+				</section>
 			</div>
 		</div>
 	);

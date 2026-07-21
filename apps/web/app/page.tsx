@@ -14,15 +14,15 @@ import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
 const FREE_PITCH = [
-	"Every technique, right inside Claude",
-	"Session history & mood check-ins",
-	"No signup needed to connect",
+	"Every technique, guided through Claude",
+	"Grounded in CBT, ACT, DBT and beyond",
+	"Free forever",
 ];
 
 const PAID_PITCH = [
+	"Your full history, memory & mood tracking",
 	"AI insights into your themes, patterns & progress",
-	"Chat about it anytime, right in the app — no Claude needed",
-	"Weekly & monthly progress reports by email",
+	"In-app chat & emailed progress reports — no Claude needed",
 ];
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
@@ -42,14 +42,14 @@ const FEATURES = [
 			"Drawn from CBT, ACT, DBT and beyond, each technique is grounded in an established therapeutic approach.",
 	},
 	{
-		title: "Picks up where you left off",
+		title: "Nothing gets lost",
 		description:
-			"Claude remembers what you've worked through before, so every conversation builds on the last instead of starting cold.",
+			"Every conversation, technique and check-in is saved as you go — so when you're ready for the full picture, your whole history is already there.",
 	},
 	{
 		title: "See what's actually working",
 		description:
-			"Mood check-ins and session patterns roll up into a dashboard, so progress is something you can see, not just feel.",
+			"With Deep Analytics, mood check-ins and session patterns roll up into a dashboard and AI insights — progress you can see, not just feel.",
 	},
 ];
 
@@ -110,8 +110,8 @@ export default async function Home() {
 							worksheet.
 						</PageHeader.Description>
 						<p className="text-sm font-medium text-accent-foreground/80">
-							Paste this URL into Claude, add it as a custom connector, and just
-							tell Claude what&apos;s going on.
+							Copy the link below into Claude (Settings &rarr; Connectors),
+							then just tell Claude what&apos;s going on. Free, forever.
 						</p>
 						<McpUrlCopy url={mcpUrl} />
 					</PageHeader.Main>
@@ -134,16 +134,19 @@ export default async function Home() {
 				</section>
 
 				<section className="flex flex-col gap-8 border-t border-foreground/20">
-					<SectionHeading>Free to start. More when you&rsquo;re ready.</SectionHeading>
+					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Connecting through Claude costs nothing, always. Upgrade any
-						time to turn what you&rsquo;ve shared into real insight.
+						Start free: work through any technique with Claude, at no
+						cost. Everything you share keeps saving in the background &mdash;
+						so when you want the full picture, or want to skip Claude
+						entirely, {PAID_PLAN_NAME} unlocks your history, insights, and
+						in-app chat.
 					</p>
 
 					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free
+								Step 1 &middot; Free
 							</h3>
 							<p className="text-3xl font-semibold">
 								$0
@@ -167,7 +170,7 @@ export default async function Home() {
 
 						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
 							<h3 className="text-xs font-semibold text-accent-foreground/70 uppercase tracking-wide">
-								{PAID_PLAN_NAME}
+								Step 2 &middot; {PAID_PLAN_NAME}
 							</h3>
 							<p className="text-3xl font-semibold">
 								${PAID_PLAN_PRICE_USD}
@@ -216,7 +219,8 @@ export default async function Home() {
 				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
 					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Paste this URL and add Therapy as a custom connector in Claude.
+						Copy the link below into Claude (Settings &rarr; Connectors) to
+						get started — free, forever.
 					</p>
 					<McpUrlCopy url={mcpUrl} />
 				</section>

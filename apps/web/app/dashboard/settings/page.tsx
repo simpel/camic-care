@@ -20,6 +20,7 @@ import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { LogoutButton } from "../logout-button";
+import { McpUrlCopy } from "../../mcp-url-copy";
 import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
 
@@ -34,6 +35,7 @@ export default async function SettingsPage() {
 		redirect(signInUrl(h.get(PATHNAME_HEADER)));
 	}
 	const user = session.user;
+	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const [entitlements, reportPreference] = await Promise.all([
 		getEntitlements(user.id),
@@ -121,6 +123,15 @@ export default async function SettingsPage() {
 							<CadencePicker initialCadence={cadence} />
 						</CardContent>
 					</Card>
+				</section>
+
+				<section className="flex flex-col gap-4">
+					<h2 className="text-2xl font-semibold">Connect to Claude</h2>
+					<p className="text-sm text-muted-foreground text-balance">
+						Copy this link into Claude (Settings &rarr; Connectors) to talk
+						through techniques with Claude &mdash; free, forever.
+					</p>
+					<McpUrlCopy url={mcpUrl} />
 				</section>
 			</div>
 		</div>

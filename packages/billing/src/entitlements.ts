@@ -1,6 +1,7 @@
 import { prisma } from "@repo/db";
 import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
 import { NotSubscribedError, TokenLimitError } from "./errors";
+import { isFreeFeature, type Feature } from "./features";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
 const PAID_STATUSES = new Set(["active", "trialing", "past_due"]);
@@ -83,6 +84,21 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     canUseLlm,
     isAdmin,
   };
+}
+
+/**
+ * Whether a user has tier access to `feature`. Short-circuits with no DB
+ * read for free features; otherwise loads entitlements once. This is the
+ * DB-backed companion to the pure registry in `features.ts` — use it for
+ * per-request gating (MCP tools, dashboard routes).
+ */
+export async function canAccessFeature(
+  userId: string,
+  feature: Feature,
+): Promise<boolean> {
+  if (isFreeFeature(feature)) return true;
+  const entitlements = await getEntitlements(userId);
+  return entitlements.paid;
 }
 
 /**

@@ -161,7 +161,7 @@ export default async function BillingPage({
 						<PageHeader.Description>
 							{entitlements.paid
 								? `Your ${PAID_PLAN_NAME} subscription, usage this period, and overage settings.`
-								: "You're on the Free plan. Upgrade for AI-powered insight on top of everything you already have."}
+								: "You're on the Free plan. Everything you talk through with Claude is saving in the background — upgrade to unlock your history, insights, and in-app chat."}
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
