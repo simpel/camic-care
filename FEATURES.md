@@ -146,14 +146,22 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
 
 ### 4. Billing (Stripe)
 
-- **Products/prices** (account `acct_1TvZX7B1XS1qfRE3`, "Therapy"):
-  - Product **Deep Analytics** — `prod_UvQtwdZ47HFtgc`
-  - Base **$9/month** — `price_1Tva2TB1XS1qfRE3q8AzZguq`
+- **Account connection** (keys, webhook registration) is owned by the
+  Stripe native integration on Vercel, scoped per environment (sandbox on
+  Preview/Development, live on Production) — see
+  `packages/billing/CLAUDE.md` for the ownership split. This app never
+  provisions its own Stripe keys or webhook endpoints.
+- **Products/prices** (account "Therapy", `acct_1TvZX7B1XS1qfRE3` — one set
+  of objects per Stripe mode, sandbox and live are separate):
+  - Product **Deep Analytics**
+  - Base **$9/month**
   - Metered price on the `therapy_usage_billing` billing meter (sums payload
     key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then
-    **$5 per 1M**. The meter exists in the test sandbox; the metered price
-    comes from `pnpm --filter @repo/billing setup:stripe` (run once per
-    account/mode).
+    **$5 per 1M**.
+  - All four objects come from `pnpm --filter @repo/billing setup:stripe`
+    (idempotent, run once per mode); resulting price IDs go into
+    `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for the matching Vercel
+    environment.
 - **Metering**: every model call (chat, insights, reports) records exact
   input+output tokens to `LlmUsage` and pushes an idempotent meter event to
   Stripe. All tokens are reported; the $0 first tier implements the
@@ -222,9 +230,12 @@ disclaimer.
 | Required env vars | root `.env.example` |
 | Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |
 
-**Still to do before go-live**: run the setup script in live mode (creates
-the live meter + metered price; the live product/base price already exist),
-add the Stripe webhook endpoint (`/api/stripe/webhook`) and env vars
-(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`,
-`STRIPE_PRICE_METERED`, `CRON_SECRET`, `REPORT_UNSUBSCRIBE_SECRET`) in
-Vercel.
+**Still to do before go-live**: connect live mode to the Production
+environment through the Stripe native integration's own settings (Vercel
+project → Settings → Integrations → Stripe) — it owns `STRIPE_SECRET_KEY`/
+`STRIPE_WEBHOOK_SECRET`/webhook registration per environment, don't hand-set
+those. Then run `pnpm --filter @repo/billing setup:stripe` once in live
+mode to create the live product/meter/prices, and set the resulting
+`STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` on the Production environment.
+`CRON_SECRET`/`REPORT_UNSUBSCRIBE_SECRET` are unrelated to Stripe and are
+already required in every environment.

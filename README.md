@@ -40,7 +40,18 @@ See `.env.example` at the root, `apps/web/.env.example`, and
 
 ## Stripe setup
 
-One-time per Stripe account/mode: `pnpm --filter @repo/billing setup:stripe`
-(idempotent — creates the billing meter, product, base price, and metered
-graduated price, then prints the env lines). A webhook endpoint pointing at
-`/api/stripe/webhook` must be configured in the Stripe dashboard.
+Two separate concerns, owned by two separate things — see
+`packages/billing/CLAUDE.md` for the full split:
+
+- **Account connection** (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`,
+  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, and the
+  `/api/stripe/webhook` endpoint registration): owned by the Stripe native
+  integration (Vercel project → Settings → Integrations → Stripe), scoped
+  per Vercel environment (sandbox → Preview/Development, live →
+  Production). Configure the mode split there — don't hand-set these vars.
+- **Our product catalog** (the billing meter, product, base price, metered
+  graduated price): one-time per Stripe mode, run from a machine with
+  network access to `api.stripe.com` — `pnpm --filter @repo/billing
+  setup:stripe` (idempotent; prints `STRIPE_PRICE_BASE`/
+  `STRIPE_PRICE_METERED` to set per environment, matching that
+  environment's mode).
