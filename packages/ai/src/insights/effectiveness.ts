@@ -123,7 +123,6 @@ export async function computeEffectiveness(
   const { recommendations } = await runGenerateObject({
     userId,
     feature: "insight_effectiveness",
-    tier: "fast",
     schema: LlmRecommendationsSchema,
     prompt: buildPrompt(techniques),
     defer: opts?.defer,

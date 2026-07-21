@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
-import { MAX_OUTPUT_TOKENS, MODELS, type Feature, type ModelTier } from "./models";
+import { MAX_OUTPUT_TOKENS, getModel, type Feature } from "./models";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -31,7 +31,6 @@ export type Defer = (task: () => Promise<void>) => void;
 export type RunOpts = {
   userId: string;
   feature: Feature;
-  tier: ModelTier;
   system?: string;
   defer?: Defer;
 };
@@ -81,7 +80,7 @@ export async function runGenerateText(
 ): Promise<string> {
   await assertLlmAllowed(opts.userId);
 
-  const model = MODELS[opts.tier];
+  const model = getModel(opts.feature);
   const result = await generateText({
     model,
     system: opts.system,
@@ -105,7 +104,7 @@ export async function runGenerateObject<T>(
 ): Promise<T> {
   await assertLlmAllowed(opts.userId);
 
-  const model = MODELS[opts.tier];
+  const model = getModel(opts.feature);
   const result = await generateObject({
     model,
     system: opts.system,
@@ -152,7 +151,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
 ): Promise<ReturnType<typeof streamText<TOOLS>>> {
   await assertLlmAllowed(opts.userId);
 
-  const model = MODELS[opts.tier];
+  const model = getModel(opts.feature);
 
   return streamText<TOOLS>({
     model,
