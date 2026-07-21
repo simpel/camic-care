@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./insights": "./src/insights/index.ts",
-    "./chat": "./src/chat/index.ts"
+    "./chat": "./src/chat/index.ts",
+    "./reports": "./src/reports/index.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

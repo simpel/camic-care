@@ -44,6 +44,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
         >
           Billing
         </Button>
+        <Button
+          variant="outline"
+          render={<Link href="/dashboard/settings" />}
+          nativeButton={false}
+          className="flex-1"
+        >
+          Settings
+        </Button>
         <LogoutButton className="flex-1" />
       </footer>
     </div>
