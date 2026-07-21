@@ -1,3 +1,5 @@
+import { ModelsUsed } from "./models-used";
+
 export const metadata = {
 	title: "Privacy",
 	description:
@@ -75,10 +77,13 @@ during the sign-in flow itself — nothing for tracking.
 ## How the AI features handle your data
 
 These paid features call a language model on our own servers (not
-inside Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway)
-to Anthropic. We pick which specific Anthropic model per feature mainly
-for cost and capability and expect that choice to change over time, but
-the provider — Anthropic — is not expected to.
+inside Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
+We pick a model per feature mainly for cost and capability, and that
+choice — including which company's model it is — can change over time.
+Rather than name a specific provider here and risk this page going
+stale the next time we do, here's what's actually configured right now:
+
+<ModelsUsed />
 
 **Insights (themes, effectiveness, patterns) and progress reports** are
 built from your saved summaries and check-ins, put through a filter
@@ -124,11 +129,13 @@ sees only what it needs to do its job:
 - **Neon** — hosts the Postgres database everything above lives in.
 - **Vercel** — hosts the app itself, and routes AI model calls through
   the AI Gateway described above.
-- **Anthropic** — processes what you share, either directly (the free
-  tier, inside Claude) or via the Vercel AI Gateway (paid-tier chat and
-  insights) — see
-  [How the AI features handle your data](#how-the-ai-features-handle-your-data)
-  for how those paths actually differ.
+- **Anthropic** — the free tier runs inside Claude, Anthropic's product;
+  see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Whichever model provider(s) are configured for paid AI features** —
+  see the live list in
+  [How the AI features handle your data](#how-the-ai-features-handle-your-data),
+  which is the one place on this page that names a specific model, kept
+  accurate automatically rather than hardcoded here.
 - **Resend** — sends the two kinds of email this app sends: a sign-in
   link when you log in, and (paid tier, opt-in) progress report emails.
 - **Stripe** — handles all payment processing for the paid tier.

@@ -1,0 +1,43 @@
+import { DEFAULT_MODELS, getModel, type Feature } from "@repo/ai";
+
+/**
+ * Human-readable label per Feature, matching the phrasing used on
+ * /pricing (lib/pricing.ts PAID_FEATURES) so the two stay recognizable
+ * as describing the same features.
+ */
+const FEATURE_LABELS: Record<Feature, string> = {
+	chat: "In-app AI chat",
+	insight_themes: "AI insights: themes & emotional trajectory",
+	insight_effectiveness: "AI insights: technique effectiveness",
+	insight_patterns: "AI insights: patterns, triggers & goals",
+	report: "Weekly & monthly email progress reports",
+};
+
+/**
+ * Renders whichever models are actually configured for each paid AI
+ * feature right now — reads live from @repo/ai's getModel(), which
+ * checks the AI_MODEL_<FEATURE> env var before DEFAULT_MODELS. This is
+ * the only place on /privacy that names a model/provider, specifically
+ * so changing packages/ai/src/models.ts (or an env var) keeps this page
+ * accurate without a matching content edit.
+ */
+export function ModelsUsed() {
+	const byModel = new Map<string, string[]>();
+	for (const feature of Object.keys(DEFAULT_MODELS) as Feature[]) {
+		const model = getModel(feature);
+		byModel.set(model, [...(byModel.get(model) ?? []), FEATURE_LABELS[feature]]);
+	}
+
+	return (
+		<ul className="flex list-disc flex-col gap-2 pl-6 text-lg leading-relaxed text-muted-foreground">
+			{[...byModel.entries()].map(([model, labels]) => (
+				<li key={model} className="marker:text-accent">
+					<code className="border border-border bg-secondary px-1.5 py-0.5 font-mono text-sm">
+						{model}
+					</code>{" "}
+					— {labels.join(", ")}
+				</li>
+			))}
+		</ul>
+	);
+}
