@@ -1,16 +1,29 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { LayoutDashboard, LogIn } from "lucide-react";
+import { Check, LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
+import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { LearnArticlesGrid } from "./learn-articles-grid";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
+
+const FREE_PITCH = [
+	"Every technique, right inside Claude",
+	"Session history & mood check-ins",
+	"No signup needed to connect",
+];
+
+const PAID_PITCH = [
+	"AI insights into your themes, patterns & progress",
+	"Chat about it anytime, right in the app — no Claude needed",
+	"Weekly & monthly progress reports by email",
+];
 
 const FEATURES = [
 	{
@@ -110,6 +123,72 @@ export default async function Home() {
 							</p>
 						</div>
 					))}
+				</section>
+
+				<section className="flex flex-col gap-8 border-t border-foreground/20 py-12">
+					<div className="flex flex-col gap-2">
+						<h2 className="text-2xl font-semibold">
+							Free to start. More when you&rsquo;re ready.
+						</h2>
+						<p className="max-w-lg text-base text-muted-foreground text-balance">
+							Connecting through Claude costs nothing, always. Upgrade any
+							time to turn what you&rsquo;ve shared into real insight.
+						</p>
+					</div>
+
+					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
+						<div className="relative flex flex-col gap-5 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
+							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
+								Free
+							</h3>
+							<p className="text-3xl font-semibold">
+								$0
+								<span className="text-base font-normal text-muted-foreground">
+									{" "}
+									forever
+								</span>
+							</p>
+							<ul className="flex flex-col gap-3">
+								{FREE_PITCH.map((label) => (
+									<li key={label} className="flex items-start gap-3 text-sm">
+										<Check
+											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
+											aria-hidden
+										/>
+										<span className="text-balance">{label}</span>
+									</li>
+								))}
+							</ul>
+						</div>
+
+						<div className="relative flex flex-col gap-5 border-2 border-primary bg-primary/5 p-6 pt-9 shadow-md">
+							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
+								{PAID_PLAN_NAME}
+							</h3>
+							<p className="text-3xl font-semibold">
+								${PAID_PLAN_PRICE_USD}
+								<span className="text-base font-normal text-muted-foreground">
+									/month
+								</span>
+							</p>
+							<ul className="flex flex-col gap-3">
+								{PAID_PITCH.map((label) => (
+									<li key={label} className="flex items-start gap-3 text-sm">
+										<Check
+											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
+											aria-hidden
+										/>
+										<span className="text-balance">{label}</span>
+									</li>
+								))}
+							</ul>
+							<div className="mt-auto pt-2">
+								<Button render={<Link href="/pricing" />} nativeButton={false}>
+									See what&rsquo;s included
+								</Button>
+							</div>
+						</div>
+					</div>
 				</section>
 
 				{techniques.length > 0 && (
