@@ -25,6 +25,16 @@ const PAID_PITCH = [
 	"Weekly & monthly progress reports by email",
 ];
 
+function SectionHeading({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
+			<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
+				{children}
+			</h2>
+		</div>
+	);
+}
+
 const FEATURES = [
 	{
 		title: "Evidence-based",
@@ -109,32 +119,31 @@ export default async function Home() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
-				<section className="grid grid-cols-1 gap-x-8 gap-y-10 py-8 sm:grid-cols-3 sm:gap-12 sm:py-12">
-					{FEATURES.map((feature) => (
-						<div
-							key={feature.title}
-							className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
-						>
-							<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
-								{feature.title}
-							</h3>
-							<p className="text-sm text-muted-foreground text-balance">
-								{feature.description}
-							</p>
-						</div>
-					))}
+				<section className="flex flex-col gap-8 py-12 sm:py-16">
+					<SectionHeading>Why it works</SectionHeading>
+					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-3 sm:gap-12">
+						{FEATURES.map((feature) => (
+							<div
+								key={feature.title}
+								className="relative border-2 border-border bg-secondary p-5 pt-8 shadow-sm"
+							>
+								<h3 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
+									{feature.title}
+								</h3>
+								<p className="text-sm text-muted-foreground text-balance">
+									{feature.description}
+								</p>
+							</div>
+						))}
+					</div>
 				</section>
 
-				<section className="flex flex-col gap-8 border-t border-foreground/20 py-12">
-					<div className="flex flex-col gap-2">
-						<h2 className="text-2xl font-semibold">
-							Free to start. More when you&rsquo;re ready.
-						</h2>
-						<p className="max-w-lg text-base text-muted-foreground text-balance">
-							Connecting through Claude costs nothing, always. Upgrade any
-							time to turn what you&rsquo;ve shared into real insight.
-						</p>
-					</div>
+				<section className="flex flex-col gap-8 py-12 sm:py-16">
+					<SectionHeading>Free to start. More when you&rsquo;re ready.</SectionHeading>
+					<p className="max-w-lg text-base text-muted-foreground text-balance">
+						Connecting through Claude costs nothing, always. Upgrade any
+						time to turn what you&rsquo;ve shared into real insight.
+					</p>
 
 					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
 						<div className="relative flex flex-col gap-5 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
@@ -192,12 +201,8 @@ export default async function Home() {
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="flex flex-col">
-						<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
-							<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
-								A technique for every moment
-							</h2>
-						</div>
+					<section className="flex flex-col py-12 sm:py-16">
+						<SectionHeading>A technique for every moment</SectionHeading>
 						<div className={`${styles.wrap} -mx-4 sm:mx-0`}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
@@ -212,18 +217,16 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
-					<h2 className="text-2xl font-semibold">Ready to start?</h2>
+				<section className="flex flex-col gap-4 py-12 sm:py-16">
+					<SectionHeading>Ready to start?</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Paste this URL and add Therapy as a custom connector in Claude.
 					</p>
 					<McpUrlCopy url={mcpUrl} />
 				</section>
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 py-12">
-					<h2 className="text-2xl font-semibold">
-						Learn how the insights work
-					</h2>
+				<section className="flex flex-col gap-4 py-12 sm:py-16">
+					<SectionHeading>Learn how the insights work</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
 						already shared &mdash; a session summary, a mood check-in.
