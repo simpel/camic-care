@@ -20,10 +20,17 @@ export const maxDuration = 300;
 
 const PAID_STATUSES = ["active", "trialing", "past_due"];
 
-/** Due users processed per invocation. The route is meant to be hit
- * hourly (see /vercel.json) and drains whatever's due a batch at a time,
- * rather than trying to process an unbounded backlog in one request. */
+/** Due users loaded per query. The route is hit once a day (see
+ * /vercel.json), so a single invocation keeps draining batch after batch
+ * until nothing is due or the time budget runs out — it cannot lean on
+ * frequent re-ticks the way an hourly schedule could. */
 const BATCH_SIZE = 10;
+
+/** Stop starting new users once this much of maxDuration is spent, leaving
+ * headroom for the in-flight user + the usage sweep to finish cleanly.
+ * Anything still due after the budget is picked up by the next daily run
+ * (or a manual `curl` with the bearer secret). */
+const TIME_BUDGET_MS = 240_000;
 
 const SWEEP_LIMIT = 100;
 
@@ -57,7 +64,8 @@ function mostRecentMondayUtc(date: Date): Date {
  * Tuesday 2026-07-21T09:00:00Z, "this Monday" is 2026-07-20, so the period
  * is [2026-07-13T00:00:00Z, 2026-07-20T00:00:00Z) — last week. Every
  * hourly invocation during the current ISO week computes these same
- * boundaries; they only shift forward 7 days once the next Monday passes.
+ * boundaries; they only shift forward 7 days once the next Monday passes,
+ * so retries on later days of the same week target the same period row.
  */
 function weeklyPeriod(now: Date): { periodStart: Date; periodEnd: Date } {
   const periodEnd = mostRecentMondayUtc(now);
@@ -165,8 +173,8 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
  *   null from `create()`) — this null-sentAt row *is* the "skipped, no
  *   activity" marker, and its mere existence is what stops the next tick
  *   from retrying this user for the same period.
- * - Generation or send failure: the claim row is deleted so the *next*
- *   hourly tick retries this user instead of losing them silently for the
+ * - Generation or send failure: the claim row is deleted so the next
+ *   daily tick retries this user instead of losing them silently for the
  *   rest of the period (a crash mid-send is indistinguishable from one
  *   that hasn't started yet, so retrying is the safe default — Resend
  *   sends aren't a problem to retry since a prior attempt, if it actually
@@ -271,27 +279,52 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const now = new Date();
-  const candidates = await loadDueCandidates(now);
+  const started = Date.now();
 
+  let processed = 0;
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  let exhaustedBudget = false;
 
-  for (const candidate of candidates) {
-    const outcome = await processCandidate(candidate);
-    if (outcome === "sent") sent += 1;
-    else if (outcome === "skipped") skipped += 1;
-    else failed += 1;
+  // Drain the full due backlog in this one daily invocation: each pass
+  // re-queries "due" (claim rows from processed users drop out of the
+  // result), so the loop ends when a pass comes back empty. Failed users
+  // release their claim and would be re-selected immediately — the
+  // failedUsers guard defers them to the next daily run instead of
+  // hot-looping on a persistent per-user error.
+  const failedUsers = new Set<string>();
+  while (Date.now() - started < TIME_BUDGET_MS) {
+    const candidates = (await loadDueCandidates(new Date())).filter(
+      (c) => !failedUsers.has(c.userId),
+    );
+    if (candidates.length === 0) break;
+
+    for (const candidate of candidates) {
+      if (Date.now() - started >= TIME_BUDGET_MS) {
+        exhaustedBudget = true;
+        break;
+      }
+      processed += 1;
+      const outcome = await processCandidate(candidate);
+      if (outcome === "sent") sent += 1;
+      else if (outcome === "skipped") skipped += 1;
+      else {
+        failed += 1;
+        failedUsers.add(candidate.userId);
+      }
+    }
+    if (exhaustedBudget) break;
   }
 
   const swept = await sweepUnreportedUsage(SWEEP_LIMIT);
 
   return NextResponse.json({
-    processed: candidates.length,
+    processed,
     sent,
     skipped,
     failed,
     swept,
+    exhaustedBudget,
   });
 }
