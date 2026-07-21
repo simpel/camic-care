@@ -3,7 +3,7 @@
 import { Line, LineChart, YAxis } from "recharts";
 import type { DotProps } from "recharts";
 import type { GetInsightResult, ThemesInsight } from "@repo/ai/insights";
-import { INSIGHT_LEARN_SLUGS } from "@repo/ai/insights";
+import { INSIGHT_LEARN_SLUGS } from "@repo/ai/insights/kinds";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
 import { ChartContainer, type ChartConfig } from "@repo/ui/shadcn/components/ui/chart";
 import {
