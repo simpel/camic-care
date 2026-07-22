@@ -24,6 +24,7 @@ import {
 } from "@/lib/pricing";
 import { CheckoutButton } from "../checkout-button";
 import { FeatureList } from "../feature-list";
+import { McpUrlCopy } from "../mcp-url-copy";
 import { PrivacyNote } from "./privacy-note";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export const metadata: Metadata = {
 
 export default async function PricingPage() {
 	const session = await auth.api.getSession({ headers: await headers() });
+	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	// CTA logic:
 	//  - signed out            -> link to /sign-in
@@ -44,7 +46,7 @@ export default async function PricingPage() {
 	if (!session) {
 		cta = (
 			<Button render={<Link href="/sign-in" />} nativeButton={false}>
-				Sign in to upgrade
+				Sign up
 			</Button>
 		);
 	} else if (session.user.isAnonymous) {
@@ -125,6 +127,12 @@ export default async function PricingPage() {
 							</p>
 						</div>
 						<FeatureList features={FREE_FEATURES} />
+						<div className="mt-auto flex flex-col gap-2 pt-2">
+							<p className="text-xs text-muted-foreground">
+								Copy this link into Claude (Settings &rarr; Connectors):
+							</p>
+							<McpUrlCopy url={mcpUrl} />
+						</div>
 					</div>
 
 					<div className="relative flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 pt-9 shadow-md">
