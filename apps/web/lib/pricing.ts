@@ -30,15 +30,15 @@ export type PricingFeature = {
 };
 
 /**
- * Every comparison row, tied to a registry `feature`. Order is the display
- * order within a column. Multiple rows may share a feature (e.g. the three
- * insight rows all map to `deepInsights`) so they move together.
+ * Every comparison row, tied to a registry `feature`, in **priority order**
+ * (most important first). This one order drives both pages: the startpage
+ * shows the top few per column with an "…and more" link, and /pricing lists
+ * them all. One feature per row — never combine features into a single
+ * bullet. Multiple rows may share a feature (e.g. the three insight rows all
+ * map to `deepInsights`) so they move between columns together.
  */
 const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
 	{ feature: "techniques", label: "Full techniques library, guided through Claude" },
-	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
-	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
-	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
 	{
 		feature: "deepInsights",
 		label: "AI insights: themes & emotional trajectory",
@@ -60,6 +60,9 @@ const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
 		label: "Weekly & monthly email progress reports",
 		learnSlugs: LEARN_SLUGS.report,
 	},
+	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
+	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
+	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
 ];
 
 export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(
@@ -67,7 +70,7 @@ export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(
 );
 
 export const PAID_FEATURES: PricingFeature[] = [
-	{ label: "Everything in Free" },
+	{ label: "Everything in Free, including the Claude connection" },
 	...FEATURE_ROWS.filter((row) => featureTier(row.feature) === "paid"),
 ];
 

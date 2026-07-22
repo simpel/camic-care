@@ -1,30 +1,20 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { Check, LayoutDashboard, LogIn } from "lucide-react";
+import { LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
-import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { FREE_FEATURES, PAID_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { FeatureList } from "./feature-list";
 import { LearnArticlesGrid } from "./learn-articles-grid";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
-const FREE_PITCH = [
-	"Every technique, guided through Claude",
-	"Grounded in CBT, ACT, DBT and beyond",
-	"Free forever",
-];
-
-const PAID_PITCH = [
-	"Everything in Free, including the Claude connection",
-	"Your full history, memory & mood tracking",
-	"AI insights into your themes, patterns & progress",
-	"In-app chat & emailed progress reports — no Claude needed",
-];
+const PLAN_TEASER_LIMIT = 5;
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
 	return (
@@ -158,17 +148,11 @@ export default async function Home() {
 									forever
 								</span>
 							</p>
-							<ul className="flex flex-col gap-3">
-								{FREE_PITCH.map((label) => (
-									<li key={label} className="flex items-start gap-3 text-sm">
-										<Check
-											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
-											aria-hidden
-										/>
-										<span className="text-balance">{label}</span>
-									</li>
-								))}
-							</ul>
+							<FeatureList
+								features={FREE_FEATURES}
+								limit={PLAN_TEASER_LIMIT}
+								moreHref="/pricing"
+							/>
 							<div className="mt-auto flex flex-col gap-2 pt-2">
 								<p className="text-xs text-muted-foreground">
 									Copy this link into Claude (Settings &rarr; Connectors):
@@ -188,17 +172,11 @@ export default async function Home() {
 									/month
 								</span>
 							</p>
-							<ul className="flex flex-col gap-3">
-								{PAID_PITCH.map((label) => (
-									<li key={label} className="flex items-start gap-3 text-sm">
-										<Check
-											className="mt-0.5 size-4 shrink-0 text-accent-foreground"
-											aria-hidden
-										/>
-										<span className="text-balance">{label}</span>
-									</li>
-								))}
-							</ul>
+							<FeatureList
+								features={PAID_FEATURES}
+								limit={PLAN_TEASER_LIMIT}
+								moreHref="/pricing"
+							/>
 							<div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row">
 								<Button render={<Link href="/sign-in" />} nativeButton={false}>
 									Sign up

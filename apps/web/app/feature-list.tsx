@@ -5,21 +5,32 @@ import { learnLinksFor, type PricingFeature } from "@/lib/pricing";
 
 /**
  * Checkmark feature list used by both /pricing (Free vs Deep Analytics
- * comparison) and the /dashboard/billing upsell card, so the two stay
- * visually and textually in sync. Rows that name a `learnSlugs` feature
- * (see lib/pricing.ts) turn the feature label itself into a link to the
- * matching /learn article, instead of appending a separate "Learn more".
+ * comparison), the startpage plan teaser, and the /dashboard/billing upsell
+ * card, so they all stay in sync off the same source data (lib/pricing.ts).
+ * Rows that name a `learnSlugs` feature turn the feature label itself into a
+ * link to the matching /learn article, instead of appending "Learn more".
+ *
+ * Pass `limit` (+ `moreHref`) to show only the top N rows with an
+ * "…and more" link — the startpage teaser does this; /pricing omits `limit`
+ * to list every row.
  */
 export function FeatureList({
 	features,
 	className = "flex flex-col gap-3",
+	limit,
+	moreHref,
 }: {
 	features: PricingFeature[];
 	className?: string;
+	limit?: number;
+	moreHref?: string;
 }) {
+	const shown = limit != null ? features.slice(0, limit) : features;
+	const hasMore = limit != null && features.length > limit;
+
 	return (
 		<ul className={className}>
-			{features.map((feature) => {
+			{shown.map((feature) => {
 				const primary = learnLinksFor(feature)[0];
 				return (
 					<li key={feature.label} className="flex items-start gap-3 text-sm">
@@ -39,6 +50,16 @@ export function FeatureList({
 					</li>
 				);
 			})}
+			{hasMore && moreHref && (
+				<li className="pl-7 text-sm">
+					<Link
+						href={moreHref}
+						className="font-medium underline underline-offset-2 hover:decoration-2"
+					>
+						…and more
+					</Link>
+				</li>
+			)}
 		</ul>
 	);
 }
