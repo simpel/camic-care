@@ -39,7 +39,8 @@ export type Feature =
   | "insight_themes"
   | "insight_effectiveness"
   | "insight_patterns"
-  | "report";
+  | "report"
+  | "summary";
 
 export const DEFAULT_MODELS: Record<Feature, string> = {
   chat: "openai/gpt-5-nano",
@@ -47,6 +48,10 @@ export const DEFAULT_MODELS: Record<Feature, string> = {
   insight_effectiveness: "amazon/nova-micro",
   insight_patterns: "amazon/nova-micro",
   report: "amazon/nova-micro",
+  // Distilling one in-app chat transcript into a short title + few-sentence
+  // recap — bounded, templated extraction, the same shape reports/insights
+  // use Nova Micro for, at the catalog's lowest cost.
+  summary: "amazon/nova-micro",
 };
 
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
@@ -55,6 +60,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   insight_effectiveness: 2048,
   insight_patterns: 4096,
   report: 4096,
+  summary: 512,
 };
 
 function envVarFor(feature: Feature): string {

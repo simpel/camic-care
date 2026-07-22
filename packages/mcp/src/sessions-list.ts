@@ -6,7 +6,7 @@ import {
 import { canAccessFeature } from "@repo/billing";
 import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
-import { sessionUrl } from "./site-url";
+import { sessionUrlFor } from "./site-url";
 
 export { DEFAULT_SESSIONS_LIST_LIMIT, MAX_SESSIONS_LIST_LIMIT };
 
@@ -40,6 +40,6 @@ export async function listSessions(
 
   return {
     paid: true,
-    sessions: sessions.map((session) => ({ ...session, url: sessionUrl(session.id) })),
+    sessions: sessions.map((session) => ({ ...session, url: sessionUrlFor(session) })),
   };
 }

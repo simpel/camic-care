@@ -2,7 +2,7 @@ import { getSession as getSessionQuery } from "@repo/db/queries";
 import { canAccessFeature } from "@repo/billing";
 import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
-import { sessionUrl } from "./site-url";
+import { sessionUrlFor } from "./site-url";
 
 export type SessionDetail = {
   id: string;
@@ -35,6 +35,6 @@ export async function getSession(id: string): Promise<GetSessionResult> {
 
   return {
     status: "ok",
-    session: { ...result.session, url: sessionUrl(result.session.id) },
+    session: { ...result.session, url: sessionUrlFor(result.session) },
   };
 }

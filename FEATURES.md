@@ -144,6 +144,17 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
 - Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
   auto-set from your first message. Tool activity renders as subtle status
   lines ("Checked your sessions"), not raw JSON.
+- **Every in-app chat enters shared memory, not just the ones the model saves.**
+  A ChatThread is summarized into a `ConversationSummary` (linked by
+  `threadId`, so it's one identity per conversation — no duplicate "session")
+  either when the model calls `save_conversation_summary` mid-chat or by a
+  background drain (`/api/cron/summaries`, hourly) that summarizes any settled
+  thread that hasn't been. So a Claude conversation and an in-app chat are
+  equally recallable from either surface. The summarizer redacts the
+  transcript and only stores the title + summary — the "only summaries reach
+  the model, never raw transcripts" rule still holds; recall/insights never
+  read the transcript. App summaries deep-link to their thread (the canonical
+  page), Claude summaries to the sessions page.
 - Tool loops are capped at 8 steps per response; output tokens capped per
   feature — spend can't run away.
 - Free users see a paywall page; the API enforces it regardless (403), and

@@ -12,7 +12,7 @@ import {
   listSessions,
   getSession,
   saveMoodCheckin,
-  saveConversationSummary,
+  saveThreadSummary,
   listConversationSummaries,
 } from "@repo/db/queries";
 
@@ -40,6 +40,17 @@ function sessionUrl(id: string): string {
   return siteUrl(`/dashboard/sessions#${id}`);
 }
 
+function threadUrl(threadId: string): string {
+  return siteUrl(`/dashboard/chat/${threadId}`);
+}
+
+/** Canonical link for a session: an "app" summary lives behind its
+ * ChatThread, a "claude" one behind the sessions page — one identity per
+ * conversation across every surface. Mirrors @repo/mcp's sessionUrlFor. */
+function sessionUrlFor(session: { id: string; threadId: string | null }): string {
+  return session.threadId ? threadUrl(session.threadId) : sessionUrl(session.id);
+}
+
 function dashboardUrl(): string {
   return siteUrl("/dashboard");
 }
@@ -55,7 +66,7 @@ function dashboardUrl(): string {
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
  * that already knows the caller, so `userId` is just a closure variable.
  */
-export function buildChatTools(userId: string): ToolSet {
+export function buildChatTools(userId: string, threadId: string): ToolSet {
   return {
     techniques_search: tool({
       description:
@@ -188,15 +199,12 @@ export function buildChatTools(userId: string): ToolSet {
         summary: z.string().min(1).describe("A few sentences summarizing what was discussed"),
       }),
       execute: async ({ title, summary }) => {
-        // Tag as "app" so this summary isn't listed as its own session on
-        // top of the ChatThread it belongs to — the thread already stands
-        // in for this conversation in the source-agnostic session list.
-        const saved = await saveConversationSummary(userId, {
-          title,
-          summary,
-          source: "app",
-        });
-        return { ...saved, url: sessionUrl(saved.id) };
+        // Upsert keyed by this thread so the model's save and the
+        // background summarizer converge on one row — the conversation is
+        // represented once (as its thread), never duplicated. The link
+        // points back to the thread, the canonical page for this chat.
+        const saved = await saveThreadSummary(userId, threadId, { title, summary });
+        return { ...saved, url: threadUrl(threadId) };
       },
     }),
 
@@ -222,7 +230,7 @@ export function buildChatTools(userId: string): ToolSet {
       }),
       execute: async ({ limit }) => {
         const summaries = await listConversationSummaries(userId, limit);
-        return summaries.map((s) => ({ ...s, url: sessionUrl(s.id) }));
+        return summaries.map((s) => ({ ...s, url: sessionUrlFor(s) }));
       },
     }),
   };

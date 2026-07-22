@@ -144,7 +144,7 @@ export async function POST(req: Request) {
     feature: "chat",
     system: CHAT_SYSTEM_PROMPT,
     messages: await convertToModelMessages(messages),
-    tools: buildChatTools(userId),
+    tools: buildChatTools(userId, activeThread.id),
     stopWhen: stepCountIs(8),
     defer: (task) => after(task),
     onFinish: async (event) => {

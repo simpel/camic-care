@@ -8,7 +8,8 @@
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",
     "./chat": "./src/chat/index.ts",
-    "./reports": "./src/reports/index.ts"
+    "./reports": "./src/reports/index.ts",
+    "./summaries": "./src/summaries/index.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

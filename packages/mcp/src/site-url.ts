@@ -14,6 +14,21 @@ export function sessionUrl(id: string): string {
   return siteUrl(`/dashboard/sessions#${id}`);
 }
 
+/** Deep link to one in-app chat thread. */
+export function threadUrl(threadId: string): string {
+  return siteUrl(`/dashboard/chat/${threadId}`);
+}
+
+/**
+ * The canonical deep link for a session, whichever surface it came from:
+ * an "app" summary lives behind its ChatThread (the live conversation the
+ * dashboard also links to), a "claude" summary behind the sessions page.
+ * Keeps one identity per conversation across every surface.
+ */
+export function sessionUrlFor(session: { id: string; threadId: string | null }): string {
+  return session.threadId ? threadUrl(session.threadId) : sessionUrl(session.id);
+}
+
 /** The full list of the user's saved sessions. */
 export function sessionsListUrl(): string {
   return siteUrl("/dashboard/sessions");

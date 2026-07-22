@@ -224,6 +224,13 @@ model ConversationSummary {
   /// (the in-app chat). Lets the session list and insights stay agnostic
   /// to surface while still labelling / de-duplicating by origin.
   source    String   @default("claude")
+  /// The in-app ChatThread this summary was distilled from, when
+  /// source = "app". Null for "claude" summaries (no local transcript
+  /// exists). Unique so a thread has at most one summary — both the
+  /// in-chat save tool and the background summarizer upsert on it, so a
+  /// conversation is represented once, never duplicated.
+  threadId  String?     @unique
+  thread    ChatThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@index([userId])
@@ -381,6 +388,7 @@ model ChatThread {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   messages  ChatMessage[]
+  summary   ConversationSummary?
 
   @@index([userId, updatedAt])
   @@map("chat_thread")

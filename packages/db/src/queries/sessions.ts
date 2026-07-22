@@ -17,6 +17,14 @@ export type SessionListItem = {
   id: string;
   title: string;
   createdAt: Date;
+  /** Origin of the summary, so callers can route the detail link:
+   * "app" summaries live behind their ChatThread, "claude" ones behind
+   * the sessions page. */
+  source: SessionSource;
+  /** The ChatThread this summary was distilled from ("app" only), so a
+   * deep-link can point at the canonical thread page instead of a
+   * second identity. Null for "claude". */
+  threadId: string | null;
 };
 
 /**
@@ -28,12 +36,13 @@ export async function listSessions(
   userId: string,
   limit: number = DEFAULT_SESSIONS_LIST_LIMIT,
 ): Promise<SessionListItem[]> {
-  return prisma.conversationSummary.findMany({
+  const rows = await prisma.conversationSummary.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SESSIONS_LIST_LIMIT),
-    select: { id: true, title: true, createdAt: true },
+    select: { id: true, title: true, createdAt: true, source: true, threadId: true },
   });
+  return rows.map((r) => ({ ...r, source: r.source as SessionSource }));
 }
 
 export type SessionDetail = {
@@ -41,6 +50,9 @@ export type SessionDetail = {
   title: string;
   summary: string;
   createdAt: Date;
+  /** ChatThread this came from ("app" summaries), for canonical linking.
+   * Null for "claude". */
+  threadId: string | null;
 };
 
 export type GetSessionResult =
@@ -57,7 +69,7 @@ export async function getSession(
 ): Promise<GetSessionResult> {
   const session = await prisma.conversationSummary.findFirst({
     where: { id, userId },
-    select: { id: true, title: true, summary: true, createdAt: true },
+    select: { id: true, title: true, summary: true, createdAt: true, threadId: true },
   });
   if (!session) return { status: "not_found" };
 
@@ -72,6 +84,9 @@ export type ConversationSummaryListItem = {
   title: string;
   summary: string;
   createdAt: Date;
+  /** ChatThread this came from ("app" summaries), so a deep-link can point
+   * at the canonical thread page. Null for "claude" summaries. */
+  threadId: string | null;
 };
 
 export async function listConversationSummaries(
@@ -82,7 +97,7 @@ export async function listConversationSummaries(
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SUMMARY_LIMIT),
-    select: { id: true, title: true, summary: true, createdAt: true },
+    select: { id: true, title: true, summary: true, createdAt: true, threadId: true },
   });
 }
 
@@ -108,6 +123,26 @@ export async function saveConversationSummary(
 ): Promise<SavedConversationSummary> {
   return prisma.conversationSummary.create({
     data: { userId, title, summary, source },
+    select: { id: true, title: true, summary: true, createdAt: true },
+  });
+}
+
+/**
+ * Persist the summary for one in-app ChatThread, keyed by `threadId` so it's
+ * idempotent: the first writer (the in-chat save tool, or the background
+ * summarizer — whichever runs first) creates it, and a later write updates
+ * the same row instead of adding a second "app" session for the same
+ * conversation. Always tagged source = "app".
+ */
+export async function saveThreadSummary(
+  userId: string,
+  threadId: string,
+  { title, summary }: { title: string; summary: string },
+): Promise<SavedConversationSummary> {
+  return prisma.conversationSummary.upsert({
+    where: { threadId },
+    create: { userId, threadId, title, summary, source: "app" },
+    update: { title, summary },
     select: { id: true, title: true, summary: true, createdAt: true },
   });
 }
@@ -193,6 +228,45 @@ export async function countUnifiedSessions(userId: string): Promise<number> {
     prisma.chatThread.count({ where: { userId } }),
   ]);
   return summaryCount + threadCount;
+}
+
+/** One in-app chat thread awaiting a summary, with its transcript. */
+export type ThreadNeedingSummary = {
+  id: string;
+  userId: string;
+  messages: { role: string; parts: unknown }[];
+};
+
+/**
+ * In-app chat threads that should be summarized but aren't yet: no linked
+ * ConversationSummary, at least one message, and untouched since
+ * `settledBefore` (so an in-progress conversation isn't summarized
+ * mid-stream). Ordered oldest-first so the drain clears the backlog fairly.
+ * Empty/abandoned threads are excluded by the `messages: { some }` filter,
+ * so they don't get re-scanned every run.
+ */
+export async function listThreadsNeedingSummary(
+  limit: number,
+  settledBefore: Date,
+): Promise<ThreadNeedingSummary[]> {
+  const rows = await prisma.chatThread.findMany({
+    where: {
+      summary: null,
+      updatedAt: { lt: settledBefore },
+      messages: { some: {} },
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+    select: {
+      id: true,
+      userId: true,
+      messages: {
+        orderBy: { createdAt: "asc" },
+        select: { role: true, parts: true },
+      },
+    },
+  });
+  return rows;
 }
 
 export const DEFAULT_ANALYSIS_WINDOW_DAYS = 90;

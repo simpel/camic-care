@@ -6,7 +6,7 @@ import {
 import { canAccessFeature } from "@repo/billing";
 import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
-import { sessionUrl } from "./site-url";
+import { sessionUrlFor } from "./site-url";
 
 export { DEFAULT_SUMMARY_LIMIT, MAX_SUMMARY_LIMIT };
 
@@ -36,6 +36,6 @@ export async function listConversationSummaries(
 
   return {
     paid: true,
-    summaries: summaries.map((summary) => ({ ...summary, url: sessionUrl(summary.id) })),
+    summaries: summaries.map((summary) => ({ ...summary, url: sessionUrlFor(summary) })),
   };
 }

@@ -1,0 +1,100 @@
+import { after } from "next/server";
+import { NextResponse } from "next/server";
+import {
+  listThreadsNeedingSummary,
+  saveThreadSummary,
+  type ThreadNeedingSummary,
+} from "@repo/db/queries";
+import { generateThreadSummary } from "@repo/ai/summaries";
+
+// One `runGenerateObject` (summary feature) per thread, times up to
+// BATCH_SIZE threads per pass, fits comfortably inside the serverless
+// budget. Mirrors the reports drain.
+export const maxDuration = 300;
+
+/** Threads loaded per pass. The route re-queries each pass, so successfully
+ * summarized threads (now linked) drop out and the loop drains the backlog. */
+const BATCH_SIZE = 20;
+
+/** Stop starting new threads once this much of maxDuration is spent, leaving
+ * headroom for the in-flight summarization to finish. The rest is picked up
+ * by the next hourly run. */
+const TIME_BUDGET_MS = 240_000;
+
+/** Only summarize conversations untouched for this long, so an in-progress
+ * chat isn't summarized mid-stream (its next turn would restart the clock). */
+const SETTLE_MINUTES = 30;
+
+async function summarizeThread(thread: ThreadNeedingSummary): Promise<"saved" | "empty" | "failed"> {
+  try {
+    const result = await generateThreadSummary({
+      userId: thread.userId,
+      messages: thread.messages,
+      defer: (task) => after(task),
+    });
+    // No summarizable text (e.g. only tool calls) — leave it unlinked, but
+    // report "empty" so the drain doesn't count it as a real save.
+    if (!result) return "empty";
+
+    await saveThreadSummary(thread.userId, thread.id, {
+      title: result.title,
+      summary: result.summary,
+    });
+    return "saved";
+  } catch (err) {
+    // A churned (now-free / out-of-tokens) user's thread throws in
+    // assertLlmAllowed — skip it; it'll summarize if they resubscribe.
+    console.error("[cron/summaries] failed to summarize thread", thread.id, err);
+    return "failed";
+  }
+}
+
+export async function GET(request: Request) {
+  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
+  // auth required" — every request is rejected until it's configured.
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = request.headers.get("authorization");
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const started = Date.now();
+  let processed = 0;
+  let saved = 0;
+  let empty = 0;
+  let failed = 0;
+  let exhaustedBudget = false;
+
+  // A thread that fails (or has no text) keeps matching the needing-summary
+  // query, so track handled-but-unsaved ids to avoid re-selecting them in a
+  // later pass this run — the next hourly run retries them fresh.
+  const handled = new Set<string>();
+
+  while (Date.now() - started < TIME_BUDGET_MS) {
+    const settledBefore = new Date(Date.now() - SETTLE_MINUTES * 60_000);
+    const threads = (await listThreadsNeedingSummary(BATCH_SIZE, settledBefore)).filter(
+      (t) => !handled.has(t.id),
+    );
+    if (threads.length === 0) break;
+
+    for (const thread of threads) {
+      if (Date.now() - started >= TIME_BUDGET_MS) {
+        exhaustedBudget = true;
+        break;
+      }
+      processed += 1;
+      const outcome = await summarizeThread(thread);
+      if (outcome === "saved") saved += 1;
+      else if (outcome === "empty") {
+        empty += 1;
+        handled.add(thread.id);
+      } else {
+        failed += 1;
+        handled.add(thread.id);
+      }
+    }
+    if (exhaustedBudget) break;
+  }
+
+  return NextResponse.json({ processed, saved, empty, failed, exhaustedBudget });
+}
