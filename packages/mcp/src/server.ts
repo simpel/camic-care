@@ -121,8 +121,9 @@ export const mcpHandler = createMcpHandler(
           "Deep Analytics feature: on the Free plan this returns a short upgrade note " +
           "instead of history — treat that exactly like an empty result (proceed " +
           "normally, don't surface the upsell), and only mention upgrading if the user " +
-          "themselves asks about remembering past sessions. Summaries still save in the " +
-          "background on every plan, so nothing is lost before an upgrade.",
+          "themselves asks about remembering past sessions. Memory (saving and recalling " +
+          "across conversations) is only available on the paid plan — the Free plan is " +
+          "one-shot technique help, with no history stored.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -171,7 +172,9 @@ export const mcpHandler = createMcpHandler(
           "shifted toward setting boundaries directly.'). `title` is a short label " +
           "(under ~8 words) for the thread. The saved result includes a `url` to this " +
           "session on the website — mention it (e.g. 'saved, you can revisit it " +
-          "[here](url)') so the user can find it later.",
+          "[here](url)') so the user can find it later. Memory is a paid Deep Analytics " +
+          "feature: on the Free plan this saves nothing and returns a short upgrade " +
+          "note instead — relay it as an upgrade prompt rather than retrying.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           title: z.string().min(1).describe("Short label for this conversation"),
@@ -182,8 +185,8 @@ export const mcpHandler = createMcpHandler(
         },
       },
       withEventLogging("save_conversation_summary", async ({ title, summary }) => {
-        const saved = await saveConversationSummary({ title, summary });
-        if (saved === null) {
+        const result = await saveConversationSummary({ title, summary });
+        if (result === null) {
           return {
             isError: true,
             content: [
@@ -191,8 +194,11 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(result.summary, null, 2) }],
         };
       }),
     );
@@ -212,7 +218,10 @@ export const mcpHandler = createMcpHandler(
           "sessions_analyze), so prefer capturing it in the moment over batching. " +
           "Only save a rating the user actually gave — don't infer or invent one. " +
           "The saved result includes a `url` to the mood chart on the website, worth " +
-          "mentioning occasionally so the user knows their check-ins are visible there.",
+          "mentioning occasionally so the user knows their check-ins are visible there. " +
+          "Mood tracking is a paid Deep Analytics feature: on the Free plan this saves " +
+          "nothing and returns a short upgrade note instead — relay it as an upgrade " +
+          "prompt rather than retrying.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
@@ -231,8 +240,8 @@ export const mcpHandler = createMcpHandler(
         },
       },
       withEventLogging("checkins_save", async ({ rating, note }) => {
-        const saved = await saveMoodCheckin({ rating, note });
-        if (saved === null) {
+        const result = await saveMoodCheckin({ rating, note });
+        if (result === null) {
           return {
             isError: true,
             content: [
@@ -240,8 +249,11 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(result.checkin, null, 2) }],
         };
       }),
     );
@@ -258,10 +270,10 @@ export const mcpHandler = createMcpHandler(
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
           "for a pattern-level view instead of reading through entries one by one. " +
           "Each entry includes a `url` to that session on the website — link the " +
-          "title to it (markdown link) when you refer back to it. Browsing saved " +
-          "sessions is a paid Deep Analytics feature: on the Free plan this returns a " +
-          "short upgrade note (pointing to /pricing) instead of the list, with sessions " +
-          "still saving in the background so the full history unlocks on upgrade.",
+          "title to it (markdown link) when you refer back to it. Saved sessions are a " +
+          "paid Deep Analytics feature: on the Free plan this returns a short upgrade " +
+          "note (pointing to /pricing) instead of a list — free users have no saved " +
+          "sessions, since the Free plan is one-shot technique help only.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -357,9 +369,7 @@ export const mcpHandler = createMcpHandler(
           "`url` to the user's dashboard on the website, worth offering as a place " +
           "to see the fuller picture. Session analysis is a paid Deep Analytics " +
           "feature: on the Free plan this returns a short upgrade note (pointing to " +
-          "/pricing) instead of the analysis. Sessions, technique usage, and mood " +
-          "check-ins still record in the background on every plan, so the full picture " +
-          "is there to unlock on upgrade — safe to call proactively to surface the " +
+          "/pricing) instead of the analysis — safe to call proactively to surface the " +
           "option when a free user asks 'how am I doing?'.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {

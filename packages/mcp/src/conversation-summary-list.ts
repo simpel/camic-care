@@ -4,7 +4,7 @@ import {
   listConversationSummaries as listConversationSummariesQuery,
 } from "@repo/db/queries";
 import { canAccessFeature } from "@repo/billing";
-import { paidMemoryUpsellMessage } from "./paid-gate";
+import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
@@ -29,7 +29,7 @@ export async function listConversationSummaries(
   if (!userId) return null;
 
   if (!(await canAccessFeature(userId, "memory"))) {
-    return { paid: false, message: paidMemoryUpsellMessage("Recalling past conversations") };
+    return { paid: false, message: paidUpsellMessage("Recalling past conversations") };
   }
 
   const summaries = await listConversationSummariesQuery(userId, limit);

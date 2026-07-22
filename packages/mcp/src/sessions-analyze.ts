@@ -5,7 +5,7 @@ import {
   type SchoolBreakdown,
 } from "@repo/db/queries";
 import { canAccessFeature } from "@repo/billing";
-import { paidMemoryUpsellMessage } from "./paid-gate";
+import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { dashboardUrl } from "./site-url";
 
@@ -34,7 +34,7 @@ export async function analyzeSessions(
   if (!userId) return null;
 
   if (!(await canAccessFeature(userId, "sessionAnalysis"))) {
-    return { paid: false, message: paidMemoryUpsellMessage("Session analysis") };
+    return { paid: false, message: paidUpsellMessage("Session analysis") };
   }
 
   const analysis = await analyzeSessionsQuery(userId, windowDays);

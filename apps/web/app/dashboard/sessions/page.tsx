@@ -36,15 +36,11 @@ export default async function SessionsPage() {
 	}
 	const user = session.user;
 
-	// Session history is a paid (Deep Analytics) surface. Summaries still
-	// save in the background for free users — they just can't read them here
-	// until they upgrade.
+	// Session history is a paid (Deep Analytics) surface. On the Free plan
+	// nothing is saved, so free users just get an upgrade prompt.
 	const entitlements = await getEntitlements(user.id);
 	if (!entitlements.paid) {
-		const sessionsTotal = await prisma.conversationSummary.count({
-			where: { userId: user.id },
-		});
-		return <LockedSessions sessionsTotal={sessionsTotal} />;
+		return <LockedSessions />;
 	}
 
 	const summaries = await prisma.conversationSummary.findMany({
@@ -151,9 +147,9 @@ export default async function SessionsPage() {
 	);
 }
 
-// Locked sessions view for free users — a count of what's saved and waiting,
-// plus an upgrade CTA, instead of the readable list.
-function LockedSessions({ sessionsTotal }: { sessionsTotal: number }) {
+// Locked sessions view for free users — a plain upgrade prompt (the Free
+// plan stores nothing), instead of the readable list.
+function LockedSessions() {
 	return (
 		<div className="flex flex-col">
 			<PageHeader>
@@ -198,9 +194,8 @@ function LockedSessions({ sessionsTotal }: { sessionsTotal: number }) {
 						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
 						<PageHeader.Title>Your sessions</PageHeader.Title>
 						<PageHeader.Description>
-							{sessionsTotal > 0
-								? `${sessionsTotal} session${sessionsTotal === 1 ? "" : "s"} saved and waiting — unlock Deep Analytics to read them.`
-								: "Your saved sessions live here. Talk through something with Claude and they'll start collecting."}
+							Saved sessions are part of Deep Analytics. Upgrade to have
+							Claude remember your conversations and build a history here.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
@@ -213,8 +208,8 @@ function LockedSessions({ sessionsTotal }: { sessionsTotal: number }) {
 						<h2 className="text-2xl font-semibold">Session history is part of Deep Analytics</h2>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						Your conversations keep saving in the background as you talk with Claude.
-						Subscribe to browse and revisit them, alongside mood tracking, AI insights,
+						On Deep Analytics, Claude remembers and saves your conversations so you
+						can browse and revisit them &mdash; alongside mood tracking, AI insights,
 						and in-app chat.
 					</p>
 					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">

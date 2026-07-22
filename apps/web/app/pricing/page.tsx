@@ -105,10 +105,11 @@ export default async function PricingPage() {
 					<PageHeader.Main>
 						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
 						<PageHeader.Description>
-							Working through techniques with Claude is free, forever.{" "}
-							{PAID_PLAN_NAME} unlocks everything else — your saved history
-							and memory, mood tracking, AI insights, in-app chat, and
-							emailed reports — for ${PAID_PLAN_PRICE_USD}/month.
+							Looking up and working through techniques with Claude is free,
+							forever. {PAID_PLAN_NAME} unlocks everything that lasts — memory
+							across conversations, mood tracking, session history and
+							analysis, AI insights, in-app chat, and emailed reports — for $
+							{PAID_PLAN_PRICE_USD}/month.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>

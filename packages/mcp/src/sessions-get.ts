@@ -1,6 +1,6 @@
 import { getSession as getSessionQuery } from "@repo/db/queries";
 import { canAccessFeature } from "@repo/billing";
-import { paidMemoryUpsellMessage } from "./paid-gate";
+import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
@@ -27,7 +27,7 @@ export async function getSession(id: string): Promise<GetSessionResult> {
   if (!userId) return { status: "unauthenticated" };
 
   if (!(await canAccessFeature(userId, "sessionHistory"))) {
-    return { status: "locked", message: paidMemoryUpsellMessage("Reading a saved session") };
+    return { status: "locked", message: paidUpsellMessage("Reading a saved session") };
   }
 
   const result = await getSessionQuery(userId, id);

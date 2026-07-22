@@ -61,6 +61,7 @@ const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
 		learnSlugs: LEARN_SLUGS.report,
 	},
 	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
+	{ feature: "checkins", label: "Mood check-ins & tracking over time" },
 	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
 	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
 ];

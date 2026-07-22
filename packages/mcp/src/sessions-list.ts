@@ -4,7 +4,7 @@ import {
   listSessions as listSessionsQuery,
 } from "@repo/db/queries";
 import { canAccessFeature } from "@repo/billing";
-import { paidMemoryUpsellMessage } from "./paid-gate";
+import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
@@ -33,7 +33,7 @@ export async function listSessions(
   if (!userId) return null;
 
   if (!(await canAccessFeature(userId, "sessionHistory"))) {
-    return { paid: false, message: paidMemoryUpsellMessage("Browsing your saved sessions") };
+    return { paid: false, message: paidUpsellMessage("Browsing your saved sessions") };
   }
 
   const sessions = await listSessionsQuery(userId, limit);

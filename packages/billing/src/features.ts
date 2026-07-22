@@ -9,8 +9,9 @@
  * can move.
  */
 export type Feature =
-  | "techniques" // browse/search/read the techniques library
-  | "memory" // Claude recalling past conversation summaries
+  | "techniques" // browse/search/read the techniques library (the only free feature)
+  | "memory" // saving + recalling conversation summaries across sessions
+  | "checkins" // saving + tracking 1-5 mood check-ins
   | "sessionHistory" // listing/reading saved sessions
   | "sessionAnalysis" // SQL pattern analysis over a user's own rows
   | "deepInsights" // AI insights: themes, effectiveness, patterns
@@ -24,11 +25,14 @@ export type Tier = "free" | "paid";
  * THE single source of truth for which tier each capability belongs to.
  *
  * To move a feature between free and paid, change its value here and
- * nothing else: every gate — MCP tools, web dashboard routes, and the
- * pricing page's free/paid columns — reads from this map. (Data is still
- * *recorded* for free users regardless of tier, so upgrading unlocks their
- * full history at once; recording is deliberately never gated, so it isn't
- * represented here.)
+ * nothing else: every gate — MCP tools (reads *and* writes), web dashboard
+ * routes, and the pricing page's free/paid columns — reads from this map.
+ *
+ * The free tier is deliberately "one-shot help": looking up and working
+ * through techniques. Everything that persists or accumulates (memory,
+ * mood check-ins, session history/analysis) is paid, and its write path is
+ * gated too — a free user's calls become upgrade triggers rather than
+ * silently saving data.
  *
  * Note this answers tier access only. Features that spend LLM tokens
  * (`deepInsights`, `inAppChat`, `progressReports`) additionally need a
@@ -38,6 +42,7 @@ export type Tier = "free" | "paid";
 export const FEATURE_TIER: Record<Feature, Tier> = {
   techniques: "free",
   memory: "paid",
+  checkins: "paid",
   sessionHistory: "paid",
   sessionAnalysis: "paid",
   deepInsights: "paid",

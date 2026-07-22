@@ -132,12 +132,12 @@ export default async function DashboardPage() {
 	const firstName = (user.name || user.email).split(" ")[0] ?? user.email;
 	const greeting = greetingForHour(new Date().getHours());
 
-	// The dashboard is a paid (Deep Analytics) surface. Free users see a
-	// locked view that shows what's already saved and waiting, but not the
-	// data itself — data keeps recording in the background regardless of plan.
+	// The dashboard is a paid (Deep Analytics) surface. Free users get a
+	// one-shot experience with nothing stored, so they see a plain upgrade
+	// prompt rather than any data.
 	const entitlements = await getEntitlements(user.id);
 	if (!entitlements.paid) {
-		return <LockedDashboard userId={user.id} firstName={firstName} greeting={greeting} />;
+		return <LockedDashboard firstName={firstName} greeting={greeting} />;
 	}
 
 	const [usages, summaries, sessionsTotal, moodCheckins] = await Promise.all([
@@ -451,25 +451,15 @@ export default async function DashboardPage() {
 	);
 }
 
-// Locked dashboard for free users. Shows aggregate counts of what's already
-// saved (a conversion nudge — "your history is here, waiting") without
-// rendering the sessions/mood data itself, which is the paid product.
-async function LockedDashboard({
-	userId,
+// Locked dashboard for free users. The Free plan is one-shot help with
+// nothing stored, so this is a plain upgrade prompt — no data to preview.
+function LockedDashboard({
 	firstName,
 	greeting,
 }: {
-	userId: string;
 	firstName: string;
 	greeting: string;
 }) {
-	const [sessionsTotal, techniqueUsageTotal, moodCheckinTotal] = await Promise.all([
-		prisma.conversationSummary.count({ where: { userId } }),
-		prisma.techniqueUsage.count({ where: { userId } }),
-		prisma.moodCheckin.count({ where: { userId } }),
-	]);
-	const hasData = sessionsTotal + techniqueUsageTotal + moodCheckinTotal > 0;
-
 	return (
 		<div className="flex flex-col">
 			<PageHeader>
@@ -515,9 +505,8 @@ async function LockedDashboard({
 						<PageHeader.Eyebrow>{greeting}</PageHeader.Eyebrow>
 						<PageHeader.Title>Hi, {firstName}</PageHeader.Title>
 						<PageHeader.Description>
-							{hasData
-								? "Everything you've worked through so far is saved and waiting — unlock Deep Analytics to see it."
-								: "Start talking through techniques with Claude and your history will collect here, ready to unlock with Deep Analytics."}
+							The dashboard is part of Deep Analytics. Upgrade to start
+							building your history, mood, and technique trends over time.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
@@ -533,39 +522,10 @@ async function LockedDashboard({
 						<p className="max-w-2xl text-muted-foreground text-balance">
 							Deep Analytics turns everything you talk through into a dashboard &mdash;
 							session history, mood over time, technique usage, and AI insight into your
-							themes and progress. It also unlocks in-app chat, so you can skip Claude
-							entirely.
+							themes and progress. It also unlocks memory across conversations and
+							in-app chat, so you can skip Claude entirely.
 						</p>
 					</div>
-
-					{hasData && (
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-							<Card>
-								<CardHeader>
-									<CardDescription>Sessions saved</CardDescription>
-									<CardTitle className="text-3xl font-semibold tabular-nums">
-										{sessionsTotal}
-									</CardTitle>
-								</CardHeader>
-							</Card>
-							<Card>
-								<CardHeader>
-									<CardDescription>Techniques used</CardDescription>
-									<CardTitle className="text-3xl font-semibold tabular-nums">
-										{techniqueUsageTotal}
-									</CardTitle>
-								</CardHeader>
-							</Card>
-							<Card>
-								<CardHeader>
-									<CardDescription>Mood check-ins</CardDescription>
-									<CardTitle className="text-3xl font-semibold tabular-nums">
-										{moodCheckinTotal}
-									</CardTitle>
-								</CardHeader>
-							</Card>
-						</div>
-					)}
 
 					<div className="flex flex-wrap gap-3">
 						<Button render={<Link href="/pricing" />} nativeButton={false}>

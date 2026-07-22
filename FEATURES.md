@@ -10,29 +10,33 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | | **Free** | **Deep Analytics — $9/month** |
 |---|---|---|
 | Techniques library (`techniques_search`/`get`, via Claude or the web) | ✔ | ✔ |
-| Writes to your history (`save_conversation_summary`, `checkins_save`) | ✔ records in background | ✔ |
-| Memory / session recall (`recall_conversation_summaries`, `sessions_list`/`get`) | — upgrade note | ✔ |
+| Memory — save & recall conversations (`save_conversation_summary`, `recall_conversation_summaries`) | — upgrade note | ✔ |
+| Mood check-ins & tracking (`checkins_save`) | — upgrade note | ✔ |
+| Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
 | Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
-| Web dashboard (history, mood, technique usage) | Locked (shows what's waiting) | ✔ |
+| Web dashboard (history, mood, technique usage) | Locked (upgrade prompt) | ✔ |
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
 | Included LLM tokens | — | 2,000,000 / month |
 | Overage | — | Opt-in, $5 per additional 1M tokens |
 
-The dividing line: the **techniques library** is free to use — including
-through Claude via MCP — so anyone can start at no cost. Everything tied to
-*your own history* (memory/recall, session browsing, analysis, the
-dashboard, AI insights, chat, reports) is Deep Analytics. Writes are never
-gated: summaries, technique usage, and mood check-ins keep recording in the
-background for free users, so upgrading unlocks a full history at once
-rather than starting empty.
+The dividing line: the **Free plan is one-shot help** — looking up and
+working through techniques (via Claude or the web). Anything that persists
+or accumulates is Deep Analytics, and **its write path is gated too**:
+memory, mood check-ins, session history/analysis, the dashboard, AI
+insights, chat, and reports. A free user's `save_conversation_summary` or
+`checkins_save` call returns an upgrade note and stores nothing — these are
+upgrade triggers, not silent background writes. (Only `techniques_get`'s
+internal `TechniqueUsage` row is still recorded, for global technique
+popularity/admin stats — it isn't a user-facing feature.)
 
 **Single source of truth:** which tier each capability sits in is
 `FEATURE_TIER` in `packages/billing/src/features.ts`. Flip a value there and
-every gate follows — the MCP tools (`canAccessFeature`), the dashboard
-routes, and the `/pricing` columns (derived via `@repo/billing/features`).
-Making session analysis free again, for example, is a one-line change.
+every gate follows — the MCP tools (`canAccessFeature`, reads *and* writes),
+the dashboard routes, and the `/pricing` columns (derived via
+`@repo/billing/features`). Making mood check-ins free again, for example, is
+a one-line change.
 
 ---
 
@@ -41,22 +45,24 @@ Making session analysis free again, for example, is a one-line change.
 ### MCP server (`/api/mcp`)
 
 Any MCP client (Claude Desktop, claude.ai, …) connects via OAuth (Better
-Auth's `mcp` plugin issues per-user tokens). The techniques tools are free;
-the history/memory/analysis tools are Deep Analytics (they return a short
-upgrade note on the Free plan) — but the *write* tools always run, so a free
-user's data keeps accumulating for when they upgrade:
+Auth's `mcp` plugin issues per-user tokens). Only the techniques tools are
+free; everything else — including the *write* tools — is Deep Analytics and
+returns a short upgrade note on the Free plan (storing nothing):
 
 - `techniques_search` / `techniques_get` — **Free.** The techniques library
   (CBT/DBT/ACT etc.), with fuzzy search (`pg_trgm`). `techniques_get` records
   a `TechniqueUsage` row — the raw signal behind usage analytics.
-- `save_conversation_summary` / `checkins_save` — **Free (writes, never
-  gated).** Persist a session summary, or a 1–5 mood check-in with an
-  optional note, so history builds on every plan. Consent rule: the
-  assistant only saves a rating you actually gave.
-- `recall_conversation_summaries`, `sessions_list` / `sessions_get` —
-  **Deep Analytics.** Persistent memory across conversations, and
-  browsing/reading saved sessions. No raw transcripts are ever stored — only
-  the title + summary the assistant writes with your consent.
+- `save_conversation_summary` / `recall_conversation_summaries` —
+  **Deep Analytics (memory).** Persist a session summary and recall it in a
+  future thread. On the Free plan the save returns an upgrade note and
+  stores nothing. No raw transcripts are ever stored — only the title +
+  summary the assistant writes with your consent.
+- `checkins_save` — **Deep Analytics (mood tracking).** A 1–5 mood check-in
+  with an optional note. On the Free plan this returns an upgrade note and
+  saves nothing. Consent rule: the assistant only saves a rating you
+  actually gave.
+- `sessions_list` / `sessions_get` — **Deep Analytics.** Browsing/reading
+  saved sessions.
 - `sessions_analyze` — **Deep Analytics.** Technique/school breakdown with
   trend vs. the prior window, mood average/trend, summary counts. Pure SQL,
   no LLM — but it reads your own history, so it sits in the paid tier. Its
@@ -73,8 +79,8 @@ registration — the tool list stays stable and only behavior changes by plan.
 - **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
   `/admin`.
 - **Dashboard** (`/dashboard`, `/dashboard/sessions`) — **Deep Analytics.**
-  Free users see a locked view with counts of what's already saved (a nudge
-  to upgrade), not the history/mood/usage data itself.
+  Free users see a plain upgrade prompt (the Free plan stores nothing, so
+  there's no data to preview).
 - **Anonymous → real accounts** — guests get a working account immediately;
   on sign-up all their data (check-ins, summaries, usage, chat threads, …)
   is reassigned to the real account. (This work fixed a bug where anonymous

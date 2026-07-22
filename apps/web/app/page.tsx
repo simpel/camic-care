@@ -33,9 +33,9 @@ const FEATURES = [
 			"Drawn from CBT, ACT, DBT and beyond, each technique is grounded in an established therapeutic approach.",
 	},
 	{
-		title: "Nothing gets lost",
+		title: "Guided, not generic",
 		description:
-			"Every conversation, technique and check-in is saved as you go — so when you're ready for the full picture, your whole history is already there.",
+			"Each technique adapts to what you're bringing — Claude walks you through it in a real conversation, not a static worksheet.",
 	},
 	{
 		title: "See what's actually working",
@@ -129,11 +129,10 @@ export default async function Home() {
 					>
 					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Start free: work through any technique with Claude, at no
-						cost. Everything you share keeps saving in the background &mdash;
-						so when you want the full picture, or want to skip Claude
-						entirely, {PAID_PLAN_NAME} unlocks your history, insights, and
-						in-app chat.
+						Start free: look up any technique and work through it with
+						Claude, at no cost. {PAID_PLAN_NAME} unlocks everything that
+						lasts &mdash; memory across conversations, mood tracking,
+						session history and analysis, AI insights, and in-app chat.
 					</p>
 
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
