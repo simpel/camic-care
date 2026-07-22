@@ -140,7 +140,7 @@ export default async function Home() {
 					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Step 1 &middot; Free
+								Free
 							</h3>
 							<p className="text-3xl font-semibold">
 								$0
@@ -164,7 +164,7 @@ export default async function Home() {
 
 						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
 							<h3 className="text-xs font-semibold text-accent-foreground/70 uppercase tracking-wide">
-								Step 2 &middot; {PAID_PLAN_NAME}
+								{PAID_PLAN_NAME}
 							</h3>
 							<p className="text-3xl font-semibold">
 								${PAID_PLAN_PRICE_USD}
