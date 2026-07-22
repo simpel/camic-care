@@ -42,7 +42,7 @@ export default async function PricingPage() {
 	//  - signed out            -> link to /sign-in
 	//  - signed in, anonymous  -> prompt to create a full account (also /sign-in)
 	//  - signed in, free       -> "Upgrade" button that starts Stripe Checkout
-	//  - signed in, subscribed -> link to /dashboard/billing to manage it
+	//  - signed in, subscribed -> link to /you/billing to manage it
 	let cta: React.ReactNode;
 	if (!session) {
 		cta = (
@@ -65,7 +65,7 @@ export default async function PricingPage() {
 	} else {
 		const entitlements = await getEntitlements(session.user.id);
 		cta = entitlements.paid ? (
-			<Button variant="outline" render={<Link href="/dashboard/billing" />} nativeButton={false}>
+			<Button variant="outline" render={<Link href="/you/billing" />} nativeButton={false}>
 				Manage subscription
 			</Button>
 		) : (

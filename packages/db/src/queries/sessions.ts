@@ -1,4 +1,5 @@
 import { prisma } from "../index";
+import { buildSessionSlug } from "../slug";
 
 /**
  * Where a conversation came from. A paid user can talk things through with
@@ -16,6 +17,11 @@ export const MAX_SESSIONS_LIST_LIMIT = 50;
 export type SessionListItem = {
   id: string;
   title: string;
+  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
+   * pre-backfill legacy row — callers fall back to `id` in that case. Only
+   * meaningful for a "claude" session — an "app" one links via `threadSlug`
+   * instead (its own slug describes this summary row, not the live thread). */
+  slug: string | null;
   createdAt: Date;
   /** Origin of the summary, so callers can route the detail link:
    * "app" summaries live behind their ChatThread, "claude" ones behind
@@ -25,6 +31,9 @@ export type SessionListItem = {
    * deep-link can point at the canonical thread page instead of a
    * second identity. Null for "claude". */
   threadId: string | null;
+  /** The linked ChatThread's own slug ("app" only) — the canonical URL for
+   * an in-app session is the thread's slug, not this summary row's. */
+  threadSlug: string | null;
 };
 
 /**
@@ -40,19 +49,34 @@ export async function listSessions(
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SESSIONS_LIST_LIMIT),
-    select: { id: true, title: true, createdAt: true, source: true, threadId: true },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      createdAt: true,
+      source: true,
+      threadId: true,
+      thread: { select: { slug: true } },
+    },
   });
-  return rows.map((r) => ({ ...r, source: r.source as SessionSource }));
+  return rows.map(({ thread, ...r }) => ({
+    ...r,
+    source: r.source as SessionSource,
+    threadSlug: thread?.slug ?? null,
+  }));
 }
 
 export type SessionDetail = {
   id: string;
   title: string;
+  slug: string | null;
   summary: string;
   createdAt: Date;
   /** ChatThread this came from ("app" summaries), for canonical linking.
    * Null for "claude". */
   threadId: string | null;
+  /** The linked ChatThread's own slug ("app" only). */
+  threadSlug: string | null;
 };
 
 export type GetSessionResult =
@@ -69,11 +93,20 @@ export async function getSession(
 ): Promise<GetSessionResult> {
   const session = await prisma.conversationSummary.findFirst({
     where: { id, userId },
-    select: { id: true, title: true, summary: true, createdAt: true, threadId: true },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      summary: true,
+      createdAt: true,
+      threadId: true,
+      thread: { select: { slug: true } },
+    },
   });
   if (!session) return { status: "not_found" };
 
-  return { status: "ok", session };
+  const { thread, ...rest } = session;
+  return { status: "ok", session: { ...rest, threadSlug: thread?.slug ?? null } };
 }
 
 export const DEFAULT_SUMMARY_LIMIT = 5;
@@ -82,23 +115,35 @@ export const MAX_SUMMARY_LIMIT = 20;
 export type ConversationSummaryListItem = {
   id: string;
   title: string;
+  slug: string | null;
   summary: string;
   createdAt: Date;
   /** ChatThread this came from ("app" summaries), so a deep-link can point
    * at the canonical thread page. Null for "claude" summaries. */
   threadId: string | null;
+  /** The linked ChatThread's own slug ("app" only). */
+  threadSlug: string | null;
 };
 
 export async function listConversationSummaries(
   userId: string,
   limit: number = DEFAULT_SUMMARY_LIMIT,
 ): Promise<ConversationSummaryListItem[]> {
-  return prisma.conversationSummary.findMany({
+  const rows = await prisma.conversationSummary.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SUMMARY_LIMIT),
-    select: { id: true, title: true, summary: true, createdAt: true, threadId: true },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      summary: true,
+      createdAt: true,
+      threadId: true,
+      thread: { select: { slug: true } },
+    },
   });
+  return rows.map(({ thread, ...r }) => ({ ...r, threadSlug: thread?.slug ?? null }));
 }
 
 export type SaveConversationSummaryInput = {
@@ -113,6 +158,7 @@ export type SaveConversationSummaryInput = {
 export type SavedConversationSummary = {
   id: string;
   title: string;
+  slug: string | null;
   summary: string;
   createdAt: Date;
 };
@@ -121,9 +167,14 @@ export async function saveConversationSummary(
   userId: string,
   { title, summary, source = "claude" }: SaveConversationSummaryInput,
 ): Promise<SavedConversationSummary> {
-  return prisma.conversationSummary.create({
+  const created = await prisma.conversationSummary.create({
     data: { userId, title, summary, source },
     select: { id: true, title: true, summary: true, createdAt: true },
+  });
+  return prisma.conversationSummary.update({
+    where: { id: created.id },
+    data: { slug: buildSessionSlug(title, created.id) },
+    select: { id: true, title: true, slug: true, summary: true, createdAt: true },
   });
 }
 
@@ -139,11 +190,17 @@ export async function saveThreadSummary(
   threadId: string,
   { title, summary }: { title: string; summary: string },
 ): Promise<SavedConversationSummary> {
-  return prisma.conversationSummary.upsert({
+  const saved = await prisma.conversationSummary.upsert({
     where: { threadId },
     create: { userId, threadId, title, summary, source: "app" },
     update: { title, summary },
-    select: { id: true, title: true, summary: true, createdAt: true },
+    select: { id: true, title: true, slug: true, summary: true, createdAt: true },
+  });
+  if (saved.slug) return saved;
+  return prisma.conversationSummary.update({
+    where: { id: saved.id },
+    data: { slug: buildSessionSlug(title, saved.id) },
+    select: { id: true, title: true, slug: true, summary: true, createdAt: true },
   });
 }
 
@@ -158,6 +215,9 @@ const UNTITLED_CHAT_TITLE = "Untitled conversation";
  */
 export type UnifiedSessionListItem = {
   id: string;
+  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
+   * pre-backfill legacy row — callers fall back to `id` in that case. */
+  slug: string | null;
   source: SessionSource;
   title: string;
   date: Date;
@@ -187,25 +247,27 @@ export async function listUnifiedSessions(
       where: { userId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, title: true, createdAt: true },
+      select: { id: true, title: true, slug: true, createdAt: true },
     }),
     prisma.chatThread.findMany({
       where: { userId },
       orderBy: { updatedAt: "desc" },
       take,
-      select: { id: true, title: true, updatedAt: true },
+      select: { id: true, title: true, slug: true, updatedAt: true },
     }),
   ]);
 
   const merged: UnifiedSessionListItem[] = [
     ...summaries.map((s) => ({
       id: s.id,
+      slug: s.slug,
       source: "claude" as const,
       title: s.title,
       date: s.createdAt,
     })),
     ...threads.map((t) => ({
       id: t.id,
+      slug: t.slug,
       source: "app" as const,
       title: t.title ?? UNTITLED_CHAT_TITLE,
       date: t.updatedAt,

@@ -7,7 +7,7 @@ import {
 import { canAccessFeature } from "@repo/billing";
 import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
-import { dashboardUrl } from "./site-url";
+import { insightsUrl } from "./site-url";
 
 export { DEFAULT_ANALYSIS_WINDOW_DAYS };
 export type { MoodStats, SchoolBreakdown };
@@ -39,5 +39,5 @@ export async function analyzeSessions(
 
   const analysis = await analyzeSessionsQuery(userId, windowDays);
 
-  return { paid: true, analysis: { ...analysis, url: dashboardUrl() } };
+  return { paid: true, analysis: { ...analysis, url: insightsUrl() } };
 }

@@ -28,7 +28,7 @@ export const EMAIL_COLORS = {
 export type EmailLayoutProps = {
   /** Preview text shown in inbox lists before the email is opened. */
   previewText: string;
-  /** Absolute URL to /dashboard/settings (report cadence preference). */
+  /** Absolute URL to /you/settings (report cadence preference). */
   settingsUrl: string;
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;

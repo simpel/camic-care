@@ -180,3 +180,24 @@ export async function getInsight<K extends InsightKind>(
 
   return { payload, computedAt: row.computedAt, stale: false };
 }
+
+/**
+ * Reads whatever is currently cached for one insight kind, if anything —
+ * never triggers a recompute (no LLM call), regardless of staleness or
+ * entitlement. For callers that want a cheap, best-effort peek at existing
+ * data (e.g. a login greeting) rather than the authoritative, possibly
+ * LLM-computing `getInsight`. Returns `null` if there's no cached row, or if
+ * the cached payload fails schema validation.
+ */
+export async function getCachedInsight<K extends InsightKind>(
+  userId: string,
+  kind: K,
+  windowDays = 90,
+): Promise<InsightPayloadFor<K> | null> {
+  const cached = await prisma.insight.findUnique({
+    where: { userId_kind_windowDays: { userId, kind, windowDays } },
+  });
+  if (!cached) return null;
+  const result = SCHEMAS[kind].safeParse(cached.payload);
+  return result.success ? (result.data as InsightPayloadFor<K>) : null;
+}

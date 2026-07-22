@@ -104,9 +104,13 @@ function ChatMessageRow({ message }: { message: UIMessage }) {
 export function ChatClient({
 	threadId,
 	initialMessages,
+	basePath = "/you/sessions",
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
+	/** Permalink prefix a brand-new chat's URL is soft-navigated to once the
+	 * server assigns a thread id + slug (see the effect below). */
+	basePath?: string;
 }) {
 	const [input, setInput] = useState("");
 	const currentThreadId = useRef(threadId);
@@ -135,15 +139,16 @@ export function ChatClient({
 	// hook already holds all the state the permalink page would load fresh.
 	useEffect(() => {
 		const last = messages.at(-1);
-		const metaThreadId = (last?.metadata as { threadId?: string } | undefined)?.threadId;
+		const metadata = last?.metadata as { threadId?: string; slug?: string | null } | undefined;
+		const metaThreadId = metadata?.threadId;
 		if (metaThreadId && metaThreadId !== currentThreadId.current) {
 			const wasNewChat = !currentThreadId.current;
 			currentThreadId.current = metaThreadId;
 			if (wasNewChat) {
-				window.history.replaceState(null, "", `/dashboard/chat/${metaThreadId}`);
+				window.history.replaceState(null, "", `${basePath}/${metadata?.slug ?? metaThreadId}`);
 			}
 		}
-	}, [messages]);
+	}, [messages, basePath]);
 
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

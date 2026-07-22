@@ -36,23 +36,34 @@ function techniqueUrl(slug: string): string {
   return siteUrl(`/techniques/${slug}`);
 }
 
-function sessionUrl(id: string): string {
-  return siteUrl(`/dashboard/sessions#${id}`);
+/** Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
+function sessionUrl(id: string, slug?: string | null): string {
+  return siteUrl(`/you/sessions/${slug ?? id}`);
 }
 
-function threadUrl(threadId: string): string {
-  return siteUrl(`/dashboard/chat/${threadId}`);
+function threadUrl(threadId: string, slug?: string | null): string {
+  return siteUrl(`/you/sessions/${slug ?? threadId}`);
 }
 
-/** Canonical link for a session: an "app" summary lives behind its
- * ChatThread, a "claude" one behind the sessions page — one identity per
- * conversation across every surface. Mirrors @repo/mcp's sessionUrlFor. */
-function sessionUrlFor(session: { id: string; threadId: string | null }): string {
-  return session.threadId ? threadUrl(session.threadId) : sessionUrl(session.id);
+/** Canonical link for a session: both "app" and "claude" sessions resolve
+ * under the same unified /you/sessions/{slug} route — one identity per
+ * conversation across every surface. An "app" session's own `slug`
+ * describes the summary row, not the live thread, so `threadSlug` (the
+ * linked ChatThread's own slug) is used there instead. Mirrors @repo/mcp's
+ * sessionUrlFor. */
+function sessionUrlFor(session: {
+  id: string;
+  slug?: string | null;
+  threadId: string | null;
+  threadSlug?: string | null;
+}): string {
+  return session.threadId
+    ? threadUrl(session.threadId, session.threadSlug)
+    : sessionUrl(session.id, session.slug);
 }
 
-function dashboardUrl(): string {
-  return siteUrl("/dashboard");
+function insightsUrl(): string {
+  return siteUrl("/you/insights");
 }
 
 /**
@@ -66,7 +77,7 @@ function dashboardUrl(): string {
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
  * that already knows the caller, so `userId` is just a closure variable.
  */
-export function buildChatTools(userId: string, threadId: string): ToolSet {
+export function buildChatTools(userId: string, threadId: string, threadSlug: string | null): ToolSet {
   return {
     techniques_search: tool({
       description:
@@ -131,7 +142,7 @@ export function buildChatTools(userId: string, threadId: string): ToolSet {
       }),
       execute: async ({ limit }) => {
         const sessions = await listSessions(userId, limit);
-        return sessions.map((s) => ({ ...s, url: sessionUrl(s.id) }));
+        return sessions.map((s) => ({ ...s, url: sessionUrlFor(s) }));
       },
     }),
 
@@ -148,7 +159,7 @@ export function buildChatTools(userId: string, threadId: string): ToolSet {
         if (result.status === "not_found") {
           return { error: `No session found for id "${id}".` };
         }
-        return { ...result.session, url: sessionUrl(result.session.id) };
+        return { ...result.session, url: sessionUrlFor(result.session) };
       },
     }),
 
@@ -179,7 +190,7 @@ export function buildChatTools(userId: string, threadId: string): ToolSet {
       }),
       execute: async ({ rating, note }) => {
         const saved = await saveMoodCheckin(userId, { rating, note });
-        return { ...saved, url: dashboardUrl() };
+        return { ...saved, url: insightsUrl() };
       },
     }),
 
@@ -204,7 +215,7 @@ export function buildChatTools(userId: string, threadId: string): ToolSet {
         // represented once (as its thread), never duplicated. The link
         // points back to the thread, the canonical page for this chat.
         const saved = await saveThreadSummary(userId, threadId, { title, summary });
-        return { ...saved, url: threadUrl(threadId) };
+        return { ...saved, url: threadUrl(threadId, threadSlug) };
       },
     }),
 

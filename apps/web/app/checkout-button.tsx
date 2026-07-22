@@ -9,7 +9,7 @@ type CheckoutResponse = { url?: string; error?: string; message?: string };
 /**
  * POSTs /api/stripe/checkout and redirects the browser to the returned
  * Stripe Checkout URL. Shared between /pricing (signed-in, free -> paid
- * upsell) and /dashboard/billing (same upsell, shown when not subscribed)
+ * upsell) and /you/billing (same upsell, shown when not subscribed)
  * so the request/redirect/error handling only lives in one place.
  *
  * The route itself already rejects unauthenticated and anonymous sessions

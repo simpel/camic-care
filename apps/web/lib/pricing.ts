@@ -1,6 +1,6 @@
 /**
  * Copy + structured feature data for the Free vs Deep Analytics comparison,
- * shared between the public /pricing page and the /dashboard/billing upsell
+ * shared between the public /pricing page and the /you/billing upsell
  * (kept here, not in the pages, so the two stay in sync automatically).
  *
  * Which column each row lands in is derived from the billing feature

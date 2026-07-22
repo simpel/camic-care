@@ -8,9 +8,9 @@ export type ProgressReportEmailProps = {
   content: ReportContent;
   /** Human-readable period label, e.g. "the week of 2026-07-14 through 2026-07-21". */
   periodLabel: string;
-  /** Absolute URL to /dashboard/insights — the CTA button's destination. */
+  /** Absolute URL to /you/insights — the CTA button's destination. */
   dashboardUrl: string;
-  /** Absolute URL to /dashboard/settings (report cadence preference). */
+  /** Absolute URL to /you/settings (report cadence preference). */
   settingsUrl: string;
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;
