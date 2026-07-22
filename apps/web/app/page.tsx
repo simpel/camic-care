@@ -9,6 +9,7 @@ import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
 import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { LearnArticlesGrid } from "./learn-articles-grid";
+import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
@@ -54,6 +55,7 @@ const FEATURES = [
 
 export default async function Home() {
 	const session = await auth.api.getSession({ headers: await headers() });
+	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const techniques = await prisma.technique.findMany({
 		include: { school: true, category: true },
@@ -166,6 +168,12 @@ export default async function Home() {
 									</li>
 								))}
 							</ul>
+							<div className="mt-auto flex flex-col gap-2 pt-2">
+								<p className="text-xs text-muted-foreground">
+									Copy this link into Claude (Settings &rarr; Connectors):
+								</p>
+								<McpUrlCopy url={mcpUrl} />
+							</div>
 						</div>
 
 						<div className="flex flex-col gap-5 bg-accent p-6 text-accent-foreground">
