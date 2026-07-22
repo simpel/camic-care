@@ -20,6 +20,7 @@ const FREE_PITCH = [
 ];
 
 const PAID_PITCH = [
+	"Everything in Free, including the Claude connection",
 	"Your full history, memory & mood tracking",
 	"AI insights into your themes, patterns & progress",
 	"In-app chat & emailed progress reports — no Claude needed",
