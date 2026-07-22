@@ -13,12 +13,15 @@ import { generateThreadSummary } from "@repo/ai/summaries";
 export const maxDuration = 300;
 
 /** Threads loaded per pass. The route re-queries each pass, so successfully
- * summarized threads (now linked) drop out and the loop drains the backlog. */
+ * summarized threads (now linked) drop out and the loop drains the backlog.
+ * Hit once a day (see /vercel.json), a single invocation keeps draining pass
+ * after pass until the backlog is empty or the time budget runs out — it
+ * can't lean on frequent re-ticks. */
 const BATCH_SIZE = 20;
 
 /** Stop starting new threads once this much of maxDuration is spent, leaving
- * headroom for the in-flight summarization to finish. The rest is picked up
- * by the next hourly run. */
+ * headroom for the in-flight summarization to finish. Anything still pending
+ * after the budget is picked up by the next daily run. */
 const TIME_BUDGET_MS = 240_000;
 
 /** Only summarize conversations untouched for this long, so an in-progress
@@ -67,7 +70,7 @@ export async function GET(request: Request) {
 
   // A thread that fails (or has no text) keeps matching the needing-summary
   // query, so track handled-but-unsaved ids to avoid re-selecting them in a
-  // later pass this run — the next hourly run retries them fresh.
+  // later pass this run — the next daily run retries them fresh.
   const handled = new Set<string>();
 
   while (Date.now() - started < TIME_BUDGET_MS) {

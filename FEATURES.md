@@ -148,7 +148,7 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   A ChatThread is summarized into a `ConversationSummary` (linked by
   `threadId`, so it's one identity per conversation — no duplicate "session")
   either when the model calls `save_conversation_summary` mid-chat or by a
-  background drain (`/api/cron/summaries`, hourly) that summarizes any settled
+  background drain (`/api/cron/summaries`, daily) that summarizes any settled
   thread that hasn't been. So a Claude conversation and an in-app chat are
   equally recallable from either surface. The summarizer redacts the
   transcript and only stores the title + summary — the "only summaries reach
