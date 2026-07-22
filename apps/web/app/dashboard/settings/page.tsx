@@ -16,10 +16,10 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { DashboardNav } from "../dashboard-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
-import { LogoutButton } from "../logout-button";
 import { McpUrlCopy } from "../../mcp-url-copy";
 import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
@@ -53,6 +53,9 @@ export default async function SettingsPage() {
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -79,12 +82,7 @@ export default async function SettingsPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<LogoutButton />
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
+						<DashboardNav />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

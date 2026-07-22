@@ -20,11 +20,20 @@ function PageHeaderBreadcrumb({
 	...props
 }: React.ComponentProps<"div">) {
 	const items = React.Children.toArray(children);
+	const brand = items.filter(
+		(item) => React.isValidElement(item) && item.type === PageHeaderBrand
+	);
 	const actions = items.filter(
 		(item) => React.isValidElement(item) && item.type === PageHeaderBreadcrumbActions
 	);
-	const rest = items.filter(
-		(item) => !(React.isValidElement(item) && item.type === PageHeaderBreadcrumbActions)
+	// Whatever's left is the breadcrumb trail — shown between the brand and the
+	// actions, and hidden on mobile where there's no room.
+	const middle = items.filter(
+		(item) =>
+			!(
+				React.isValidElement(item) &&
+				(item.type === PageHeaderBrand || item.type === PageHeaderBreadcrumbActions)
+			)
 	);
 
 	return (
@@ -36,11 +45,31 @@ function PageHeaderBreadcrumb({
 			)}
 			{...props}
 		>
-			<div className="inline-flex w-fit items-center border-r border-accent-foreground/20 p-6">
-				{rest}
+			<div className="inline-flex items-stretch">
+				{brand}
+				{middle.length > 0 && (
+					<div className="hidden w-fit items-center border-r border-accent-foreground/20 p-6 sm:inline-flex">
+						{middle}
+					</div>
+				)}
 			</div>
 			{actions}
 		</div>
+	);
+}
+
+// Left-most cell of the breadcrumb row — the word mark / brand. Carries a
+// right border so it divides from the breadcrumb trail beside it.
+function PageHeaderBrand({ className, ...props }: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="page-header-brand"
+			className={cn(
+				"inline-flex h-full items-center border-r border-accent-foreground/20 p-6",
+				className
+			)}
+			{...props}
+		/>
 	);
 }
 
@@ -195,6 +224,7 @@ function PageHeaderMeta({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 PageHeader.Breadcrumb = PageHeaderBreadcrumb;
+PageHeader.Brand = PageHeaderBrand;
 PageHeader.BreadcrumbActions = PageHeaderBreadcrumbActions;
 PageHeader.BreadcrumbAction = PageHeaderBreadcrumbAction;
 PageHeader.Body = PageHeaderBody;
@@ -208,6 +238,7 @@ PageHeader.Meta = PageHeaderMeta;
 export {
 	PageHeader,
 	PageHeaderBreadcrumb,
+	PageHeaderBrand,
 	PageHeaderBreadcrumbActions,
 	PageHeaderBreadcrumbAction,
 	PageHeaderBody,

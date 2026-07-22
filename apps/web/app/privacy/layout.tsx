@@ -28,6 +28,9 @@ export default function PrivacyLayout({
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -49,11 +52,6 @@ export default function PrivacyLayout({
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
-					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
-					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 			</PageHeader>
 

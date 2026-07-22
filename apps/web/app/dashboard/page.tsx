@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { BookOpen, CreditCard, Lock, MessageCircle, Settings, Sparkles } from "lucide-react";
+import { BookOpen, Lock } from "lucide-react";
 import { prisma } from "@repo/db";
 import { getEntitlements } from "@repo/billing";
 import { relativeTime } from "@/lib/relative-time";
@@ -24,12 +24,12 @@ import {
 	TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
 import { PageHeader } from "@repo/ui/components/page-header";
+import { WordMark } from "@repo/ui/components/word-mark";
+import { DashboardNav } from "./dashboard-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { UsageChart } from "./usage-chart";
 import { MoodChart } from "./mood-chart";
-import { LogoutButton } from "./logout-button";
 
 
 const RECENT_COUNT = 5;
@@ -231,6 +231,9 @@ export default async function DashboardPage() {
 
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -252,48 +255,7 @@ export default async function DashboardPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button
-								variant="ghost"
-								render={<Link href="/dashboard/insights" />}
-								nativeButton={false}
-							>
-								<Sparkles /> Insights
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button
-								variant="ghost"
-								render={<Link href="/dashboard/chat" />}
-								nativeButton={false}
-							>
-								<MessageCircle /> Chat
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button
-								variant="ghost"
-								render={<Link href="/dashboard/billing" />}
-								nativeButton={false}
-							>
-								<CreditCard /> Billing
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button
-								variant="ghost"
-								render={<Link href="/dashboard/settings" />}
-								nativeButton={false}
-							>
-								<Settings /> Settings
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<LogoutButton />
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
+						<DashboardNav />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
@@ -464,6 +426,9 @@ function LockedDashboard({
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -481,22 +446,7 @@ function LockedDashboard({
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button variant="ghost" render={<Link href="/dashboard/billing" />} nativeButton={false}>
-								<CreditCard /> Billing
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button variant="ghost" render={<Link href="/dashboard/settings" />} nativeButton={false}>
-								<Settings /> Settings
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<LogoutButton />
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
+						<DashboardNav />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

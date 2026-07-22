@@ -1,9 +1,10 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { LayoutDashboard, LogIn } from "lucide-react";
+import { ArrowRight, LayoutDashboard, LogIn } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
+import { SectionHeader } from "@repo/ui/components/section-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
@@ -15,16 +16,6 @@ import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
 const PLAN_TEASER_LIMIT = 5;
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-	return (
-		<div className="-mx-6 border-b border-foreground/20 px-6 sm:mx-0 sm:px-0">
-			<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
-				{children}
-			</h2>
-		</div>
-	);
-}
 
 const FEATURES = [
 	{
@@ -71,15 +62,9 @@ export default async function Home() {
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
-					{session ? (
-						<Button render={<Link href="/dashboard" />} nativeButton={false}>
-							<LayoutDashboard /> Dashboard
-						</Button>
-					) : (
-						<Button render={<Link href="/sign-in" />} nativeButton={false}>
-							<LogIn /> Log in
-						</Button>
-					)}
+					<PageHeader.Brand>
+						<Link href="/"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<PageHeader.BreadcrumbActions>
 						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
 							<Button render={<Link href="#get-started" />} nativeButton={false}>
@@ -92,7 +77,15 @@ export default async function Home() {
 							</Button>
 						</PageHeader.BreadcrumbAction>
 						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
+							{session ? (
+								<Button variant="ghost" render={<Link href="/dashboard" />} nativeButton={false}>
+									<LayoutDashboard /> Dashboard
+								</Button>
+							) : (
+								<Button variant="ghost" render={<Link href="/sign-in" />} nativeButton={false}>
+									<LogIn /> Log in
+								</Button>
+							)}
 						</PageHeader.BreadcrumbAction>
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
@@ -110,7 +103,7 @@ export default async function Home() {
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-6">
 				<section className="flex flex-col gap-8">
-					<SectionHeading>Why it works</SectionHeading>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Why it works</SectionHeader>
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 						{FEATURES.map((feature) => (
 							<div key={feature.title} className="flex flex-col gap-2 p-6">
@@ -127,7 +120,7 @@ export default async function Home() {
 						id="get-started"
 						className="-mx-6 flex scroll-mt-8 flex-col gap-8 border-t border-foreground/20 px-6 sm:mx-0 sm:px-0"
 					>
-					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Start free in Claude. Upgrade when you want more.</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Start free: look up any technique and work through it with
 						Claude, at no cost. {PAID_PLAN_NAME} unlocks everything that
@@ -190,7 +183,20 @@ export default async function Home() {
 
 				{techniques.length > 0 && (
 					<section className="-mx-6 flex flex-col border-t border-foreground/20 px-6 sm:mx-0 sm:px-0">
-						<SectionHeading>A technique for every moment</SectionHeading>
+						<SectionHeader
+							className="-mx-6 px-6 sm:mx-0 sm:px-0"
+							actions={
+								<Button
+									variant="ghost"
+									render={<Link href="/techniques" />}
+									nativeButton={false}
+								>
+									All techniques <ArrowRight />
+								</Button>
+							}
+						>
+							A technique for every moment
+						</SectionHeader>
 						<div className={`${styles.wrap} -mx-6 sm:mx-0`}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
@@ -206,7 +212,7 @@ export default async function Home() {
 				)}
 
 				<section className="-mx-6 flex flex-col gap-4 border-t border-foreground/20 px-6 pb-12 sm:mx-0 sm:px-0 sm:pb-16">
-					<SectionHeading>Learn how the insights work</SectionHeading>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Learn how the insights work</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
 						already shared &mdash; a session summary, a mood check-in.

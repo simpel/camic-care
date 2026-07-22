@@ -22,6 +22,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/card";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { DashboardNav } from "../dashboard-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import {
@@ -33,7 +34,6 @@ import {
 } from "@/lib/pricing";
 import { CheckoutButton } from "../../checkout-button";
 import { FeatureList } from "../../feature-list";
-import { LogoutButton } from "../logout-button";
 import { ManageSubscriptionButton } from "./manage-subscription-button";
 import { OverageToggle } from "./overage-toggle";
 
@@ -118,6 +118,9 @@ export default async function BillingPage({
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -146,12 +149,7 @@ export default async function BillingPage({
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<LogoutButton />
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
+						<DashboardNav />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

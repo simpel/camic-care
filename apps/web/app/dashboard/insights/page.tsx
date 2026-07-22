@@ -15,6 +15,7 @@ import {
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { DashboardNav } from "../dashboard-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
@@ -22,7 +23,6 @@ import { EffectivenessCard } from "./effectiveness-card";
 import { LockedInsightCard } from "./locked-insight-card";
 import { PatternsCard } from "./patterns-card";
 import { ThemesCard } from "./themes-card";
-import { LogoutButton } from "../logout-button";
 
 export const metadata: Metadata = {
 	title: "Insights",
@@ -44,6 +44,9 @@ export default async function InsightsPage() {
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
+					<PageHeader.Brand>
+						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
 							<BreadcrumbItem>
@@ -70,12 +73,7 @@ export default async function InsightsPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<LogoutButton />
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							<WordMark>Therapy</WordMark>
-						</PageHeader.BreadcrumbAction>
+						<DashboardNav />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
