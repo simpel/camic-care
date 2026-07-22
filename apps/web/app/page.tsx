@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { ArrowRight, LayoutDashboard, LogIn } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
@@ -11,6 +11,7 @@ import { ARTICLES } from "@/lib/learn";
 import { FREE_FEATURES, PAID_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { FeatureList } from "./feature-list";
 import { LearnArticlesGrid } from "./learn-articles-grid";
+import { HeaderNav } from "./header-nav";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
@@ -66,27 +67,7 @@ export default async function Home() {
 						<Link href="/"><WordMark>Therapy</WordMark></Link>
 					</PageHeader.Brand>
 					<PageHeader.BreadcrumbActions>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button render={<Link href="#get-started" />} nativeButton={false}>
-								Get started
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
-							<Button variant="ghost" render={<Link href="/pricing" />} nativeButton={false}>
-								Pricing
-							</Button>
-						</PageHeader.BreadcrumbAction>
-						<PageHeader.BreadcrumbAction>
-							{session ? (
-								<Button variant="ghost" render={<Link href="/dashboard" />} nativeButton={false}>
-									<LayoutDashboard /> Dashboard
-								</Button>
-							) : (
-								<Button variant="ghost" render={<Link href="/sign-in" />} nativeButton={false}>
-									<LogIn /> Log in
-								</Button>
-							)}
-						</PageHeader.BreadcrumbAction>
+						<HeaderNav loggedIn={!!session} />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

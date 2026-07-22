@@ -24,6 +24,7 @@ import {
 } from "@/lib/pricing";
 import { CheckoutButton } from "../checkout-button";
 import { FeatureList } from "../feature-list";
+import { HeaderNav } from "../header-nav";
 import { McpUrlCopy } from "../mcp-url-copy";
 import { PrivacyNote } from "./privacy-note";
 
@@ -97,6 +98,9 @@ export default async function PricingPage() {
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<HeaderNav loggedIn={!!session} />
+					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
 				<PageHeader.Body>

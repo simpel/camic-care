@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@repo/db";
@@ -11,6 +12,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { auth } from "@/lib/auth";
+import { HeaderNav } from "../../header-nav";
 
 export default async function TechniqueDetailPage({
 	params,
@@ -18,6 +21,7 @@ export default async function TechniqueDetailPage({
 	params: Promise<{ slug: string }>;
 }) {
 	const { slug } = await params;
+	const session = await auth.api.getSession({ headers: await headers() });
 
 	const technique = await prisma.technique.findUnique({
 		where: { slug },
@@ -66,6 +70,9 @@ export default async function TechniqueDetailPage({
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<HeaderNav loggedIn={!!session} />
+					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
 				<PageHeader.Body>

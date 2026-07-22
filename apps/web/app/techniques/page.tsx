@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import Link from "next/link";
 import {
@@ -10,12 +11,15 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { auth } from "@/lib/auth";
+import { HeaderNav } from "../header-nav";
 import { FeaturedTechniqueCard } from "./featured-technique-card";
 import { TechniqueMiniCard } from "./technique-mini-card";
 
 const FEATURED_COUNT = 3;
 
 export default async function TechniquesPage() {
+  const session = await auth.api.getSession({ headers: await headers() });
   const techniques = await prisma.technique.findMany({
     include: { school: true, category: true },
     orderBy: { name: "asc" },
@@ -52,6 +56,9 @@ export default async function TechniquesPage() {
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+          <PageHeader.BreadcrumbActions>
+            <HeaderNav loggedIn={!!session} />
+          </PageHeader.BreadcrumbActions>
         </PageHeader.Breadcrumb>
 
         <PageHeader.Body>

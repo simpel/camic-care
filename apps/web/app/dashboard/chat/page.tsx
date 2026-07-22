@@ -15,7 +15,7 @@ import {
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { DashboardNav } from "../dashboard-nav";
+import { HeaderNav } from "../../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
@@ -72,7 +72,7 @@ export default async function ChatIndexPage() {
 						</BreadcrumbList>
 					</Breadcrumb>
 					<PageHeader.BreadcrumbActions>
-						<DashboardNav />
+						<HeaderNav loggedIn />
 					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 

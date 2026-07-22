@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import {
 	Breadcrumb,
@@ -9,6 +10,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { auth } from "@/lib/auth";
+import { HeaderNav } from "../header-nav";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -19,11 +22,12 @@ export const metadata: Metadata = {
 		"What Therapy collects, why, who it's shared with, and how to get it deleted.",
 };
 
-export default function PrivacyLayout({
+export default async function PrivacyLayout({
 	children,
 }: {
 	children: React.ReactNode;
 }) {
+	const session = await auth.api.getSession({ headers: await headers() });
 	return (
 		<div className="flex flex-col">
 			<PageHeader>
@@ -52,6 +56,9 @@ export default function PrivacyLayout({
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
+					<PageHeader.BreadcrumbActions>
+						<HeaderNav loggedIn={!!session} />
+					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 			</PageHeader>
 
