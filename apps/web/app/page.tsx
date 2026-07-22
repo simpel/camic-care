@@ -108,36 +108,6 @@ export default async function Home() {
 							Evidence-based methods from CBT, ACT, DBT and beyond &mdash;
 							each one adapts to what you&apos;re actually working through.
 						</PageHeader.Description>
-
-						<div className="grid grid-cols-1 gap-6 pt-2 sm:grid-cols-2">
-							<div className="flex flex-col gap-3">
-								<h2 className="text-sm font-semibold text-accent-foreground">
-									Start free in Claude
-								</h2>
-								<p className="text-sm text-accent-foreground/80">
-									Copy the link into Claude (Settings &rarr; Connectors), then
-									just tell Claude what&apos;s going on. Free, forever.
-								</p>
-								<McpUrlCopy url={mcpUrl} />
-							</div>
-
-							<div className="flex flex-col gap-3">
-								<h2 className="text-sm font-semibold text-accent-foreground">
-									Or get the full app
-								</h2>
-								<p className="text-sm text-accent-foreground/80">
-									Memory, mood tracking, AI insights, in-app chat and progress
-									reports &mdash; no Claude needed. ${PAID_PLAN_PRICE_USD}/month.
-								</p>
-								<Button
-									render={<Link href="/pricing" />}
-									nativeButton={false}
-									className="self-start"
-								>
-									See plans
-								</Button>
-							</div>
-						</div>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
@@ -240,13 +210,33 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
-					<SectionHeading>Ready to start?</SectionHeading>
-					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Copy the link below into Claude (Settings &rarr; Connectors) to
-						get started — free, forever.
-					</p>
-					<McpUrlCopy url={mcpUrl} />
+				<section className="flex flex-col gap-8 border-t border-foreground/20 pb-12 sm:pb-16">
+					<SectionHeading>Two ways to start</SectionHeading>
+					<div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+						<div className="flex flex-col gap-3">
+							<h3 className="text-base font-semibold">Start free in Claude</h3>
+							<p className="text-sm text-muted-foreground text-balance">
+								Copy the link into Claude (Settings &rarr; Connectors), then
+								just tell Claude what&apos;s going on. Free, forever.
+							</p>
+							<McpUrlCopy url={mcpUrl} />
+						</div>
+
+						<div className="flex flex-col gap-3">
+							<h3 className="text-base font-semibold">Or get the full app</h3>
+							<p className="text-sm text-muted-foreground text-balance">
+								Memory, mood tracking, AI insights, in-app chat and progress
+								reports &mdash; no Claude needed. ${PAID_PLAN_PRICE_USD}/month.
+							</p>
+							<Button
+								render={<Link href="/pricing" />}
+								nativeButton={false}
+								className="self-start"
+							>
+								See plans
+							</Button>
+						</div>
+					</div>
 				</section>
 
 				<section className="flex flex-col gap-4 border-t border-foreground/20">
