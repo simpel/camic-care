@@ -28,7 +28,7 @@ const PAID_PITCH = [
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
 	return (
-		<div className="-mx-4 border-b border-foreground/20 px-4 sm:mx-0 sm:px-0">
+		<div className="-mx-6 border-b border-foreground/20 px-6 sm:mx-0 sm:px-0">
 			<h2 className="inline-block self-start border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold sm:py-12 sm:pr-12">
 				{children}
 			</h2>
@@ -118,10 +118,10 @@ export default async function Home() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col px-4 pt-8 sm:pt-0">
+			<div className="mx-auto flex w-full max-w-5xl flex-col px-6">
 				<section className="flex flex-col gap-8">
 					<SectionHeading>Why it works</SectionHeading>
-					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 						{FEATURES.map((feature) => (
 							<div key={feature.title} className="flex flex-col gap-2 p-6">
 								<h3 className="text-base font-semibold">{feature.title}</h3>
@@ -135,7 +135,7 @@ export default async function Home() {
 
 				<section
 						id="get-started"
-						className="flex scroll-mt-8 flex-col gap-8 border-t border-foreground/20"
+						className="-mx-6 flex scroll-mt-8 flex-col gap-8 border-t border-foreground/20 px-6 sm:mx-0 sm:px-0"
 					>
 					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
@@ -146,7 +146,7 @@ export default async function Home() {
 						in-app chat.
 					</p>
 
-					<div className="-mx-4 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
 								Free
@@ -212,9 +212,9 @@ export default async function Home() {
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="flex flex-col border-t border-foreground/20">
+					<section className="-mx-6 flex flex-col border-t border-foreground/20 px-6 sm:mx-0 sm:px-0">
 						<SectionHeading>A technique for every moment</SectionHeading>
-						<div className={`${styles.wrap} -mx-4 sm:mx-0`}>
+						<div className={`${styles.wrap} -mx-6 sm:mx-0`}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
 									<TechniqueGridCard
@@ -228,7 +228,7 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
+				<section className="-mx-6 flex flex-col gap-4 border-t border-foreground/20 px-6 pb-12 sm:mx-0 sm:px-0 sm:pb-16">
 					<SectionHeading>Learn how the insights work</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
