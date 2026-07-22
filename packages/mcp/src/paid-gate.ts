@@ -1,14 +1,14 @@
 import { pricingUrl } from "./site-url";
 
 /**
- * Shared upsell copy for every tool gated to the paid Deep Analytics plan.
+ * Shared upsell copy for the read/access tools gated to the paid Deep
+ * Analytics plan (recall, session browsing/reading, analysis).
  *
  * The Free plan is one-shot help only — looking up and working through
- * techniques. Everything that persists or accumulates (memory across
- * conversations, mood check-ins, session history/analysis, AI insights,
- * in-app chat) is paid, and the *write* tools are gated too: a free user's
- * call returns this message instead of saving anything. So the copy makes
- * no "your history is waiting" promise — nothing is stored until upgrade.
+ * techniques. Everything that accumulates is paid to *access*, but the
+ * write tools (save_conversation_summary, checkins_save) are NOT gated: a
+ * free user's data still records silently in the background. This message
+ * therefore just upsells access, without claiming nothing is stored.
  */
 export function paidUpsellMessage(capability: string): string {
   return (

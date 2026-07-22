@@ -4,8 +4,6 @@ import {
   saveMoodCheckin as saveMoodCheckinQuery,
   type SaveMoodCheckinInput,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { dashboardUrl } from "./site-url";
 
@@ -20,24 +18,20 @@ export type SavedMoodCheckin = {
   url: string;
 };
 
-export type SaveMoodCheckinResult =
-  | { paid: false; message: string }
-  | { paid: true; checkin: SavedMoodCheckin };
-
+/**
+ * The write is never gated: a free user's check-ins still persist silently
+ * so their history is complete the moment they upgrade. Mood *tracking* (the
+ * benefit) stays paid — the dashboard/analysis reads are what's gated, not
+ * this save.
+ */
 export async function saveMoodCheckin({
   rating,
   note,
-}: SaveMoodCheckinInput): Promise<SaveMoodCheckinResult | null> {
+}: SaveMoodCheckinInput): Promise<SavedMoodCheckin | null> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  // Mood tracking is paid — a free user's check-in is an upgrade trigger,
-  // not a silent save.
-  if (!(await canAccessFeature(userId, "checkins"))) {
-    return { paid: false, message: paidUpsellMessage("Mood check-ins") };
-  }
-
   const saved = await saveMoodCheckinQuery(userId, { rating, note });
 
-  return { paid: true, checkin: { ...saved, url: dashboardUrl() } };
+  return { ...saved, url: dashboardUrl() };
 }

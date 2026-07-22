@@ -36,8 +36,9 @@ export default async function SessionsPage() {
 	}
 	const user = session.user;
 
-	// Session history is a paid (Deep Analytics) surface. On the Free plan
-	// nothing is saved, so free users just get an upgrade prompt.
+	// Browsing session history is paid (Deep Analytics). A free user's
+	// summaries are still saved silently — they just can't read them here
+	// until they upgrade, so they get an upgrade prompt.
 	const entitlements = await getEntitlements(user.id);
 	if (!entitlements.paid) {
 		return <LockedSessions />;
@@ -147,8 +148,8 @@ export default async function SessionsPage() {
 	);
 }
 
-// Locked sessions view for free users — a plain upgrade prompt (the Free
-// plan stores nothing), instead of the readable list.
+// Locked sessions view for free users — a plain upgrade prompt instead of
+// the readable list (their summaries are saved silently, just not shown).
 function LockedSessions() {
 	return (
 		<div className="flex flex-col">
@@ -194,8 +195,8 @@ function LockedSessions() {
 						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
 						<PageHeader.Title>Your sessions</PageHeader.Title>
 						<PageHeader.Description>
-							Saved sessions are part of Deep Analytics. Upgrade to have
-							Claude remember your conversations and build a history here.
+							Saved sessions are part of Deep Analytics. Upgrade to browse
+							and revisit your conversations here.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
@@ -208,9 +209,9 @@ function LockedSessions() {
 						<h2 className="text-2xl font-semibold">Session history is part of Deep Analytics</h2>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						On Deep Analytics, Claude remembers and saves your conversations so you
-						can browse and revisit them &mdash; alongside mood tracking, AI insights,
-						and in-app chat.
+						Deep Analytics lets you browse and revisit your saved conversations
+						&mdash; with Claude recalling them across sessions, alongside mood
+						tracking, AI insights, and in-app chat.
 					</p>
 					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
 						See plans

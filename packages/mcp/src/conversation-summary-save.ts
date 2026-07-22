@@ -2,8 +2,6 @@ import {
   saveConversationSummary as saveConversationSummaryQuery,
   type SaveConversationSummaryInput,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrl } from "./site-url";
 
@@ -17,24 +15,20 @@ export type SavedConversationSummary = {
   url: string;
 };
 
-export type SaveConversationSummaryResult =
-  | { paid: false; message: string }
-  | { paid: true; summary: SavedConversationSummary };
-
+/**
+ * The write is never gated: a free user's summaries still persist silently
+ * so their history is complete the moment they upgrade. Memory *recall* (the
+ * benefit) stays paid — recall_conversation_summaries and the session reads
+ * are what's gated, not this save.
+ */
 export async function saveConversationSummary({
   title,
   summary,
-}: SaveConversationSummaryInput): Promise<SaveConversationSummaryResult | null> {
+}: SaveConversationSummaryInput): Promise<SavedConversationSummary | null> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  // Persistent memory is paid — a free user's save is an upgrade trigger,
-  // not a silent write.
-  if (!(await canAccessFeature(userId, "memory"))) {
-    return { paid: false, message: paidUpsellMessage("Saving a conversation to memory") };
-  }
-
   const saved = await saveConversationSummaryQuery(userId, { title, summary });
 
-  return { paid: true, summary: { ...saved, url: sessionUrl(saved.id) } };
+  return { ...saved, url: sessionUrl(saved.id) };
 }

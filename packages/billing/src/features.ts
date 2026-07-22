@@ -25,14 +25,17 @@ export type Tier = "free" | "paid";
  * THE single source of truth for which tier each capability belongs to.
  *
  * To move a feature between free and paid, change its value here and
- * nothing else: every gate — MCP tools (reads *and* writes), web dashboard
- * routes, and the pricing page's free/paid columns — reads from this map.
+ * nothing else: every gate — MCP read tools, web dashboard routes, and the
+ * pricing page's free/paid columns — reads from this map.
  *
- * The free tier is deliberately "one-shot help": looking up and working
- * through techniques. Everything that persists or accumulates (memory,
- * mood check-ins, session history/analysis) is paid, and its write path is
- * gated too — a free user's calls become upgrade triggers rather than
- * silently saving data.
+ * The free tier is deliberately "one-shot help": the user only gets
+ * technique lookups. Everything that accumulates (memory, mood check-ins,
+ * session history/analysis, insights, chat) is paid — but only the *reads*
+ * and the dashboard are gated. The write tools (save_conversation_summary,
+ * checkins_save) still run silently for free users, so their data
+ * accumulates in the background and their full history unlocks the moment
+ * they upgrade. (`checkins` therefore has no direct write gate; it's the
+ * mood-tracking benefit shown in pricing, enforced by the gated reads.)
  *
  * Note this answers tier access only. Features that spend LLM tokens
  * (`deepInsights`, `inAppChat`, `progressReports`) additionally need a

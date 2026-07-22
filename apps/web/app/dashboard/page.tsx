@@ -132,9 +132,9 @@ export default async function DashboardPage() {
 	const firstName = (user.name || user.email).split(" ")[0] ?? user.email;
 	const greeting = greetingForHour(new Date().getHours());
 
-	// The dashboard is a paid (Deep Analytics) surface. Free users get a
-	// one-shot experience with nothing stored, so they see a plain upgrade
-	// prompt rather than any data.
+	// The dashboard is a paid (Deep Analytics) surface. A free user's data is
+	// still recorded silently in the background, but they can't see it here
+	// until they upgrade — so they get a plain upgrade prompt, not the data.
 	const entitlements = await getEntitlements(user.id);
 	if (!entitlements.paid) {
 		return <LockedDashboard firstName={firstName} greeting={greeting} />;
@@ -451,8 +451,8 @@ export default async function DashboardPage() {
 	);
 }
 
-// Locked dashboard for free users. The Free plan is one-shot help with
-// nothing stored, so this is a plain upgrade prompt — no data to preview.
+// Locked dashboard for free users. Their data accumulates silently but
+// stays hidden until they upgrade, so this is a plain upgrade prompt.
 function LockedDashboard({
 	firstName,
 	greeting,
@@ -505,8 +505,8 @@ function LockedDashboard({
 						<PageHeader.Eyebrow>{greeting}</PageHeader.Eyebrow>
 						<PageHeader.Title>Hi, {firstName}</PageHeader.Title>
 						<PageHeader.Description>
-							The dashboard is part of Deep Analytics. Upgrade to start
-							building your history, mood, and technique trends over time.
+							The dashboard is part of Deep Analytics. Upgrade to see your
+							session history, mood, and technique trends over time.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
