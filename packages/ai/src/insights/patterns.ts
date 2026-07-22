@@ -2,6 +2,7 @@ import { prisma } from "@repo/db";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
+import { buildSessionCorpus } from "./corpus";
 import { DAY_MS, average } from "./stats";
 import {
   GoalSchema,
@@ -17,8 +18,9 @@ const EARLY_WARNING_WINDOW_MS = 7 * DAY_MS;
 const EARLY_WARNING_DROP_THRESHOLD = 0.5;
 const EARLY_WARNING_MIN_CHECKINS_PER_SIDE = 3;
 
-/** Below this many corpus entries (session summaries + noted check-ins),
- * there isn't enough text to responsibly extract triggers/goals. */
+/** Below this many corpus entries (sessions — Claude summaries + in-app
+ * chat threads — plus noted check-ins), there isn't enough text to
+ * responsibly extract triggers/goals. */
 const MIN_CORPUS_FOR_LLM = 2;
 
 const LlmPatternsOutputSchema = z.object({
@@ -107,10 +109,11 @@ function computeEarlyWarning(checkins: { rating: number; createdAt: Date }[]): E
 
 function buildPrompt(windowDays: number, corpusLines: string[]): string {
   return [
-    `Below is a redacted corpus of the user's saved therapy-session summaries and mood ` +
-      `check-in notes from the last ${windowDays} days, one entry per line, each prefixed ` +
-      `with the day it happened ("YYYY-MM-DD: text"). Personal identifiers (emails, phone ` +
-      `numbers) have already been stripped — do not attempt to infer names or contact info.`,
+    `Below is a redacted corpus of the user's therapy sessions — saved conversation ` +
+      `summaries and in-app chat conversations — plus their mood check-in notes from the ` +
+      `last ${windowDays} days, one entry per line, each prefixed with the day it happened ` +
+      `("YYYY-MM-DD: text"). Personal identifiers (emails, phone numbers) have already been ` +
+      `stripped — do not attempt to infer names or contact info.`,
     "",
     "Corpus:",
     ...corpusLines,
@@ -140,17 +143,13 @@ export async function computePatterns(
 ): Promise<PatternsInsight> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
 
-  const [checkins, summaries] = await Promise.all([
+  const [checkins, sessions] = await Promise.all([
     prisma.moodCheckin.findMany({
       where: { userId, createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
       select: { rating: true, note: true, createdAt: true },
     }),
-    prisma.conversationSummary.findMany({
-      where: { userId, createdAt: { gte: since } },
-      orderBy: { createdAt: "asc" },
-      select: { title: true, summary: true, createdAt: true },
-    }),
+    buildSessionCorpus(userId, windowDays),
   ]);
 
   const weekday = computeWeekdayPatterns(checkins);
@@ -158,7 +157,7 @@ export async function computePatterns(
   const earlyWarning = computeEarlyWarning(checkins);
 
   const corpusLines = [
-    ...summaries.map((s) => buildCorpusEntry(s.createdAt, `${s.title}: ${s.summary}`)),
+    ...sessions.map((s) => buildCorpusEntry(s.createdAt, s.text)),
     ...checkins
       .filter((c): c is typeof c & { note: string } => Boolean(c.note))
       .map((c) => buildCorpusEntry(c.createdAt, `Mood check-in ${c.rating}/5, note: ${c.note}`)),

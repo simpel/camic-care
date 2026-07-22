@@ -1,5 +1,15 @@
 import { prisma } from "../index";
 
+/**
+ * Where a conversation came from. A paid user can talk things through with
+ * Claude (via the MCP connector, which saves ConversationSummary rows) and
+ * separately in the in-app chat (which persists ChatThread/ChatMessage
+ * rows). "claude" and "app" tag the two surfaces so the dashboard,
+ * sessions list, and insights can present them side by side, agnostic to
+ * which one produced a given session.
+ */
+export type SessionSource = "claude" | "app";
+
 export const DEFAULT_SESSIONS_LIST_LIMIT = 20;
 export const MAX_SESSIONS_LIST_LIMIT = 50;
 
@@ -79,6 +89,10 @@ export async function listConversationSummaries(
 export type SaveConversationSummaryInput = {
   title: string;
   summary: string;
+  /** Which surface saved this summary. Defaults to "claude" (the MCP
+   * connector); the in-app chat passes "app" so the same conversation
+   * isn't double-counted against its own ChatThread in the session list. */
+  source?: SessionSource;
 };
 
 export type SavedConversationSummary = {
@@ -90,12 +104,95 @@ export type SavedConversationSummary = {
 
 export async function saveConversationSummary(
   userId: string,
-  { title, summary }: SaveConversationSummaryInput,
+  { title, summary, source = "claude" }: SaveConversationSummaryInput,
 ): Promise<SavedConversationSummary> {
   return prisma.conversationSummary.create({
-    data: { userId, title, summary },
+    data: { userId, title, summary, source },
     select: { id: true, title: true, summary: true, createdAt: true },
   });
+}
+
+const UNTITLED_CHAT_TITLE = "Untitled conversation";
+
+/**
+ * A single entry in the source-agnostic session list. `source` says where
+ * it came from; `id` addresses the underlying record (a ConversationSummary
+ * for "claude", a ChatThread for "app"), which the caller uses to build the
+ * right detail link. `date` is the timestamp to sort and display by
+ * (a summary's createdAt, a thread's last-active updatedAt).
+ */
+export type UnifiedSessionListItem = {
+  id: string;
+  source: SessionSource;
+  title: string;
+  date: Date;
+};
+
+/** Upper bound for the human-facing session history page (which asks for
+ * its whole list, unlike the assistant's paged MAX_SESSIONS_LIST_LIMIT). */
+export const MAX_UNIFIED_SESSIONS = 200;
+
+/**
+ * The user's sessions across every surface, most recent first: Claude
+ * conversations (saved ConversationSummary rows) merged with in-app chat
+ * threads (ChatThread rows). In-app-saved summaries are excluded so an
+ * in-app conversation shows up once (as its thread), not twice.
+ *
+ * Fetches up to `limit` from each side, then merges and trims — so the
+ * combined result is the true `limit` most-recent across both.
+ */
+export async function listUnifiedSessions(
+  userId: string,
+  limit: number = DEFAULT_SESSIONS_LIST_LIMIT,
+): Promise<UnifiedSessionListItem[]> {
+  const take = Math.min(limit, MAX_UNIFIED_SESSIONS);
+
+  const [summaries, threads] = await Promise.all([
+    prisma.conversationSummary.findMany({
+      where: { userId, source: "claude" },
+      orderBy: { createdAt: "desc" },
+      take,
+      select: { id: true, title: true, createdAt: true },
+    }),
+    prisma.chatThread.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      take,
+      select: { id: true, title: true, updatedAt: true },
+    }),
+  ]);
+
+  const merged: UnifiedSessionListItem[] = [
+    ...summaries.map((s) => ({
+      id: s.id,
+      source: "claude" as const,
+      title: s.title,
+      date: s.createdAt,
+    })),
+    ...threads.map((t) => ({
+      id: t.id,
+      source: "app" as const,
+      title: t.title ?? UNTITLED_CHAT_TITLE,
+      date: t.updatedAt,
+    })),
+  ];
+
+  merged.sort((a, b) => b.date.getTime() - a.date.getTime());
+  return merged.slice(0, take);
+}
+
+/**
+ * Total number of sessions across both surfaces — Claude conversation
+ * summaries plus in-app chat threads. Mirrors the de-duplication in
+ * listUnifiedSessions (in-app-saved summaries aren't counted, their thread
+ * is).
+ */
+export async function countUnifiedSessions(userId: string): Promise<number> {
+  const [summaryCount, threadCount] = await Promise.all([
+    prisma.conversationSummary.count({ where: { userId, source: "claude" } }),
+    prisma.chatThread.count({ where: { userId } }),
+  ]);
+  return summaryCount + threadCount;
 }
 
 export const DEFAULT_ANALYSIS_WINDOW_DAYS = 90;
@@ -116,7 +213,9 @@ export type MoodStats = {
 
 export type SessionsAnalysis = {
   windowDays: number;
-  totalConversationSummaries: number;
+  /** Sessions in the window across both surfaces: Claude conversation
+   * summaries plus in-app chat threads (source-agnostic). */
+  totalSessions: number;
   totalTechniqueUsages: number;
   schoolBreakdown: SchoolBreakdown[];
   mostUsedSchool: string | null;
@@ -153,7 +252,8 @@ export async function analyzeSessions(
   const [
     usages,
     priorUsageCount,
-    summaryCount,
+    claudeSummaryCount,
+    chatThreadCount,
     moodCheckins,
     priorMoodCheckins,
   ] = await Promise.all([
@@ -165,7 +265,10 @@ export async function analyzeSessions(
       where: { userId, createdAt: { gte: priorSince, lt: since } },
     }),
     prisma.conversationSummary.count({
-      where: { userId, createdAt: { gte: since } },
+      where: { userId, source: "claude", createdAt: { gte: since } },
+    }),
+    prisma.chatThread.count({
+      where: { userId, updatedAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { userId, createdAt: { gte: since } },
@@ -213,7 +316,7 @@ export async function analyzeSessions(
 
   return {
     windowDays,
-    totalConversationSummaries: summaryCount,
+    totalSessions: claudeSummaryCount + chatThreadCount,
     totalTechniqueUsages: usages.length,
     schoolBreakdown,
     mostUsedSchool: schoolBreakdown[0]?.school ?? null,

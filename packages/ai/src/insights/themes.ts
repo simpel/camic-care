@@ -2,13 +2,15 @@ import { prisma } from "@repo/db";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
+import { buildSessionCorpus } from "./corpus";
 import { DAY_MS, average, isoWeekStart } from "./stats";
 import { ThemeSchema, TrajectoryPointSchema, type MoodSeriesPoint, type ThemesInsight } from "./types";
 
-/** Below this many saved session summaries in the window, there isn't
- * enough text to responsibly extract recurring themes — skip the LLM call
- * entirely and let the caller show a "not enough data yet" state. */
-const MIN_SUMMARIES_FOR_LLM = 2;
+/** Below this many sessions in the window (Claude summaries + in-app chat
+ * threads, combined), there isn't enough text to responsibly extract
+ * recurring themes — skip the LLM call entirely and let the caller show a
+ * "not enough data yet" state. */
+const MIN_SESSIONS_FOR_LLM = 2;
 
 const LlmThemesOutputSchema = z.object({
   themes: z.array(ThemeSchema).default([]),
@@ -34,10 +36,11 @@ function buildMoodSeries(checkins: { rating: number; createdAt: Date }[]): MoodS
 
 function buildPrompt(windowDays: number, corpusLines: string[]): string {
   return [
-    `Below is a redacted corpus of the user's saved therapy-session summaries and mood ` +
-      `check-in notes from the last ${windowDays} days, one entry per line, each prefixed ` +
-      `with the day it happened ("YYYY-MM-DD: text"). Personal identifiers (emails, phone ` +
-      `numbers) have already been stripped — do not attempt to infer names or contact info.`,
+    `Below is a redacted corpus of the user's therapy sessions — saved conversation ` +
+      `summaries and in-app chat conversations — plus their mood check-in notes from the ` +
+      `last ${windowDays} days, one entry per line, each prefixed with the day it happened ` +
+      `("YYYY-MM-DD: text"). Personal identifiers (emails, phone numbers) have already been ` +
+      `stripped — do not attempt to infer names or contact info.`,
     "",
     "Corpus:",
     ...corpusLines,
@@ -68,12 +71,8 @@ export async function computeThemes(
 ): Promise<ThemesInsight> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
 
-  const [summaries, checkins] = await Promise.all([
-    prisma.conversationSummary.findMany({
-      where: { userId, createdAt: { gte: since } },
-      orderBy: { createdAt: "asc" },
-      select: { title: true, summary: true, createdAt: true },
-    }),
+  const [sessions, checkins] = await Promise.all([
+    buildSessionCorpus(userId, windowDays),
     prisma.moodCheckin.findMany({
       where: { userId, createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
@@ -83,12 +82,12 @@ export async function computeThemes(
 
   const moodSeries = buildMoodSeries(checkins);
 
-  if (summaries.length < MIN_SUMMARIES_FOR_LLM) {
+  if (sessions.length < MIN_SESSIONS_FOR_LLM) {
     return { themes: [], trajectory: [], moodSeries };
   }
 
   const corpusLines = [
-    ...summaries.map((s) => buildCorpusEntry(s.createdAt, `${s.title}: ${s.summary}`)),
+    ...sessions.map((s) => buildCorpusEntry(s.createdAt, s.text)),
     ...checkins
       .filter((c): c is typeof c & { note: string } => Boolean(c.note))
       .map((c) => buildCorpusEntry(c.createdAt, `Mood check-in ${c.rating}/5, note: ${c.note}`)),

@@ -14,7 +14,7 @@ export type { MoodStats, SchoolBreakdown };
 
 export type SessionsAnalysis = {
   windowDays: number;
-  totalConversationSummaries: number;
+  totalSessions: number;
   totalTechniqueUsages: number;
   schoolBreakdown: SchoolBreakdown[];
   mostUsedSchool: string | null;

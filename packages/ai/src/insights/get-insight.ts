@@ -51,25 +51,39 @@ const COMPUTE: Record<
 
 /**
  * Fingerprints the data an insight is computed from: row counts and the
- * most recent `createdAt` across ConversationSummary/MoodCheckin/
- * TechniqueUsage in the window. A cached Insight row is only considered
- * fresh if this hash still matches what it was computed against — any new
- * session, check-in, or technique usage in the window changes the hash and
- * forces a recompute (subject to entitlement — see getInsight below).
+ * most recent timestamp across the Claude conversation summaries, in-app
+ * chat threads, mood check-ins, and technique usages in the window — the
+ * same source-agnostic set the corpus is built from (see corpus.ts). A
+ * cached Insight row is only considered fresh if this hash still matches
+ * what it was computed against — any new session on either surface, a new
+ * chat message (which bumps its thread's updatedAt), a check-in, or a
+ * technique usage in the window changes the hash and forces a recompute
+ * (subject to entitlement — see getInsight below).
  */
 async function fingerprint(userId: string, windowDays: number): Promise<string> {
   const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
-  const where = { userId, createdAt: { gte: since } };
+  const createdWhere = { userId, createdAt: { gte: since } };
 
-  const [summaries, checkins, usages] = await Promise.all([
-    prisma.conversationSummary.aggregate({ where, _count: true, _max: { createdAt: true } }),
-    prisma.moodCheckin.aggregate({ where, _count: true, _max: { createdAt: true } }),
-    prisma.techniqueUsage.aggregate({ where, _count: true, _max: { createdAt: true } }),
+  const [summaries, threads, checkins, usages] = await Promise.all([
+    prisma.conversationSummary.aggregate({
+      where: { userId, source: "claude", createdAt: { gte: since } },
+      _count: true,
+      _max: { createdAt: true },
+    }),
+    prisma.chatThread.aggregate({
+      where: { userId, updatedAt: { gte: since } },
+      _count: true,
+      _max: { updatedAt: true },
+    }),
+    prisma.moodCheckin.aggregate({ where: createdWhere, _count: true, _max: { createdAt: true } }),
+    prisma.techniqueUsage.aggregate({ where: createdWhere, _count: true, _max: { createdAt: true } }),
   ]);
 
   const fingerprintParts = [
     summaries._count,
     summaries._max.createdAt?.toISOString() ?? "",
+    threads._count,
+    threads._max.updatedAt?.toISOString() ?? "",
     checkins._count,
     checkins._max.createdAt?.toISOString() ?? "",
     usages._count,

@@ -220,6 +220,10 @@ model ConversationSummary {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
   summary   String   @db.Text
+  /// Where this summary came from: "claude" (the MCP connector) or "app"
+  /// (the in-app chat). Lets the session list and insights stay agnostic
+  /// to surface while still labelling / de-duplicating by origin.
+  source    String   @default("claude")
   createdAt DateTime @default(now())
 
   @@index([userId])

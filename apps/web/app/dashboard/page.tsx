@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { BookOpen, Lock } from "lucide-react";
 import { prisma } from "@repo/db";
+import { countUnifiedSessions, listUnifiedSessions } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import { relativeTime } from "@/lib/relative-time";
+import { SessionSourceBadge } from "./session-source-badge";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -140,18 +142,14 @@ export default async function DashboardPage() {
 		return <LockedDashboard firstName={firstName} greeting={greeting} />;
 	}
 
-	const [usages, summaries, sessionsTotal, moodCheckins] = await Promise.all([
+	const [usages, sessions, sessionsTotal, moodCheckins] = await Promise.all([
 		prisma.techniqueUsage.findMany({
 			where: { userId: user.id },
 			include: { technique: { include: { category: true, school: true } } },
 			orderBy: { createdAt: "desc" },
 		}),
-		prisma.conversationSummary.findMany({
-			where: { userId: user.id },
-			orderBy: { createdAt: "desc" },
-			take: SESSIONS_TABLE_COUNT,
-		}),
-		prisma.conversationSummary.count({ where: { userId: user.id } }),
+		listUnifiedSessions(user.id, SESSIONS_TABLE_COUNT),
+		countUnifiedSessions(user.id),
 		prisma.moodCheckin.findMany({
 			where: { userId: user.id },
 			orderBy: { createdAt: "desc" },
@@ -179,10 +177,10 @@ export default async function DashboardPage() {
 		else trend = "steady";
 	}
 
-	const hasActivity = usages.length > 0 || summaries.length > 0 || moodCheckins.length > 0;
+	const hasActivity = usages.length > 0 || sessions.length > 0 || moodCheckins.length > 0;
 	const description = hasActivity
 		? trendSentence(trend, favoriteSchool)
-		: "Your session history and favorite techniques will show up here once you start using them through Claude.";
+		: "Your session history and favorite techniques will show up here once you start talking things through — with Claude or in-app chat.";
 
 	const techniqueCountsByDay = new Map<string, Map<string, number>>();
 	for (const usage of usages) {
@@ -291,7 +289,7 @@ export default async function DashboardPage() {
 					</section>
 				) : (
 					<>
-						{summaries.length > 0 && (
+						{sessions.length > 0 && (
 							<section className="flex flex-col gap-6">
 								<h2 className="text-2xl font-semibold">Your sessions</h2>
 								<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -326,28 +324,36 @@ export default async function DashboardPage() {
 										<TableHeader>
 											<TableRow>
 												<TableHead>Session</TableHead>
+												<TableHead>Source</TableHead>
 												<TableHead className="text-right">Date</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
-											{summaries.map((summary) => (
-												<TableRow key={summary.id}>
+											{sessions.map((item) => (
+												<TableRow key={`${item.source}-${item.id}`}>
 													<TableCell className="whitespace-normal">
 														<Link
-															href={`/dashboard/sessions/${summary.id}`}
+															href={
+																item.source === "app"
+																	? `/dashboard/chat/${item.id}`
+																	: `/dashboard/sessions/${item.id}`
+															}
 															className="font-medium hover:underline"
 														>
-															{summary.title}
+															{item.title}
 														</Link>
 													</TableCell>
+													<TableCell>
+														<SessionSourceBadge source={item.source} />
+													</TableCell>
 													<TableCell className="text-right text-muted-foreground">
-														{relativeTime(summary.createdAt)}
+														{relativeTime(item.date)}
 													</TableCell>
 												</TableRow>
 											))}
 										</TableBody>
 									</Table>
-									{sessionsTotal > summaries.length && (
+									{sessionsTotal > sessions.length && (
 										<Link
 											href="/dashboard/sessions"
 											className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline"

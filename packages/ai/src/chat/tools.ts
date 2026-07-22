@@ -188,7 +188,14 @@ export function buildChatTools(userId: string): ToolSet {
         summary: z.string().min(1).describe("A few sentences summarizing what was discussed"),
       }),
       execute: async ({ title, summary }) => {
-        const saved = await saveConversationSummary(userId, { title, summary });
+        // Tag as "app" so this summary isn't listed as its own session on
+        // top of the ChatThread it belongs to — the thread already stands
+        // in for this conversation in the source-agnostic session list.
+        const saved = await saveConversationSummary(userId, {
+          title,
+          summary,
+          source: "app",
+        });
         return { ...saved, url: sessionUrl(saved.id) };
       },
     }),

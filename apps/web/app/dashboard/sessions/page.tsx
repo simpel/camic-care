@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { LayoutDashboard, Lock } from "lucide-react";
-import { prisma } from "@repo/db";
+import { listUnifiedSessions, MAX_UNIFIED_SESSIONS } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import {
 	Breadcrumb,
@@ -24,6 +24,7 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
+import { SessionSourceBadge } from "../session-source-badge";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
@@ -44,15 +45,12 @@ export default async function SessionsPage() {
 		return <LockedSessions />;
 	}
 
-	const summaries = await prisma.conversationSummary.findMany({
-		where: { userId: user.id },
-		orderBy: { createdAt: "desc" },
-	});
+	const sessions = await listUnifiedSessions(user.id, MAX_UNIFIED_SESSIONS);
 
 	const description =
-		summaries.length === 0
-			? "Summaries of your conversations with Claude will show up here."
-			: `${summaries.length} session${summaries.length === 1 ? "" : "s"} summarized so far.`;
+		sessions.length === 0
+			? "Your conversations with Claude and in-app chats will show up here."
+			: `${sessions.length} session${sessions.length === 1 ? "" : "s"} across Claude and in-app chat.`;
 
 	return (
 		<div className="flex flex-col">
@@ -103,12 +101,12 @@ export default async function SessionsPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
-				{summaries.length === 0 ? (
+				{sessions.length === 0 ? (
 					<section className="flex flex-col items-start gap-4">
 						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
 						<p className="max-w-md text-lg text-muted-foreground text-balance">
-							When you talk to Claude, it can save a summary of the
-							conversation &mdash; those summaries will show up here.
+							When you talk to Claude it can save a summary of the conversation,
+							and any chats you have in the app show up here too.
 						</p>
 						<Button render={<Link href="/dashboard" />} nativeButton={false}>
 							<LayoutDashboard /> Back to dashboard
@@ -119,22 +117,30 @@ export default async function SessionsPage() {
 						<TableHeader>
 							<TableRow>
 								<TableHead>Session</TableHead>
+								<TableHead>Source</TableHead>
 								<TableHead className="text-right">Date</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{summaries.map((summary) => (
-								<TableRow key={summary.id}>
+							{sessions.map((item) => (
+								<TableRow key={`${item.source}-${item.id}`}>
 									<TableCell className="whitespace-normal">
 										<Link
-											href={`/dashboard/sessions/${summary.id}`}
+											href={
+												item.source === "app"
+													? `/dashboard/chat/${item.id}`
+													: `/dashboard/sessions/${item.id}`
+											}
 											className="font-medium hover:underline"
 										>
-											{summary.title}
+											{item.title}
 										</Link>
 									</TableCell>
+									<TableCell>
+										<SessionSourceBadge source={item.source} />
+									</TableCell>
 									<TableCell className="text-right text-muted-foreground">
-										{relativeTime(summary.createdAt)}
+										{relativeTime(item.date)}
 									</TableCell>
 								</TableRow>
 							))}
