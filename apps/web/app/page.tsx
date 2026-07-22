@@ -83,23 +83,9 @@ export default async function Home() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col px-6">
-				<section className="flex flex-col gap-8">
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Why it works</SectionHeader>
-					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-						{FEATURES.map((feature) => (
-							<div key={feature.title} className="flex flex-col gap-2 p-6">
-								<h3 className="text-base font-semibold">{feature.title}</h3>
-								<p className="text-sm text-muted-foreground text-balance">
-									{feature.description}
-								</p>
-							</div>
-						))}
-					</div>
-				</section>
-
 				<section
 						id="get-started"
-						className="-mx-6 flex scroll-mt-8 flex-col gap-8 border-t border-foreground/20 px-6 sm:mx-0 sm:px-0"
+						className="flex scroll-mt-8 flex-col gap-8"
 					>
 					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Start free in Claude. Upgrade when you want more.</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
@@ -159,6 +145,20 @@ export default async function Home() {
 								</Button>
 							</div>
 						</div>
+					</div>
+				</section>
+
+				<section className="-mx-6 flex flex-col gap-8 border-t border-foreground/20 px-6 sm:mx-0 sm:px-0">
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Why it works</SectionHeader>
+					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+						{FEATURES.map((feature) => (
+							<div key={feature.title} className="flex flex-col gap-2 p-6">
+								<h3 className="text-base font-semibold">{feature.title}</h3>
+								<p className="text-sm text-muted-foreground text-balance">
+									{feature.description}
+								</p>
+							</div>
+						))}
 					</div>
 				</section>
 
