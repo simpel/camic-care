@@ -9,7 +9,6 @@ import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
 import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { LearnArticlesGrid } from "./learn-articles-grid";
-import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
@@ -55,7 +54,6 @@ const FEATURES = [
 
 export default async function Home() {
 	const session = await auth.api.getSession({ headers: await headers() });
-	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const techniques = await prisma.technique.findMany({
 		include: { school: true, category: true },
@@ -90,6 +88,11 @@ export default async function Home() {
 						</Button>
 					)}
 					<PageHeader.BreadcrumbActions>
+						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
+							<Button render={<Link href="#get-started" />} nativeButton={false}>
+								Get started
+							</Button>
+						</PageHeader.BreadcrumbAction>
 						<PageHeader.BreadcrumbAction className="hidden sm:inline-flex">
 							<Button variant="ghost" render={<Link href="/pricing" />} nativeButton={false}>
 								Pricing
@@ -127,7 +130,10 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="flex flex-col gap-8 border-t border-foreground/20">
+				<section
+						id="get-started"
+						className="flex scroll-mt-8 flex-col gap-8 border-t border-foreground/20"
+					>
 					<SectionHeading>Start free in Claude. Upgrade when you want more.</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Start free: work through any technique with Claude, at no
@@ -184,8 +190,11 @@ export default async function Home() {
 									</li>
 								))}
 							</ul>
-							<div className="mt-auto pt-2">
-								<Button render={<Link href="/pricing" />} nativeButton={false}>
+							<div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row">
+								<Button render={<Link href="/sign-in" />} nativeButton={false}>
+									Sign up
+								</Button>
+								<Button variant="ghost" render={<Link href="/pricing" />} nativeButton={false}>
 									See what&rsquo;s included
 								</Button>
 							</div>
@@ -210,36 +219,7 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="flex flex-col gap-8 border-t border-foreground/20 pb-12 sm:pb-16">
-					<SectionHeading>Two ways to start</SectionHeading>
-					<div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
-						<div className="flex flex-col gap-3">
-							<h3 className="text-base font-semibold">Start free in Claude</h3>
-							<p className="text-sm text-muted-foreground text-balance">
-								Copy the link into Claude (Settings &rarr; Connectors), then
-								just tell Claude what&apos;s going on. Free, forever.
-							</p>
-							<McpUrlCopy url={mcpUrl} />
-						</div>
-
-						<div className="flex flex-col gap-3">
-							<h3 className="text-base font-semibold">Or get the full app</h3>
-							<p className="text-sm text-muted-foreground text-balance">
-								Memory, mood tracking, AI insights, in-app chat and progress
-								reports &mdash; no Claude needed. ${PAID_PLAN_PRICE_USD}/month.
-							</p>
-							<Button
-								render={<Link href="/pricing" />}
-								nativeButton={false}
-								className="self-start"
-							>
-								See plans
-							</Button>
-						</div>
-					</div>
-				</section>
-
-				<section className="flex flex-col gap-4 border-t border-foreground/20">
+				<section className="flex flex-col gap-4 border-t border-foreground/20 pb-12 sm:pb-16">
 					<SectionHeading>Learn how the insights work</SectionHeading>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Every insight on your dashboard is built from something you
