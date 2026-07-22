@@ -13,16 +13,15 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { LogoutButton } from "./dashboard/logout-button";
+import { LogoutButton } from "./logout-button";
 
 /** Primary logged-in destinations (sheet, top group). */
 const PRIMARY_LINKS = [
-	{ href: "/dashboard", label: "Dashboard" },
-	{ href: "/dashboard/sessions", label: "Sessions" },
-	{ href: "/dashboard/insights", label: "Insights" },
-	{ href: "/dashboard/chat", label: "Chat" },
-	{ href: "/dashboard/billing", label: "Billing" },
-	{ href: "/dashboard/settings", label: "Settings" },
+	{ href: "/you", label: "You" },
+	{ href: "/you/sessions", label: "Sessions" },
+	{ href: "/you/insights", label: "Insights" },
+	{ href: "/you/billing", label: "Billing" },
+	{ href: "/you/settings", label: "Settings" },
 ] as const;
 
 /** Secondary group under the primary links when logged in. */
@@ -40,8 +39,8 @@ const PUBLIC_LINKS = [
 
 /** Prominent logged-in links doubled inline on desktop. */
 const INLINE_LINKS = [
-	{ href: "/dashboard/insights", label: "Insights" },
-	{ href: "/dashboard/chat", label: "Chat" },
+	{ href: "/you", label: "You" },
+	{ href: "/you/insights", label: "Insights" },
 ] as const;
 
 const linkClass =

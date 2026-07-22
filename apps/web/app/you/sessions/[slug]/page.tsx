@@ -1,0 +1,158 @@
+import { headers } from "next/headers";
+import { redirect, notFound } from "next/navigation";
+import Link from "next/link";
+import type { UIMessage } from "ai";
+import { getEntitlements } from "@repo/billing";
+import { prisma } from "@repo/db";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { PageHeader } from "@repo/ui/components/page-header";
+import { WordMark } from "@repo/ui/components/word-mark";
+import { HeaderNav } from "../../../header-nav";
+import { auth } from "@/lib/auth";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { relativeTime } from "@/lib/relative-time";
+import { ChatClient } from "../../chat-client";
+import { ChatPaywall } from "../../chat-paywall";
+
+function Crumb({ title }: { title: string }) {
+	return (
+		<PageHeader.Breadcrumb>
+			<PageHeader.Brand>
+				<Link href="/you"><WordMark>Therapy</WordMark></Link>
+			</PageHeader.Brand>
+			<Breadcrumb>
+				<BreadcrumbList>
+					<BreadcrumbItem>
+						<BreadcrumbLink
+							render={<Link href="/" />}
+							className="text-accent-foreground/70 hover:text-accent-foreground"
+						>
+							Home
+						</BreadcrumbLink>
+					</BreadcrumbItem>
+					<BreadcrumbSeparator className="text-accent-foreground/50" />
+					<BreadcrumbItem>
+						<BreadcrumbLink
+							render={<Link href="/you/sessions" />}
+							className="text-accent-foreground/70 hover:text-accent-foreground"
+						>
+							Sessions
+						</BreadcrumbLink>
+					</BreadcrumbItem>
+					<BreadcrumbSeparator className="text-accent-foreground/50" />
+					<BreadcrumbItem>
+						<BreadcrumbPage className="text-accent-foreground">{title}</BreadcrumbPage>
+					</BreadcrumbItem>
+				</BreadcrumbList>
+			</Breadcrumb>
+			<PageHeader.BreadcrumbActions>
+				<HeaderNav loggedIn />
+			</PageHeader.BreadcrumbActions>
+		</PageHeader.Breadcrumb>
+	);
+}
+
+export default async function SessionDetailPage({
+	params,
+}: {
+	params: Promise<{ slug: string }>;
+}) {
+	const { slug } = await params;
+	const h = await headers();
+	const session = await auth.api.getSession({ headers: h });
+	if (!session) {
+		redirect(signInUrl(h.get(PATHNAME_HEADER)));
+	}
+	const user = session.user;
+
+	// Session history (both surfaces) is a paid feature — check entitlement
+	// before doing any lookup so a downgraded user's old links fall back to
+	// the paywall without needing to know whether the slug is a thread or a
+	// summary, and without spending a query finding out.
+	const entitlements = await getEntitlements(user.id);
+	if (!entitlements.paid) {
+		return (
+			<div className="flex flex-col">
+				<PageHeader>
+					<Crumb title="Session" />
+					<PageHeader.Body>
+						<PageHeader.Main>
+							<PageHeader.Title>Session</PageHeader.Title>
+						</PageHeader.Main>
+					</PageHeader.Body>
+				</PageHeader>
+				<ChatPaywall />
+			</div>
+		);
+	}
+
+	// IDOR guard: scope every lookup to userId directly (both slug and the
+	// raw-id fallback for a pre-backfill legacy row) so a session that
+	// belongs to someone else — or doesn't exist — looks identical.
+	const thread = await prisma.chatThread.findFirst({
+		where: { userId: user.id, OR: [{ slug }, { id: slug }] },
+		include: { messages: { orderBy: { createdAt: "asc" } } },
+	});
+
+	if (thread) {
+		const initialMessages: UIMessage[] = thread.messages.map((m) => ({
+			id: m.id,
+			role: m.role as UIMessage["role"],
+			parts: m.parts as UIMessage["parts"],
+		}));
+
+		return (
+			<div className="flex flex-col">
+				<PageHeader>
+					<Crumb title={thread.title ?? "Untitled conversation"} />
+					<PageHeader.Body>
+						<PageHeader.Main>
+							<PageHeader.Title>{thread.title ?? "Untitled conversation"}</PageHeader.Title>
+						</PageHeader.Main>
+					</PageHeader.Body>
+				</PageHeader>
+
+				<div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4">
+					<ChatClient threadId={thread.id} initialMessages={initialMessages} />
+				</div>
+			</div>
+		);
+	}
+
+	const summary = await prisma.conversationSummary.findFirst({
+		where: { userId: user.id, OR: [{ slug }, { id: slug }] },
+	});
+
+	if (!summary) {
+		notFound();
+	}
+
+	return (
+		<div className="flex flex-col">
+			<PageHeader>
+				<Crumb title={summary.title} />
+				<PageHeader.Body>
+					<PageHeader.Main>
+						<PageHeader.Eyebrow>{relativeTime(summary.createdAt)}</PageHeader.Eyebrow>
+						<PageHeader.Title>{summary.title}</PageHeader.Title>
+					</PageHeader.Main>
+				</PageHeader.Body>
+			</PageHeader>
+
+			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
+				<section className="flex flex-col gap-4">
+					<p className="text-lg leading-relaxed text-muted-foreground text-balance">
+						{summary.summary}
+					</p>
+				</section>
+			</div>
+		</div>
+	);
+}

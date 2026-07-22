@@ -11,10 +11,10 @@ const CHAT_FEATURES = [
 ];
 
 /**
- * Shown in place of the chat UI for free/anonymous users on every
- * /dashboard/chat* route. Chat is a paid-tier feature (see
+ * Shown in place of the chat UI for free/anonymous users on a specific
+ * /you/sessions/{slug} thread. Chat is a paid-tier feature (see
  * @/lib/pricing PAID_FEATURES), so this mirrors the upsell framing used on
- * /dashboard/billing rather than redirecting away.
+ * /you/billing rather than redirecting away.
  */
 export function ChatPaywall() {
 	return (
@@ -25,7 +25,7 @@ export function ChatPaywall() {
 			<div className="flex flex-col gap-2">
 				<h2 className="text-2xl font-semibold">Chat is part of {PAID_PLAN_NAME}</h2>
 				<p className="text-lg text-muted-foreground text-balance">
-					Talk things through right here in the dashboard &mdash; it remembers your
+					Talk things through right here &mdash; it remembers your
 					sessions, techniques, and check-ins, and can log a mood rating or save a
 					summary as you go. Included with {PAID_PLAN_NAME} for ${PAID_PLAN_PRICE_USD}
 					/month.

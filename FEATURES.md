@@ -14,7 +14,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Memory recall (`recall_conversation_summaries`) | — upgrade note | ✔ |
 | Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
 | Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
-| Web dashboard (history, mood, technique usage) | Locked (upgrade prompt) | ✔ |
+| Chat-first home & session history (`/you`, mood, technique usage) | Locked (upgrade prompt) | ✔ |
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
@@ -23,16 +23,20 @@ does, how it works under the hood, and how the free and paid tiers differ.
 
 The dividing line: the **Free plan is one-shot help** — the user only gets
 technique lookups (via Claude or the web). Everything that accumulates —
-memory recall, mood/session viewing, analysis, the dashboard, AI insights,
-chat, reports — is Deep Analytics, and a free user hits an upgrade trigger
-when they try to *access* it. **But the write tools are never gated**: a
-free user's `save_conversation_summary` and `checkins_save` calls still
-record silently in the background, so their history is complete the moment
-they upgrade — they just can't see or benefit from it before then.
+memory recall, mood/session viewing, analysis, insights, chat, reports — is
+Deep Analytics, and a free user hits an upgrade trigger when they try to
+*access* it. Since chat is the main reason to log in, a free/anonymous user
+still lands on `/you` after signing in — they just get a personalized
+teaser (using their own real, already-recorded activity counts) with chat
+locked, rather than the live chat interface. **But the write tools are
+never gated**: a free user's `save_conversation_summary` and
+`checkins_save` calls still record silently in the background, so their
+history is complete the moment they upgrade — they just can't see or
+benefit from it before then.
 
 **Single source of truth:** which tier each capability sits in is
 `FEATURE_TIER` in `packages/billing/src/features.ts`. Flip a value there and
-every gate follows — the MCP read tools (`canAccessFeature`), the dashboard
+every gate follows — the MCP read tools (`canAccessFeature`), the `/you`
 routes, and the `/pricing` columns (derived via `@repo/billing/features`).
 Making memory recall free again, for example, is a one-line change.
 
@@ -76,9 +80,10 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 - **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
   `/admin`.
-- **Dashboard** (`/dashboard`, `/dashboard/sessions`) — **Deep Analytics.**
-  Free users see a plain upgrade prompt — their data is recorded silently in
-  the background but stays hidden until they upgrade.
+- **Chat-first home** (`/you`, `/you/sessions`) — **Deep Analytics.**
+  Free users see a personalized teaser (their own real activity counts) with
+  chat locked — their data is recorded silently in the background but stays
+  hidden until they upgrade.
 - **Anonymous → real accounts** — guests get a working account immediately;
   on sign-up all their data (check-ins, summaries, usage, chat threads, …)
   is reassigned to the real account. (This work fixed a bug where anonymous
@@ -88,7 +93,7 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 ## Paid tier: Deep Analytics
 
-### 1. AI insights (`/dashboard/insights` + the `insights_deep` MCP tool)
+### 1. AI insights (`/you/insights` + the `insights_deep` MCP tool)
 
 Three insight families, computed by a cheap fast-tier model (Haiku-class)
 over your **redacted** data and cached per user:
@@ -130,7 +135,7 @@ entirely.
 connected assistant. Free users get a friendly explanation + `/pricing` link
 (which doubles as in-conversation discovery).
 
-### 2. In-app AI chat (`/dashboard/chat`)
+### 2. In-app AI chat (`/you`, the chat-first home)
 
 A full chat interface for subscribers who don't use Claude — powered by the
 Vercel AI SDK + AI Gateway (Sonnet-class model).
@@ -167,7 +172,7 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   invented claims and diagnosis. Structure: subject, greeting, 3–5 sections
   (each optionally linking a `/learn` article), encouragement.
 - **Cadence**: weekly (previous ISO week) by default; monthly (previous
-  calendar month) or off in `/dashboard/settings`. Free users can set the
+  calendar month) or off in `/you/settings`. Free users can set the
   preference; it becomes active when they subscribe.
 - **Delivery**: React Email template via Resend, with the non-clinical
   disclaimer, a settings link, and a one-click unsubscribe link (HMAC-signed,
@@ -213,7 +218,7 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   a token sum over the current period) — no Stripe API call ever sits on a
   request path.
 - **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
-  must upgrade to a real account first); `/dashboard/billing` shows status,
+  must upgrade to a real account first); `/you/billing` shows status,
   renewal, a usage bar (used/included) with a per-feature breakdown, the
   overage toggle, and the Stripe customer portal for cancel/payment changes.
 - **Webhooks** keep the local `Subscription` row in sync (idempotent via a

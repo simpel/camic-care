@@ -198,7 +198,7 @@ export function ChatClient({
 					{errorInfo.kind === "token_limit" && (
 						<p>
 							You&rsquo;ve used this month&rsquo;s included tokens.{" "}
-							<Link href="/dashboard/billing" className="underline hover:no-underline">
+							<Link href="/you/billing" className="underline hover:no-underline">
 								See usage &amp; options
 							</Link>
 							.

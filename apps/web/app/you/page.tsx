@@ -18,7 +18,7 @@ import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
-import { ChatClient } from "../dashboard/chat/chat-client";
+import { ChatClient } from "./chat-client";
 import { YouTeaser } from "./you-teaser";
 
 export default async function YouPage() {

@@ -103,7 +103,7 @@ export function SignInForm() {
       // no-ops here, so this needs a real browser navigation.
       window.location.href = callbackURL;
     } else {
-      // Normal in-app destination (/dashboard, redirect param): a soft SPA
+      // Normal in-app destination (/you, redirect param): a soft SPA
       // navigation is smoother than a full page reload. refresh() re-runs the
       // server components so they pick up the just-created session.
       router.push(callbackURL);
