@@ -103,17 +103,41 @@ export default async function Home() {
 
 				<PageHeader.Body>
 					<PageHeader.Main>
-						<PageHeader.Title>A guide through therapy, right inside Claude</PageHeader.Title>
+						<PageHeader.Title>Therapy techniques, guided through real conversation</PageHeader.Title>
 						<PageHeader.Description>
-							A library of evidence-based techniques from CBT, ACT, DBT and
-							beyond &mdash; each one guides a real conversation, not just a
-							worksheet.
+							Evidence-based methods from CBT, ACT, DBT and beyond &mdash;
+							each one adapts to what you&apos;re actually working through.
 						</PageHeader.Description>
-						<p className="text-sm font-medium text-accent-foreground/80">
-							Copy the link below into Claude (Settings &rarr; Connectors),
-							then just tell Claude what&apos;s going on. Free, forever.
-						</p>
-						<McpUrlCopy url={mcpUrl} />
+
+						<div className="grid grid-cols-1 gap-6 pt-2 sm:grid-cols-2">
+							<div className="flex flex-col gap-3">
+								<h2 className="text-sm font-semibold text-accent-foreground">
+									Start free in Claude
+								</h2>
+								<p className="text-sm text-accent-foreground/80">
+									Copy the link into Claude (Settings &rarr; Connectors), then
+									just tell Claude what&apos;s going on. Free, forever.
+								</p>
+								<McpUrlCopy url={mcpUrl} />
+							</div>
+
+							<div className="flex flex-col gap-3">
+								<h2 className="text-sm font-semibold text-accent-foreground">
+									Or get the full app
+								</h2>
+								<p className="text-sm text-accent-foreground/80">
+									Memory, mood tracking, AI insights, in-app chat and progress
+									reports &mdash; no Claude needed. ${PAID_PLAN_PRICE_USD}/month.
+								</p>
+								<Button
+									render={<Link href="/pricing" />}
+									nativeButton={false}
+									className="self-start"
+								>
+									See plans
+								</Button>
+							</div>
+						</div>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
