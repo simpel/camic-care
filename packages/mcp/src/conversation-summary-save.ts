@@ -30,5 +30,5 @@ export async function saveConversationSummary({
 
   const saved = await saveConversationSummaryQuery(userId, { title, summary });
 
-  return { ...saved, url: sessionUrl(saved.id) };
+  return { ...saved, url: sessionUrl(saved.id, saved.slug) };
 }

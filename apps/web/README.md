@@ -1,8 +1,8 @@
 # web
 
 The Next.js 16 App Router app for the therapy monorepo: public pages
-(`/`, `/pricing`, `/techniques`, `/learn`), the authed dashboard
-(`/dashboard`, `/dashboard/{sessions,insights,chat,billing,settings}`),
+(`/`, `/pricing`, `/techniques`, `/learn`), the authed chat-first home
+(`/you`, `/you/{sessions,insights,billing,settings}`),
 the admin area, and all API routes (MCP at `/api/mcp`, Stripe, chat, cron,
 unsubscribe).
 

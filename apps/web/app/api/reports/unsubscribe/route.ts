@@ -40,7 +40,7 @@ function htmlResponse(body: string, status: number): NextResponse {
  */
 export async function GET(request: Request) {
   const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const settingsUrl = `${appBase}/dashboard/settings`;
+  const settingsUrl = `${appBase}/you/settings`;
 
   const url = new URL(request.url);
   const userId = url.searchParams.get("u");

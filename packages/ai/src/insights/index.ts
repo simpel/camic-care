@@ -30,4 +30,9 @@ export {
   type Goal,
   type PatternsInsight,
 } from "./types";
-export { getInsight, type GetInsightResult, type InsightPayloadFor } from "./get-insight";
+export {
+  getInsight,
+  getCachedInsight,
+  type GetInsightResult,
+  type InsightPayloadFor,
+} from "./get-insight";

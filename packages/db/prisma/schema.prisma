@@ -231,6 +231,10 @@ model ConversationSummary {
   /// conversation is represented once, never duplicated.
   threadId  String?     @unique
   thread    ChatThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
+  /// a suffix from this row's own id. Set at creation time (title is always
+  /// known then), so effectively never null in practice.
+  slug      String?  @unique
   createdAt DateTime @default(now())
 
   @@index([userId])
@@ -385,6 +389,10 @@ model ChatThread {
   userId    String
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String?
+  /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
+  /// a suffix from this row's own id. Null until the thread has a first
+  /// message (same lifecycle as `title`) — set together with it.
+  slug      String?       @unique
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   messages  ChatMessage[]

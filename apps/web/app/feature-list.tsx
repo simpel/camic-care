@@ -5,7 +5,7 @@ import { learnLinksFor, type PricingFeature } from "@/lib/pricing";
 
 /**
  * Checkmark feature list used by both /pricing (Free vs Deep Analytics
- * comparison), the startpage plan teaser, and the /dashboard/billing upsell
+ * comparison), the startpage plan teaser, and the /you/billing upsell
  * card, so they all stay in sync off the same source data (lib/pricing.ts).
  * Rows that name a `learnSlugs` feature turn the feature label itself into a
  * link to the matching /learn article, instead of appending "Learn more".

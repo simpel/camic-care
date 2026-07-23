@@ -30,7 +30,7 @@ export function DevUserSwitcher() {
       });
       if (res.ok) {
         setOpen(false);
-        router.push("/dashboard");
+        router.push("/you");
         router.refresh();
       }
     });

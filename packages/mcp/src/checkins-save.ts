@@ -5,7 +5,7 @@ import {
   type SaveMoodCheckinInput,
 } from "@repo/db/queries";
 import { requestContext } from "./request-context";
-import { dashboardUrl } from "./site-url";
+import { insightsUrl } from "./site-url";
 
 export { MAX_MOOD_RATING, MIN_MOOD_RATING };
 export type { SaveMoodCheckinInput };
@@ -33,5 +33,5 @@ export async function saveMoodCheckin({
 
   const saved = await saveMoodCheckinQuery(userId, { rating, note });
 
-  return { ...saved, url: dashboardUrl() };
+  return { ...saved, url: insightsUrl() };
 }

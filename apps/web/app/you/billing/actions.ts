@@ -32,6 +32,6 @@ export async function setOverageOptIn(optIn: boolean): Promise<SetOverageOptInRe
 		data: { overageOptIn: optIn },
 	});
 
-	revalidatePath("/dashboard/billing");
+	revalidatePath("/you/billing");
 	return { ok: true };
 }

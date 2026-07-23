@@ -29,12 +29,12 @@ export function SignInForm() {
   //      a normal sign-in into the authorize endpoint.
   //   2. A `redirect` param — set by an authed page that bounced an
   //      unauthenticated visitor here; return them to where they were going.
-  //   3. Otherwise the dashboard.
+  //   3. Otherwise /you, the chat-first home.
   const isOAuthFlow =
     searchParams.has("client_id") && searchParams.get("response_type") === "code";
   const callbackURL = isOAuthFlow
     ? `/api/auth/mcp/authorize?${searchParams.toString()}`
-    : (safeRedirectPath(searchParams.get("redirect")) ?? "/dashboard");
+    : (safeRedirectPath(searchParams.get("redirect")) ?? "/you");
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
@@ -103,7 +103,7 @@ export function SignInForm() {
       // no-ops here, so this needs a real browser navigation.
       window.location.href = callbackURL;
     } else {
-      // Normal in-app destination (/dashboard, redirect param): a soft SPA
+      // Normal in-app destination (/you, redirect param): a soft SPA
       // navigation is smoother than a full page reload. refresh() re-runs the
       // server components so they pick up the just-created session.
       router.push(callbackURL);

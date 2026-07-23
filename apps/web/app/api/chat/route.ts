@@ -4,7 +4,7 @@ import { convertToModelMessages, stepCountIs, type UIMessage } from "ai";
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
-import { Prisma, prisma } from "@repo/db";
+import { Prisma, buildSessionSlug, prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
 
 export const maxDuration = 120;
@@ -134,17 +134,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
-  const activeThread =
+  let activeThread =
     thread ?? (await prisma.chatThread.create({ data: { userId, title: null } }));
 
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
+
+  // Set title + slug as soon as a brand-new thread has its first message,
+  // rather than waiting for onFinish — this lets the client learn the
+  // permalink slug (via messageMetadata below) without waiting for the
+  // model's response to finish streaming.
+  if (!thread && lastUserMessage) {
+    const title = titleFrom(textFromParts(lastUserMessage)) || null;
+    if (title) {
+      activeThread = await prisma.chatThread.update({
+        where: { id: activeThread.id },
+        data: { title, slug: buildSessionSlug(title, activeThread.id) },
+      });
+    }
+  }
 
   const result = await runStreamText({
     userId,
     feature: "chat",
     system: CHAT_SYSTEM_PROMPT,
     messages: await convertToModelMessages(messages),
-    tools: buildChatTools(userId, activeThread.id),
+    tools: buildChatTools(userId, activeThread.id, activeThread.slug),
     stopWhen: stepCountIs(8),
     defer: (task) => after(task),
     onFinish: async (event) => {
@@ -175,12 +189,7 @@ export async function POST(req: Request) {
             }),
             prisma.chatThread.update({
               where: { id: activeThread.id },
-              data: {
-                updatedAt: new Date(),
-                ...(activeThread.title === null && lastUserMessage
-                  ? { title: titleFrom(textFromParts(lastUserMessage)) || null }
-                  : {}),
-              },
+              data: { updatedAt: new Date() },
             }),
           ]);
         } catch (err) {
@@ -197,6 +206,6 @@ export async function POST(req: Request) {
   // `messageMetadata`), which useChat does expose.
   return result.toUIMessageStreamResponse({
     headers: { "x-thread-id": activeThread.id },
-    messageMetadata: () => ({ threadId: activeThread.id }),
+    messageMetadata: () => ({ threadId: activeThread.id, slug: activeThread.slug }),
   });
 }

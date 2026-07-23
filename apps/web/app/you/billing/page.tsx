@@ -119,7 +119,7 @@ export default async function BillingPage({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Therapy</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -134,10 +134,10 @@ export default async function BillingPage({
 							<BreadcrumbSeparator className="text-accent-foreground/50" />
 							<BreadcrumbItem>
 								<BreadcrumbLink
-									render={<Link href="/dashboard" />}
+									render={<Link href="/you" />}
 									className="text-accent-foreground/70 hover:text-accent-foreground"
 								>
-									Dashboard
+									You
 								</BreadcrumbLink>
 							</BreadcrumbItem>
 							<BreadcrumbSeparator className="text-accent-foreground/50" />

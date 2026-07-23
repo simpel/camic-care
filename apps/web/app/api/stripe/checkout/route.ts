@@ -64,7 +64,7 @@ export async function POST() {
       // Metered prices can't carry a quantity — usage is reported separately.
       { price: getMeteredPriceId() },
     ],
-    success_url: `${base}/dashboard/billing?checkout=success`,
+    success_url: `${base}/you/billing?checkout=success`,
     cancel_url: `${base}/pricing`,
     subscription_data: {
       metadata: { userId: session.user.id },

@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }
   if (session.user.role !== "admin") {
-    redirect("/dashboard");
+    redirect("/you");
   }
 
   const user = {

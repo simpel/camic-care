@@ -14,9 +14,9 @@ export default async function SignInPage({
 
   if (session) {
     // Already signed in — honor a redirect target (e.g. followed a stale
-    // sign-in link) instead of always landing on the dashboard.
+    // sign-in link) instead of always landing on /you.
     const { redirect: redirectParam } = await searchParams;
-    redirect(safeRedirectPath(redirectParam) ?? "/dashboard");
+    redirect(safeRedirectPath(redirectParam) ?? "/you");
   }
 
   return (

@@ -49,7 +49,7 @@ export const config = {
   matcher: [
     "/api/auth/mcp/:path*",
     "/api/:transport",
-    "/dashboard/:path*",
+    "/you/:path*",
     "/admin/:path*",
     "/techniques/:path*",
   ],

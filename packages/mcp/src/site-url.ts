@@ -4,45 +4,56 @@ function appUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL;
 }
 
-/** Absolute URL for `path` on the web app, e.g. `/dashboard`. */
+/** Absolute URL for `path` on the web app, e.g. `/you`. */
 export function siteUrl(path: string): string {
   return `${appUrl()}${path}`;
 }
 
-/** Deep link to one saved session/conversation summary on the sessions page. */
-export function sessionUrl(id: string): string {
-  return siteUrl(`/dashboard/sessions#${id}`);
+/** Deep link to one saved session/conversation summary at /you/sessions.
+ * Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
+export function sessionUrl(id: string, slug?: string | null): string {
+  return siteUrl(`/you/sessions/${slug ?? id}`);
 }
 
-/** Deep link to one in-app chat thread. */
-export function threadUrl(threadId: string): string {
-  return siteUrl(`/dashboard/chat/${threadId}`);
+/** Deep link to one in-app chat thread at /you/sessions. */
+export function threadUrl(threadId: string, slug?: string | null): string {
+  return siteUrl(`/you/sessions/${slug ?? threadId}`);
 }
 
 /**
- * The canonical deep link for a session, whichever surface it came from:
- * an "app" summary lives behind its ChatThread (the live conversation the
- * dashboard also links to), a "claude" summary behind the sessions page.
- * Keeps one identity per conversation across every surface.
+ * The canonical deep link for a session, whichever surface it came from —
+ * both "app" (in-app chat thread) and "claude" (a saved summary) sessions
+ * resolve under the same unified /you/sessions/{slug} route. An "app"
+ * session's own `slug` describes the *summary* row, not the live thread —
+ * `threadSlug` (the linked ChatThread's own slug) is what the link actually
+ * needs there.
  */
-export function sessionUrlFor(session: { id: string; threadId: string | null }): string {
-  return session.threadId ? threadUrl(session.threadId) : sessionUrl(session.id);
+export function sessionUrlFor(session: {
+  id: string;
+  slug?: string | null;
+  threadId: string | null;
+  threadSlug?: string | null;
+}): string {
+  return session.threadId
+    ? threadUrl(session.threadId, session.threadSlug)
+    : sessionUrl(session.id, session.slug);
 }
 
 /** The full list of the user's saved sessions. */
 export function sessionsListUrl(): string {
-  return siteUrl("/dashboard/sessions");
+  return siteUrl("/you/sessions");
 }
 
-/** The user's dashboard — recent sessions, mood chart, technique usage. */
-export function dashboardUrl(): string {
-  return siteUrl("/dashboard");
+/** The user's chat-first home. */
+export function youUrl(): string {
+  return siteUrl("/you");
 }
 
-/** The paid-tier deep insights dashboard — themes/trajectory, technique
- * effectiveness, and mood patterns/triggers/goals, with charts. */
+/** The paid-tier deep insights page — themes/trajectory, technique
+ * effectiveness, mood patterns/triggers/goals, and technique usage, with
+ * charts. */
 export function insightsUrl(): string {
-  return siteUrl("/dashboard/insights");
+  return siteUrl("/you/insights");
 }
 
 /** The public pricing page, for upselling paid-only tools/features. */

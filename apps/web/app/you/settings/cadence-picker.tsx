@@ -21,7 +21,7 @@ const DESCRIPTIONS: Record<ReportCadence, string> = {
 /**
  * Three-option segmented control for ReportPreference.cadence — same
  * optimistic-update-with-rollback idiom as OverageToggle
- * (apps/web/app/dashboard/billing/overage-toggle.tsx), extended from two
+ * (apps/web/app/you/billing/overage-toggle.tsx), extended from two
  * buttons to three since cadence isn't binary.
  */
 export function CadencePicker({ initialCadence }: { initialCadence: ReportCadence }) {

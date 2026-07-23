@@ -1,7 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
+import { getOpeningInsightsLine } from "@repo/ai/chat";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -12,27 +14,31 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../header-nav";
+import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { ChatClient } from "../chat-client";
-import { ChatPaywall } from "../chat-paywall";
+import { greetingForHour } from "@/lib/greeting";
+import { ChatClient } from "./chat-client";
+import { YouTeaser } from "./you-teaser";
 
-export default async function NewChatPage() {
+export default async function YouPage() {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
 	if (!session) {
 		redirect(signInUrl(h.get(PATHNAME_HEADER)));
 	}
+	const user = session.user;
+	const firstName = (user.name || user.email).split(" ")[0] ?? user.email;
+	const greeting = greetingForHour(new Date().getHours());
 
-	const entitlements = await getEntitlements(session.user.id);
+	const entitlements = await getEntitlements(user.id);
 
 	return (
 		<div className="flex flex-col">
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Therapy</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -46,16 +52,7 @@ export default async function NewChatPage() {
 							</BreadcrumbItem>
 							<BreadcrumbSeparator className="text-accent-foreground/50" />
 							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/dashboard/chat" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Chat
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">New</BreadcrumbPage>
+								<BreadcrumbPage className="text-accent-foreground">You</BreadcrumbPage>
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
@@ -66,18 +63,32 @@ export default async function NewChatPage() {
 
 				<PageHeader.Body>
 					<PageHeader.Main>
-						<PageHeader.Title>New chat</PageHeader.Title>
+						<PageHeader.Eyebrow>{greeting}</PageHeader.Eyebrow>
+						<PageHeader.Title>Hi, {firstName}</PageHeader.Title>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
 
-			{!entitlements.paid ? (
-				<ChatPaywall />
+			{entitlements.paid ? (
+				<PaidChat userId={user.id} />
 			) : (
-				<div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4">
-					<ChatClient initialMessages={[]} />
-				</div>
+				<YouTeaser userId={user.id} />
 			)}
+		</div>
+	);
+}
+
+async function PaidChat({ userId }: { userId: string }) {
+	const insightsLine = await getOpeningInsightsLine(userId);
+	const openingMessage: UIMessage = {
+		id: "opening",
+		role: "assistant",
+		parts: [{ type: "text", text: insightsLine ?? "What's on your mind today?" }],
+	};
+
+	return (
+		<div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4">
+			<ChatClient initialMessages={[openingMessage]} />
 		</div>
 	);
 }

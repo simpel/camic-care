@@ -32,6 +32,6 @@ export async function setReportCadence(cadence: ReportCadence): Promise<SetRepor
 		update: { cadence },
 	});
 
-	revalidatePath("/dashboard/settings");
+	revalidatePath("/you/settings");
 	return { ok: true };
 }

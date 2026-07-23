@@ -13,3 +13,4 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export * from "../generated/prisma/client";
+export * from "./slug";

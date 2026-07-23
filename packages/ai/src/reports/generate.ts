@@ -7,8 +7,8 @@ import { runGenerateObject, type Defer } from "../run-llm";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Same 90-day window used by /dashboard/insights (apps/web/app/dashboard/
- * insights/page.tsx). Reports read the same cached Insight rows that page
+ * Same 90-day window used by /you/insights (apps/web/app/you/insights/
+ * page.tsx). Reports read the same cached Insight rows that page
  * reads rather than recomputing on a report-period-specific window, so a
  * dashboard view and a report generated the same week are grounded in the
  * same numbers, and a report generation doesn't force an extra LLM call

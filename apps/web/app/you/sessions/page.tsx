@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, Lock } from "lucide-react";
+import { Lock, MessageCircle } from "lucide-react";
 import { listUnifiedSessions, MAX_UNIFIED_SESSIONS } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import {
@@ -57,7 +57,7 @@ export default async function SessionsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Therapy</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -72,10 +72,10 @@ export default async function SessionsPage() {
 							<BreadcrumbSeparator className="text-accent-foreground/50" />
 							<BreadcrumbItem>
 								<BreadcrumbLink
-									render={<Link href="/dashboard" />}
+									render={<Link href="/you" />}
 									className="text-accent-foreground/70 hover:text-accent-foreground"
 								>
-									Dashboard
+									You
 								</BreadcrumbLink>
 							</BreadcrumbItem>
 							<BreadcrumbSeparator className="text-accent-foreground/50" />
@@ -108,44 +108,48 @@ export default async function SessionsPage() {
 							When you talk to Claude it can save a summary of the conversation,
 							and any chats you have in the app show up here too.
 						</p>
-						<Button render={<Link href="/dashboard" />} nativeButton={false}>
-							<LayoutDashboard /> Back to dashboard
+						<Button render={<Link href="/you" />} nativeButton={false}>
+							<MessageCircle /> Start a conversation
 						</Button>
 					</section>
 				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Session</TableHead>
-								<TableHead>Source</TableHead>
-								<TableHead className="text-right">Date</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{sessions.map((item) => (
-								<TableRow key={`${item.source}-${item.id}`}>
-									<TableCell className="whitespace-normal">
-										<Link
-											href={
-												item.source === "app"
-													? `/dashboard/chat/${item.id}`
-													: `/dashboard/sessions/${item.id}`
-											}
-											className="font-medium hover:underline"
-										>
-											{item.title}
-										</Link>
-									</TableCell>
-									<TableCell>
-										<SessionSourceBadge source={item.source} />
-									</TableCell>
-									<TableCell className="text-right text-muted-foreground">
-										{relativeTime(item.date)}
-									</TableCell>
+					<div className="flex flex-col gap-3">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Session</TableHead>
+									<TableHead>Source</TableHead>
+									<TableHead className="text-right">Date</TableHead>
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+							</TableHeader>
+							<TableBody>
+								{sessions.map((item) => (
+									<TableRow key={`${item.source}-${item.id}`}>
+										<TableCell className="whitespace-normal">
+											<Link
+												href={`/you/sessions/${item.slug ?? item.id}`}
+												className="font-medium hover:underline"
+											>
+												{item.title}
+											</Link>
+										</TableCell>
+										<TableCell>
+											<SessionSourceBadge source={item.source} />
+										</TableCell>
+										<TableCell className="text-right text-muted-foreground">
+											{relativeTime(item.date)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+						<Link
+							href="/you"
+							className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline"
+						>
+							Start a new conversation
+						</Link>
+					</div>
 				)}
 			</div>
 		</div>
@@ -160,7 +164,7 @@ function LockedSessions() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/dashboard"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Therapy</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -170,15 +174,6 @@ function LockedSessions() {
 									className="text-accent-foreground/70 hover:text-accent-foreground"
 								>
 									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/dashboard" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Dashboard
 								</BreadcrumbLink>
 							</BreadcrumbItem>
 							<BreadcrumbSeparator className="text-accent-foreground/50" />
