@@ -7,6 +7,7 @@ import {
   MAX_SUMMARY_LIMIT,
   MIN_MOOD_RATING,
   MAX_MOOD_RATING,
+  CHECKIN_TAGS,
   searchTechniques,
   getTechnique,
   listSessions,
@@ -195,9 +196,16 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           .max(500)
           .optional()
           .describe("Optional short note in the user's own words, if they gave one"),
+        tags: z
+          .enum(CHECKIN_TAGS)
+          .array()
+          .optional()
+          .describe(
+            "Optional 2-3 short tags for what may have contributed, if the user mentions them naturally — don't force a checklist",
+          ),
       }),
-      execute: async ({ rating, note }) => {
-        const saved = await saveMoodCheckin(userId, { rating, note });
+      execute: async ({ rating, note, tags }) => {
+        const saved = await saveMoodCheckin(userId, { rating, note, tags });
         return { ...saved, createdAt: saved.createdAt.toISOString(), url: insightsUrl() };
       },
     }),
