@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
 import { REPORT_CADENCES, type ReportCadence } from "./cadence";
+import { REMINDER_CADENCES, type CheckinReminderSetting } from "./reminder";
 
 export type SetReportCadenceResult = { ok: true } | { ok: false; error: string };
 
@@ -30,6 +31,37 @@ export async function setReportCadence(cadence: ReportCadence): Promise<SetRepor
 		where: { userId: session.user.id },
 		create: { userId: session.user.id, cadence },
 		update: { cadence },
+	});
+
+	revalidatePath("/you/settings");
+	return { ok: true };
+}
+
+export type SetCheckinReminderResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Upserts the signed-in user's CheckinReminderPreference (enabled + cadence).
+ * Like setReportCadence, it has *no* paid-plan check: a free user may set the
+ * preference, it just sits inert until they subscribe — the cron
+ * (apps/web/app/api/cron/checkin-reminders/route.ts) is the sole place that
+ * gates sends on an active/trialing/past_due subscription.
+ */
+export async function setCheckinReminderPreference(
+	setting: CheckinReminderSetting,
+): Promise<SetCheckinReminderResult> {
+	const session = await auth.api.getSession({ headers: await headers() });
+	if (!session) {
+		return { ok: false, error: "unauthorized" };
+	}
+
+	if (typeof setting.enabled !== "boolean" || !REMINDER_CADENCES.includes(setting.cadence)) {
+		return { ok: false, error: "invalid_setting" };
+	}
+
+	await prisma.checkinReminderPreference.upsert({
+		where: { userId: session.user.id },
+		create: { userId: session.user.id, enabled: setting.enabled, cadence: setting.cadence },
+		update: { enabled: setting.enabled, cadence: setting.cadence },
 	});
 
 	revalidatePath("/you/settings");
