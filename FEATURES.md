@@ -19,6 +19,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
+| Check-in reminders (email nudges) | — | ✔ daily or weekly (opt-in) |
 | Included LLM tokens | — | 2,000,000 / month |
 | Overage | — | Opt-in, $5 per additional 1M tokens |
 
@@ -198,7 +199,32 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
 - The same cron run sweeps any LLM-usage rows that weren't yet reported to
   the Stripe meter (reconciliation).
 
-### 4. Billing (Stripe)
+### 4. Check-in Streaks & Reminders
+
+A **streak** is a count of consecutive days with at least one mood check-in.
+The streak is computed passively and occasionally surfaced in the chat
+greeting at key milestones — 3, 7, 14, and 30+ consecutive days. It's
+reflection tooling, not a commitment device; no notifications or pressure,
+just a gentle acknowledgment when a habit is forming.
+
+A **check-in reminder** is a separate, opt-in email that nudges a subscriber
+who hasn't logged a mood check-in yet during the current period. It's
+**off by default** — a free user's preference is recorded silently; on the
+paid tier, they can enable it in `/you/settings` and choose a cadence
+(**daily** or **weekly**). Reminders are only sent to paid, opted-in users
+who haven't already checked in that period — if you've already checked in
+today, you won't see a reminder that day. It's a separate subscription from
+progress reports, so you can turn one on or off without affecting the other.
+
+- **Delivery**: React Email template via Resend (same non-clinical
+  disclaimer, settings link, one-click HMAC-signed unsubscribe without
+  login, and `List-Unsubscribe` header as progress reports).
+- **Scheduling**: a Vercel cron hits `/api/cron/checkin-reminders` **daily at
+  17:00 UTC**. One run drains a batch of due users within a time budget;
+  retries target the same claim row, making re-runs safe.
+- Every sent reminder is archived (`CheckinReminder` table).
+
+### 5. Billing (Stripe)
 
 - **Account connection** (keys, webhook registration) is owned by the
   Stripe native integration on Vercel, scoped per environment (sandbox on
@@ -236,7 +262,7 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   processed-event table; re-fetches the subscription rather than trusting
   event order).
 
-### 5. Support articles (`/learn`)
+### 6. Support articles (`/learn`)
 
 Six MDX articles — statically rendered, SEO-friendly, written to be honest
 marketing *and* user education. Each explains what an insight is, how it's
