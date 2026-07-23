@@ -1,10 +1,15 @@
 import { HeartHandshake } from "lucide-react";
+import { HOTLINE_INLINE } from "@repo/ai/safety";
 
 /**
  * Soft callout included at the bottom of every /learn article. These pages
  * describe insight features (theme extraction, mood trends, etc.) in
  * marketing-adjacent language, so it's important each one is explicit that
  * none of this is a clinical read on the reader.
+ *
+ * The crisis-line names/numbers come from the shared hotline table
+ * (@repo/ai/safety) so this stays in sync with the chat guardrail and never
+ * hardcodes a number that could drift.
  */
 export function Disclaimer() {
 	return (
@@ -18,8 +23,8 @@ export function Disclaimer() {
 				It&rsquo;s meant to help you notice patterns in your own words, not to
 				tell you what&rsquo;s wrong. If you&rsquo;re struggling, please
 				consider reaching out to a qualified mental health professional
-				&mdash; or, if you&rsquo;re in crisis, a local emergency service or
-				crisis line.
+				&mdash; or, if you&rsquo;re in crisis, a crisis line such as{" "}
+				{HOTLINE_INLINE}, or your local emergency services.
 			</p>
 		</div>
 	);
