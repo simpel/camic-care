@@ -26,6 +26,30 @@ function textFromParts(message: UIMessage): string {
 }
 
 /**
+ * The client resends its whole local message history on every turn. If a
+ * previous turn was interrupted mid-stream (a quick follow-up message, a
+ * page reload), that history can carry a live "reasoning" part with empty
+ * text but a real provider-specific encrypted payload — a shape
+ * convertToModelMessages' schema rejects (AI_InvalidPromptError), which
+ * crashes the request before any response ever streams back, leaving the
+ * client stuck showing a loading state forever. Reasoning isn't needed for
+ * cross-turn continuity here (buildAssistantParts below never persists it
+ * either), so any non-text/non-tool part is dropped before conversion
+ * rather than validated/repaired. A message left with zero parts (one that
+ * was only ever a reasoning stub) is dropped entirely.
+ */
+function sanitizeForModel(messages: UIMessage[]): UIMessage[] {
+  return messages
+    .map((message) => ({
+      ...message,
+      parts: message.parts.filter(
+        (part) => part.type === "text" || part.type === "dynamic-tool" || part.type.startsWith("tool-"),
+      ),
+    }))
+    .filter((message) => message.parts.length > 0);
+}
+
+/**
  * Builds a UIMessage-shaped parts array for the assistant's turn from
  * streamText's aggregated `content` (GenerateTextEndEvent['content']),
  * which interleaves text and tool-call/tool-result/tool-error entries
@@ -153,51 +177,65 @@ export async function POST(req: Request) {
     }
   }
 
-  const result = await runStreamText({
-    userId,
-    feature: "chat",
-    system: CHAT_SYSTEM_PROMPT,
-    messages: await convertToModelMessages(messages),
-    tools: buildChatTools(userId, activeThread.id, activeThread.slug),
-    stopWhen: stepCountIs(8),
-    defer: (task) => after(task),
-    onFinish: async (event) => {
-      const assistantParts = buildAssistantParts(
-        event.content as readonly { type: string; [key: string]: unknown }[],
-      );
+  let result: Awaited<ReturnType<typeof runStreamText>>;
+  try {
+    result = await runStreamText({
+      userId,
+      feature: "chat",
+      system: CHAT_SYSTEM_PROMPT,
+      messages: await convertToModelMessages(sanitizeForModel(messages)),
+      tools: buildChatTools(userId, activeThread.id, activeThread.slug),
+      stopWhen: stepCountIs(8),
+      defer: (task) => after(task),
+      onFinish: async (event) => {
+        const assistantParts = buildAssistantParts(
+          event.content as readonly { type: string; [key: string]: unknown }[],
+        );
 
-      after(async () => {
-        try {
-          await prisma.$transaction([
-            ...(lastUserMessage
-              ? [
-                  prisma.chatMessage.create({
-                    data: {
-                      threadId: activeThread.id,
-                      role: "user",
-                      parts: lastUserMessage.parts as unknown as Prisma.InputJsonValue,
-                    },
-                  }),
-                ]
-              : []),
-            prisma.chatMessage.create({
-              data: {
-                threadId: activeThread.id,
-                role: "assistant",
-                parts: assistantParts as unknown as Prisma.InputJsonValue,
-              },
-            }),
-            prisma.chatThread.update({
-              where: { id: activeThread.id },
-              data: { updatedAt: new Date() },
-            }),
-          ]);
-        } catch (err) {
-          console.error("[chat] failed to persist messages", err);
-        }
-      });
-    },
-  });
+        after(async () => {
+          try {
+            await prisma.$transaction([
+              ...(lastUserMessage
+                ? [
+                    prisma.chatMessage.create({
+                      data: {
+                        threadId: activeThread.id,
+                        role: "user",
+                        parts: lastUserMessage.parts as unknown as Prisma.InputJsonValue,
+                      },
+                    }),
+                  ]
+                : []),
+              prisma.chatMessage.create({
+                data: {
+                  threadId: activeThread.id,
+                  role: "assistant",
+                  parts: assistantParts as unknown as Prisma.InputJsonValue,
+                },
+              }),
+              prisma.chatThread.update({
+                where: { id: activeThread.id },
+                data: { updatedAt: new Date() },
+              }),
+            ]);
+          } catch (err) {
+            console.error("[chat] failed to persist messages", err);
+          }
+        });
+      },
+    });
+  } catch (err) {
+    // Anything that fails before the stream starts (e.g. a malformed
+    // history part) would otherwise crash the request with no response
+    // body the client can parse — useChat then never learns the call
+    // failed and sits in "submitted"/"streaming" forever. A plain-text
+    // body here deliberately isn't the `{ error: "..." }` JSON shape used
+    // above: it makes JSON.parse in the client's parseError throw, so it
+    // falls through to the generic error banner with this message instead
+    // of silently dropping the parsed-but-unrecognized error code.
+    console.error("[chat] failed to start model stream", err);
+    return new NextResponse("Something went wrong sending that message. Please try again.", { status: 500 });
+  }
 
   // `x-thread-id` is set for completeness/debugging, but the default
   // fetch-based transport (DefaultChatTransport) doesn't surface response
