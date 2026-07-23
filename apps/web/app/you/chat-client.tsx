@@ -274,7 +274,12 @@ function ChatMessageRow({
 	);
 
 	if (renderableParts.length === 0) {
-		return <MessageBubble isUser={isUser} text="…" />;
+		// An assistant message can exist in `messages` (status flips to
+		// "streaming") before its first text/tool part has arrived — show the
+		// same animated indicator as the pre-message gap instead of a static,
+		// dead-looking "…" bubble. (A user message always has text by the
+		// time it's sent, so this path is assistant-only in practice.)
+		return isUser ? <MessageBubble isUser={isUser} text="…" /> : <ThinkingIndicator />;
 	}
 
 	const groups: MessageGroup[] = [];
