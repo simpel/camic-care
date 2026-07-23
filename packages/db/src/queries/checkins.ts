@@ -34,6 +34,26 @@ export async function saveMoodCheckin(
   });
 }
 
+export const DEFAULT_RECENT_CHECKINS_LIMIT = 14;
+
+/**
+ * A user's most recent mood check-ins, newest first — the raw points behind
+ * the /you dashboard's check-in graph (and available as a "last check-in"
+ * lookup by taking index 0). Unlike `analyzeSessions`'s windowed average,
+ * this returns individual check-ins so the caller can plot them.
+ */
+export async function listRecentCheckins(
+  userId: string,
+  limit: number = DEFAULT_RECENT_CHECKINS_LIMIT,
+): Promise<SavedMoodCheckin[]> {
+  return prisma.moodCheckin.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: { id: true, rating: true, note: true, tags: true, createdAt: true },
+  });
+}
+
 export type CheckinStreak = {
   /** Consecutive days (ending today or yesterday) with at least one
    * check-in. 0 when the most recent check-in is older than yesterday, or

@@ -1,9 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
-import { getOpeningInsightsLines } from "@repo/ai/chat";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -18,7 +16,8 @@ import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
-import { ChatClient } from "./chat-client";
+import { DashboardGrid } from "./dashboard-grid";
+import { StatePanel } from "./state-panel";
 import { YouTeaser } from "./you-teaser";
 
 export default async function YouPage() {
@@ -70,31 +69,13 @@ export default async function YouPage() {
 			</PageHeader>
 
 			{entitlements.paid ? (
-				<PaidChat userId={user.id} />
+				<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+					<StatePanel userId={user.id} />
+					<DashboardGrid userId={user.id} />
+				</div>
 			) : (
 				<YouTeaser userId={user.id} />
 			)}
-		</div>
-	);
-}
-
-async function PaidChat({ userId }: { userId: string }) {
-	const insightsLines = await getOpeningInsightsLines(userId);
-	const openingMessage: UIMessage = {
-		id: "opening",
-		role: "assistant",
-		// One part per line — the chat UI already renders each message part as
-		// its own paragraph (see MessagePart in chat-client.tsx), so a couple of
-		// short lines read as short, separate beats rather than one paragraph.
-		parts:
-			insightsLines.length > 0
-				? insightsLines.map((text) => ({ type: "text" as const, text }))
-				: [{ type: "text", text: "What's on your mind today?" }],
-	};
-
-	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4">
-			<ChatClient initialMessages={[openingMessage]} />
 		</div>
 	);
 }

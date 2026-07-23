@@ -108,7 +108,7 @@ export default async function SessionsPage() {
 							When you talk to Claude it can save a summary of the conversation,
 							and any chats you have in the app show up here too.
 						</p>
-						<Button render={<Link href="/you" />} nativeButton={false}>
+						<Button render={<Link href="/you/session" />} nativeButton={false}>
 							<MessageCircle /> Start a conversation
 						</Button>
 					</section>
@@ -144,7 +144,7 @@ export default async function SessionsPage() {
 							</TableBody>
 						</Table>
 						<Link
-							href="/you"
+							href="/you/session"
 							className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline"
 						>
 							Start a new conversation

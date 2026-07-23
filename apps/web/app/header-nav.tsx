@@ -176,7 +176,7 @@ export async function HeaderNav({ loggedIn }: { loggedIn: boolean }) {
 												size="icon-lg"
 												className="rounded-full"
 												aria-label="New session"
-												render={<Link href="/you" />}
+												render={<Link href="/you/session" />}
 												nativeButton={false}
 											/>
 										}
