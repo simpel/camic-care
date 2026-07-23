@@ -38,9 +38,11 @@ export const metadata: Metadata = {
 };
 
 // Chat surfaces already have their own compose box docked at the bottom of
-// the page — showing the fixed CTA there too would float on top of it.
+// the page — showing the fixed CTA there too would float on top of it. /you
+// itself is now a dashboard (no compose box), so the floating CTA shows
+// there too, alongside its own inline "Start new session" nudge.
 function hidesStartSession(pathname: string | null): boolean {
-	return pathname === "/you" || (pathname?.startsWith("/you/sessions/") ?? false);
+	return pathname === "/you/session" || (pathname?.startsWith("/you/sessions/") ?? false);
 }
 
 export default async function RootLayout({

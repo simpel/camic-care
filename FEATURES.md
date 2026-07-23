@@ -15,7 +15,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
 | Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
 | Goal tracking (`goals_save`/`goals_list`) | ✔ recorded silently | ✔ |
-| Chat-first home & session history (`/you`, mood, technique usage) | Locked (upgrade prompt) | ✔ |
+| Dashboard home, chat & session history (`/you`, mood, technique usage) | Locked (upgrade prompt) | ✔ |
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
@@ -87,10 +87,13 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 - **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
   `/admin`.
-- **Chat-first home** (`/you`, `/you/sessions`) — **Deep Analytics.**
-  Free users see a personalized teaser (their own real activity counts) with
-  chat locked — their data is recorded silently in the background but stays
-  hidden until they upgrade.
+- **Dashboard home + chat** (`/you`, `/you/session`, `/you/sessions`) —
+  **Deep Analytics.** Paying users land on a `/you` dashboard (check-in
+  streak, latest mood, windowed trend, recent sessions, a check-in graph)
+  with a "Start new session" nudge into `/you/session`. Free users see a
+  personalized teaser on `/you` instead (their own real activity counts)
+  with chat locked — their data is recorded silently in the background but
+  stays hidden until they upgrade.
 - **Anonymous → real accounts** — guests get a working account immediately;
   on sign-up all their data (check-ins, summaries, usage, chat threads, …)
   is reassigned to the real account. (This work fixed a bug where anonymous
