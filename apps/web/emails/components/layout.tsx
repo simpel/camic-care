@@ -28,20 +28,37 @@ export const EMAIL_COLORS = {
 export type EmailLayoutProps = {
   /** Preview text shown in inbox lists before the email is opened. */
   previewText: string;
-  /** Absolute URL to /you/settings (report cadence preference). */
+  /** Absolute URL to /you/settings (email preferences). */
   settingsUrl: string;
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;
-  /** Absolute URL to the /learn/progress-reports explainer article. */
-  learnUrl: string;
+  /** Absolute URL to an explainer article (e.g. /learn/progress-reports).
+   * Omit to drop the "How this works" footer link — a reminder email has no
+   * dedicated article to point at. */
+  learnUrl?: string;
+  /** Footer link label for the settings link. Defaults to the report
+   * wording; a reminder email overrides it. */
+  settingsLabel?: string;
+  /** Footer disclaimer line. Defaults to the report recap disclaimer; other
+   * email types pass their own non-clinical footer copy. */
+  disclaimer?: React.ReactNode;
   children: React.ReactNode;
 };
+
+const DEFAULT_DISCLAIMER = (
+  <>
+    This is an automated recap of your own logged activity in the app. It isn&rsquo;t a
+    diagnosis, clinical advice, or a substitute for care from a qualified professional.
+  </>
+);
 
 export function EmailLayout({
   previewText,
   settingsUrl,
   unsubscribeUrl,
   learnUrl,
+  settingsLabel = "Report settings",
+  disclaimer = DEFAULT_DISCLAIMER,
   children,
 }: EmailLayoutProps) {
   return (
@@ -96,18 +113,20 @@ export function EmailLayout({
                 margin: "0 0 12px",
               }}
             >
-              This is an automated recap of your own logged activity in the app. It
-              isn&rsquo;t a diagnosis, clinical advice, or a substitute for care from a
-              qualified professional.
+              {disclaimer}
             </Text>
             <Text style={{ fontSize: 12, color: EMAIL_COLORS.mutedForeground, margin: 0 }}>
               <Link href={settingsUrl} style={{ color: EMAIL_COLORS.accent }}>
-                Report settings
+                {settingsLabel}
               </Link>
-              {" · "}
-              <Link href={learnUrl} style={{ color: EMAIL_COLORS.accent }}>
-                How this works
-              </Link>
+              {learnUrl && (
+                <>
+                  {" · "}
+                  <Link href={learnUrl} style={{ color: EMAIL_COLORS.accent }}>
+                    How this works
+                  </Link>
+                </>
+              )}
               {" · "}
               <Link href={unsubscribeUrl} style={{ color: EMAIL_COLORS.accent }}>
                 Unsubscribe
