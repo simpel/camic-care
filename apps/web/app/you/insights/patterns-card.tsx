@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Sparkles } from "lucide-react";
 import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import type { GetInsightResult, PatternsInsight, TimeOfDayBucket } from "@repo/ai/insights";
 import { INSIGHT_LEARN_SLUGS } from "@repo/ai/insights/kinds";
+import { getNormativeNotes } from "@repo/ai/insights/normative-notes";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
 import {
@@ -48,6 +49,7 @@ export function PatternsCard({ result }: PatternsCardProps) {
 
 	const weekdayRows = buildWeekdayRows(payload?.weekday ?? []);
 	const timeOfDayByBucket = new Map((payload?.timeOfDay ?? []).map((t) => [t.bucket, t]));
+	const normativeNotes = payload ? getNormativeNotes(payload) : [];
 
 	return (
 		<Card>
@@ -74,6 +76,16 @@ export function PatternsCard({ result }: PatternsCardProps) {
 								<p className="text-balance">{payload.earlyWarning.message}</p>
 							</div>
 						)}
+
+						{normativeNotes.map((note) => (
+							<div
+								key={note}
+								className="flex items-start gap-3 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground"
+							>
+								<Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+								<p className="text-balance">{note}</p>
+							</div>
+						))}
 
 						{hasWeekday && (
 							<div className="flex flex-col gap-2">
