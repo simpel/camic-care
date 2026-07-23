@@ -142,7 +142,11 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
       }),
       execute: async ({ limit }) => {
         const sessions = await listSessions(userId, limit);
-        return sessions.map((s) => ({ ...s, url: sessionUrlFor(s) }));
+        return sessions.map((s) => ({
+          ...s,
+          createdAt: s.createdAt.toISOString(),
+          url: sessionUrlFor(s),
+        }));
       },
     }),
 
@@ -159,7 +163,11 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
         if (result.status === "not_found") {
           return { error: `No session found for id "${id}".` };
         }
-        return { ...result.session, url: sessionUrlFor(result.session) };
+        return {
+          ...result.session,
+          createdAt: result.session.createdAt.toISOString(),
+          url: sessionUrlFor(result.session),
+        };
       },
     }),
 
@@ -190,7 +198,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
       }),
       execute: async ({ rating, note }) => {
         const saved = await saveMoodCheckin(userId, { rating, note });
-        return { ...saved, url: insightsUrl() };
+        return { ...saved, createdAt: saved.createdAt.toISOString(), url: insightsUrl() };
       },
     }),
 
@@ -215,7 +223,11 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
         // represented once (as its thread), never duplicated. The link
         // points back to the thread, the canonical page for this chat.
         const saved = await saveThreadSummary(userId, threadId, { title, summary });
-        return { ...saved, url: threadUrl(threadId, threadSlug) };
+        return {
+          ...saved,
+          createdAt: saved.createdAt.toISOString(),
+          url: threadUrl(threadId, threadSlug),
+        };
       },
     }),
 
@@ -241,7 +253,11 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
       }),
       execute: async ({ limit }) => {
         const summaries = await listConversationSummaries(userId, limit);
-        return summaries.map((s) => ({ ...s, url: sessionUrlFor(s) }));
+        return summaries.map((s) => ({
+          ...s,
+          createdAt: s.createdAt.toISOString(),
+          url: sessionUrlFor(s),
+        }));
       },
     }),
   };
