@@ -390,6 +390,15 @@ model Subscription {
   @@map("subscription")
 }
 
+model FreePaidTier {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@map("free_paid_tier")
+}
+
 model StripeWebhookEvent {
   id          String   @id
   type        String
