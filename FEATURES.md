@@ -117,6 +117,7 @@ over your **redacted** data and cached per user:
 
 **Patterns, triggers & goals** (`patterns`)
 - Weekday and time-of-day mood averages (computed in code, not by the LLM).
+- Per-tag mood correlations: check-ins can optionally carry structured tags (sleep, social, work stress, physical symptoms), and the insight shows your average mood for each tag.
 - An **early warning**: if your trailing 7-day mood average drops >0.5 vs.
   the prior 7 days (with ≥3 check-ins on each side), a supportive banner
   appears — deliberately phrased as "might be a good time to consider
