@@ -25,6 +25,7 @@ import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
 import { ReminderPicker } from "./reminder-picker";
 import { DEFAULT_CHECKIN_REMINDER_SETTING, type CheckinReminderSetting, type ReminderCadence } from "./reminder";
+import { WeeklyCheckinToggle } from "./weekly-checkin-toggle";
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -39,10 +40,11 @@ export default async function SettingsPage() {
 	const user = session.user;
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
-	const [entitlements, reportPreference, checkinReminderPreference] = await Promise.all([
+	const [entitlements, reportPreference, checkinReminderPreference, weeklyCheckinPreference] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.reportPreference.findUnique({ where: { userId: user.id } }),
 		prisma.checkinReminderPreference.findUnique({ where: { userId: user.id } }),
+		prisma.weeklyCheckinPreference.findUnique({ where: { userId: user.id } }),
 	]);
 
 	// ReportPreference defaults to "weekly" when no row exists yet — matches
@@ -163,6 +165,32 @@ export default async function SettingsPage() {
 						</CardHeader>
 						<CardContent>
 							<ReminderPicker initialSetting={reminderSetting} />
+						</CardContent>
+					</Card>
+				</section>
+
+				<section className="flex flex-col gap-4">
+					<h2 className="text-2xl font-semibold">Weekly check-in</h2>
+					{!entitlements.paid && (
+						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
+							<p className="text-balance">
+								The weekly check-in email is part of {PAID_PLAN_NAME} &mdash; pick a 1-10
+								mood score right from your inbox and land in a chat already primed with a
+								reaction to it. You can opt in now; it&rsquo;ll take effect once
+								you&rsquo;re subscribed.
+							</p>
+							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
+								See plans
+							</Button>
+						</div>
+					)}
+					<Card>
+						<CardHeader>
+							<CardDescription>Check-in email</CardDescription>
+							<CardTitle className="text-lg font-medium">A quick mood check-in by email</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<WeeklyCheckinToggle initialEnabled={weeklyCheckinPreference?.enabled ?? false} />
 						</CardContent>
 					</Card>
 				</section>

@@ -12,8 +12,8 @@ type EffectivenessCardProps = {
 };
 
 /** Deltas smaller than this (in mood-rating points) are shown as "steady"
- * rather than a directional up/down badge — noise on a 1-5 scale. */
-const STEADY_EPSILON = 0.15;
+ * rather than a directional up/down badge — noise on a 1-10 scale. */
+const STEADY_EPSILON = 0.3;
 
 function DeltaBadge({ delta }: { delta: number | null }) {
 	if (delta === null) {

@@ -33,14 +33,14 @@ export type EmailLayoutProps = {
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;
   /** Absolute URL to an explainer article (e.g. /learn/progress-reports).
-   * Omit to drop the "How this works" footer link — a reminder email has no
-   * dedicated article to point at. */
+   * Omit to drop the "How this works" footer link — not every email type
+   * has a dedicated article to point at. */
   learnUrl?: string;
   /** Footer link label for the settings link. Defaults to the report
-   * wording; a reminder email overrides it. */
+   * wording; other email types override it. */
   settingsLabel?: string;
-  /** Footer disclaimer line. Defaults to the report recap disclaimer; other
-   * email types pass their own non-clinical footer copy. */
+  /** Footer disclaimer line. Defaults to the report recap disclaimer;
+   * other email types pass their own non-clinical footer copy. */
   disclaimer?: React.ReactNode;
   children: React.ReactNode;
 };

@@ -41,6 +41,8 @@ model User {
 
   checkinReminderPreference CheckinReminderPreference?
   checkinReminders          CheckinReminder[]
+  weeklyCheckinPreference   WeeklyCheckinPreference?
+  weeklyCheckinPrompts      WeeklyCheckinPrompt[]
 
   isAnonymous Boolean? @default(false)
 
@@ -247,13 +249,14 @@ model ConversationSummary {
 }
 
 model MoodCheckin {
-  id        String       @id @default(cuid())
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rating    Int
-  note      String?      @db.Text
-  tags      CheckinTag[] @default([])
-  createdAt DateTime     @default(now())
+  id                  String               @id @default(cuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating              Int
+  note                String?              @db.Text
+  tags                CheckinTag[]         @default([])
+  createdAt           DateTime             @default(now())
+  weeklyCheckinPrompt WeeklyCheckinPrompt?
 
   @@index([userId])
   @@map("mood_checkin")
@@ -507,21 +510,62 @@ model CheckinReminder {
 }
 
 model ChatThread {
-  id        String               @id @default(cuid())
-  userId    String
-  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String?
+  id                  String               @id @default(cuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title               String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug      String?              @unique
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
-  messages  ChatMessage[]
-  summary   ConversationSummary?
+  slug                String?              @unique
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  messages            ChatMessage[]
+  summary             ConversationSummary?
+  weeklyCheckinPrompt WeeklyCheckinPrompt?
 
   @@index([userId, updatedAt])
   @@map("chat_thread")
+}
+
+/// Opt-in (default off) preference for the weekly check-in email — the
+/// interactive "pick a 1-10 mood score" email, distinct from the passive
+/// narrative NarrativeReport. See WeeklyCheckinPrompt for the per-send claim
+/// row and packages/ai/src/chat/checkin-reaction.ts for what a click leads to.
+model WeeklyCheckinPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("weekly_checkin_preference")
+}
+
+/// One weekly check-in email send, and — if the recipient clicks a score
+/// button — the outcome of that click. The row is created at send time as
+/// the cron's idempotency claim (unique on [userId, periodStart], same
+/// pattern as NarrativeReport); clickedAt/score/checkin/thread are filled
+/// in later, once, by the first click any of the email's 10 score buttons
+/// resolves to (see apps/web/app/api/checkin-prompts/click/route.ts).
+model WeeklyCheckinPrompt {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodStart DateTime
+  periodEnd   DateTime
+  sentAt      DateTime?
+  clickedAt   DateTime?
+  score       Int?
+  checkinId   String?      @unique
+  checkin     MoodCheckin? @relation(fields: [checkinId], references: [id], onDelete: SetNull)
+  threadId    String?      @unique
+  thread      ChatThread?  @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+
+  @@unique([userId, periodStart])
+  @@index([userId, createdAt])
+  @@map("weekly_checkin_prompt")
 }
 
 model ChatMessage {

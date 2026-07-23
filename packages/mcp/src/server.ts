@@ -206,10 +206,10 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Save a mood check-in",
         description:
-          "Record how the user is feeling right now as a single 1-5 rating (1 = " +
-          "very low/distressed, 3 = okay/neutral, 5 = very good), with an optional " +
+          "Record how the user is feeling right now as a single 1-10 rating (1 = " +
+          "very low/distressed, 5-6 = okay/neutral, 10 = very good), with an optional " +
           "short note in their words. Call this when you've asked something like " +
-          "'how are you feeling right now, 1 to 5?' and the user answers, or " +
+          "'how are you feeling right now, 1 to 10?' and the user answers, or " +
           "whenever they spontaneously report their current mood — even in a brief " +
           "exchange that won't get a full save_conversation_summary. This is a " +
           "lightweight outcome signal tracked over time (surfaced back via " +
@@ -229,7 +229,7 @@ export const mcpHandler = createMcpHandler(
             .min(MIN_MOOD_RATING)
             .max(MAX_MOOD_RATING)
             .describe(
-              "How the user feels right now, 1-5 (1 very low, 3 neutral, 5 very good)",
+              "How the user feels right now, 1-10 (1 very low, 5-6 neutral, 10 very good)",
             ),
           note: z
             .string()
@@ -457,7 +457,7 @@ export const mcpHandler = createMcpHandler(
           "overall?'. Note the school breakdown reflects which techniques were " +
           "used, not the content of saved summaries — there's no reliable way to " +
           "classify freeform summary text by school. Also reports the user's " +
-          "average mood check-in (1-5, from checkins_save) for the window versus " +
+          "average mood check-in (1-10, from checkins_save) for the window versus " +
           "the prior one, so you can see whether they're actually feeling better " +
           "over time, not just how much they've been using techniques. Includes a " +
           "`url` to the user's dashboard on the website, worth offering as a place " +
@@ -504,7 +504,7 @@ export const mcpHandler = createMcpHandler(
         description:
           "Returns the paid-tier AI insights engine's output for this user, three " +
           "parts: (1) recurring themes pulled from their saved session summaries, with a " +
-          "weekly emotional-trajectory tone score alongside their 1-5 mood check-in " +
+          "weekly emotional-trajectory tone score alongside their 1-10 mood check-in " +
           "average; (2) which techniques' usage correlates with a better mood in the 48 " +
           "hours after, with sample sizes and a lowConfidence flag when a technique's " +
           "sample is small — never presented as more certain than the data supports; and " +

@@ -67,3 +67,30 @@ export async function setCheckinReminderPreference(
 	revalidatePath("/you/settings");
 	return { ok: true };
 }
+
+export type SetWeeklyCheckinEmailEnabledResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Upserts WeeklyCheckinPreference.enabled for the signed-in user.
+ * Deliberately has no paid-plan check, same as setReportCadence: a free
+ * user can opt in ahead of time, the preference just sits inert until the
+ * checkin-prompts cron's paid-subscription filter starts including them
+ * (apps/web/app/api/cron/checkin-prompts/route.tsx).
+ */
+export async function setWeeklyCheckinEmailEnabled(
+	enabled: boolean,
+): Promise<SetWeeklyCheckinEmailEnabledResult> {
+	const session = await auth.api.getSession({ headers: await headers() });
+	if (!session) {
+		return { ok: false, error: "unauthorized" };
+	}
+
+	await prisma.weeklyCheckinPreference.upsert({
+		where: { userId: session.user.id },
+		create: { userId: session.user.id, enabled },
+		update: { enabled },
+	});
+
+	revalidatePath("/you/settings");
+	return { ok: true };
+}

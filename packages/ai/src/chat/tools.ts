@@ -186,10 +186,10 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
 
     checkins_save: tool({
       description:
-        "Record how the user is feeling right now as a single 1-5 rating (1 = " +
-        "very low/distressed, 3 = okay/neutral, 5 = very good), with an optional " +
+        "Record how the user is feeling right now as a single 1-10 rating (1 = " +
+        "very low/distressed, 5-6 = okay/neutral, 10 = very good), with an optional " +
         "short note in their words. Call this when you've asked something like " +
-        "'how are you feeling right now, 1 to 5?' and the user answers, or " +
+        "'how are you feeling right now, 1 to 10?' and the user answers, or " +
         "whenever they spontaneously report their current mood. This is a " +
         "lightweight outcome signal tracked over time, so prefer capturing it in " +
         "the moment over batching. Only save a rating the user actually gave — " +
@@ -202,7 +202,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           .int()
           .min(MIN_MOOD_RATING)
           .max(MAX_MOOD_RATING)
-          .describe("How the user feels right now, 1-5 (1 very low, 3 neutral, 5 very good)"),
+          .describe("How the user feels right now, 1-10 (1 very low, 5-6 neutral, 10 very good)"),
         note: z
           .string()
           .max(500)
@@ -340,7 +340,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
         "with 2-4 short option labels so the UI renders them as clickable buttons under " +
         "your reply — don't restate the question here, it's already in your reply text. " +
         "Only use this for genuinely distinct named choices, not open-ended or " +
-        "numeric-scale questions (e.g. a 1-5 mood rating). Call it at most once, as the " +
+        "numeric-scale questions (e.g. a 1-10 mood rating). Call it at most once, as the " +
         "last thing in your reply.",
       inputSchema: z.object({
         options: z
