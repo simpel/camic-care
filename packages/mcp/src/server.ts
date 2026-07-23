@@ -7,6 +7,8 @@ import {
   listConversationSummaries,
 } from "./conversation-summary-list";
 import { saveConversationSummary } from "./conversation-summary-save";
+import { saveGoal } from "./goals-save";
+import { MAX_GOALS_LIST_LIMIT, listGoals } from "./goals-list";
 import {
   DEFAULT_INSIGHTS_WINDOW_DAYS,
   MAX_INSIGHTS_WINDOW_DAYS,
@@ -255,6 +257,98 @@ export const mcpHandler = createMcpHandler(
         }
         return {
           content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_save",
+      {
+        title: "Save a goal",
+        description:
+          "Persist a goal the user is working toward so it can be tracked over " +
+          "time. Call this when the user states a goal in their own words (e.g. " +
+          "'I want to get back to running', 'I'm trying to be less reactive with " +
+          "my partner'), or reports movement on one they mentioned before — offer " +
+          "to save or update it, don't do it silently. Set `status` to how far " +
+          "along it is: 'mentioned' (just stated, no visible progress yet — the " +
+          "default), 'progressing' (some movement), or 'achieved' (they've reached " +
+          "it). Only save a goal the user actually stated — never invent one or " +
+          "infer it from tone. The saved result includes a `url` to the goals page " +
+          "on the website, worth mentioning so the user knows their goals are " +
+          "tracked there. This save always runs; reviewing the goals list later " +
+          "(goals_list) is the paid part.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        inputSchema: {
+          label: z
+            .string()
+            .min(1)
+            .describe("The goal in the user's own words, short (e.g. 'get back to running')"),
+          status: z
+            .enum(["mentioned", "progressing", "achieved"])
+            .optional()
+            .describe(
+              "How far along the goal is: 'mentioned' (default), 'progressing', or 'achieved'",
+            ),
+        },
+      },
+      withEventLogging("goals_save", async ({ label, status }) => {
+        const saved = await saveGoal({ label, status });
+        if (saved === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_list",
+      {
+        title: "List saved goals",
+        description:
+          "List this user's saved goals, most recent first — label, status " +
+          "('mentioned'/'progressing'/'achieved'), and when each was first and " +
+          "last mentioned. Call this when the user wants to review what they've " +
+          "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
+          "on my goals?'. Each entry includes a `url` to the goals page on the " +
+          "website — link to it when you refer back to them. Reviewing saved goals " +
+          "is a paid Deep Analytics feature: on the Free plan this returns a short " +
+          "upgrade note (pointing to /pricing) instead of a list.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_GOALS_LIST_LIMIT)
+            .optional()
+            .describe(
+              `Max number of goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`,
+            ),
+        },
+      },
+      withEventLogging("goals_list", async ({ limit }) => {
+        const result = await listGoals(limit);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.goals, null, 2) }],
         };
       }),
     );

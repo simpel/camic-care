@@ -36,6 +36,7 @@ model User {
   narrativeReports NarrativeReport[]
   reportPreference ReportPreference?
   chatThreads      ChatThread[]
+  goals            Goal[]
 
   isAnonymous Boolean? @default(false)
 
@@ -259,6 +260,41 @@ enum CheckinTag {
   social
   work_stress
   physical_symptoms
+}
+
+enum GoalStatus {
+  mentioned
+  progressing
+  achieved
+}
+
+/// How a goal came to be saved: "extracted" means the assistant offered to
+/// persist something surfaced from the conversation (the LLM-assisted path,
+/// the only path the tools currently use), "manual" means the user added it
+/// directly. Kept as a real enum so the source is a first-class, queryable
+/// value rather than a free-text guess.
+enum GoalSource {
+  extracted
+  manual
+}
+
+/// A goal the user is working toward, persisted from an explicit tool call
+/// (goals_save on either surface). Deliberately separate from the ephemeral
+/// goal extraction in the patterns insight (@repo/ai) — that stays a
+/// recomputed suggestion, this is the durable record the user chose to keep.
+model Goal {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label          String
+  status         GoalStatus
+  source         GoalSource
+  firstMentioned DateTime   @default(now())
+  lastMentioned  DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+
+  @@index([userId])
+  @@map("goal")
 }
 
 model TechniqueVariable {
