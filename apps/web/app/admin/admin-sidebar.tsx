@@ -1,14 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BarChart3,
-  BookOpen,
-  GraduationCap,
-  Tag,
-  Users,
-  Settings,
-} from "lucide-react";
+import { BarChart3, BookOpen, GraduationCap, Tag, Users } from "lucide-react";
 import {
   AppSidebar,
   type AppSidebarNavItem,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   ColumnDef,
   flexRender,
@@ -33,6 +34,15 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@repo/ui/shadcn/components/ui/alert-dialog";
 import { Loader2, Menu } from "lucide-react";
 
 const ROLES = ["user", "admin"] as const;
@@ -87,6 +97,7 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const columns: ColumnDef<User>[] = [
     {
@@ -169,6 +180,7 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
                 onClick={() =>
                   handleToggleFreePaidTier(
                     row.original.id,
+                    row.original.email,
                     row.original.freePaidTier,
                   )
                 }
@@ -188,7 +200,11 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
                   <DropdownMenuRadioGroup
                     value={row.original.role}
                     onValueChange={(value) =>
-                      handleChangeRole(row.original.id, value as Role)
+                      handleChangeRole(
+                        row.original.id,
+                        row.original.email,
+                        value as Role,
+                      )
                     }
                   >
                     {ROLES.map((role) => (
@@ -228,44 +244,79 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
     },
   });
 
-  const handleToggleFreePaidTier = async (
-    userId: string,
-    currentState: boolean,
-  ) => {
+  /**
+   * Shared runner for row actions: shows a per-user pending toast (keyed by
+   * userId so a second action on the same row replaces rather than stacks),
+   * resolves it to a success toast, and — since toasts are for pending/
+   * success only — routes failures to the error AlertDialog instead of a
+   * toast.
+   */
+  const runUserAction = async <T,>({
+    userId,
+    pendingMessage,
+    successMessage,
+    action,
+    onSuccess,
+  }: {
+    userId: string;
+    pendingMessage: string;
+    successMessage: string;
+    action: () => Promise<T>;
+    onSuccess: (result: T) => void;
+  }) => {
     setLoadingUserId(userId);
+    toast.loading(pendingMessage, { id: userId });
     try {
-      await toggleFreePaidTier(userId, !currentState);
-      setUsers((prevUsers) =>
-        prevUsers.map((user) =>
-          user.id === userId
-            ? { ...user, freePaidTier: !currentState }
-            : user,
-        ),
-      );
+      const result = await action();
+      onSuccess(result);
+      toast.success(successMessage, { id: userId });
     } catch (error) {
-      console.error("Failed to toggle free paid tier:", error);
-      alert(
-        error instanceof Error ? error.message : "Failed to update user",
+      toast.dismiss(userId);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to update user.",
       );
     } finally {
       setLoadingUserId(null);
     }
   };
 
-  const handleChangeRole = async (userId: string, role: Role) => {
-    setLoadingUserId(userId);
-    try {
-      await updateRole(userId, role);
-      setUsers((prevUsers) =>
-        prevUsers.map((user) => (user.id === userId ? { ...user, role } : user)),
-      );
-    } catch (error) {
-      console.error("Failed to update role:", error);
-      alert(error instanceof Error ? error.message : "Failed to update user");
-    } finally {
-      setLoadingUserId(null);
-    }
-  };
+  const handleToggleFreePaidTier = (
+    userId: string,
+    email: string,
+    currentState: boolean,
+  ) =>
+    runUserAction({
+      userId,
+      pendingMessage: currentState
+        ? `Revoking free paid access for ${email}…`
+        : `Granting free paid access for ${email}…`,
+      successMessage: currentState
+        ? `Free paid access revoked for ${email}`
+        : `Free paid access granted for ${email}`,
+      action: () => toggleFreePaidTier(userId, !currentState),
+      onSuccess: () =>
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId
+              ? { ...user, freePaidTier: !currentState }
+              : user,
+          ),
+        ),
+    });
+
+  const handleChangeRole = (userId: string, email: string, role: Role) =>
+    runUserAction({
+      userId,
+      pendingMessage: `Updating role to ${ROLE_LABELS[role]} for ${email}…`,
+      successMessage: `Role updated to ${ROLE_LABELS[role]} for ${email}`,
+      action: () => updateRole(userId, role),
+      onSuccess: () =>
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId ? { ...user, role } : user,
+          ),
+        ),
+    });
 
   return (
     <div className="rounded-md border">
@@ -298,6 +349,23 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
           ))}
         </TableBody>
       </Table>
+
+      <AlertDialog
+        open={errorMessage !== null}
+        onOpenChange={(open) => {
+          if (!open) setErrorMessage(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Couldn&apos;t update user</AlertDialogTitle>
+            <AlertDialogDescription>{errorMessage}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
