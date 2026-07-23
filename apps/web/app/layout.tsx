@@ -42,7 +42,8 @@ export const metadata: Metadata = {
 // itself is now a dashboard (no compose box), so the floating CTA shows
 // there too, alongside its own inline "Start new session" nudge.
 function hidesStartSession(pathname: string | null): boolean {
-	return pathname === "/you/session" || (pathname?.startsWith("/you/sessions/") ?? false);
+	const path = pathname?.split("?")[0] ?? "";
+	return path === "/you/session" || path.startsWith("/you/sessions/");
 }
 
 export default async function RootLayout({
