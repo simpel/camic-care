@@ -60,15 +60,6 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
 
-  const handleToggleFreePaidTierClick = async (
-    e: React.MouseEvent,
-    userId: string,
-    currentState: boolean,
-  ) => {
-    e.stopPropagation();
-    await handleToggleFreePaidTier(userId, currentState);
-  };
-
   const columns: ColumnDef<User>[] = [
     {
       accessorKey: "name",
@@ -130,24 +121,25 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
       cell: ({ row }) => (
         <div className="flex justify-end">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={loadingUserId === row.original.id}
-              >
-                {loadingUserId === row.original.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Menu className="h-4 w-4" />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={loadingUserId === row.original.id}
+                >
+                  {loadingUserId === row.original.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Menu className="h-4 w-4" />
+                  )}
+                </Button>
+              }
+            />
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                onClick={(e) =>
-                  handleToggleFreePaidTierClick(
-                    e as unknown as React.MouseEvent,
+                onClick={() =>
+                  handleToggleFreePaidTier(
                     row.original.id,
                     row.original.freePaidTier,
                   )

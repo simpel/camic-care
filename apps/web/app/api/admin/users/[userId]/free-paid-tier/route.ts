@@ -11,12 +11,12 @@ async function requireAdmin() {
 
 export async function POST(
   req: Request,
-  { params }: { params: { userId: string } },
+  { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
     await requireAdmin();
 
-    const userId = params.userId;
+    const { userId } = await params;
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -51,12 +51,12 @@ export async function POST(
 
 export async function DELETE(
   req: Request,
-  { params }: { params: { userId: string } },
+  { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
     await requireAdmin();
 
-    const userId = params.userId;
+    const { userId } = await params;
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
