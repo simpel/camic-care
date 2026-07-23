@@ -2,13 +2,19 @@
 
 import { Line, LineChart, YAxis } from "recharts";
 import type { DotProps } from "recharts";
-import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/queries";
 import { ChartContainer, type ChartConfig } from "@repo/ui/shadcn/components/ui/chart";
 import {
 	HoverCard,
 	HoverCardContent,
 	HoverCardTrigger,
 } from "@repo/ui/shadcn/components/ui/hover-card";
+
+// Mirrors MIN_MOOD_RATING/MAX_MOOD_RATING in @repo/db/queries — not imported
+// directly, since that package pulls in the Prisma/pg client (Node-only
+// modules like `fs`/`net`/`tls`) which can't bundle into this client
+// component's browser chunk.
+const MIN_MOOD_RATING = 1;
+const MAX_MOOD_RATING = 10;
 
 const chartConfig = {
 	rating: {
