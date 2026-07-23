@@ -114,6 +114,7 @@ over your **redacted** data and cached per user:
   misleadingly precise number.
 - The LLM only phrases the computed numbers into 2–3 grounded
   recommendations; it never sees your summary text for this insight.
+- Your top-performing technique is also proactively surfaced in the chat greeting and at the lead of your weekly or monthly progress report, grounded only in these same computed statistics.
 
 **Patterns, triggers & goals** (`patterns`)
 - Weekday and time-of-day mood averages (computed in code, not by the LLM).
@@ -145,6 +146,9 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   and read techniques, list/read your sessions, save summaries, recall past
   conversations, and save mood check-ins (same consent language — it never
   invents a rating).
+- The chat greeting may reference your most recent saved session ("last time
+  we talked about X") when that session was within the past week, adding
+  continuity without requiring you to scroll back.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
 - Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
