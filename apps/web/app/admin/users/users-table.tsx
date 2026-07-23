@@ -28,7 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { Loader2, Menu } from "lucide-react";
 
 interface User {
   id: string;
@@ -134,13 +134,12 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 w-8 p-0"
                 disabled={loadingUserId === row.original.id}
               >
                 {loadingUserId === row.original.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <MoreHorizontal className="h-4 w-4" />
+                  <Menu className="h-4 w-4" />
                 )}
               </Button>
             </DropdownMenuTrigger>
