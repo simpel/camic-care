@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { Menu } from "lucide-react";
+import { Menu, MessageCircle } from "lucide-react";
 import { getEntitlements } from "@repo/billing";
 import { listUnifiedSessions, type UnifiedSessionListItem } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -188,7 +188,12 @@ export async function HeaderNav({ loggedIn }: { loggedIn: boolean }) {
 									</div>
 								</div>
 
-								<div className="mt-auto flex items-center border-t border-border p-3">
+								<div className="mt-auto flex flex-col gap-3 border-t border-border p-3">
+									<SheetClose render={<Link href="/you/session" />}>
+										<Button className="w-full">
+											<MessageCircle /> Start new session
+										</Button>
+									</SheetClose>
 									<AccountMenu name={account.name} email={account.email} image={account.image} />
 								</div>
 							</>
