@@ -8,6 +8,7 @@
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",
     "./chat": "./src/chat/index.ts",
+    "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts"
   },
