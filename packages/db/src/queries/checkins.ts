@@ -2,8 +2,10 @@ import { prisma, type CheckinTag } from "../index";
 
 export type { CheckinTag };
 
-export const MIN_MOOD_RATING = 1;
-export const MAX_MOOD_RATING = 10;
+// Re-exported from ../constants (not redefined here) so the client-side
+// chart component can import the same values without pulling in this
+// module's top-level `prisma` import.
+export { MIN_MOOD_RATING, MAX_MOOD_RATING } from "../constants";
 
 /** Shared source of truth for the optional check-in tag options, so the
  * chat tool's zod enum and the MCP tool's zod enum can't drift apart —

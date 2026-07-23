@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./queries": "./src/queries/index.ts"
+    "./queries": "./src/queries/index.ts",
+    "./constants": "./src/constants.ts"
   },
   "scripts": {
     "build": "prisma generate && prisma migrate deploy",
