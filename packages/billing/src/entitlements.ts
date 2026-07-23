@@ -37,19 +37,21 @@ export type Entitlements = {
 
 /**
  * Read-only view of a user's billing state. Pure DB reads (User email +
- * Subscription + BillingAccount + an LlmUsage aggregate) — never calls the
+ * Subscription + BillingAccount + FreePaidTier + an LlmUsage aggregate) — never calls the
  * Stripe API, so this is safe to call on every LLM-gated request.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
-  const [user, subscription, billingAccount] = await Promise.all([
+  const [user, subscription, billingAccount, freePaidTier] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
     prisma.subscription.findUnique({ where: { userId } }),
     prisma.billingAccount.findUnique({ where: { userId } }),
+    prisma.freePaidTier.findUnique({ where: { userId } }),
   ]);
 
   const isAdmin = isAdminEmail(user?.email);
+  const hasFreePaidTier = !!freePaidTier;
   const status = subscription?.status ?? null;
-  const paid = isAdmin || (status !== null && PAID_STATUSES.has(status));
+  const paid = isAdmin || hasFreePaidTier || (status !== null && PAID_STATUSES.has(status));
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
   const overageOptIn = billingAccount?.overageOptIn ?? false;
@@ -118,4 +120,14 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
   }
 
   return entitlements;
+}
+
+/**
+ * Whether a user has been granted free paid tier access by an admin.
+ */
+export async function isFreePaidTierUser(userId: string): Promise<boolean> {
+  const freePaidTier = await prisma.freePaidTier.findUnique({
+    where: { userId },
+  });
+  return !!freePaidTier;
 }

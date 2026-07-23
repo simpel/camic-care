@@ -34,6 +34,15 @@ const SECONDARY_LINKS = [
 	{ href: "/learn", label: "Learn" },
 ] as const;
 
+/** Admin-only links. */
+const ADMIN_LINKS = [
+	{ href: "/admin/users", label: "Users" },
+	{ href: "/admin/techniques", label: "Techniques" },
+	{ href: "/admin/schools", label: "Schools" },
+	{ href: "/admin/categories", label: "Categories" },
+	{ href: "/admin/statistics", label: "Analytics" },
+] as const;
+
 /** Public links shown in the drawer when logged out. */
 const PUBLIC_LINKS = [
 	{ href: "/techniques", label: "Techniques" },
@@ -125,6 +134,17 @@ export async function HeaderNav({ loggedIn }: { loggedIn: boolean }) {
 										<SheetLink key={l.href} {...l} className={secondaryLinkClass} />
 									))}
 								</nav>
+
+								{account.isAdmin && (
+									<nav className="flex flex-col gap-0.5 border-t border-border p-2">
+										<p className="px-1 py-1 text-xs font-medium text-muted-foreground">
+											Admin
+										</p>
+										{ADMIN_LINKS.map((l) => (
+											<SheetLink key={l.href} {...l} className={secondaryLinkClass} />
+										))}
+									</nav>
+								)}
 
 								<div className="flex min-h-0 flex-1 flex-col border-t border-border">
 									<p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
@@ -220,6 +240,7 @@ type AccountData = {
 	email: string;
 	image: string | null;
 	paid: boolean;
+	isAdmin: boolean;
 	sessions: UnifiedSessionListItem[];
 };
 
@@ -243,6 +264,7 @@ async function getAccountData(): Promise<AccountData | null> {
 		email: user.email,
 		image: user.image ?? null,
 		paid: entitlements.paid,
+		isAdmin: user.role === "admin",
 		sessions,
 	};
 }

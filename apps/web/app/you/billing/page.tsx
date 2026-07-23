@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { CheckCircle2 } from "lucide-react";
 import { prisma } from "@repo/db";
-import { getEntitlements } from "@repo/billing";
+import { getEntitlements, isFreePaidTierUser } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -92,9 +92,10 @@ export default async function BillingPage({
 	const user = session.user;
 	const { checkout } = await searchParams;
 
-	const [entitlements, subscription] = await Promise.all([
+	const [entitlements, subscription, hasFreePaidTier] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.subscription.findUnique({ where: { userId: user.id } }),
+		isFreePaidTierUser(user.id),
 	]);
 
 	const usageByFeature =
@@ -195,25 +196,44 @@ export default async function BillingPage({
 					</section>
 				) : (
 					<>
-						<section className="flex flex-col gap-4">
-							<h2 className="text-2xl font-semibold">Subscription</h2>
-							<Card>
-								<CardHeader>
-									<CardDescription>Status</CardDescription>
-									<CardTitle className="text-lg font-medium capitalize">
-										{entitlements.status ?? "unknown"}
-									</CardTitle>
-								</CardHeader>
-								{entitlements.periodEnd && (
+						{hasFreePaidTier && (
+							<section className="flex flex-col gap-4">
+								<h2 className="text-2xl font-semibold">Access</h2>
+								<Card>
+									<CardHeader>
+										<CardDescription>Status</CardDescription>
+										<CardTitle className="text-lg font-medium">
+											Free paid tier access
+										</CardTitle>
+									</CardHeader>
 									<CardContent className="text-sm text-muted-foreground">
-										{subscription?.cancelAtPeriodEnd
-											? `Cancels at the end of the current period, on ${formatDate(entitlements.periodEnd)}.`
-											: `Renews on ${formatDate(entitlements.periodEnd)}.`}
+										This account has been granted free access to our paid features.
 									</CardContent>
-								)}
-							</Card>
-							<ManageSubscriptionButton className="self-start" />
-						</section>
+								</Card>
+							</section>
+						)}
+
+						{subscription && (
+							<section className="flex flex-col gap-4">
+								<h2 className="text-2xl font-semibold">Subscription</h2>
+								<Card>
+									<CardHeader>
+										<CardDescription>Status</CardDescription>
+										<CardTitle className="text-lg font-medium capitalize">
+											{entitlements.status ?? "unknown"}
+										</CardTitle>
+									</CardHeader>
+									{entitlements.periodEnd && (
+										<CardContent className="text-sm text-muted-foreground">
+											{subscription.cancelAtPeriodEnd
+												? `Cancels at the end of the current period, on ${formatDate(entitlements.periodEnd)}.`
+												: `Renews on ${formatDate(entitlements.periodEnd)}.`}
+										</CardContent>
+									)}
+								</Card>
+								<ManageSubscriptionButton className="self-start" />
+							</section>
+						)}
 
 						<section className="flex flex-col gap-4">
 							<h2 className="text-2xl font-semibold">Usage this period</h2>

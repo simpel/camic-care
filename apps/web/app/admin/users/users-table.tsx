@@ -1,0 +1,380 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  ColumnDef,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  SortingState,
+  getSortedRowModel,
+  ColumnFiltersState,
+  getFilteredRowModel,
+} from "@tanstack/react-table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui/shadcn/components/ui/table";
+import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@repo/ui/shadcn/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@repo/ui/shadcn/components/ui/alert-dialog";
+import { Loader2, Menu } from "lucide-react";
+
+const ROLES = ["user", "admin"] as const;
+type Role = (typeof ROLES)[number];
+
+const ROLE_LABELS: Record<Role, string> = {
+  user: "User",
+  admin: "Admin",
+};
+
+interface User {
+  id: string;
+  name: string | null;
+  email: string;
+  role: string;
+  createdAt: Date;
+  _count: { techniqueUsages: number };
+  freePaidTier: boolean;
+}
+
+async function toggleFreePaidTier(userId: string, grant: boolean) {
+  const method = grant ? "POST" : "DELETE";
+  const response = await fetch(`/api/admin/users/${userId}/free-paid-tier`, {
+    method,
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update free paid tier");
+  }
+
+  return response.json();
+}
+
+async function updateRole(userId: string, role: Role) {
+  const response = await fetch(`/api/admin/users/${userId}/role`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update role");
+  }
+
+  return response.json();
+}
+
+export function UsersTable({
+  initialUsers,
+  currentUserId,
+}: {
+  initialUsers: User[];
+  currentUserId: string;
+}) {
+  const [users, setUsers] = useState<User[]>(initialUsers);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const columns: ColumnDef<User>[] = [
+    {
+      accessorKey: "name",
+      header: "Name",
+      cell: ({ row }) => (
+        <div className="font-medium">{row.original.name || "—"}</div>
+      ),
+    },
+    {
+      accessorKey: "email",
+      header: "Email",
+      cell: ({ row }) => (
+        <div className="text-muted-foreground">{row.original.email}</div>
+      ),
+    },
+    {
+      accessorKey: "role",
+      header: "Role",
+      cell: ({ row }) => (
+        <div>
+          {row.original.role === "admin" && (
+            <Badge variant="secondary">Admin</Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "freePaidTier",
+      header: "Free Paid Access",
+      cell: ({ row }) => (
+        <div>
+          {row.original.freePaidTier && (
+            <Badge variant="outline">Granted</Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "createdAt",
+      header: "Joined",
+      cell: ({ row }) => (
+        <div className="text-muted-foreground">
+          {row.original.createdAt.toLocaleDateString()}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "_count.techniqueUsages",
+      header: "Sessions",
+      cell: ({ row }) => (
+        <div className="text-right tabular-nums">
+          {row.original._count.techniqueUsages}
+        </div>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={loadingUserId === row.original.id}
+                >
+                  {loadingUserId === row.original.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Menu className="h-4 w-4" />
+                  )}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() =>
+                  handleToggleFreePaidTier(
+                    row.original.id,
+                    row.original.email,
+                    row.original.freePaidTier,
+                  )
+                }
+                disabled={loadingUserId === row.original.id}
+              >
+                {row.original.freePaidTier
+                  ? "Revoke free paid access"
+                  : "Grant free paid access"}
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger
+                  disabled={loadingUserId === row.original.id}
+                >
+                  Change role
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={row.original.role}
+                    onValueChange={(value) =>
+                      handleChangeRole(
+                        row.original.id,
+                        row.original.email,
+                        value as Role,
+                      )
+                    }
+                  >
+                    {ROLES.map((role) => (
+                      <DropdownMenuRadioItem
+                        key={role}
+                        value={role}
+                        closeOnClick
+                        disabled={
+                          row.original.id === currentUserId && role !== "admin"
+                        }
+                      >
+                        {ROLE_LABELS[role]}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled className="text-xs text-muted-foreground cursor-default">
+                {row.original.email}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ),
+    },
+  ];
+
+  const table = useReactTable({
+    data: users,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    onSortingChange: setSorting,
+    getSortedRowModel: getSortedRowModel(),
+    onColumnFiltersChange: setColumnFilters,
+    getFilteredRowModel: getFilteredRowModel(),
+    state: {
+      sorting,
+      columnFilters,
+    },
+  });
+
+  /**
+   * Shared runner for row actions: shows a per-user pending toast (keyed by
+   * userId so a second action on the same row replaces rather than stacks),
+   * resolves it to a success toast, and — since toasts are for pending/
+   * success only — routes failures to the error AlertDialog instead of a
+   * toast.
+   */
+  const runUserAction = async <T,>({
+    userId,
+    pendingMessage,
+    successMessage,
+    action,
+    onSuccess,
+  }: {
+    userId: string;
+    pendingMessage: string;
+    successMessage: string;
+    action: () => Promise<T>;
+    onSuccess: (result: T) => void;
+  }) => {
+    setLoadingUserId(userId);
+    toast.loading(pendingMessage, { id: userId });
+    try {
+      const result = await action();
+      onSuccess(result);
+      toast.success(successMessage, { id: userId });
+    } catch (error) {
+      toast.dismiss(userId);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to update user.",
+      );
+    } finally {
+      setLoadingUserId(null);
+    }
+  };
+
+  const handleToggleFreePaidTier = (
+    userId: string,
+    email: string,
+    currentState: boolean,
+  ) =>
+    runUserAction({
+      userId,
+      pendingMessage: currentState
+        ? `Revoking free paid access for ${email}…`
+        : `Granting free paid access for ${email}…`,
+      successMessage: currentState
+        ? `Free paid access revoked for ${email}`
+        : `Free paid access granted for ${email}`,
+      action: () => toggleFreePaidTier(userId, !currentState),
+      onSuccess: () =>
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId
+              ? { ...user, freePaidTier: !currentState }
+              : user,
+          ),
+        ),
+    });
+
+  const handleChangeRole = (userId: string, email: string, role: Role) =>
+    runUserAction({
+      userId,
+      pendingMessage: `Updating role to ${ROLE_LABELS[role]} for ${email}…`,
+      successMessage: `Role updated to ${ROLE_LABELS[role]} for ${email}`,
+      action: () => updateRole(userId, role),
+      onSuccess: () =>
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId ? { ...user, role } : user,
+          ),
+        ),
+    });
+
+  return (
+    <div className="rounded-md border">
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <TableHead key={header.id}>
+                  {header.isPlaceholder
+                    ? null
+                    : flexRender(
+                        header.column.columnDef.header,
+                        header.getContext(),
+                      )}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      <AlertDialog
+        open={errorMessage !== null}
+        onOpenChange={(open) => {
+          if (!open) setErrorMessage(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Couldn&apos;t update user</AlertDialogTitle>
+            <AlertDialogDescription>{errorMessage}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
