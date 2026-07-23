@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Fraunces, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
+import { getEntitlements } from "@repo/billing";
+import { auth } from "@/lib/auth";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { DevUserSwitcher } from "./dev-user-switcher";
+import { StartSessionButton } from "./start-session-button";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -32,11 +37,23 @@ export const metadata: Metadata = {
 		"A guide through evidence-based therapeutic techniques. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.",
 };
 
-export default function RootLayout({
+// Chat surfaces already have their own compose box docked at the bottom of
+// the page — showing the fixed CTA there too would float on top of it.
+function hidesStartSession(pathname: string | null): boolean {
+	return pathname === "/you" || (pathname?.startsWith("/you/sessions/") ?? false);
+}
+
+export default async function RootLayout({
 	children,
 }: Readonly<{
 	children: React.ReactNode;
 }>) {
+	const h = await headers();
+	const session = await auth.api.getSession({ headers: h });
+	const entitlements =
+		session && !session.user.isAnonymous ? await getEntitlements(session.user.id) : null;
+	const showStartSession = !!entitlements?.paid && !hidesStartSession(h.get(PATHNAME_HEADER));
+
 	return (
 		<html
 			lang="en"
@@ -49,6 +66,7 @@ export default function RootLayout({
 		>
 			<body className="font-sans">
 				{children}
+				{showStartSession && <StartSessionButton />}
 				<Toaster />
 				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
 			</body>
