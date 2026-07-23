@@ -61,6 +61,11 @@ export function pricingUrl(): string {
   return siteUrl("/pricing");
 }
 
+/** The user's saved goals page. */
+export function goalsUrl(): string {
+  return siteUrl("/you/goals");
+}
+
 /** A technique's detail page. */
 export function techniqueUrl(slug: string): string {
   return siteUrl(`/techniques/${slug}`);

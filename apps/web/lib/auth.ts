@@ -80,6 +80,13 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          // Goals have no per-user-unique constraint, so reassign (don't
+          // drop) them — same as mood check-ins/summaries above, not the
+          // deleteMany branch used for unique-per-user cache tables below.
+          prisma.goal.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
           prisma.llmUsage.updateMany({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },

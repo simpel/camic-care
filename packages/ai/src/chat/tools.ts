@@ -8,6 +8,7 @@ import {
   MIN_MOOD_RATING,
   MAX_MOOD_RATING,
   CHECKIN_TAGS,
+  MAX_GOALS_LIST_LIMIT,
   searchTechniques,
   getTechnique,
   listSessions,
@@ -15,7 +16,10 @@ import {
   saveMoodCheckin,
   saveThreadSummary,
   listConversationSummaries,
+  saveGoal,
+  listGoals,
 } from "@repo/db/queries";
+import { canAccessFeature } from "@repo/billing";
 
 const DEFAULT_APP_URL = "http://localhost:3000";
 
@@ -65,6 +69,14 @@ function sessionUrlFor(session: {
 
 function insightsUrl(): string {
   return siteUrl("/you/insights");
+}
+
+function goalsUrl(): string {
+  return siteUrl("/you/goals");
+}
+
+function pricingUrl(): string {
+  return siteUrl("/pricing");
 }
 
 /**
@@ -207,6 +219,88 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
       execute: async ({ rating, note, tags }) => {
         const saved = await saveMoodCheckin(userId, { rating, note, tags });
         return { ...saved, createdAt: saved.createdAt.toISOString(), url: insightsUrl() };
+      },
+    }),
+
+    goals_save: tool({
+      description:
+        "Persist a goal the user is working toward so it can be tracked over " +
+        "time. Call this when the user states a goal in their own words (e.g. " +
+        "'I want to get back to running', 'I'm trying to be less reactive with " +
+        "my partner'), or reports movement on one they mentioned before — offer " +
+        "to save or update it, don't do it silently. Set `status` to how far " +
+        "along it is: 'mentioned' (just stated, no visible progress yet — the " +
+        "default), 'progressing' (some movement), or 'achieved' (they've reached " +
+        "it). Only save a goal the user actually stated — never invent one or " +
+        "infer it from tone. The saved result includes a `url` to the goals page " +
+        "on the website, worth mentioning so the user knows their goals are " +
+        "tracked there.",
+      inputSchema: z.object({
+        label: z
+          .string()
+          .min(1)
+          .describe("The goal in the user's own words, short (e.g. 'get back to running')"),
+        status: z
+          .enum(["mentioned", "progressing", "achieved"])
+          .optional()
+          .describe(
+            "How far along the goal is: 'mentioned' (default), 'progressing', or 'achieved'",
+          ),
+      }),
+      execute: async ({ label, status }) => {
+        // A chat-tool call is inherently the assistant offering to save
+        // something surfaced in conversation, so source is always
+        // "extracted" here (never "manual", which is the direct-entry path).
+        const saved = await saveGoal(userId, { label, status, source: "extracted" });
+        return {
+          ...saved,
+          firstMentioned: saved.firstMentioned.toISOString(),
+          lastMentioned: saved.lastMentioned.toISOString(),
+          createdAt: saved.createdAt.toISOString(),
+          url: goalsUrl(),
+        };
+      },
+    }),
+
+    goals_list: tool({
+      description:
+        "List this user's saved goals, most recent first — label, status " +
+        "('mentioned'/'progressing'/'achieved'), and when each was first and " +
+        "last mentioned. Call this when the user wants to review what they've " +
+        "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
+        "on my goals?'. Each entry includes a `url` to the goals page on the " +
+        "website — link to it when you refer back to them. Reviewing saved goals " +
+        "is a paid Deep Analytics feature: on the Free plan this returns a short " +
+        "upgrade note instead of a list.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_GOALS_LIST_LIMIT)
+          .optional()
+          .describe(`Max number of goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`),
+      }),
+      execute: async ({ limit }) => {
+        if (!(await canAccessFeature(userId, "goalTracking"))) {
+          return {
+            paid: false as const,
+            message:
+              "Reviewing your saved goals is part of the paid Deep Analytics plan. " +
+              `Upgrade at ${pricingUrl()} to track your goals over time.`,
+          };
+        }
+        const goals = await listGoals(userId, limit);
+        return {
+          paid: true as const,
+          goals: goals.map((g) => ({
+            ...g,
+            firstMentioned: g.firstMentioned.toISOString(),
+            lastMentioned: g.lastMentioned.toISOString(),
+            createdAt: g.createdAt.toISOString(),
+            url: goalsUrl(),
+          })),
+        };
       },
     }),
 
