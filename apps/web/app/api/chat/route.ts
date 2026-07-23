@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { NextResponse, after } from "next/server";
-import { convertToModelMessages, stepCountIs, type UIMessage } from "ai";
+import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool, type UIMessage } from "ai";
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
@@ -23,30 +23,6 @@ function textFromParts(message: UIMessage): string {
     .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
     .map((part) => part.text)
     .join("");
-}
-
-/**
- * The client resends its whole local message history on every turn. If a
- * previous turn was interrupted mid-stream (a quick follow-up message, a
- * page reload), that history can carry a live "reasoning" part with empty
- * text but a real provider-specific encrypted payload — a shape
- * convertToModelMessages' schema rejects (AI_InvalidPromptError), which
- * crashes the request before any response ever streams back, leaving the
- * client stuck showing a loading state forever. Reasoning isn't needed for
- * cross-turn continuity here (buildAssistantParts below never persists it
- * either), so any non-text/non-tool part is dropped before conversion
- * rather than validated/repaired. A message left with zero parts (one that
- * was only ever a reasoning stub) is dropped entirely.
- */
-function sanitizeForModel(messages: UIMessage[]): UIMessage[] {
-  return messages
-    .map((message) => ({
-      ...message,
-      parts: message.parts.filter(
-        (part) => part.type === "text" || part.type === "dynamic-tool" || part.type.startsWith("tool-"),
-      ),
-    }))
-    .filter((message) => message.parts.length > 0);
 }
 
 /**
@@ -142,11 +118,21 @@ export async function POST(req: Request) {
     throw err;
   }
 
-  const body: { threadId?: string; messages: UIMessage[] } = await req.json();
-  const { messages } = body;
+  // Only the newest message is ever sent by the client (see chat-client.tsx's
+  // prepareSendMessagesRequest) — the server is the source of truth for
+  // history, loaded fresh from the DB below. This is the pattern the AI SDK
+  // docs recommend over resending the client's whole local `messages` array
+  // every turn: smaller requests, and no risk of a stale/interrupted client
+  // state (e.g. a live "reasoning" part orphaned by a dropped stream)
+  // poisoning every later turn until the page reloads.
+  const body: { threadId?: string; message: UIMessage } = await req.json();
+  const { message } = body;
 
   const thread = body.threadId
-    ? await prisma.chatThread.findUnique({ where: { id: body.threadId } })
+    ? await prisma.chatThread.findUnique({
+        where: { id: body.threadId },
+        include: { messages: { orderBy: { createdAt: "asc" } } },
+      })
     : null;
 
   if (body.threadId && !thread) {
@@ -158,17 +144,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
+  const previousMessages: UIMessage[] = (thread?.messages ?? []).map((m) => ({
+    id: m.id,
+    role: m.role as UIMessage["role"],
+    parts: m.parts as UIMessage["parts"],
+  }));
+
   let activeThread =
     thread ?? (await prisma.chatThread.create({ data: { userId, title: null } }));
-
-  const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
 
   // Set title + slug as soon as a brand-new thread has its first message,
   // rather than waiting for onFinish — this lets the client learn the
   // permalink slug (via messageMetadata below) without waiting for the
   // model's response to finish streaming.
-  if (!thread && lastUserMessage) {
-    const title = titleFrom(textFromParts(lastUserMessage)) || null;
+  if (!thread && message.role === "user") {
+    const title = titleFrom(textFromParts(message)) || null;
     if (title) {
       activeThread = await prisma.chatThread.update({
         where: { id: activeThread.id },
@@ -177,14 +167,39 @@ export async function POST(req: Request) {
     }
   }
 
+  const tools = buildChatTools(userId, activeThread.id, activeThread.slug);
+
+  // Validates (and, on failure, discards) the DB-loaded history rather than
+  // trusting it blindly — a defensive net against a stored row that
+  // predates a parts-shape change or was written mid-interruption. Falls
+  // back to just this turn's new message rather than an empty array so the
+  // current turn is never silently lost.
+  const validation = await safeValidateUIMessages<UIMessage>({
+    messages: [...previousMessages, message],
+    // ToolSet's zod-typed Tool<Input, Output> entries don't structurally
+    // match the plain-UIMessage generic's expected Tool<unknown, unknown>
+    // map — a TS-generics-only mismatch (this codebase uses plain UIMessage
+    // rather than a fully custom-tooled UIMessage<...> throughout); the
+    // same `tools` object still validates tool-call parts against their
+    // real schemas at runtime.
+    tools: tools as unknown as { [name: string]: Tool<unknown, unknown> | undefined },
+  });
+  let validatedMessages: UIMessage[];
+  if (validation.success) {
+    validatedMessages = validation.data;
+  } else {
+    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
+    validatedMessages = [message];
+  }
+
   let result: Awaited<ReturnType<typeof runStreamText>>;
   try {
     result = await runStreamText({
       userId,
       feature: "chat",
       system: CHAT_SYSTEM_PROMPT,
-      messages: await convertToModelMessages(sanitizeForModel(messages)),
-      tools: buildChatTools(userId, activeThread.id, activeThread.slug),
+      messages: await convertToModelMessages(validatedMessages),
+      tools,
       stopWhen: stepCountIs(8),
       defer: (task) => after(task),
       onFinish: async (event) => {
@@ -195,13 +210,13 @@ export async function POST(req: Request) {
         after(async () => {
           try {
             await prisma.$transaction([
-              ...(lastUserMessage
+              ...(message.role === "user"
                 ? [
                     prisma.chatMessage.create({
                       data: {
                         threadId: activeThread.id,
                         role: "user",
-                        parts: lastUserMessage.parts as unknown as Prisma.InputJsonValue,
+                        parts: message.parts as unknown as Prisma.InputJsonValue,
                       },
                     }),
                   ]
@@ -225,14 +240,14 @@ export async function POST(req: Request) {
       },
     });
   } catch (err) {
-    // Anything that fails before the stream starts (e.g. a malformed
-    // history part) would otherwise crash the request with no response
-    // body the client can parse — useChat then never learns the call
-    // failed and sits in "submitted"/"streaming" forever. A plain-text
-    // body here deliberately isn't the `{ error: "..." }` JSON shape used
-    // above: it makes JSON.parse in the client's parseError throw, so it
-    // falls through to the generic error banner with this message instead
-    // of silently dropping the parsed-but-unrecognized error code.
+    // Anything that fails before the stream starts would otherwise crash
+    // the request with no response body the client can parse — useChat
+    // then never learns the call failed and sits in "submitted"/"streaming"
+    // forever. A plain-text body here deliberately isn't the
+    // `{ error: "..." }` JSON shape used above: it makes JSON.parse in the
+    // client's parseError throw, so it falls through to the generic error
+    // banner with this message instead of silently dropping the
+    // parsed-but-unrecognized error code.
     console.error("[chat] failed to start model stream", err);
     return new NextResponse("Something went wrong sending that message. Please try again.", { status: 500 });
   }

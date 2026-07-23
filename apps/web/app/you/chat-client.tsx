@@ -350,7 +350,15 @@ export function ChatClient({
 		() =>
 			new DefaultChatTransport({
 				api: "/api/chat",
-				body: () => ({ threadId: currentThreadId.current }),
+				// Send only the newest message — the server is the source of
+				// truth for history (loaded fresh from the DB on every turn),
+				// per the AI SDK's recommended persistence pattern. Keeps
+				// requests small and means a locally-stale/interrupted message
+				// (e.g. a live reasoning part orphaned by a dropped stream)
+				// can never poison a later turn.
+				prepareSendMessagesRequest: ({ messages }) => ({
+					body: { threadId: currentThreadId.current, message: messages.at(-1) },
+				}),
 			})
 	);
 
