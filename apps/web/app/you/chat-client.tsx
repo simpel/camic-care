@@ -18,6 +18,7 @@ import {
 	Search,
 	type LucideIcon,
 } from "lucide-react";
+import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
@@ -96,9 +97,15 @@ function ToolStatusLine({ part }: { part: UIMessage["parts"][number] }) {
 			) : (
 				<Icon className="size-3.5 shrink-0 animate-pulse text-muted-foreground/70" aria-hidden />
 			)}
-			<span className={cn("italic", isError && "text-destructive", !isDone && !isError && "animate-pulse")}>
-				{isError ? `Couldn’t finish: ${label.toLowerCase()}` : isDone ? label : `${label}…`}
-			</span>
+			{isDone || isError ? (
+				<span className={cn("italic", isError && "text-destructive")}>
+					{isError ? `Couldn’t finish: ${label.toLowerCase()}` : label}
+				</span>
+			) : (
+				<Shimmer as="span" className="italic" duration={1.2}>
+					{`${label}…`}
+				</Shimmer>
+			)}
 		</div>
 	);
 }
@@ -152,10 +159,15 @@ function ChatMessageRow({ message }: { message: UIMessage }) {
 function ThinkingIndicator() {
 	return (
 		<div className="flex animate-in fade-in-0 justify-start duration-300">
-			<div className="flex items-center gap-1 border-2 border-border bg-secondary px-4 py-3">
-				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
-				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
-				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" />
+			<div className="flex items-center gap-2 border-2 border-border bg-secondary px-4 py-3">
+				<div className="flex items-center gap-1">
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" />
+				</div>
+				<Shimmer as="span" className="text-sm">
+					Thinking…
+				</Shimmer>
 			</div>
 		</div>
 	);
