@@ -1,7 +1,14 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, BookOpen, GraduationCap, Tag, Users } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  GraduationCap,
+  Tag,
+  Users,
+  Settings,
+} from "lucide-react";
 import {
   AppSidebar,
   type AppSidebarNavItem,
@@ -20,12 +27,7 @@ export function AdminSidebar({ user }: { user: AppSidebarUser }) {
   }
 
   const navItems: AppSidebarNavItem[] = [
-    {
-      title: "Statistics",
-      url: "/admin/statistics",
-      icon: BarChart3,
-      isActive: pathname.startsWith("/admin/statistics"),
-    },
+    // Content Management
     {
       title: "Techniques",
       url: "/admin/techniques",
@@ -44,11 +46,19 @@ export function AdminSidebar({ user }: { user: AppSidebarUser }) {
       icon: Tag,
       isActive: pathname.startsWith("/admin/categories"),
     },
+    // User & Account Management
     {
       title: "Users",
       url: "/admin/users",
       icon: Users,
       isActive: pathname.startsWith("/admin/users"),
+    },
+    // Analytics & Monitoring
+    {
+      title: "Analytics",
+      url: "/admin/statistics",
+      icon: BarChart3,
+      isActive: pathname.startsWith("/admin/statistics"),
     },
   ];
 
