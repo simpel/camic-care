@@ -5,7 +5,21 @@ import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
-import { ArrowUp, Loader2 } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowUp,
+	BookOpen,
+	Brain,
+	Check,
+	ClipboardCheck,
+	History,
+	ListChecks,
+	Loader2,
+	NotebookPen,
+	Search,
+	type LucideIcon,
+} from "lucide-react";
+import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
@@ -24,8 +38,48 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	save_conversation_summary: "Saved a summary of this conversation",
 };
 
+// Short, comma-joinable forms of the same tools, used when several calls
+// get folded into one "Used N tools: …" line.
+const TOOL_SHORT_LABELS: Record<string, string> = {
+	techniques_search: "technique search",
+	techniques_get: "technique lookup",
+	sessions_list: "session check",
+	sessions_get: "session lookup",
+	recall_conversation_summaries: "conversation recall",
+	checkins_save: "mood check-in",
+	save_conversation_summary: "conversation summary",
+};
+
+const TOOL_ICONS: Record<string, LucideIcon> = {
+	techniques_search: Search,
+	techniques_get: BookOpen,
+	sessions_list: History,
+	sessions_get: History,
+	recall_conversation_summaries: Brain,
+	checkins_save: ClipboardCheck,
+	save_conversation_summary: NotebookPen,
+};
+
 function toolStatusLabel(toolName: string): string {
 	return TOOL_STATUS_LABELS[toolName] ?? `Used ${toolName}`;
+}
+
+function toolShortLabel(toolName: string): string {
+	return TOOL_SHORT_LABELS[toolName] ?? toolName;
+}
+
+function toolStatusIcon(toolName: string): LucideIcon {
+	return TOOL_ICONS[toolName] ?? Search;
+}
+
+function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; state?: string } {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		type: string;
+		toolName?: string;
+		state?: string;
+	};
+	const toolName = part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
+	return { toolName, state: toolPart.state };
 }
 
 type ChatErrorInfo =
@@ -44,58 +98,134 @@ function parseError(error: Error): ChatErrorInfo {
 	return { kind: "generic", message: error.message || "Something went wrong." };
 }
 
-function MessagePart({ part }: { part: UIMessage["parts"][number] }) {
-	if (part.type === "text") {
-		if (!part.text) return null;
-		return <p className="whitespace-pre-wrap text-balance">{part.text}</p>;
+// A tool call is behind-the-scenes activity, not something the assistant
+// "said" — it renders as a slim, muted status line outside the message
+// bubble entirely, so it stays visually secondary to actual chat messages
+// rather than competing with them inside the same bordered box. Consecutive
+// tool calls (no message text between them) are passed in together and
+// folded into one line — e.g. "Used 2 tools: mood check-in, technique
+// search" — rather than stacking a status line per call.
+function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
+	const infos = parts.map(toolPartInfo);
+	const pendingCount = infos.filter((i) => i.state !== "output-available" && i.state !== "output-error").length;
+	const errorCount = infos.filter((i) => i.state === "output-error").length;
+	const isPending = pendingCount > 0;
+	const isError = errorCount > 0 && !isPending;
+
+	let label: string;
+	let Icon: LucideIcon;
+	if (infos.length === 1) {
+		label =
+			infos[0]!.state === "output-error" && !isPending
+				? `Couldn’t finish: ${toolStatusLabel(infos[0]!.toolName).toLowerCase()}`
+				: toolStatusLabel(infos[0]!.toolName);
+		Icon = toolStatusIcon(infos[0]!.toolName);
+	} else {
+		const names = infos.map((i) =>
+			i.state === "output-error" ? `${toolShortLabel(i.toolName)} (failed)` : toolShortLabel(i.toolName)
+		);
+		label = `Used ${infos.length} tools: ${names.join(", ")}`;
+		Icon = ListChecks;
 	}
-
-	const isToolPart = part.type === "dynamic-tool" || part.type.startsWith("tool-");
-	if (!isToolPart) return null;
-
-	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
-		type: string;
-		toolName?: string;
-		state?: string;
-	};
-	const toolName = part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
-	const state = toolPart.state;
-	const label = toolStatusLabel(toolName);
-
-	if (state === "output-error") {
-		return <p className="text-xs text-destructive italic">Couldn&rsquo;t finish: {label.toLowerCase()}</p>;
-	}
-	if (state === "output-available") {
-		return <p className="text-xs text-muted-foreground italic">{label}</p>;
-	}
-	return <p className="text-xs text-muted-foreground italic">{label}…</p>;
-}
-
-function ChatMessageRow({ message }: { message: UIMessage }) {
-	const isUser = message.role === "user";
-	// Rendered in original order (not grouped by type) so a tool call that
-	// happened between two text segments shows up between them, matching
-	// how the exchange actually unfolded rather than lumping all status
-	// lines above or below the message text.
-	const renderableParts = message.parts.filter(
-		(p) => (p.type === "text" && p.text.trim().length > 0) || p.type !== "text"
-	);
 
 	return (
-		<div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center gap-1.5 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
+			{isPending ? (
+				<Icon className="size-3.5 shrink-0 animate-pulse text-muted-foreground/70" aria-hidden />
+			) : isError ? (
+				<AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
+			) : (
+				<Check className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+			)}
+			{isPending ? (
+				<Shimmer as="span" className="italic" duration={1.2}>
+					{`${label}…`}
+				</Shimmer>
+			) : (
+				<span className={cn("italic", isError && "text-destructive")}>{label}</span>
+			)}
+		</div>
+	);
+}
+
+function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
+	return (
+		<div className={cn("flex animate-in fade-in-0 slide-in-from-bottom-1 duration-300", isUser ? "justify-end" : "justify-start")}>
 			<div
 				className={cn(
-					"flex max-w-[85%] flex-col gap-1.5 px-4 py-3 sm:max-w-[75%]",
+					"max-w-[85%] px-4 py-3 sm:max-w-[75%]",
 					isUser
 						? "border-2 border-primary bg-primary text-primary-foreground"
 						: "border-2 border-border bg-secondary"
 				)}
 			>
-				{renderableParts.length > 0 ? (
-					renderableParts.map((part, i) => <MessagePart key={i} part={part} />)
+				<p className="whitespace-pre-wrap text-balance">{text}</p>
+			</div>
+		</div>
+	);
+}
+
+type MessageGroup =
+	| { type: "text"; text: string }
+	| { type: "tools"; parts: UIMessage["parts"][number][] };
+
+function ChatMessageRow({ message }: { message: UIMessage }) {
+	const isUser = message.role === "user";
+	// Rendered in original order (not grouped by role) so a tool call that
+	// happened between two text segments shows up between them, matching
+	// how the exchange actually unfolded rather than lumping all status
+	// lines above or below the message text. Runs of consecutive tool calls
+	// are then folded into a single group so they render as one combined
+	// status line instead of one per call.
+	const renderableParts = message.parts.filter(
+		(p) => (p.type === "text" && p.text.trim().length > 0) || p.type !== "text"
+	);
+
+	if (renderableParts.length === 0) {
+		return <MessageBubble isUser={isUser} text="…" />;
+	}
+
+	const groups: MessageGroup[] = [];
+	for (const part of renderableParts) {
+		if (part.type === "text") {
+			groups.push({ type: "text", text: part.text });
+			continue;
+		}
+		const last = groups.at(-1);
+		if (last?.type === "tools") {
+			last.parts.push(part);
+		} else {
+			groups.push({ type: "tools", parts: [part] });
+		}
+	}
+
+	return (
+		<div className="flex flex-col gap-1">
+			{groups.map((group, i) =>
+				group.type === "text" ? (
+					<MessageBubble key={i} isUser={isUser} text={group.text} />
 				) : (
-					<p className="text-sm text-muted-foreground italic">…</p>
-				)}
+					<ToolStatusLine key={i} parts={group.parts} />
+				)
+			)}
+		</div>
+	);
+}
+
+// Shown while waiting for the assistant's first token — signals the
+// request is in flight before any message content exists to render.
+function ThinkingIndicator() {
+	return (
+		<div className="flex animate-in fade-in-0 justify-start duration-300">
+			<div className="flex items-center gap-2 border-2 border-border bg-secondary px-4 py-3">
+				<div className="flex items-center gap-1">
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
+					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" />
+				</div>
+				<Shimmer as="span" className="text-sm">
+					Thinking…
+				</Shimmer>
 			</div>
 		</div>
 	);
@@ -131,6 +261,10 @@ export function ChatClient({
 	});
 
 	const isBusy = status === "submitted" || status === "streaming";
+	// "submitted" covers the gap between sending and the first streamed
+	// chunk arriving — there's no message content to render yet, so show a
+	// dedicated thinking indicator instead of an empty stretch of silence.
+	const isThinking = status === "submitted";
 
 	// Once the server assigns a thread id (a brand-new chat's first
 	// response), track it locally so the transport's `body()` sends it on
@@ -181,11 +315,12 @@ export function ChatClient({
 				{messages.map((message) => (
 					<ChatMessageRow key={message.id} message={message} />
 				))}
+				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
 			</div>
 
 			{errorInfo && (
-				<div className="mb-4 flex items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+				<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm duration-300">
 					{errorInfo.kind === "not_subscribed" && (
 						<p>
 							Chat is part of {PAID_PLAN_NAME}.{" "}
