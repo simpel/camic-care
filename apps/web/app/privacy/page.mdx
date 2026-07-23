@@ -106,6 +106,15 @@ mentioning it there is the more private option, or use the MCP
 connector inside Claude instead, which never reaches our model-calling
 code at all.
 
+**Crisis-safety detection in in-app chat** — the in-app chat scans your
+message text for language that may indicate acute distress or self-harm
+risk, using a deterministic keyword match — not a clinical or diagnostic
+assessment — so it can proactively lead its reply with crisis-support
+resources (a local hotline number). Only a content-free record that this
+check occurred is stored (never the message text itself). This check runs
+only for the in-app chat, not for conversations through the MCP
+connector in Claude.
+
 **Across both:** prompt and response content is never logged or stored
 by us beyond what's already described on this page — there's no
 separate "AI request log." What we keep afterward is a token count, for

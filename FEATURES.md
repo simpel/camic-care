@@ -158,6 +158,13 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   continuity without requiring you to scroll back.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
+- **Crisis-safety detection** — the chat scans your message text for language
+  that may indicate acute distress or self-harm risk, using a deterministic
+  keyword match (not a clinical or diagnostic assessment) so it can proactively
+  lead its reply with crisis-support resources (hotline numbers). Only a
+  content-free audit entry is logged; your message text is never stored for
+  this check. This detection runs only in the in-app chat, not via the MCP
+  connector.
 - Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
   auto-set from your first message. Tool activity renders as subtle status
   lines ("Checked your sessions"), not raw JSON.
