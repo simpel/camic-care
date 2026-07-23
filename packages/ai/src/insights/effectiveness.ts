@@ -11,6 +11,8 @@ const MIN_USAGES_FOR_TECHNIQUE = 3;
  * low-confidence rather than hidden — still shown, just caveated. */
 const LOW_CONFIDENCE_SAMPLE_SIZE = 5;
 const POST_USAGE_WINDOW_MS = 48 * 60 * 60 * 1000;
+/** Default number of techniques `topRecommendedTechniques` surfaces. */
+const DEFAULT_RECOMMENDATION_LIMIT = 2;
 
 const LlmRecommendationsSchema = z.object({
   recommendations: z.array(z.string().min(1)).default([]),
@@ -129,4 +131,25 @@ export async function computeEffectiveness(
   });
 
   return { techniques, recommendations };
+}
+
+/**
+ * The techniques worth actively suggesting again: excludes anything flagged
+ * `lowConfidence` (small sample, not a solid enough basis to push) and
+ * anything that didn't actually help (`delta` null or <= 0), then returns
+ * the top `limit` by `delta` descending. `techniques` on the insight is
+ * already sorted this way, but filters first rather than just slicing so a
+ * low-confidence or non-positive entry ahead of a later qualifying one can't
+ * shadow it. Pure and synchronous — reads only the already-computed
+ * `EffectivenessInsight`, no new stats and no LLM call, so it's cheap enough
+ * to call from a read-only path like the chat opening line.
+ */
+export function topRecommendedTechniques(
+  effectiveness: EffectivenessInsight,
+  limit = DEFAULT_RECOMMENDATION_LIMIT,
+): TechniqueEffectiveness[] {
+  return effectiveness.techniques
+    .filter((t) => !t.lowConfidence && t.delta !== null && t.delta > 0)
+    .sort((a, b) => (b.delta as number) - (a.delta as number))
+    .slice(0, limit);
 }

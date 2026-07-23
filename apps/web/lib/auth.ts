@@ -65,6 +65,12 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          // Content-free crisis-safety audit rows (multiple per user over
+          // time) — move them like the other multi-row history tables.
+          prisma.crisisSignalEvent.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
           prisma.conversationSummary.updateMany({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
@@ -80,6 +86,13 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          // Goals have no per-user-unique constraint, so reassign (don't
+          // drop) them — same as mood check-ins/summaries above, not the
+          // deleteMany branch used for unique-per-user cache tables below.
+          prisma.goal.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
           prisma.llmUsage.updateMany({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
@@ -88,14 +101,24 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
-          // Insight and ReportPreference are unique-per-user (recomputable
-          // caches / defaulted prefs) — reassigning could collide with rows
-          // the new user already has, so drop the anonymous user's copies
-          // instead of moving them.
+          // CheckinReminder rows have no per-user-unique constraint (many
+          // per user over time), so reassign like narrativeReport above —
+          // not the deleteMany branch used for the unique preference row.
+          prisma.checkinReminder.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          // Insight, ReportPreference and CheckinReminderPreference are
+          // unique-per-user (recomputable caches / defaulted prefs) —
+          // reassigning could collide with rows the new user already has, so
+          // drop the anonymous user's copies instead of moving them.
           prisma.insight.deleteMany({
             where: { userId: anonymousUser.user.id },
           }),
           prisma.reportPreference.deleteMany({
+            where: { userId: anonymousUser.user.id },
+          }),
+          prisma.checkinReminderPreference.deleteMany({
             where: { userId: anonymousUser.user.id },
           }),
         ]);

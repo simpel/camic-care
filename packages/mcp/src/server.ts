@@ -1,12 +1,14 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
+import { CHECKIN_TAGS, MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
 import {
   DEFAULT_SUMMARY_LIMIT,
   MAX_SUMMARY_LIMIT,
   listConversationSummaries,
 } from "./conversation-summary-list";
 import { saveConversationSummary } from "./conversation-summary-save";
+import { saveGoal } from "./goals-save";
+import { MAX_GOALS_LIST_LIMIT, listGoals } from "./goals-list";
 import {
   DEFAULT_INSIGHTS_WINDOW_DAYS,
   MAX_INSIGHTS_WINDOW_DAYS,
@@ -215,8 +217,10 @@ export const mcpHandler = createMcpHandler(
           "Only save a rating the user actually gave — don't infer or invent one. " +
           "The saved result includes a `url` to the mood chart on the website, worth " +
           "mentioning occasionally so the user knows their check-ins are visible there. " +
-          "This save always runs; seeing the mood trend on the dashboard/analysis is " +
-          "the paid part.",
+          "Optionally tag 2-3 short contributing factors (sleep, social, work stress, " +
+          "physical symptoms) if the user mentions them naturally — never force a " +
+          "checklist. This save always runs; seeing the mood trend on the " +
+          "dashboard/analysis is the paid part.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
@@ -232,10 +236,17 @@ export const mcpHandler = createMcpHandler(
             .max(500)
             .optional()
             .describe("Optional short note in the user's own words, if they gave one"),
+          tags: z
+            .enum(CHECKIN_TAGS)
+            .array()
+            .optional()
+            .describe(
+              "Optional 2-3 short tags for what may have contributed, if the user mentions them naturally — don't force a checklist",
+            ),
         },
       },
-      withEventLogging("checkins_save", async ({ rating, note }) => {
-        const saved = await saveMoodCheckin({ rating, note });
+      withEventLogging("checkins_save", async ({ rating, note, tags }) => {
+        const saved = await saveMoodCheckin({ rating, note, tags });
         if (saved === null) {
           return {
             isError: true,
@@ -246,6 +257,98 @@ export const mcpHandler = createMcpHandler(
         }
         return {
           content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_save",
+      {
+        title: "Save a goal",
+        description:
+          "Persist a goal the user is working toward so it can be tracked over " +
+          "time. Call this when the user states a goal in their own words (e.g. " +
+          "'I want to get back to running', 'I'm trying to be less reactive with " +
+          "my partner'), or reports movement on one they mentioned before — offer " +
+          "to save or update it, don't do it silently. Set `status` to how far " +
+          "along it is: 'mentioned' (just stated, no visible progress yet — the " +
+          "default), 'progressing' (some movement), or 'achieved' (they've reached " +
+          "it). Only save a goal the user actually stated — never invent one or " +
+          "infer it from tone. The saved result includes a `url` to the goals page " +
+          "on the website, worth mentioning so the user knows their goals are " +
+          "tracked there. This save always runs; reviewing the goals list later " +
+          "(goals_list) is the paid part.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        inputSchema: {
+          label: z
+            .string()
+            .min(1)
+            .describe("The goal in the user's own words, short (e.g. 'get back to running')"),
+          status: z
+            .enum(["mentioned", "progressing", "achieved"])
+            .optional()
+            .describe(
+              "How far along the goal is: 'mentioned' (default), 'progressing', or 'achieved'",
+            ),
+        },
+      },
+      withEventLogging("goals_save", async ({ label, status }) => {
+        const saved = await saveGoal({ label, status });
+        if (saved === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_list",
+      {
+        title: "List saved goals",
+        description:
+          "List this user's saved goals, most recent first — label, status " +
+          "('mentioned'/'progressing'/'achieved'), and when each was first and " +
+          "last mentioned. Call this when the user wants to review what they've " +
+          "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
+          "on my goals?'. Each entry includes a `url` to the goals page on the " +
+          "website — link to it when you refer back to them. Reviewing saved goals " +
+          "is a paid Deep Analytics feature: on the Free plan this returns a short " +
+          "upgrade note (pointing to /pricing) instead of a list.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_GOALS_LIST_LIMIT)
+            .optional()
+            .describe(
+              `Max number of goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`,
+            ),
+        },
+      },
+      withEventLogging("goals_list", async ({ limit }) => {
+        const result = await listGoals(limit);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        if (!result.paid) {
+          return { content: [{ type: "text", text: result.message }] };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.goals, null, 2) }],
         };
       }),
     );

@@ -17,6 +17,7 @@ export type Feature =
   | "deepInsights" // AI insights: themes, effectiveness, patterns
   | "inAppChat" // the in-app AI chat (an alternative to Claude)
   | "progressReports" // emailed weekly/monthly narrative reports
+  | "goalTracking" // listing/reviewing saved goals over time
   | "dashboard"; // the web dashboard view (charts, history)
 
 export type Tier = "free" | "paid";
@@ -51,6 +52,7 @@ export const FEATURE_TIER: Record<Feature, Tier> = {
   deepInsights: "paid",
   inAppChat: "paid",
   progressReports: "paid",
+  goalTracking: "paid",
   dashboard: "paid",
 };
 

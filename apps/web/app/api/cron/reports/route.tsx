@@ -11,7 +11,7 @@ import { sweepUnreportedUsage } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
-import { reportUnsubscribeUrl } from "@/lib/report-unsubscribe";
+import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 
 // Generation (one `runGenerateObject` call for the "report" feature) plus a
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits

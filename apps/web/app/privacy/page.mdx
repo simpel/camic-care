@@ -106,6 +106,15 @@ mentioning it there is the more private option, or use the MCP
 connector inside Claude instead, which never reaches our model-calling
 code at all.
 
+**Crisis-safety detection in in-app chat** — the in-app chat scans your
+message text for language that may indicate acute distress or self-harm
+risk, using a deterministic keyword match — not a clinical or diagnostic
+assessment — so it can proactively lead its reply with crisis-support
+resources (a local hotline number). Only a content-free record that this
+check occurred is stored (never the message text itself). This check runs
+only for the in-app chat, not for conversations through the MCP
+connector in Claude.
+
 **Across both:** prompt and response content is never logged or stored
 by us beyond what's already described on this page — there's no
 separate "AI request log." What we keep afterward is a token count, for
@@ -136,8 +145,8 @@ sees only what it needs to do its job:
   [How the AI features handle your data](#how-the-ai-features-handle-your-data),
   which is the one place on this page that names a specific model, kept
   accurate automatically rather than hardcoded here.
-- **Resend** — sends the two kinds of email this app sends: a sign-in
-  link when you log in, and (paid tier, opt-in) progress report emails.
+- **Resend** — sends the three kinds of email this app sends: a sign-in
+  link when you log in, (paid tier, opt-in) progress report emails, and (paid tier, opt-in) check-in reminder emails.
 - **Stripe** — handles all payment processing for the paid tier.
 - **Google** — if you choose to sign in with Google rather than email.
 
@@ -150,12 +159,21 @@ app knows what you're entitled to.
 
 ## Emails we send
 
-Two, and only two: a sign-in link when you log in without a password,
-and — only if you're on the paid tier and haven't turned it off — a
-weekly or monthly progress report. Every report email has a one-click
-unsubscribe link that works without logging in, and the same toggle is
-in your account settings. Turning it off doesn't touch any saved session
-or check-in data — it only stops the emails.
+Three types: a sign-in link when you log in without a password, a weekly
+or monthly progress report (paid tier, opt-in), and a daily or weekly
+check-in reminder (paid tier, opt-in). Every email that's recurring has
+a one-click unsubscribe link that works without logging in, and the same
+toggling is in your account settings. Turning off any of these doesn't
+touch any saved session or check-in data — it only stops those specific
+emails.
+
+**Check-in reminders** — an optional email that nudges you if you haven't
+logged a mood check-in yet during the current day (if you picked daily)
+or the current week (if you picked weekly). It's off by default, and only
+runs for paid subscribers who've explicitly enabled it. If you've already
+checked in that period, the reminder won't send — it's meant to gently help
+a habit form, not add pressure. Like progress reports, each reminder carries
+a one-click unsubscribe link that works without logging in.
 
 ## Retention and deletion
 

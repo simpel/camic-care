@@ -23,6 +23,8 @@ import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { McpUrlCopy } from "../../mcp-url-copy";
 import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
+import { ReminderPicker } from "./reminder-picker";
+import { DEFAULT_CHECKIN_REMINDER_SETTING, type CheckinReminderSetting, type ReminderCadence } from "./reminder";
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -37,9 +39,10 @@ export default async function SettingsPage() {
 	const user = session.user;
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
-	const [entitlements, reportPreference] = await Promise.all([
+	const [entitlements, reportPreference, checkinReminderPreference] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.reportPreference.findUnique({ where: { userId: user.id } }),
+		prisma.checkinReminderPreference.findUnique({ where: { userId: user.id } }),
 	]);
 
 	// ReportPreference defaults to "weekly" when no row exists yet — matches
@@ -48,6 +51,19 @@ export default async function SettingsPage() {
 		reportPreference?.cadence === "monthly" || reportPreference?.cadence === "off"
 			? reportPreference.cadence
 			: "weekly";
+
+	// CheckinReminderPreference defaults to off/weekly when no row exists —
+	// matches the schema defaults. The picker only offers daily/weekly, so a
+	// stored "off" cadence (unreachable via the picker) falls back to weekly.
+	const reminderSetting: CheckinReminderSetting = checkinReminderPreference
+		? {
+				enabled: checkinReminderPreference.enabled,
+				cadence:
+					checkinReminderPreference.cadence === "daily"
+						? "daily"
+						: ("weekly" as ReminderCadence),
+			}
+		: DEFAULT_CHECKIN_REMINDER_SETTING;
 
 	return (
 		<div className="flex flex-col">
@@ -119,6 +135,34 @@ export default async function SettingsPage() {
 						</CardHeader>
 						<CardContent>
 							<CadencePicker initialCadence={cadence} />
+						</CardContent>
+					</Card>
+				</section>
+
+				<section className="flex flex-col gap-4">
+					<h2 className="text-2xl font-semibold">Check-in reminders</h2>
+					{!entitlements.paid && (
+						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
+							<p className="text-balance">
+								Check-in reminders are part of {PAID_PLAN_NAME} &mdash; a gentle,
+								low-pressure nudge to note how you&rsquo;re doing when some time has
+								passed. You can set your preference now; it&rsquo;ll take effect once
+								you&rsquo;re subscribed.
+							</p>
+							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
+								See plans
+							</Button>
+						</div>
+					)}
+					<Card>
+						<CardHeader>
+							<CardDescription>Gentle nudges</CardDescription>
+							<CardTitle className="text-lg font-medium">
+								A quiet reminder to check in
+							</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<ReminderPicker initialSetting={reminderSetting} />
 						</CardContent>
 					</Card>
 				</section>

@@ -1,3 +1,4 @@
+import { CHECKIN_TAGS } from "@repo/db/queries";
 import { z } from "zod";
 
 /**
@@ -120,11 +121,19 @@ export const GoalSchema = z.object({
 });
 export type Goal = z.infer<typeof GoalSchema>;
 
+export const TagCorrelationSchema = z.object({
+  tag: z.enum(CHECKIN_TAGS),
+  avgRating: z.number(),
+  checkinCount: z.number().int().min(0).catch(0),
+});
+export type TagCorrelation = z.infer<typeof TagCorrelationSchema>;
+
 export const PatternsInsightSchema = z.object({
   weekday: z.array(WeekdayPatternSchema).default([]),
   timeOfDay: z.array(TimeOfDayPatternSchema).default([]),
   earlyWarning: EarlyWarningSchema.nullable().default(null),
   triggers: z.array(TriggerSchema).default([]),
   goals: z.array(GoalSchema).default([]),
+  tagCorrelations: z.array(TagCorrelationSchema).catch([]),
 });
 export type PatternsInsight = z.infer<typeof PatternsInsightSchema>;

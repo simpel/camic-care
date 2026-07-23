@@ -28,14 +28,19 @@ model User {
   conversationSummaries ConversationSummary[]
   mcpToolEvents         McpToolEvent[]
   moodCheckins          MoodCheckin[]
+  crisisSignalEvents    CrisisSignalEvent[]
 
-  billingAccount    BillingAccount?
-  subscription      Subscription?
-  llmUsages         LlmUsage[]
-  insights          Insight[]
-  narrativeReports  NarrativeReport[]
-  reportPreference  ReportPreference?
-  chatThreads       ChatThread[]
+  billingAccount   BillingAccount?
+  subscription     Subscription?
+  llmUsages        LlmUsage[]
+  insights         Insight[]
+  narrativeReports NarrativeReport[]
+  reportPreference ReportPreference?
+  chatThreads      ChatThread[]
+  goals            Goal[]
+
+  checkinReminderPreference CheckinReminderPreference?
+  checkinReminders          CheckinReminder[]
 
   isAnonymous Boolean? @default(false)
 
@@ -215,15 +220,15 @@ model TechniqueUsage {
 }
 
 model ConversationSummary {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
-  summary   String   @db.Text
+  summary   String      @db.Text
   /// Where this summary came from: "claude" (the MCP connector) or "app"
   /// (the in-app chat). Lets the session list and insights stay agnostic
   /// to surface while still labelling / de-duplicating by origin.
-  source    String   @default("claude")
+  source    String      @default("claude")
   /// The in-app ChatThread this summary was distilled from, when
   /// source = "app". Null for "claude" summaries (no local transcript
   /// exists). Unique so a thread has at most one summary — both the
@@ -234,23 +239,66 @@ model ConversationSummary {
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Set at creation time (title is always
   /// known then), so effectively never null in practice.
-  slug      String?  @unique
-  createdAt DateTime @default(now())
+  slug      String?     @unique
+  createdAt DateTime    @default(now())
 
   @@index([userId])
   @@map("conversation_summary")
 }
 
 model MoodCheckin {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   rating    Int
-  note      String?  @db.Text
-  createdAt DateTime @default(now())
+  note      String?      @db.Text
+  tags      CheckinTag[] @default([])
+  createdAt DateTime     @default(now())
 
   @@index([userId])
   @@map("mood_checkin")
+}
+
+enum CheckinTag {
+  sleep
+  social
+  work_stress
+  physical_symptoms
+}
+
+enum GoalStatus {
+  mentioned
+  progressing
+  achieved
+}
+
+/// How a goal came to be saved: "extracted" means the assistant offered to
+/// persist something surfaced from the conversation (the LLM-assisted path,
+/// the only path the tools currently use), "manual" means the user added it
+/// directly. Kept as a real enum so the source is a first-class, queryable
+/// value rather than a free-text guess.
+enum GoalSource {
+  extracted
+  manual
+}
+
+/// A goal the user is working toward, persisted from an explicit tool call
+/// (goals_save on either surface). Deliberately separate from the ephemeral
+/// goal extraction in the patterns insight (@repo/ai) — that stays a
+/// recomputed suggestion, this is the durable record the user chose to keep.
+model Goal {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label          String
+  status         GoalStatus
+  source         GoalSource
+  firstMentioned DateTime   @default(now())
+  lastMentioned  DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+
+  @@index([userId])
+  @@map("goal")
 }
 
 model TechniqueVariable {
@@ -287,6 +335,28 @@ model McpToolEvent {
   @@index([userId])
   @@index([toolName])
   @@map("mcp_tool_event")
+}
+
+/// Content-free audit trail for the in-app chat crisis-safety backstop. One
+/// row is written whenever the deterministic detector (@repo/ai/safety's
+/// detectCrisisSignal) fires on a user's raw chat message and the route
+/// injects the support-resource directive for that turn.
+///
+/// DELIBERATELY content-free, mirroring McpToolEvent's "log that it happened,
+/// never what was said" discipline: it records only that a signal fired and
+/// when — never the message text, never a snippet, never a matched phrase, no
+/// severity or category. This is supportive-resource-surfacing telemetry (did
+/// the backstop engage, how often), NOT a clinical record and NOT a log of
+/// what anyone disclosed. Multiple rows per user over time, so the
+/// anonymous->identified reassignment moves them with updateMany.
+model CrisisSignalEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("crisis_signal_event")
 }
 
 model BillingAccount {
@@ -384,17 +454,69 @@ model ReportPreference {
   @@map("report_preference")
 }
 
+/// How often a user wants a check-in reminder nudge. Unlike ReportPreference
+/// (a String + doc-comment), this is a real enum — the newer convention for
+/// status/kind fields adopted with Goal/GoalStatus. "off" is modeled as an
+/// explicit cadence value alongside the separate `enabled` flag so a user
+/// can keep a chosen cadence while paused.
+enum ReminderCadence {
+  daily
+  weekly
+  off
+}
+
+/// Per-user opt-in for gentle check-in reminder emails. Distinct from
+/// ReportPreference: reminders default to *off* (`enabled = false`) because a
+/// "you haven't checked in" nudge is more intrusive than a periodic recap,
+/// which ships with a default cadence. One row per user (like
+/// ReportPreference), so the anonymous->identified reassignment drops it
+/// rather than moving it.
+model CheckinReminderPreference {
+  id        String          @id @default(cuid())
+  userId    String          @unique
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled   Boolean         @default(false)
+  cadence   ReminderCadence @default(weekly)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@map("checkin_reminder_preference")
+}
+
+/// Idempotent claim row for a single check-in reminder, mirroring
+/// NarrativeReport: the cron creates one *before* attempting a send, and the
+/// unique (userId, periodStart) is what makes overlapping/retried cron runs
+/// safe — a P2002 on insert means another invocation already owns this
+/// user's reminder for this period. `sentAt` is null until the email is
+/// actually sent (and the row is deleted again on send failure so the next
+/// tick retries). Multiple rows per user over time, so the reassignment
+/// transaction moves them with updateMany.
+model CheckinReminder {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cadence     ReminderCadence
+  periodStart DateTime
+  periodEnd   DateTime
+  sentAt      DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@unique([userId, periodStart])
+  @@index([userId, createdAt])
+  @@map("checkin_reminder")
+}
+
 model ChatThread {
-  id        String        @id @default(cuid())
+  id        String               @id @default(cuid())
   userId    String
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug      String?       @unique
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  slug      String?              @unique
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
   messages  ChatMessage[]
   summary   ConversationSummary?
 
