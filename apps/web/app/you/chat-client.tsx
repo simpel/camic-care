@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type AnchorHTMLAttributes } from "react";
 import Link from "next/link";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
@@ -70,6 +72,17 @@ function toolShortLabel(toolName: string): string {
 
 function toolStatusIcon(toolName: string): LucideIcon {
 	return TOOL_ICONS[toolName] ?? Search;
+}
+
+// True for an actual tool-call part (built-in `tool-<name>` or MCP-style
+// `dynamic-tool`). UIMessage parts also include non-tool kinds — "text",
+// "step-start" (a multi-step tool loop's step boundary), "reasoning",
+// "source-url", "file", "data-*" — that must NOT be treated as tool calls:
+// naively slicing "tool-".length off e.g. "step-start" or "reasoning" (both
+// non-tool types that happen to be >= 5 chars) previously produced garbage
+// labels like "start" and "ning".
+function isToolPart(part: UIMessage["parts"][number]): boolean {
+	return part.type === "dynamic-tool" || part.type.startsWith("tool-");
 }
 
 function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; state?: string } {
@@ -148,6 +161,62 @@ function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
 	);
 }
 
+// Renders the present_choices tool's output as clickable option buttons —
+// a real question UI for the assistant's closing "which do you want to do
+// next" turns, instead of leaving the user to retype one of the options.
+// Only interactive on the latest, not-yet-answered turn: once the user
+// picks one (or the thread moves on), it's shown as inert history — what
+// was offered, not a still-live prompt — since the picked option already
+// appears as the next message.
+function ChoiceButtons({
+	part,
+	interactive,
+	onSelect,
+}: {
+	part: UIMessage["parts"][number];
+	interactive: boolean;
+	onSelect: (option: string) => void;
+}) {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		state?: string;
+		output?: unknown;
+	};
+	if (toolPart.state === "output-error") return null;
+
+	const isPending = toolPart.state !== "output-available";
+	const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
+	if (!isPending && options.length === 0) return null;
+
+	return (
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-wrap gap-2 py-1 duration-300">
+			{isPending ? (
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Preparing options…
+				</Shimmer>
+			) : (
+				options.map((option) => (
+					<Button
+						key={option}
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={!interactive}
+						onClick={() => onSelect(option)}
+					>
+						{option}
+					</Button>
+				))
+			)}
+		</div>
+	);
+}
+
+function MarkdownLink({ ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+	return <a {...props} target="_blank" rel="noopener noreferrer" />;
+}
+
+const MARKDOWN_COMPONENTS = { a: MarkdownLink };
+
 function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 	return (
 		<div className={cn("flex animate-in fade-in-0 slide-in-from-bottom-1 duration-300", isUser ? "justify-end" : "justify-start")}>
@@ -159,7 +228,17 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 						: "border-2 border-border bg-secondary"
 				)}
 			>
-				<p className="whitespace-pre-wrap text-balance">{text}</p>
+				<div
+					className={cn(
+						"break-words text-balance [&>*+*]:mt-2",
+						"[&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:no-underline",
+						"[&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li+li]:mt-1"
+					)}
+				>
+					<Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+						{text}
+					</Markdown>
+				</div>
 			</div>
 		</div>
 	);
@@ -167,18 +246,31 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 
 type MessageGroup =
 	| { type: "text"; text: string }
-	| { type: "tools"; parts: UIMessage["parts"][number][] };
+	| { type: "tools"; parts: UIMessage["parts"][number][] }
+	| { type: "choice"; part: UIMessage["parts"][number] };
 
-function ChatMessageRow({ message }: { message: UIMessage }) {
+function ChatMessageRow({
+	message,
+	interactive,
+	onSelectOption,
+}: {
+	message: UIMessage;
+	/** Whether this is the latest, not-yet-superseded turn — controls
+	 * whether any present_choices buttons in it are still clickable. */
+	interactive: boolean;
+	onSelectOption: (option: string) => void;
+}) {
 	const isUser = message.role === "user";
 	// Rendered in original order (not grouped by role) so a tool call that
 	// happened between two text segments shows up between them, matching
 	// how the exchange actually unfolded rather than lumping all status
-	// lines above or below the message text. Runs of consecutive tool calls
-	// are then folded into a single group so they render as one combined
-	// status line instead of one per call.
+	// lines above or below the message text. Runs of consecutive plain tool
+	// calls are then folded into a single group so they render as one
+	// combined status line instead of one per call — present_choices is
+	// never folded in, since it renders as its own button row rather than a
+	// status line.
 	const renderableParts = message.parts.filter(
-		(p) => (p.type === "text" && p.text.trim().length > 0) || p.type !== "text"
+		(p) => (p.type === "text" && p.text.trim().length > 0) || isToolPart(p)
 	);
 
 	if (renderableParts.length === 0) {
@@ -191,6 +283,10 @@ function ChatMessageRow({ message }: { message: UIMessage }) {
 			groups.push({ type: "text", text: part.text });
 			continue;
 		}
+		if (part.type === "tool-present_choices") {
+			groups.push({ type: "choice", part });
+			continue;
+		}
 		const last = groups.at(-1);
 		if (last?.type === "tools") {
 			last.parts.push(part);
@@ -201,13 +297,11 @@ function ChatMessageRow({ message }: { message: UIMessage }) {
 
 	return (
 		<div className="flex flex-col gap-1">
-			{groups.map((group, i) =>
-				group.type === "text" ? (
-					<MessageBubble key={i} isUser={isUser} text={group.text} />
-				) : (
-					<ToolStatusLine key={i} parts={group.parts} />
-				)
-			)}
+			{groups.map((group, i) => {
+				if (group.type === "text") return <MessageBubble key={i} isUser={isUser} text={group.text} />;
+				if (group.type === "tools") return <ToolStatusLine key={i} parts={group.parts} />;
+				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
+			})}
 		</div>
 	);
 }
@@ -295,6 +389,12 @@ export function ChatClient({
 		sendMessage({ text });
 	}
 
+	// Sends a present_choices button's label as if the user had typed it.
+	function selectOption(option: string) {
+		if (isBusy) return;
+		sendMessage({ text: option });
+	}
+
 	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
 		if (e.key === "Enter" && !e.shiftKey) {
 			e.preventDefault();
@@ -313,7 +413,12 @@ export function ChatClient({
 					</p>
 				)}
 				{messages.map((message) => (
-					<ChatMessageRow key={message.id} message={message} />
+					<ChatMessageRow
+						key={message.id}
+						message={message}
+						interactive={!isBusy && message.id === messages.at(-1)?.id}
+						onSelectOption={selectOption}
+					/>
 				))}
 				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />

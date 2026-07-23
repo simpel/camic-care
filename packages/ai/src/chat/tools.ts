@@ -231,6 +231,25 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
       },
     }),
 
+    present_choices: tool({
+      description:
+        "After asking a question that has a small set of concrete, mutually exclusive " +
+        "next steps (e.g. which technique, topic, or plan to focus on), call this once " +
+        "with 2-4 short option labels so the UI renders them as clickable buttons under " +
+        "your reply — don't restate the question here, it's already in your reply text. " +
+        "Only use this for genuinely distinct named choices, not open-ended or " +
+        "numeric-scale questions (e.g. a 1-5 mood rating). Call it at most once, as the " +
+        "last thing in your reply.",
+      inputSchema: z.object({
+        options: z
+          .array(z.string().min(1).max(40))
+          .min(2)
+          .max(4)
+          .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
+      }),
+      execute: async ({ options }) => ({ options }),
+    }),
+
     recall_conversation_summaries: tool({
       description:
         "Fetch summaries of this user's past conversations, most recent first, so " +
