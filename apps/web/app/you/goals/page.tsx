@@ -123,7 +123,7 @@ export default async function GoalsPage() {
 					<section className="flex flex-col items-start gap-4">
 						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
 						<p className="max-w-md text-lg text-muted-foreground text-balance">
-							When you mention something you're working toward, Claude or the
+							When you mention something you&rsquo;re working toward, Claude or the
 							in-app chat can offer to save it as a goal, and it shows up here.
 						</p>
 						<Button render={<Link href="/you" />} nativeButton={false}>
@@ -206,7 +206,7 @@ function LockedGoals() {
 						<PageHeader.Title>Your goals</PageHeader.Title>
 						<PageHeader.Description>
 							Goal tracking is part of Deep Analytics. Upgrade to save and
-							revisit the goals you're working toward here.
+							revisit the goals you&rsquo;re working toward here.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
@@ -219,7 +219,7 @@ function LockedGoals() {
 						<h2 className="text-2xl font-semibold">Goal tracking is part of Deep Analytics</h2>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						Deep Analytics lets you save the goals you're working toward and
+						Deep Analytics lets you save the goals you&rsquo;re working toward and
 						track their progress over time &mdash; alongside mood tracking, AI
 						insights, session history, and in-app chat.
 					</p>
