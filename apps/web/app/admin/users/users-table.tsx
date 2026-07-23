@@ -20,14 +20,15 @@ import {
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-  ContextMenuSeparator,
-} from "@repo/ui/shadcn/components/ui/context-menu";
-import { Loader2 } from "lucide-react";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@repo/ui/shadcn/components/ui/dropdown-menu";
+import { Loader2, MoreHorizontal } from "lucide-react";
 
 interface User {
   id: string;
@@ -58,6 +59,15 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
+
+  const handleToggleFreePaidTierClick = async (
+    e: React.MouseEvent,
+    userId: string,
+    currentState: boolean,
+  ) => {
+    e.stopPropagation();
+    await handleToggleFreePaidTier(userId, currentState);
+  };
 
   const columns: ColumnDef<User>[] = [
     {
@@ -111,6 +121,50 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
       cell: ({ row }) => (
         <div className="text-right tabular-nums">
           {row.original._count.techniqueUsages}
+        </div>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0"
+                disabled={loadingUserId === row.original.id}
+              >
+                {loadingUserId === row.original.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="h-4 w-4" />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={(e) =>
+                  handleToggleFreePaidTierClick(
+                    e as unknown as React.MouseEvent,
+                    row.original.id,
+                    row.original.freePaidTier,
+                  )
+                }
+                disabled={loadingUserId === row.original.id}
+              >
+                {row.original.freePaidTier
+                  ? "Revoke free paid access"
+                  : "Grant free paid access"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled className="text-xs text-muted-foreground cursor-default">
+                {row.original.email}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ),
     },
@@ -175,45 +229,13 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
         </TableHeader>
         <TableBody>
           {table.getRowModel().rows.map((row) => (
-            <ContextMenu key={row.id}>
-              <ContextMenuTrigger asChild>
-                <TableRow className="cursor-context-menu">
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {loadingUserId === row.original.id ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext(),
-                        )
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem
-                  onClick={() =>
-                    handleToggleFreePaidTier(
-                      row.original.id,
-                      row.original.freePaidTier,
-                    )
-                  }
-                  disabled={loadingUserId === row.original.id}
-                >
-                  {row.original.freePaidTier
-                    ? "Revoke free paid access"
-                    : "Grant free paid access"}
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem disabled>
-                  <span className="text-xs text-muted-foreground">
-                    {row.original.email}
-                  </span>
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
           ))}
         </TableBody>
       </Table>
