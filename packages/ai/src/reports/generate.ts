@@ -1,7 +1,12 @@
 import { prisma } from "@repo/db";
 import { analyzeSessions, type SessionsAnalysis } from "@repo/db/queries";
 import { z } from "zod";
-import { getInsight, INSIGHT_LEARN_SLUGS } from "../insights";
+import {
+  getInsight,
+  INSIGHT_LEARN_SLUGS,
+  topRecommendedTechniques,
+  type TechniqueEffectiveness,
+} from "../insights";
 import { runGenerateObject, type Defer } from "../run-llm";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,6 +79,12 @@ type GroundingData = {
   themes: unknown;
   effectiveness: unknown;
   patterns: unknown;
+  /** The single best-supported technique to actively suggest again (same
+   * "not low-confidence, actually helped" filter as the /you chat opening
+   * line — see `topRecommendedTechniques`), so the report's lead can
+   * surface it without re-deriving it from the raw `effectiveness` stats
+   * itself. Null when nothing currently qualifies. */
+  topTechnique: TechniqueEffectiveness | null;
 };
 
 function buildPrompt(cadence: ReportCadence, periodStart: Date, periodEnd: Date, data: GroundingData): string {
@@ -107,6 +118,10 @@ function buildPrompt(cadence: ReportCadence, periodStart: Date, periodEnd: Date,
     "- `subject` is a short, warm email subject line (no clickbait, no emoji).",
     '- `greeting` is one short sentence opening the email (e.g. "Here\'s how your last ' +
       'week went.").',
+    "- If `topTechnique` is non-null, work it into the `greeting` or the opening section " +
+      "— name it and note it's measurably helped before, and that it might be worth " +
+      "trying again — instead of treating it as just another data point buried later. If " +
+      "`topTechnique` is null, write the greeting/sections as usual with no forced mention.",
     "- `encouragement` is one closing sentence — supportive, forward-looking, grounded " +
       "in the data, not generic platitudes.",
   ].join("\n");
@@ -161,6 +176,9 @@ export async function generateReportContent(
     themes: themes?.payload ?? null,
     effectiveness: effectiveness?.payload ?? null,
     patterns: patterns?.payload ?? null,
+    topTechnique: effectiveness?.payload
+      ? (topRecommendedTechniques(effectiveness.payload, 1)[0] ?? null)
+      : null,
   };
 
   const raw = await runGenerateObject({

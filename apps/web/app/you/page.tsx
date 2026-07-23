@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
-import { getOpeningInsightsLine } from "@repo/ai/chat";
+import { getOpeningInsightsLines } from "@repo/ai/chat";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -79,11 +79,17 @@ export default async function YouPage() {
 }
 
 async function PaidChat({ userId }: { userId: string }) {
-	const insightsLine = await getOpeningInsightsLine(userId);
+	const insightsLines = await getOpeningInsightsLines(userId);
 	const openingMessage: UIMessage = {
 		id: "opening",
 		role: "assistant",
-		parts: [{ type: "text", text: insightsLine ?? "What's on your mind today?" }],
+		// One part per line — the chat UI already renders each message part as
+		// its own paragraph (see MessagePart in chat-client.tsx), so a couple of
+		// short lines read as short, separate beats rather than one paragraph.
+		parts:
+			insightsLines.length > 0
+				? insightsLines.map((text) => ({ type: "text" as const, text }))
+				: [{ type: "text", text: "What's on your mind today?" }],
 	};
 
 	return (
