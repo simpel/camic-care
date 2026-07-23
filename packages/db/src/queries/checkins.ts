@@ -33,3 +33,74 @@ export async function saveMoodCheckin(
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }
+
+export type CheckinStreak = {
+  /** Consecutive days (ending today or yesterday) with at least one
+   * check-in. 0 when the most recent check-in is older than yesterday, or
+   * there are none — an "active" streak the user can still keep alive. */
+  current: number;
+  /** The longest such run of consecutive check-in days seen in the bounded
+   * window, whether or not it's still active. Always >= `current`. */
+  longest: number;
+};
+
+/** How far back `getCheckinStreak` scans. A streak longer than a year is
+ * both vanishingly rare and not worth loading every row ever to confirm —
+ * capping the read keeps the query bounded and the stat deterministic. */
+export const STREAK_WINDOW_DAYS = 365;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whole number of days since the Unix epoch for `date`, in UTC. Two dates
+ * map to the same number iff they fall on the same UTC calendar day, so
+ * this is the unit consecutive-day runs are counted in. Matches the
+ * UTC-day convention the reports cron uses for its period boundaries. */
+function utcDayNumber(date: Date): number {
+  return Math.floor(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / DAY_MS,
+  );
+}
+
+/**
+ * Check-in streak for a user, computed purely in code (no LLM) from the
+ * distinct UTC days on which they logged at least one mood check-in over
+ * the last `STREAK_WINDOW_DAYS`. Deterministic and cheap — mirrors the
+ * in-code trend derivation in `analyzeSessions`.
+ *
+ * - `current`: the run of consecutive days ending today (or yesterday, so a
+ *   streak isn't "broken" merely because the user hasn't checked in yet
+ *   today). 0 if the newest check-in is older than yesterday.
+ * - `longest`: the longest consecutive-day run anywhere in the window.
+ */
+export async function getCheckinStreak(userId: string): Promise<CheckinStreak> {
+  const since = new Date(Date.now() - STREAK_WINDOW_DAYS * DAY_MS);
+  const rows = await prisma.moodCheckin.findMany({
+    where: { userId, createdAt: { gte: since } },
+    select: { createdAt: true },
+  });
+  if (rows.length === 0) return { current: 0, longest: 0 };
+
+  // Distinct check-in days, ascending. A Set collapses multiple check-ins
+  // on the same UTC day to one, so a busy day never inflates a streak.
+  const days = [...new Set(rows.map((r) => utcDayNumber(r.createdAt)))].sort((a, b) => a - b);
+
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < days.length; i++) {
+    run = days[i] === days[i - 1]! + 1 ? run + 1 : 1;
+    if (run > longest) longest = run;
+  }
+
+  // Current run: only "active" if the most recent check-in day is today or
+  // yesterday. Walk backwards from that anchor while days stay contiguous.
+  const today = utcDayNumber(new Date());
+  const daySet = new Set(days);
+  let current = 0;
+  let anchor = daySet.has(today) ? today : daySet.has(today - 1) ? today - 1 : null;
+  while (anchor !== null && daySet.has(anchor)) {
+    current += 1;
+    anchor -= 1;
+  }
+
+  return { current, longest };
+}
