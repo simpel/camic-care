@@ -92,7 +92,13 @@ async function updateRole(userId: string, role: Role) {
   return response.json();
 }
 
-export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
+export function UsersTable({
+  initialUsers,
+  currentUserId,
+}: {
+  initialUsers: User[];
+  currentUserId: string;
+}) {
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -212,6 +218,9 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
                         key={role}
                         value={role}
                         closeOnClick
+                        disabled={
+                          row.original.id === currentUserId && role !== "admin"
+                        }
                       >
                         {ROLE_LABELS[role]}
                       </DropdownMenuRadioItem>

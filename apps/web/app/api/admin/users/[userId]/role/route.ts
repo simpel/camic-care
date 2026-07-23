@@ -1,6 +1,5 @@
 import { prisma } from "@repo/db";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireAdmin } from "@/lib/require-admin";
 
 const ROLES = ["user", "admin"] as const;
 type Role = (typeof ROLES)[number];
@@ -9,19 +8,12 @@ function isRole(value: unknown): value is Role {
   return typeof value === "string" && ROLES.includes(value as Role);
 }
 
-async function requireAdmin() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
-
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
 
     const { userId } = await params;
     const body = await req.json();
@@ -29,6 +21,13 @@ export async function PATCH(
     if (!isRole(body.role)) {
       return Response.json(
         { error: `role must be one of: ${ROLES.join(", ")}` },
+        { status: 400 },
+      );
+    }
+
+    if (userId === session.user.id && body.role !== "admin") {
+      return Response.json(
+        { error: "You cannot remove your own admin role." },
         { status: 400 },
       );
     }

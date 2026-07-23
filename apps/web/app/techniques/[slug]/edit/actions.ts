@@ -1,16 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
-import { auth } from "@/lib/auth";
-
-async function requireAdmin() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
+import { requireAdmin } from "@/lib/require-admin";
 
 const EDITABLE_TEXT_FIELDS = [
   "description",

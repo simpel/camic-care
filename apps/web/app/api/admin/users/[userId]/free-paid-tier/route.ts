@@ -1,13 +1,5 @@
-import { prisma } from "@repo/db";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
-
-async function requireAdmin() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
+import { Prisma, prisma } from "@repo/db";
+import { requireAdmin } from "@/lib/require-admin";
 
 export async function POST(
   req: Request,
@@ -67,11 +59,14 @@ export async function DELETE(
       return Response.json({ error: "User not found" }, { status: 404 });
     }
 
-    await prisma.freePaidTier.delete({
-      where: { userId },
-    }).catch(() => {
-      // User didn't have free paid tier, which is fine
-    });
+    try {
+      await prisma.freePaidTier.delete({ where: { userId } });
+    } catch (error) {
+      // Record already didn't exist, which is fine — anything else propagates.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")) {
+        throw error;
+      }
+    }
 
     return Response.json({
       success: true,

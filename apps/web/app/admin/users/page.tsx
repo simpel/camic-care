@@ -1,14 +1,19 @@
+import { headers } from "next/headers";
 import { prisma } from "@repo/db";
+import { auth } from "@/lib/auth";
 import { UsersTable } from "./users-table";
 
 export default async function AdminUsersPage() {
-  const users = await prisma.user.findMany({
-    include: {
-      _count: { select: { techniqueUsages: true } },
-      freePaidTier: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [session, users] = await Promise.all([
+    auth.api.getSession({ headers: await headers() }),
+    prisma.user.findMany({
+      include: {
+        _count: { select: { techniqueUsages: true } },
+        freePaidTier: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   const usersWithFreePaidTier = users.map((user) => ({
     ...user,
@@ -23,7 +28,10 @@ export default async function AdminUsersPage() {
           Right-click on a row to manage free paid tier access
         </p>
       </div>
-      <UsersTable initialUsers={usersWithFreePaidTier} />
+      <UsersTable
+        initialUsers={usersWithFreePaidTier}
+        currentUserId={session!.user.id}
+      />
     </div>
   );
 }
