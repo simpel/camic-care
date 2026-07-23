@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
+import { CHECKIN_TAGS, MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
 import {
   DEFAULT_SUMMARY_LIMIT,
   MAX_SUMMARY_LIMIT,
@@ -215,8 +215,10 @@ export const mcpHandler = createMcpHandler(
           "Only save a rating the user actually gave — don't infer or invent one. " +
           "The saved result includes a `url` to the mood chart on the website, worth " +
           "mentioning occasionally so the user knows their check-ins are visible there. " +
-          "This save always runs; seeing the mood trend on the dashboard/analysis is " +
-          "the paid part.",
+          "Optionally tag 2-3 short contributing factors (sleep, social, work stress, " +
+          "physical symptoms) if the user mentions them naturally — never force a " +
+          "checklist. This save always runs; seeing the mood trend on the " +
+          "dashboard/analysis is the paid part.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
@@ -232,10 +234,17 @@ export const mcpHandler = createMcpHandler(
             .max(500)
             .optional()
             .describe("Optional short note in the user's own words, if they gave one"),
+          tags: z
+            .enum(CHECKIN_TAGS)
+            .array()
+            .optional()
+            .describe(
+              "Optional 2-3 short tags for what may have contributed, if the user mentions them naturally — don't force a checklist",
+            ),
         },
       },
-      withEventLogging("checkins_save", async ({ rating, note }) => {
-        const saved = await saveMoodCheckin({ rating, note });
+      withEventLogging("checkins_save", async ({ rating, note, tags }) => {
+        const saved = await saveMoodCheckin({ rating, note, tags });
         if (saved === null) {
           return {
             isError: true,

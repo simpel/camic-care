@@ -1,4 +1,4 @@
-import { prisma } from "@repo/db";
+import { prisma, type CheckinTag } from "@repo/db";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
@@ -9,6 +9,7 @@ import {
   TriggerSchema,
   type EarlyWarning,
   type PatternsInsight,
+  type TagCorrelation,
   type TimeOfDayBucket,
   type TimeOfDayPattern,
   type WeekdayPattern,
@@ -65,6 +66,22 @@ function computeTimeOfDayPatterns(checkins: { rating: number; createdAt: Date }[
       const ratings = byBucket.get(bucket) ?? [];
       return { bucket, avgRating: average(ratings) ?? 0, checkinCount: ratings.length };
     })
+    .filter((entry) => entry.checkinCount > 0);
+}
+
+function computeTagCorrelations(
+  checkins: { rating: number; tags: CheckinTag[] }[],
+): TagCorrelation[] {
+  const byTag = new Map<CheckinTag, number[]>();
+  for (const checkin of checkins) {
+    for (const tag of checkin.tags) {
+      const ratings = byTag.get(tag) ?? [];
+      ratings.push(checkin.rating);
+      byTag.set(tag, ratings);
+    }
+  }
+  return [...byTag.entries()]
+    .map(([tag, ratings]) => ({ tag, avgRating: average(ratings) ?? 0, checkinCount: ratings.length }))
     .filter((entry) => entry.checkinCount > 0);
 }
 
@@ -147,7 +164,7 @@ export async function computePatterns(
     prisma.moodCheckin.findMany({
       where: { userId, createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
-      select: { rating: true, note: true, createdAt: true },
+      select: { rating: true, note: true, tags: true, createdAt: true },
     }),
     buildSessionCorpus(userId, windowDays),
   ]);
@@ -155,6 +172,7 @@ export async function computePatterns(
   const weekday = computeWeekdayPatterns(checkins);
   const timeOfDay = computeTimeOfDayPatterns(checkins);
   const earlyWarning = computeEarlyWarning(checkins);
+  const tagCorrelations = computeTagCorrelations(checkins);
 
   const corpusLines = [
     ...sessions.map((s) => buildCorpusEntry(s.createdAt, s.text)),
@@ -164,7 +182,7 @@ export async function computePatterns(
   ];
 
   if (corpusLines.length < MIN_CORPUS_FOR_LLM) {
-    return { weekday, timeOfDay, earlyWarning, triggers: [], goals: [] };
+    return { weekday, timeOfDay, earlyWarning, triggers: [], goals: [], tagCorrelations };
   }
 
   const { triggers, goals } = await runGenerateObject({
@@ -175,5 +193,5 @@ export async function computePatterns(
     defer: opts?.defer,
   });
 
-  return { weekday, timeOfDay, earlyWarning, triggers, goals };
+  return { weekday, timeOfDay, earlyWarning, triggers, goals, tagCorrelations };
 }

@@ -29,13 +29,13 @@ model User {
   mcpToolEvents         McpToolEvent[]
   moodCheckins          MoodCheckin[]
 
-  billingAccount    BillingAccount?
-  subscription      Subscription?
-  llmUsages         LlmUsage[]
-  insights          Insight[]
-  narrativeReports  NarrativeReport[]
-  reportPreference  ReportPreference?
-  chatThreads       ChatThread[]
+  billingAccount   BillingAccount?
+  subscription     Subscription?
+  llmUsages        LlmUsage[]
+  insights         Insight[]
+  narrativeReports NarrativeReport[]
+  reportPreference ReportPreference?
+  chatThreads      ChatThread[]
 
   isAnonymous Boolean? @default(false)
 
@@ -215,15 +215,15 @@ model TechniqueUsage {
 }
 
 model ConversationSummary {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
-  summary   String   @db.Text
+  summary   String      @db.Text
   /// Where this summary came from: "claude" (the MCP connector) or "app"
   /// (the in-app chat). Lets the session list and insights stay agnostic
   /// to surface while still labelling / de-duplicating by origin.
-  source    String   @default("claude")
+  source    String      @default("claude")
   /// The in-app ChatThread this summary was distilled from, when
   /// source = "app". Null for "claude" summaries (no local transcript
   /// exists). Unique so a thread has at most one summary — both the
@@ -234,23 +234,31 @@ model ConversationSummary {
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Set at creation time (title is always
   /// known then), so effectively never null in practice.
-  slug      String?  @unique
-  createdAt DateTime @default(now())
+  slug      String?     @unique
+  createdAt DateTime    @default(now())
 
   @@index([userId])
   @@map("conversation_summary")
 }
 
 model MoodCheckin {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   rating    Int
-  note      String?  @db.Text
-  createdAt DateTime @default(now())
+  note      String?      @db.Text
+  tags      CheckinTag[] @default([])
+  createdAt DateTime     @default(now())
 
   @@index([userId])
   @@map("mood_checkin")
+}
+
+enum CheckinTag {
+  sleep
+  social
+  work_stress
+  physical_symptoms
 }
 
 model TechniqueVariable {
@@ -385,16 +393,16 @@ model ReportPreference {
 }
 
 model ChatThread {
-  id        String        @id @default(cuid())
+  id        String               @id @default(cuid())
   userId    String
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug      String?       @unique
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  slug      String?              @unique
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
   messages  ChatMessage[]
   summary   ConversationSummary?
 

@@ -1,19 +1,22 @@
 import {
   MAX_MOOD_RATING,
   MIN_MOOD_RATING,
+  CHECKIN_TAGS,
   saveMoodCheckin as saveMoodCheckinQuery,
+  type CheckinTag,
   type SaveMoodCheckinInput,
 } from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { insightsUrl } from "./site-url";
 
-export { MAX_MOOD_RATING, MIN_MOOD_RATING };
-export type { SaveMoodCheckinInput };
+export { MAX_MOOD_RATING, MIN_MOOD_RATING, CHECKIN_TAGS };
+export type { SaveMoodCheckinInput, CheckinTag };
 
 export type SavedMoodCheckin = {
   id: string;
   rating: number;
   note: string | null;
+  tags: CheckinTag[];
   createdAt: Date;
   url: string;
 };
@@ -27,11 +30,12 @@ export type SavedMoodCheckin = {
 export async function saveMoodCheckin({
   rating,
   note,
+  tags,
 }: SaveMoodCheckinInput): Promise<SavedMoodCheckin | null> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const saved = await saveMoodCheckinQuery(userId, { rating, note });
+  const saved = await saveMoodCheckinQuery(userId, { rating, note, tags });
 
   return { ...saved, url: insightsUrl() };
 }
