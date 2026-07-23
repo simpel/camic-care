@@ -25,10 +25,23 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
 import { Loader2, Menu } from "lucide-react";
+
+const ROLES = ["user", "admin"] as const;
+type Role = (typeof ROLES)[number];
+
+const ROLE_LABELS: Record<Role, string> = {
+  user: "User",
+  admin: "Admin",
+};
 
 interface User {
   id: string;
@@ -49,6 +62,21 @@ async function toggleFreePaidTier(userId: string, grant: boolean) {
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error || "Failed to update free paid tier");
+  }
+
+  return response.json();
+}
+
+async function updateRole(userId: string, role: Role) {
+  const response = await fetch(`/api/admin/users/${userId}/role`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update role");
   }
 
   return response.json();
@@ -150,6 +178,31 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
                   ? "Revoke free paid access"
                   : "Grant free paid access"}
               </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger
+                  disabled={loadingUserId === row.original.id}
+                >
+                  Change role
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={row.original.role}
+                    onValueChange={(value) =>
+                      handleChangeRole(row.original.id, value as Role)
+                    }
+                  >
+                    {ROLES.map((role) => (
+                      <DropdownMenuRadioItem
+                        key={role}
+                        value={role}
+                        closeOnClick
+                      >
+                        {ROLE_LABELS[role]}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               <DropdownMenuSeparator />
               <DropdownMenuItem disabled className="text-xs text-muted-foreground cursor-default">
                 {row.original.email}
@@ -194,6 +247,21 @@ export function UsersTable({ initialUsers }: { initialUsers: User[] }) {
       alert(
         error instanceof Error ? error.message : "Failed to update user",
       );
+    } finally {
+      setLoadingUserId(null);
+    }
+  };
+
+  const handleChangeRole = async (userId: string, role: Role) => {
+    setLoadingUserId(userId);
+    try {
+      await updateRole(userId, role);
+      setUsers((prevUsers) =>
+        prevUsers.map((user) => (user.id === userId ? { ...user, role } : user)),
+      );
+    } catch (error) {
+      console.error("Failed to update role:", error);
+      alert(error instanceof Error ? error.message : "Failed to update user");
     } finally {
       setLoadingUserId(null);
     }
