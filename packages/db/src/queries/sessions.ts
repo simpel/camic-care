@@ -359,8 +359,8 @@ export type SessionsAnalysis = {
   mood: MoodStats;
 };
 
-// Ignores trivial wobble on a 1-5 self-report scale when deciding "up"/"down".
-const MOOD_TREND_EPSILON = 0.25;
+// Ignores trivial wobble on a 1-10 self-report scale when deciding "up"/"down".
+const MOOD_TREND_EPSILON = 0.5;
 
 function averageRating(checkins: { rating: number }[]): number | null {
   if (checkins.length === 0) return null;

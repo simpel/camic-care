@@ -33,7 +33,7 @@ function buildPrompt(stats: TechniqueEffectiveness[]): string {
   return [
     "Here are computed statistics — not raw session text — on how this user's mood in " +
       "the 48 hours after using each therapy technique compares to their baseline mood " +
-      "over the same window (1-5 scale, so delta is in mood-rating points):",
+      "over the same window (1-10 scale, so delta is in mood-rating points):",
     "",
     ...lines,
     "",

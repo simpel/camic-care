@@ -11,6 +11,29 @@ import { prisma } from "@repo/db";
 export const DEV_MAGIC_LINK_HEADER = "x-dev-user-switch";
 declare global {
   var __devMagicLinkToken: string | undefined;
+  var __systemMagicLinkToken: string | undefined;
+}
+
+// Production-safe counterpart of DEV_MAGIC_LINK_HEADER: lets server-side
+// code (the check-in prompts cron, apps/web/app/api/cron/checkin-prompts/
+// route.tsx) mint a real magic-link token for a user without Better Auth
+// emailing its own generic "Sign in" boilerplate — the cron builds its own
+// score-specific verify links and puts them in the weekly-checkin email
+// instead. Gated on CRON_SECRET (not just a header *name*, unlike the dev
+// variant, which only needs gating by NODE_ENV) since this plugin's
+// sign-in endpoint is public HTTP surface: without a secret check here,
+// anyone could hit /api/auth/sign-in/magic-link with this header and
+// silently swallow another user's real sign-in email.
+const SYSTEM_MAGIC_LINK_HEADER = "x-system-magic-link-capture";
+
+/** Headers that make the next `sendMagicLink` call capture its token into
+ * `globalThis.__systemMagicLinkToken` instead of emailing it, or `null` if
+ * CRON_SECRET isn't configured (fails closed — callers must not proceed
+ * without a way to gate this). */
+export function systemMagicLinkCaptureHeaders(): Headers | null {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return null;
+  return new Headers({ [SYSTEM_MAGIC_LINK_HEADER]: secret });
 }
 
 export const auth = betterAuth({
@@ -108,10 +131,15 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
-          // Insight, ReportPreference and CheckinReminderPreference are
-          // unique-per-user (recomputable caches / defaulted prefs) —
-          // reassigning could collide with rows the new user already has, so
-          // drop the anonymous user's copies instead of moving them.
+          prisma.weeklyCheckinPrompt.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
+          // Insight, ReportPreference, CheckinReminderPreference, and
+          // WeeklyCheckinPreference are unique-per-user (recomputable
+          // caches / defaulted prefs) — reassigning could collide with rows
+          // the new user already has, so drop the anonymous user's copies
+          // instead of moving them.
           prisma.insight.deleteMany({
             where: { userId: anonymousUser.user.id },
           }),
@@ -119,6 +147,9 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
           }),
           prisma.checkinReminderPreference.deleteMany({
+            where: { userId: anonymousUser.user.id },
+          }),
+          prisma.weeklyCheckinPreference.deleteMany({
             where: { userId: anonymousUser.user.id },
           }),
         ]);
@@ -131,6 +162,11 @@ export const auth = betterAuth({
           ctx?.headers?.get(DEV_MAGIC_LINK_HEADER)
         ) {
           globalThis.__devMagicLinkToken = token;
+          return;
+        }
+        const systemSecret = process.env.CRON_SECRET;
+        if (systemSecret && ctx?.headers?.get(SYSTEM_MAGIC_LINK_HEADER) === systemSecret) {
+          globalThis.__systemMagicLinkToken = token;
           return;
         }
         const resend = new Resend(process.env.RESEND_API_KEY);

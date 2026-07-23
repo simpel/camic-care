@@ -11,7 +11,7 @@
 export type Feature =
   | "techniques" // browse/search/read the techniques library (the only free feature)
   | "memory" // saving + recalling conversation summaries across sessions
-  | "checkins" // saving + tracking 1-5 mood check-ins
+  | "checkins" // saving + tracking 1-10 mood check-ins
   | "sessionHistory" // listing/reading saved sessions
   | "sessionAnalysis" // SQL pattern analysis over a user's own rows
   | "deepInsights" // AI insights: themes, effectiveness, patterns

@@ -40,7 +40,8 @@ export type Feature =
   | "insight_effectiveness"
   | "insight_patterns"
   | "report"
-  | "summary";
+  | "summary"
+  | "checkin_reaction";
 
 export const DEFAULT_MODELS: Record<Feature, string> = {
   chat: "openai/gpt-5-nano",
@@ -52,6 +53,11 @@ export const DEFAULT_MODELS: Record<Feature, string> = {
   // recap — bounded, templated extraction, the same shape reports/insights
   // use Nova Micro for, at the catalog's lowest cost.
   summary: "amazon/nova-micro",
+  // A single short warm reflection grounded in a handful of numbers (the
+  // just-submitted score + a mood-trend summary) — the same bounded,
+  // templated-prose shape as `report`, not the open-ended tool-calling
+  // `chat` does, so it doesn't need chat's pricier model.
+  checkin_reaction: "amazon/nova-micro",
 };
 
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
@@ -61,6 +67,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   insight_patterns: 4096,
   report: 4096,
   summary: 512,
+  checkin_reaction: 512,
 };
 
 function envVarFor(feature: Feature): string {

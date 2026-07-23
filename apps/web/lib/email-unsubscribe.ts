@@ -3,24 +3,25 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /**
  * Shared crypto + presentation for the one-click unsubscribe links carried
  * by this app's outbound emails — progress reports
- * (apps/web/app/api/reports/unsubscribe/route.ts) and check-in reminders
- * (apps/web/app/api/checkin-reminders/unsubscribe/route.ts). The HMAC keys
- * only on `userId` (not on which email type), so the token core is genuinely
- * shared: the same signed value authorizes either unsubscribe endpoint, and
- * only the URL path — and the preference each route flips — differs. Kept as
- * one module rather than duplicating the HMAC logic per route so the token
- * format can never drift.
+ * (apps/web/app/api/reports/unsubscribe/route.ts), check-in reminders
+ * (apps/web/app/api/checkin-reminders/unsubscribe/route.ts), and weekly
+ * check-in prompts (apps/web/app/api/checkin-prompts/unsubscribe/route.ts).
+ * The HMAC keys only on `userId` (not on which email type), so the token
+ * core is genuinely shared: the same signed value authorizes any of the
+ * three unsubscribe endpoints, and only the URL path — and the preference
+ * each route flips — differs. Kept as one module rather than duplicating
+ * the HMAC logic per route so the token format can never drift.
  *
- * Deliberately fails closed: every function here returns `null`/`false` when
- * REPORT_UNSUBSCRIBE_SECRET isn't set, rather than falling back to an
- * unsigned or predictable token. A cron route treats a `null` URL as a hard
- * failure for that send (no unsubscribe link, no email); an unsubscribe
- * route treats a `false` verification as an error response.
+ * Deliberately fails closed: every function here returns `null`/`false`
+ * when REPORT_UNSUBSCRIBE_SECRET isn't set, rather than falling back to an
+ * unsigned or predictable token. A cron route treats a `null` URL as a
+ * hard failure for that send (no unsubscribe link, no email); an
+ * unsubscribe route treats a `false` verification as an error response.
  *
  * The env var name (`REPORT_UNSUBSCRIBE_SECRET`) is kept as-is even though
- * the module is now email-generic: it already signs a bare `userId` with no
- * report-specific input, so widening its use needs no new secret — both
- * email types share the one signing key.
+ * the module is email-generic: it already signs a bare `userId` with no
+ * report-specific input, so widening its use needs no new secret — every
+ * email type shares the one signing key.
  */
 
 function getSecret(): string | null {
@@ -56,6 +57,12 @@ export function reportUnsubscribeUrl(userId: string): string | null {
  * `null` if the secret isn't configured. */
 export function checkinReminderUnsubscribeUrl(userId: string): string | null {
   return buildUnsubscribeUrl(userId, "/api/checkin-reminders/unsubscribe");
+}
+
+/** Absolute one-click unsubscribe URL for weekly check-in prompt emails, or
+ * `null` if the secret isn't configured. */
+export function checkinPromptUnsubscribeUrl(userId: string): string | null {
+  return buildUnsubscribeUrl(userId, "/api/checkin-prompts/unsubscribe");
 }
 
 /** Constant-time verification of a `(userId, token)` pair against the

@@ -16,7 +16,8 @@ import {
 } from "./types";
 
 const EARLY_WARNING_WINDOW_MS = 7 * DAY_MS;
-const EARLY_WARNING_DROP_THRESHOLD = 0.5;
+// 1-10 scale — proportionally the same threshold as the old 1-5 scale's 0.5.
+const EARLY_WARNING_DROP_THRESHOLD = 1;
 const EARLY_WARNING_MIN_CHECKINS_PER_SIDE = 3;
 
 /** Below this many corpus entries (sessions — Claude summaries + in-app
@@ -178,7 +179,7 @@ export async function computePatterns(
     ...sessions.map((s) => buildCorpusEntry(s.createdAt, s.text)),
     ...checkins
       .filter((c): c is typeof c & { note: string } => Boolean(c.note))
-      .map((c) => buildCorpusEntry(c.createdAt, `Mood check-in ${c.rating}/5, note: ${c.note}`)),
+      .map((c) => buildCorpusEntry(c.createdAt, `Mood check-in ${c.rating}/10, note: ${c.note}`)),
   ];
 
   if (corpusLines.length < MIN_CORPUS_FOR_LLM) {
