@@ -126,6 +126,7 @@ over your **redacted** data and cached per user:
 **Patterns, triggers & goals** (`patterns`)
 - Weekday and time-of-day mood averages (computed in code, not by the LLM).
 - Per-tag mood correlations: check-ins can optionally carry structured tags (sleep, social, work stress, physical symptoms), and the insight shows your average mood for each tag.
+- Normative notes: when well-supported patterns fire (e.g., Sunday-evening dips, Monday blues, or mood links to sleep), the card occasionally displays a short, pre-written validating note (e.g. "You're not alone in this pattern") to normalize common experiences — never AI-generated, always grounded in research.
 - An **early warning**: if your trailing 7-day mood average drops >0.5 vs.
   the prior 7 days (with ≥3 check-ins on each side), a supportive banner
   appears — deliberately phrased as "might be a good time to consider
