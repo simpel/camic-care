@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",
+    "./insights/normative-notes": "./src/insights/normative-notes.ts",
     "./chat": "./src/chat/index.ts",
     "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",

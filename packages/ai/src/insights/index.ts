@@ -37,3 +37,4 @@ export {
   type InsightPayloadFor,
 } from "./get-insight";
 export { topRecommendedTechniques } from "./effectiveness";
+export { getNormativeNotes } from "./normative-notes";
