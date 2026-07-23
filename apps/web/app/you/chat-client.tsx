@@ -5,7 +5,19 @@ import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
-import { ArrowUp, Loader2 } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowUp,
+	BookOpen,
+	Brain,
+	Check,
+	ClipboardCheck,
+	History,
+	Loader2,
+	NotebookPen,
+	Search,
+	type LucideIcon,
+} from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
@@ -24,8 +36,22 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	save_conversation_summary: "Saved a summary of this conversation",
 };
 
+const TOOL_ICONS: Record<string, LucideIcon> = {
+	techniques_search: Search,
+	techniques_get: BookOpen,
+	sessions_list: History,
+	sessions_get: History,
+	recall_conversation_summaries: Brain,
+	checkins_save: ClipboardCheck,
+	save_conversation_summary: NotebookPen,
+};
+
 function toolStatusLabel(toolName: string): string {
 	return TOOL_STATUS_LABELS[toolName] ?? `Used ${toolName}`;
+}
+
+function toolStatusIcon(toolName: string): LucideIcon {
+	return TOOL_ICONS[toolName] ?? Search;
 }
 
 type ChatErrorInfo =
@@ -44,15 +70,11 @@ function parseError(error: Error): ChatErrorInfo {
 	return { kind: "generic", message: error.message || "Something went wrong." };
 }
 
-function MessagePart({ part }: { part: UIMessage["parts"][number] }) {
-	if (part.type === "text") {
-		if (!part.text) return null;
-		return <p className="whitespace-pre-wrap text-balance">{part.text}</p>;
-	}
-
-	const isToolPart = part.type === "dynamic-tool" || part.type.startsWith("tool-");
-	if (!isToolPart) return null;
-
+// A tool call is behind-the-scenes activity, not something the assistant
+// "said" — it renders as a slim, muted status line outside the message
+// bubble entirely, so it stays visually secondary to actual chat messages
+// rather than competing with them inside the same bordered box.
+function ToolStatusLine({ part }: { part: UIMessage["parts"][number] }) {
 	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
 		type: string;
 		toolName?: string;
@@ -61,14 +83,41 @@ function MessagePart({ part }: { part: UIMessage["parts"][number] }) {
 	const toolName = part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
 	const state = toolPart.state;
 	const label = toolStatusLabel(toolName);
+	const Icon = toolStatusIcon(toolName);
+	const isError = state === "output-error";
+	const isDone = state === "output-available";
 
-	if (state === "output-error") {
-		return <p className="text-xs text-destructive italic">Couldn&rsquo;t finish: {label.toLowerCase()}</p>;
-	}
-	if (state === "output-available") {
-		return <p className="text-xs text-muted-foreground italic">{label}</p>;
-	}
-	return <p className="text-xs text-muted-foreground italic">{label}…</p>;
+	return (
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center gap-1.5 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
+			{isError ? (
+				<AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
+			) : isDone ? (
+				<Check className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+			) : (
+				<Icon className="size-3.5 shrink-0 animate-pulse text-muted-foreground/70" aria-hidden />
+			)}
+			<span className={cn("italic", isError && "text-destructive", !isDone && !isError && "animate-pulse")}>
+				{isError ? `Couldn’t finish: ${label.toLowerCase()}` : isDone ? label : `${label}…`}
+			</span>
+		</div>
+	);
+}
+
+function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
+	return (
+		<div className={cn("flex animate-in fade-in-0 slide-in-from-bottom-1 duration-300", isUser ? "justify-end" : "justify-start")}>
+			<div
+				className={cn(
+					"max-w-[85%] px-4 py-3 sm:max-w-[75%]",
+					isUser
+						? "border-2 border-primary bg-primary text-primary-foreground"
+						: "border-2 border-border bg-secondary"
+				)}
+			>
+				<p className="whitespace-pre-wrap text-balance">{text}</p>
+			</div>
+		</div>
+	);
 }
 
 function ChatMessageRow({ message }: { message: UIMessage }) {
@@ -81,21 +130,32 @@ function ChatMessageRow({ message }: { message: UIMessage }) {
 		(p) => (p.type === "text" && p.text.trim().length > 0) || p.type !== "text"
 	);
 
+	if (renderableParts.length === 0) {
+		return <MessageBubble isUser={isUser} text="…" />;
+	}
+
 	return (
-		<div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
-			<div
-				className={cn(
-					"flex max-w-[85%] flex-col gap-1.5 px-4 py-3 sm:max-w-[75%]",
-					isUser
-						? "border-2 border-primary bg-primary text-primary-foreground"
-						: "border-2 border-border bg-secondary"
-				)}
-			>
-				{renderableParts.length > 0 ? (
-					renderableParts.map((part, i) => <MessagePart key={i} part={part} />)
+		<div className="flex flex-col gap-1">
+			{renderableParts.map((part, i) =>
+				part.type === "text" ? (
+					<MessageBubble key={i} isUser={isUser} text={part.text} />
 				) : (
-					<p className="text-sm text-muted-foreground italic">…</p>
-				)}
+					<ToolStatusLine key={i} part={part} />
+				)
+			)}
+		</div>
+	);
+}
+
+// Shown while waiting for the assistant's first token — signals the
+// request is in flight before any message content exists to render.
+function ThinkingIndicator() {
+	return (
+		<div className="flex animate-in fade-in-0 justify-start duration-300">
+			<div className="flex items-center gap-1 border-2 border-border bg-secondary px-4 py-3">
+				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
+				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
+				<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" />
 			</div>
 		</div>
 	);
@@ -131,6 +191,10 @@ export function ChatClient({
 	});
 
 	const isBusy = status === "submitted" || status === "streaming";
+	// "submitted" covers the gap between sending and the first streamed
+	// chunk arriving — there's no message content to render yet, so show a
+	// dedicated thinking indicator instead of an empty stretch of silence.
+	const isThinking = status === "submitted";
 
 	// Once the server assigns a thread id (a brand-new chat's first
 	// response), track it locally so the transport's `body()` sends it on
@@ -181,11 +245,12 @@ export function ChatClient({
 				{messages.map((message) => (
 					<ChatMessageRow key={message.id} message={message} />
 				))}
+				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
 			</div>
 
 			{errorInfo && (
-				<div className="mb-4 flex items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+				<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm duration-300">
 					{errorInfo.kind === "not_subscribed" && (
 						<p>
 							Chat is part of {PAID_PLAN_NAME}.{" "}
