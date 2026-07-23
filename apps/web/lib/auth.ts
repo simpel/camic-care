@@ -65,6 +65,12 @@ export const auth = betterAuth({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },
           }),
+          // Content-free crisis-safety audit rows (multiple per user over
+          // time) — move them like the other multi-row history tables.
+          prisma.crisisSignalEvent.updateMany({
+            where: { userId: anonymousUser.user.id },
+            data: { userId: newUser.user.id },
+          }),
           prisma.conversationSummary.updateMany({
             where: { userId: anonymousUser.user.id },
             data: { userId: newUser.user.id },

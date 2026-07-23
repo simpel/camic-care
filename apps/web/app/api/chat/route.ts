@@ -3,6 +3,7 @@ import { NextResponse, after } from "next/server";
 import { convertToModelMessages, stepCountIs, type UIMessage } from "ai";
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
+import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
@@ -153,10 +154,35 @@ export async function POST(req: Request) {
     }
   }
 
+  // Crisis-safety backstop: run the deterministic detector against the raw,
+  // unredacted text of the latest user message (the same message we persist
+  // below). On a positive signal we (1) log a content-free audit row — that
+  // it fired, never what was said — and (2) append a per-turn directive so the
+  // model reliably leads its reply with support resources. This is additive
+  // emphasis for this one turn, not a replacement of the persona/guardrails,
+  // and never a canned block: the model still writes the actual response.
+  const crisisSignal = lastUserMessage
+    ? detectCrisisSignal(textFromParts(lastUserMessage))
+    : false;
+
+  if (crisisSignal) {
+    after(async () => {
+      try {
+        await prisma.crisisSignalEvent.create({ data: { userId } });
+      } catch (err) {
+        console.error("[chat] failed to log crisis signal event", err);
+      }
+    });
+  }
+
+  const system = crisisSignal
+    ? `${CHAT_SYSTEM_PROMPT}\n\n${CRISIS_SYSTEM_DIRECTIVE}`
+    : CHAT_SYSTEM_PROMPT;
+
   const result = await runStreamText({
     userId,
     feature: "chat",
-    system: CHAT_SYSTEM_PROMPT,
+    system,
     messages: await convertToModelMessages(messages),
     tools: buildChatTools(userId, activeThread.id, activeThread.slug),
     stopWhen: stepCountIs(8),

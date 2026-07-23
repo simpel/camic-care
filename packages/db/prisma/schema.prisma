@@ -28,6 +28,7 @@ model User {
   conversationSummaries ConversationSummary[]
   mcpToolEvents         McpToolEvent[]
   moodCheckins          MoodCheckin[]
+  crisisSignalEvents    CrisisSignalEvent[]
 
   billingAccount   BillingAccount?
   subscription     Subscription?
@@ -334,6 +335,28 @@ model McpToolEvent {
   @@index([userId])
   @@index([toolName])
   @@map("mcp_tool_event")
+}
+
+/// Content-free audit trail for the in-app chat crisis-safety backstop. One
+/// row is written whenever the deterministic detector (@repo/ai/safety's
+/// detectCrisisSignal) fires on a user's raw chat message and the route
+/// injects the support-resource directive for that turn.
+///
+/// DELIBERATELY content-free, mirroring McpToolEvent's "log that it happened,
+/// never what was said" discipline: it records only that a signal fired and
+/// when — never the message text, never a snippet, never a matched phrase, no
+/// severity or category. This is supportive-resource-surfacing telemetry (did
+/// the backstop engage, how often), NOT a clinical record and NOT a log of
+/// what anyone disclosed. Multiple rows per user over time, so the
+/// anonymous->identified reassignment moves them with updateMany.
+model CrisisSignalEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("crisis_signal_event")
 }
 
 model BillingAccount {
