@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CreditCard, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/shadcn/components/ui/avatar";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -55,18 +56,14 @@ export function AccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
-					<button
-						type="button"
-						aria-label="Account menu"
-						className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					/>
+					<Button variant="ghost" size="icon" className="rounded-full p-0" aria-label="Account menu">
+						<Avatar>
+							{image && <AvatarImage src={image} alt="" />}
+							<AvatarFallback>{initials(name || email)}</AvatarFallback>
+						</Avatar>
+					</Button>
 				}
-			>
-				<Avatar>
-					{image && <AvatarImage src={image} alt="" />}
-					<AvatarFallback>{initials(name || email)}</AvatarFallback>
-				</Avatar>
-			</DropdownMenuTrigger>
+			/>
 			<DropdownMenuContent side="top" align="start" className="w-48">
 				<DropdownMenuItem render={<Link href="/you/settings" />}>
 					<Settings /> Settings

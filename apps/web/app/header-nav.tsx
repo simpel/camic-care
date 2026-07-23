@@ -172,14 +172,16 @@ export async function HeaderNav({ loggedIn }: { loggedIn: boolean }) {
 									<AccountMenu name={account.name} email={account.email} image={account.image} />
 									<SheetClose
 										render={
-											<Link
-												href="/you"
+											<Button
+												size="icon-lg"
+												className="rounded-full"
 												aria-label="New session"
-												className="inline-flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90"
+												render={<Link href="/you" />}
+												nativeButton={false}
 											/>
 										}
 									>
-										<Plus className="size-5" />
+										<Plus />
 									</SheetClose>
 								</div>
 							</>
@@ -188,19 +190,18 @@ export async function HeaderNav({ loggedIn }: { loggedIn: boolean }) {
 								<div className="flex flex-col gap-2 p-3">
 									<SheetClose
 										render={
-											<Link
-												href="/sign-in"
-												className="flex items-center justify-center rounded-md bg-primary px-3 py-2 text-base font-medium text-primary-foreground hover:opacity-90"
-											/>
+											<Button render={<Link href="/sign-in" />} nativeButton={false} className="w-full" />
 										}
 									>
 										Sign up
 									</SheetClose>
 									<SheetClose
 										render={
-											<Link
-												href="/sign-in"
-												className="flex items-center justify-center rounded-md border border-input px-3 py-2 text-base font-medium hover:bg-accent hover:text-accent-foreground"
+											<Button
+												variant="outline"
+												render={<Link href="/sign-in" />}
+												nativeButton={false}
+												className="w-full"
 											/>
 										}
 									>
