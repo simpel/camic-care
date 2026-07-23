@@ -64,6 +64,11 @@ const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
 	{ feature: "checkins", label: "Mood check-ins & tracking over time" },
 	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
 	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
+	{
+		feature: "goalTracking",
+		label: "Goal tracking over time",
+		learnSlugs: LEARN_SLUGS.patterns,
+	},
 ];
 
 export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(

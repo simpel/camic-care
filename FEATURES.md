@@ -14,6 +14,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Memory recall (`recall_conversation_summaries`) | — upgrade note | ✔ |
 | Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
 | Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
+| Goal tracking (`goals_save`/`goals_list`) | ✔ recorded silently | ✔ |
 | Chat-first home & session history (`/you`, mood, technique usage) | Locked (upgrade prompt) | ✔ |
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
@@ -65,6 +66,11 @@ return a short upgrade note on the Free plan:
   instead of entries.
 - `sessions_list` / `sessions_get` — **Deep Analytics.** Browsing/reading
   saved sessions.
+- `goals_save` / `goals_list` — **Write, never gated** / **Deep Analytics.**
+  Save an explicitly stated goal with a status (mentioned, progressing, or
+  achieved) for tracking over time; list saved goals and their progress.
+  Saves run on every plan — a free user's goals accumulate silently so their
+  history is complete when they upgrade; they just can't see the list yet.
 - `sessions_analyze` — **Deep Analytics.** Technique/school breakdown with
   trend vs. the prior window, mood average/trend, summary counts. Pure SQL,
   no LLM — but it reads your own history, so it sits in the paid tier. Its
