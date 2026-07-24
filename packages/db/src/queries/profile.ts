@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "../index";
 
 /**
@@ -58,6 +59,179 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 /** How often the passive progress-report email goes out. Mirrors
  * ReportPreference.cadence (a String column) plus an explicit "off". */
 export type ReportCadenceChoice = "weekly" | "monthly" | "off";
+
+/**
+ * Re-point `userId` at `targetProfileId`, moving the user's login identity
+ * (email/name) onto that profile and deleting the user's now-orphaned old
+ * profile. No-op if the user is already on the target. Shared by the
+ * anonymous→real conversion (`onLinkAccount`) and the MCP-first claim flow.
+ *
+ * DANGER: this deletes the user's *current* profile (cascading to any data on
+ * it). Callers must only pass a `userId` whose current profile is safe to
+ * discard — a freshly-minted, empty one. The claim path enforces that with
+ * `isProfileEmpty` before calling; `onLinkAccount` passes the just-created
+ * real user, whose profile is always fresh.
+ */
+export async function attachUserToProfile(
+  userId: string,
+  targetProfileId: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { profileId: true, email: true, name: true },
+  });
+  if (!user || user.profileId === targetProfileId) return;
+  const orphanProfileId = user.profileId;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { profileId: targetProfileId },
+    }),
+    prisma.profile.update({
+      where: { id: targetProfileId },
+      data: { email: user.email ?? null, name: user.name ?? null },
+    }),
+    prisma.profile.delete({ where: { id: orphanProfileId } }),
+  ]);
+}
+
+/** True only when a profile has no billing and no user-owned data and hasn't
+ * been onboarded — i.e. a throwaway profile that's safe to discard in a merge.
+ * Deliberately conservative: any signal of a real, in-use account returns
+ * false so the claim flow never clobbers someone's data. */
+export async function isProfileEmpty(profileId: string): Promise<boolean> {
+  const p = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: {
+      onboardedAt: true,
+      subscription: { select: { id: true } },
+      billingAccount: { select: { id: true } },
+      freePaidTier: { select: { id: true } },
+      _count: {
+        select: {
+          chatThreads: true,
+          conversationSummaries: true,
+          moodCheckins: true,
+          goals: true,
+          insights: true,
+          narrativeReports: true,
+          techniqueUsages: true,
+        },
+      },
+    },
+  });
+  if (!p) return false;
+  if (p.onboardedAt) return false;
+  if (p.subscription || p.billingAccount || p.freePaidTier) return false;
+  const c = p._count;
+  return (
+    c.chatThreads +
+      c.conversationSummaries +
+      c.moodCheckins +
+      c.goals +
+      c.insights +
+      c.narrativeReports +
+      c.techniqueUsages ===
+    0
+  );
+}
+
+// --- MCP-first "claim your guest account" flow --------------------------------
+// A guest who connected via MCP (and may never have opened a browser) upgrades
+// by getting a signed link that, once they authenticate in any browser, merges
+// the new login onto their guest Profile. See docs/decisions/profile-vs-user.md.
+
+const CLAIM_TTL_MS = 30 * 60_000;
+
+function claimSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) {
+    throw new Error("BETTER_AUTH_SECRET is required to sign profile claim tokens");
+  }
+  return secret;
+}
+
+/** Sign a short-lived token binding a claim to a specific Profile. Stateless
+ * (HMAC over `{profileId, expiry}`) — no DB row to store or clean up. */
+export function createProfileClaimToken(profileId: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ p: profileId, e: Date.now() + CLAIM_TTL_MS }),
+  ).toString("base64url");
+  const sig = createHmac("sha256", claimSecret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+/** Validate a claim token; returns the bound profileId or null (bad signature,
+ * malformed, or expired). Constant-time signature comparison. */
+export function verifyProfileClaimToken(token: string): { profileId: string } | null {
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = createHmac("sha256", claimSecret()).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
+      p?: unknown;
+      e?: unknown;
+    };
+    if (typeof parsed.p !== "string" || typeof parsed.e !== "number") return null;
+    if (Date.now() > parsed.e) return null;
+    return { profileId: parsed.p };
+  } catch {
+    return null;
+  }
+}
+
+export type StartProfileUpgradeResult =
+  | { status: "ok"; token: string }
+  | { status: "already-registered" }
+  | { status: "no-user" };
+
+/** Begin an upgrade for the calling (guest) user: guard that they're actually
+ * anonymous, then mint a claim token for their Profile. */
+export async function startProfileUpgrade(userId: string): Promise<StartProfileUpgradeResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { isAnonymous: true, profileId: true },
+  });
+  if (!user) return { status: "no-user" };
+  if (!user.isAnonymous) return { status: "already-registered" };
+  return { status: "ok", token: createProfileClaimToken(user.profileId) };
+}
+
+export type ClaimProfileResult = "ok" | "invalid" | "existing-account";
+
+/**
+ * Finalize a claim: attach the just-authenticated `userId` to the Profile
+ * named by `token`. Only proceeds when the acting user's *current* profile is
+ * empty — if they signed in with an email that already has a real account,
+ * returns "existing-account" and changes nothing (their data is never merged
+ * or deleted). Idempotent when already on the target profile.
+ */
+export async function claimProfile(userId: string, token: string): Promise<ClaimProfileResult> {
+  const parsed = verifyProfileClaimToken(token);
+  if (!parsed) return "invalid";
+  const targetProfileId = parsed.profileId;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { profileId: true },
+  });
+  if (!user) return "invalid";
+  if (user.profileId === targetProfileId) return "ok"; // already merged
+
+  const target = await prisma.profile.findUnique({
+    where: { id: targetProfileId },
+    select: { id: true },
+  });
+  if (!target) return "invalid";
+
+  if (!(await isProfileEmpty(user.profileId))) return "existing-account";
+
+  await attachUserToProfile(userId, targetProfileId);
+  return "ok";
+}
 
 export type CompleteOnboardingInput = {
   name: string;

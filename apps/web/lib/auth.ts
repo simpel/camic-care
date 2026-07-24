@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { anonymous, magicLink, mcp } from "better-auth/plugins";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
+import { attachUserToProfile } from "@repo/db/queries";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
@@ -118,43 +119,21 @@ export const auth = betterAuth({
       disableDeleteAnonymousUser: true,
       onLinkAccount: async ({ anonymousUser, newUser }) => {
         if (anonymousUser.user.id === newUser.user.id) return;
-        // Read the profile ids fresh rather than trusting the passed user
-        // objects to carry our custom column.
-        const [anon, fresh] = await Promise.all([
-          prisma.user.findUnique({
-            where: { id: anonymousUser.user.id },
-            select: { profileId: true },
-          }),
-          prisma.user.findUnique({
-            where: { id: newUser.user.id },
-            select: { profileId: true },
-          }),
-        ]);
-        if (!anon || !fresh || anon.profileId === fresh.profileId) return;
-        await prisma.$transaction([
-          // The guest's Profile owns all the accumulated data — hand it to the
-          // real user.
-          prisma.user.update({
-            where: { id: newUser.user.id },
-            data: { profileId: anon.profileId },
-          }),
-          // Overwrite the guest Profile's placeholder contact identity with the
-          // real user's. Leaves onboardedAt untouched (null for a guest), so
-          // the /you layout still routes the freshly-converted user through
-          // onboarding to confirm their name and email preferences.
-          prisma.profile.update({
-            where: { id: anon.profileId },
-            data: { email: newUser.user.email ?? null, name: newUser.user.name ?? null },
-          }),
-          // The empty Profile minted for the real user at signup is now
-          // orphaned (no users, no data) — drop it.
-          prisma.profile.delete({ where: { id: fresh.profileId } }),
-        ]);
-        // The anonymous User row is kept (disableDeleteAnonymousUser above),
-        // so its MCP OAuth token stays valid and now resolves to the shared
-        // Profile — a connected MCP client keeps working across the conversion
-        // with no re-auth. Both users (the kept anon one and the new real one)
-        // point at the same Profile.
+        // Read the guest's profile id fresh rather than trusting the passed
+        // user object to carry our custom column.
+        const anon = await prisma.user.findUnique({
+          where: { id: anonymousUser.user.id },
+          select: { profileId: true },
+        });
+        if (!anon) return;
+        // Hand the guest's Profile (which owns all the data) to the just-created
+        // real user, copying its identity over and dropping the real user's
+        // empty fresh profile. onboardedAt on the guest profile stays null, so
+        // the /you layout still routes the converted user through onboarding.
+        // The anonymous User row itself is kept (disableDeleteAnonymousUser
+        // above), so its MCP OAuth token stays valid and resolves to this same
+        // Profile — a connected MCP client keeps working with no re-auth.
+        await attachUserToProfile(newUser.user.id, anon.profileId);
       },
     }),
     magicLink({

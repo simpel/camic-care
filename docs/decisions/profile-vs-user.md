@@ -281,9 +281,25 @@ its MCP OAuth token) alive after linking, and both the kept anon user and the
 new real user resolve to the same shared Profile, so a connected MCP client
 keeps working with no re-auth.
 
-Still not built: the `upgrade_account` MCP tool + verify/claim route (the
-**cold-browser** MCP-first case — a guest who never had a browser session at
-all; needs the claim-link/session-planting bridge, best built with a live DB to
-test), and prompting conversion at value moments. Note the token-survival win
-above covers every conversion that *does* go through a browser holding the anon
-cookie; `upgrade_account` remains only for the never-touched-a-browser path.
+The `upgrade_account` MCP tool + `/claim` flow is also built:
+
+- `upgrade_account` (MCP) — guards that the caller is an anonymous guest, mints
+  a signed, 30-min claim token bound to their Profile, and returns a `/claim?token=…`
+  URL for the assistant to hand the user.
+- `/claim` (page) — validates the token and offers Google / magic-link sign-in,
+  handing off to the finalize route with the token as `callbackURL`.
+- `/api/account/claim/finalize` — after the browser has a real session,
+  `claimProfile()` attaches that login to the guest's Profile. **Safety:** it
+  merges only when the newly-signed-in user's own profile is provably empty
+  (`isProfileEmpty` — no billing, no data, not onboarded), so signing in with an
+  email that already has a real account never merges or deletes that account's
+  data (returns `existing-account`, changes nothing). The merge itself
+  (`attachUserToProfile`) is shared with `onLinkAccount`.
+
+Not built: prompting conversion at value moments (product/UX).
+
+**Untested caveat:** the whole convert/claim path (onLinkAccount, finalize
+merge, empty-profile guard) has only been type/lint-checked — there's no DB in
+the build env. Exercise it on a Neon preview branch before relying on it in
+prod, especially the `isProfileEmpty` guard, since a false "empty" there would
+delete a profile's data.
