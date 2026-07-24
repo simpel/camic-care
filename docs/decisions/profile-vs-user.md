@@ -126,8 +126,128 @@ Profile does not close the cross-device gap. Pair it with **one** of:
 Plus (UX): prompt guest → real account at a **value moment** (first saved
 session, before checkout), not at the paywall.
 
+## The MCP-first upgrade problem
+
+A guest who connected the MCP from **inside Claude** (picked "guest" during the
+OAuth flow) may **never have touched, or no longer holds, a browser session**.
+Her only durable handle is the OAuth access token Claude holds. So:
+
+- The upgrade **entry point must be an MCP tool** — the website can't start it,
+  because she is never there. This is the crux.
+- Better Auth's native anon→real linking only fires when the **anon session
+  cookie is present** in the browser doing the Google/magic-link sign-in. She
+  has no such cookie, so a cold browser sign-in just creates a **new empty
+  account** and orphans her guest history.
+
+### Without Profile — needs a claim-link bridge (clunky)
+
+1. MCP tool `upgrade_account` runs server-side with her anon userId (from the
+   token), mints a one-time token bound to that userId, returns a URL.
+2. She clicks it → a `/claim` route validates the token and **plants the anon
+   session cookie** into that browser.
+3. Signing in with Google *in that browser* now fires native linking.
+
+Still leaves the MCP token dead after convert (Better Auth deletes the anon
+user), so Claude must re-auth.
+
+### With Profile — "email me a link" is the whole flow
+
+The link key becomes *which Profile*, and we know it server-side from the MCP
+token. No cookie bridge, no return to the original browser:
+
+1. MCP tool `upgrade_account(email)` resolves her `profileId` from the token and
+   sends a magic link tagged with a signed reference to that profile.
+2. She clicks it in **any** browser, cold. Verification creates the email `User`
+   and **attaches it to her existing Profile** instead of a fresh empty one.
+3. Her data (all on Profile) is intact, billing attaches to Profile, and her
+   Claude MCP token still resolves to the same Profile — **MCP keeps working**.
+
+This is the decisive argument for Profile: it's what makes MCP-first upgrade
+possible at all without the user ever coming back to where they started.
+
+### Sketch — `upgrade_account` MCP tool
+
+Lives in `@repo/mcp` (`src/upgrade-account.ts`, registered in `server.ts` like
+the others). Thin adapter: read `requestContext` userId, delegate to a query,
+re-attach a URL on the way out.
+
+```ts
+// src/upgrade-account.ts
+import { requestContext } from "./request-context";
+import { startAccountUpgrade } from "@repo/db/queries"; // new query-layer fn
+
+export async function upgradeAccount({ email }: { email: string }) {
+  const userId = requestContext.getStore()?.userId;
+  if (!userId) return null;
+  // Resolves the caller's profile, records a pending email→profile link, and
+  // sends a magic link tagged with the profile. Idempotent per (profile,email).
+  return startAccountUpgrade(userId, email); // -> { sent: true, email }
+}
+```
+
+Registration (in `server.ts`, mirroring the existing `registerTool` calls):
+
+```ts
+server.registerTool(
+  "upgrade_account",
+  {
+    title: "Save / upgrade this guest account",
+    description:
+      "Turn this anonymous guest into a permanent account so their history is " +
+      "recoverable on any device and they can subscribe. Call this when a guest " +
+      "user asks to save, keep, secure, or upgrade their account, or wants to pay. " +
+      "Takes their email and sends a sign-in link; nothing else is needed. Only " +
+      "relevant for anonymous users — a signed-in user is already permanent.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    inputSchema: { email: z.string().email().describe("Email to attach to this account") },
+  },
+  withEventLogging("upgrade_account", async ({ email }) => {
+    const result = await upgradeAccount({ email });
+    if (result === null) {
+      return { isError: true, content: [{ type: "text", text: "No authenticated user for this request." }] };
+    }
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  }),
+);
+```
+
+### Sketch — `startAccountUpgrade` query + verification attach
+
+`startAccountUpgrade(userId, email)` (query layer):
+- resolve `profileId` from `userId`;
+- reuse the existing system magic-link capture path in `apps/web/lib/auth.ts`
+  (`systemMagicLinkCaptureHeaders`) to mint a magic-link token **without** Better
+  Auth emailing its own boilerplate;
+- send our own "Save your account" email carrying a verify URL whose state
+  encodes `profileId` (signed, short-TTL — same shape as the report-unsubscribe
+  HMAC token in `app/api/reports/unsubscribe`);
+- return `{ sent: true, email }`.
+
+On verify (a `/api/account/upgrade/verify` route, or a `magicLink.onVerify`
+hook): validate the signed `profileId`, then **attach the email `User` to that
+Profile** rather than letting a fresh empty Profile be created —
+`user.update({ where: { id: emailUserId }, data: { profileId } })`. The anon
+`User` is left in place so its OAuth token keeps resolving to the shared Profile.
+
+### Claim-link variant (only if Profile isn't adopted)
+
+If we ship the tool *before* the Profile split, `upgrade_account` returns a URL
+instead of emailing, and a `/claim` route plants the anon session cookie:
+
+```ts
+// app/claim/route.ts (sketch) — validates a one-time token, signs the browser
+// in as the anon user, then redirects to /sign-in so native anon-linking can
+// fire when they continue with Google/magic-link.
+```
+
+This is the fallback; prefer the Profile flow.
+
 ## Status
 
 Proposed. UI already shipped: the sign-in "Continue as guest" button now opens a
 confirmation dialog spelling out the guest limitations (device-bound,
 unrecoverable, can't pay) before creating the anonymous user.
+
+Not yet built: the Profile schema split, the `upgrade_account` MCP tool, and the
+verify/claim route. Recommended order: (1) Profile split, (2) `upgrade_account`
+tool + magic-link-attach verify route, (3) prompt the tool at value moments.
