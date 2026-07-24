@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { CreditCard, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/shadcn/components/ui/avatar";
@@ -39,6 +40,7 @@ export function AccountMenu({
 	image: string | null;
 }) {
 	const [signingOut, setSigningOut] = useState(false);
+	const pathname = usePathname();
 
 	async function handleLogout() {
 		setSigningOut(true);
@@ -65,10 +67,26 @@ export function AccountMenu({
 				}
 			/>
 			<DropdownMenuContent side="top" align="start" className="w-48">
-				<DropdownMenuItem render={<Link href="/you/settings" />}>
+				<DropdownMenuItem
+					render={
+						<Link
+							href="/you/settings"
+							aria-current={pathname.startsWith("/you/settings") ? "page" : undefined}
+						/>
+					}
+					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+				>
 					<Settings /> Settings
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link href="/you/billing" />}>
+				<DropdownMenuItem
+					render={
+						<Link
+							href="/you/billing"
+							aria-current={pathname.startsWith("/you/billing") ? "page" : undefined}
+						/>
+					}
+					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+				>
 					<CreditCard /> Billing
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
