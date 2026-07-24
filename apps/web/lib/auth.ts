@@ -104,9 +104,18 @@ export const auth = betterAuth({
     anonymous({
       // A guest's history lives on their Profile, not their User row, so
       // converting to a real account is just re-pointing the new User at the
-      // guest's Profile — no per-table data migration, nothing lost when
-      // Better Auth hard-deletes the anonymous User afterwards. (See
+      // guest's Profile — no per-table data migration. (See
       // docs/decisions/profile-vs-user.md.)
+      //
+      // Keep the anonymous User row on conversion instead of hard-deleting it:
+      // its Better Auth session and, crucially, its MCP OAuth access token
+      // hang off that row, so deleting it would break a connected MCP client
+      // and force a re-auth. Kept, the token stays valid and — because its
+      // user still resolves to the (now shared) Profile — keeps reaching the
+      // same data. The lingering anon user is just an extra credential on the
+      // profile; the crons filter it out (isAnonymous) and the browser uses
+      // the real user's session.
+      disableDeleteAnonymousUser: true,
       onLinkAccount: async ({ anonymousUser, newUser }) => {
         if (anonymousUser.user.id === newUser.user.id) return;
         // Read the profile ids fresh rather than trusting the passed user
@@ -141,11 +150,11 @@ export const auth = betterAuth({
           // orphaned (no users, no data) — drop it.
           prisma.profile.delete({ where: { id: fresh.profileId } }),
         ]);
-        // Better Auth deletes the anonymous User row next; its data is on the
-        // Profile (now the real user's), so it survives. The guest's own auth
-        // artifacts — session, MCP OAuth token — cascade away with the user
-        // row, so a connected MCP client must re-auth. Profile-scoped MCP
-        // token survival is a later step (see the decision note).
+        // The anonymous User row is kept (disableDeleteAnonymousUser above),
+        // so its MCP OAuth token stays valid and now resolves to the shared
+        // Profile — a connected MCP client keeps working across the conversion
+        // with no re-auth. Both users (the kept anon one and the new real one)
+        // point at the same Profile.
       },
     }),
     magicLink({

@@ -286,6 +286,17 @@ Proposed. UI already shipped: the sign-in "Continue as guest" button now opens a
 confirmation dialog spelling out the guest limitations (device-bound,
 unrecoverable, can't pay) before creating the anonymous user.
 
-Not yet built: the Profile schema split, the `upgrade_account` MCP tool, and the
-verify/claim route. Recommended order: (1) Profile split, (2) `upgrade_account`
-tool + magic-link-attach verify route, (3) prompt the tool at value moments.
+Built: the Profile schema split; the profile-minting `user.create.before` hook;
+the re-point-on-convert `onLinkAccount`; email/name on Profile; two-step on-site
+onboarding + the `/you` gate. **MCP-token survival on conversion is also done** —
+`anonymous({ disableDeleteAnonymousUser: true })` keeps the guest User row (and
+its MCP OAuth token) alive after linking, and both the kept anon user and the
+new real user resolve to the same shared Profile, so a connected MCP client
+keeps working with no re-auth.
+
+Still not built: the `upgrade_account` MCP tool + verify/claim route (the
+**cold-browser** MCP-first case — a guest who never had a browser session at
+all; needs the claim-link/session-planting bridge, best built with a live DB to
+test), and prompting conversion at value moments. Note the token-survival win
+above covers every conversion that *does* go through a browser holding the anon
+cookie; `upgrade_account` remains only for the never-touched-a-browser path.
