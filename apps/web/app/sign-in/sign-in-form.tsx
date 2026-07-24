@@ -7,6 +7,16 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Label } from "@repo/ui/shadcn/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@repo/ui/shadcn/components/ui/alert-dialog";
 import { authClient } from "@/lib/auth-client";
 import { safeRedirectPath } from "@/lib/redirect";
 
@@ -18,6 +28,10 @@ export function SignInForm() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
+  // Guest sign-in is device-bound and unrecoverable (see the dialog copy), so
+  // confirm intent before creating the throwaway anonymous user rather than
+  // firing it straight from the button.
+  const [guestConfirmOpen, setGuestConfirmOpen] = useState(false);
 
   const anyPending = pending !== null;
 
@@ -80,6 +94,7 @@ export function SignInForm() {
   }
 
   async function handleGuest() {
+    setGuestConfirmOpen(false);
     setPending("guest");
     let error;
     try {
@@ -158,7 +173,11 @@ export function SignInForm() {
                 {pending === "google" && <Loader2 className="animate-spin" />}
                 Continue with Google
               </Button>
-              <Button variant="ghost" disabled={anyPending} onClick={handleGuest}>
+              <Button
+                variant="ghost"
+                disabled={anyPending}
+                onClick={() => setGuestConfirmOpen(true)}
+              >
                 {pending === "guest" && <Loader2 className="animate-spin" />}
                 Continue as guest
               </Button>
@@ -166,6 +185,41 @@ export function SignInForm() {
           </>
         )}
       </div>
+
+      <AlertDialog open={guestConfirmOpen} onOpenChange={setGuestConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Continue without an account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Guest mode lets you start right away, but it has real limits.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="text-muted-foreground space-y-3 text-sm">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                It lives on <strong>this browser only</strong>. Another device, or clearing your
+                cookies, starts a brand-new empty guest — your history won&apos;t follow.
+              </li>
+              <li>
+                It&apos;s <strong>unrecoverable</strong>. There&apos;s no email to sign back in with,
+                so a lost session can&apos;t be restored.
+              </li>
+              <li>
+                You <strong>can&apos;t upgrade to a paid plan</strong> as a guest — you&apos;ll need
+                to add an email or Google first.
+              </li>
+            </ul>
+            <p>
+              You can add an email or Google later and we&apos;ll keep everything you&apos;ve done —
+              best to do it from this same browser.
+            </p>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Back</AlertDialogCancel>
+            <AlertDialogAction onClick={handleGuest}>Continue as guest</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
