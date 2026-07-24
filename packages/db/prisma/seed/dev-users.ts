@@ -28,7 +28,7 @@ export async function seedDevUsers() {
   for (const user of DEV_USERS) {
     await prisma.user.upsert({
       where: { id: user.id },
-      create: { ...user, emailVerified: true },
+      create: { ...user, emailVerified: true, profile: { create: {} } },
       update: { ...user, emailVerified: true },
     });
   }

@@ -1,4 +1,5 @@
 import { Prisma, prisma } from "../index";
+import { resolveProfileId } from "./profile";
 
 const SIMILARITY_THRESHOLD = 0.15;
 const MAX_RESULTS = 10;
@@ -124,13 +125,15 @@ export async function getTechnique(
   });
   if (!technique) return null;
 
+  const profileId = userId ? await resolveProfileId(userId) : undefined;
+
   await prisma.$transaction([
     prisma.technique.update({
       where: { slug },
       data: { usageCount: { increment: 1 } },
     }),
-    ...(userId
-      ? [prisma.techniqueUsage.create({ data: { userId, techniqueId: technique.id } })]
+    ...(profileId
+      ? [prisma.techniqueUsage.create({ data: { profileId, techniqueId: technique.id } })]
       : []),
   ]);
 

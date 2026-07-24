@@ -1,4 +1,5 @@
 import { prisma, type GoalSource, type GoalStatus } from "../index";
+import { resolveProfileId } from "./profile";
 
 export type { GoalSource, GoalStatus };
 
@@ -43,8 +44,9 @@ export async function saveGoal(
   userId: string,
   { label, status = "mentioned", source }: SaveGoalInput,
 ): Promise<SavedGoal> {
+  const profileId = await resolveProfileId(userId);
   return prisma.goal.create({
-    data: { userId, label, status, source },
+    data: { profileId, label, status, source },
     select: GOAL_SELECT,
   });
 }
@@ -54,8 +56,9 @@ export async function listGoals(
   userId: string,
   limit: number = DEFAULT_GOALS_LIST_LIMIT,
 ): Promise<SavedGoal[]> {
+  const profileId = await resolveProfileId(userId);
   return prisma.goal.findMany({
-    where: { userId },
+    where: { profileId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_GOALS_LIST_LIMIT),
     select: GOAL_SELECT,
@@ -75,8 +78,9 @@ export async function updateGoalStatus(
   id: string,
   status: GoalStatus,
 ): Promise<SavedGoal | null> {
+  const profileId = await resolveProfileId(userId);
   const existing = await prisma.goal.findFirst({
-    where: { id, userId },
+    where: { id, profileId },
     select: { id: true },
   });
   if (!existing) return null;

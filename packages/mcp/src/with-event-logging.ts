@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { requestContext } from "./request-context";
 
 type CallToolResult = { isError?: boolean; content: unknown[] };
@@ -32,16 +33,18 @@ export function withEventLogging<Args, Result extends CallToolResult>(
       throw err;
     } finally {
       if (userId) {
-        await prisma.mcpToolEvent
-          .create({
-            data: {
-              userId,
-              toolName,
-              success,
-              durationMs: Date.now() - start,
-              techniqueSlug: getTechniqueSlug?.(args),
-            },
-          })
+        await resolveProfileId(userId)
+          .then((profileId) =>
+            prisma.mcpToolEvent.create({
+              data: {
+                profileId,
+                toolName,
+                success,
+                durationMs: Date.now() - start,
+                techniqueSlug: getTechniqueSlug?.(args),
+              },
+            }),
+          )
           .catch(() => {});
       }
     }

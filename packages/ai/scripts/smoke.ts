@@ -14,6 +14,7 @@
  * it against production data without knowing what you're doing.
  */
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import { runGenerateText } from "../src/run-llm";
 
@@ -34,8 +35,9 @@ async function main() {
 
   console.log("Model reply:", text);
 
+  const profileId = await resolveProfileId(userId);
   const row = await prisma.llmUsage.findFirst({
-    where: { userId, feature: "chat" },
+    where: { profileId, feature: "chat" },
     orderBy: { createdAt: "desc" },
   });
   console.log("LlmUsage row created:", row);

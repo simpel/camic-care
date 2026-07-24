@@ -13,7 +13,7 @@ export async function reportUsageToStripe(usageRowId: string): Promise<void> {
   if (!row || row.reportedToStripeAt) return;
 
   const billingAccount = await prisma.billingAccount.findUnique({
-    where: { userId: row.userId },
+    where: { profileId: row.profileId },
   });
 
   if (!billingAccount) {

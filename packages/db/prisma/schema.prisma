@@ -9,21 +9,23 @@ datasource db {
   extensions = [pg_trgm]
 }
 
-model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  emailVerified Boolean   @default(false)
-  image         String?
-  role          String    @default("user")
-  sessions      Session[]
-  accounts      Account[]
+/// The durable owner of everything a person accumulates — sessions history,
+/// mood check-ins, goals, insights, billing. Deliberately separate from `User`
+/// (the login credential): a person can pick up more than one `User` over their
+/// lifetime (an anonymous guest that later signs in with Google, a second
+/// device, an email swap), but they keep a single `Profile`. All user-owned
+/// data hangs off `Profile`, never `User`, so converting an anonymous guest to
+/// a real account is a matter of pointing the new `User` at the existing
+/// `Profile` — no per-table data migration, and nothing is lost when Better
+/// Auth hard-deletes the anonymous `User` on link (its data was never on the
+/// user row). See docs/decisions/profile-vs-user.md.
+model Profile {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  oauthapplications     OauthApplication[]
-  oauthaccesstokens     OauthAccessToken[]
-  oauthconsents         OauthConsent[]
+  users User[]
+
   techniqueUsages       TechniqueUsage[]
   conversationSummaries ConversationSummary[]
   mcpToolEvents         McpToolEvent[]
@@ -45,8 +47,36 @@ model User {
   weeklyCheckinPreference   WeeklyCheckinPreference?
   weeklyCheckinPrompts      WeeklyCheckinPrompt[]
 
+  @@map("profile")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          String    @default("user")
+
+  // Every User resolves to exactly one Profile. Created together (a Profile is
+  // minted in the Better Auth `user.create.before` hook, see apps/web/lib/
+  // auth.ts), so this is effectively never null in practice.
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  // Auth artifacts stay on User (they authenticate *this credential*, not the
+  // durable person): sessions, linked accounts, and the OAuth provider tables.
+  sessions          Session[]
+  accounts          Account[]
+  oauthapplications OauthApplication[]
+  oauthaccesstokens OauthAccessToken[]
+  oauthconsents     OauthConsent[]
+
   isAnonymous Boolean? @default(false)
 
+  @@index([profileId])
   @@map("user")
 }
 
@@ -211,21 +241,21 @@ model Technique {
 
 model TechniqueUsage {
   id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId   String
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   techniqueId String
   technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
 
-  @@index([userId])
+  @@index([profileId])
   @@index([techniqueId])
   @@map("technique_usage")
 }
 
 model ConversationSummary {
   id        String      @id @default(cuid())
-  userId    String
-  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title     String
   summary   String      @db.Text
   /// Where this summary came from: "claude" (the MCP connector) or "app"
@@ -245,21 +275,21 @@ model ConversationSummary {
   slug      String?     @unique
   createdAt DateTime    @default(now())
 
-  @@index([userId])
+  @@index([profileId])
   @@map("conversation_summary")
 }
 
 model MoodCheckin {
   id                  String               @id @default(cuid())
-  userId              String
-  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId           String
+  profile             Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
   rating              Int
   note                String?              @db.Text
   tags                CheckinTag[]         @default([])
   createdAt           DateTime             @default(now())
   weeklyCheckinPrompt WeeklyCheckinPrompt?
 
-  @@index([userId])
+  @@index([profileId])
   @@map("mood_checkin")
 }
 
@@ -292,8 +322,8 @@ enum GoalSource {
 /// recomputed suggestion, this is the durable record the user chose to keep.
 model Goal {
   id             String     @id @default(cuid())
-  userId         String
-  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
   label          String
   status         GoalStatus
   source         GoalSource
@@ -301,7 +331,7 @@ model Goal {
   lastMentioned  DateTime   @default(now())
   createdAt      DateTime   @default(now())
 
-  @@index([userId])
+  @@index([profileId])
   @@map("goal")
 }
 
@@ -328,15 +358,15 @@ model TechniqueVariable {
 
 model McpToolEvent {
   id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId     String
+  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   toolName      String
   techniqueSlug String?
   success       Boolean
   durationMs    Int
   createdAt     DateTime @default(now())
 
-  @@index([userId])
+  @@index([profileId])
   @@index([toolName])
   @@map("mcp_tool_event")
 }
@@ -351,22 +381,21 @@ model McpToolEvent {
 /// when — never the message text, never a snippet, never a matched phrase, no
 /// severity or category. This is supportive-resource-surfacing telemetry (did
 /// the backstop engage, how often), NOT a clinical record and NOT a log of
-/// what anyone disclosed. Multiple rows per user over time, so the
-/// anonymous->identified reassignment moves them with updateMany.
+/// what anyone disclosed. Multiple rows per profile over time.
 model CrisisSignalEvent {
   id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  @@index([userId])
+  @@index([profileId])
   @@map("crisis_signal_event")
 }
 
 model BillingAccount {
   id               String   @id @default(cuid())
-  userId           String   @unique
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId        String   @unique
+  profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   stripeCustomerId String   @unique
   overageOptIn     Boolean  @default(false)
   createdAt        DateTime @default(now())
@@ -377,8 +406,8 @@ model BillingAccount {
 
 model Subscription {
   id                 String   @id
-  userId             String   @unique
-  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String   @unique
+  profile            Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   status             String
   priceId            String
   currentPeriodStart DateTime
@@ -393,8 +422,8 @@ model Subscription {
 
 model FreePaidTier {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@map("free_paid_tier")
@@ -410,8 +439,8 @@ model StripeWebhookEvent {
 
 model LlmUsage {
   id                 String    @id @default(cuid())
-  userId             String
-  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   feature            String
   model              String
   inputTokens        Int
@@ -420,15 +449,15 @@ model LlmUsage {
   reportedToStripeAt DateTime?
   createdAt          DateTime  @default(now())
 
-  @@index([userId, createdAt])
+  @@index([profileId, createdAt])
   @@index([reportedToStripeAt, createdAt])
   @@map("llm_usage")
 }
 
 model Insight {
   id         String   @id @default(cuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId  String
+  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   kind       String
   windowDays Int
   payload    Json
@@ -436,14 +465,14 @@ model Insight {
   inputHash  String
   computedAt DateTime @default(now())
 
-  @@unique([userId, kind, windowDays])
+  @@unique([profileId, kind, windowDays])
   @@map("insight")
 }
 
 model NarrativeReport {
   id           String    @id @default(cuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId    String
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   cadence      String
   periodStart  DateTime
   periodEnd    DateTime
@@ -452,15 +481,15 @@ model NarrativeReport {
   sentAt       DateTime?
   createdAt    DateTime  @default(now())
 
-  @@unique([userId, cadence, periodStart])
-  @@index([userId, createdAt])
+  @@unique([profileId, cadence, periodStart])
+  @@index([profileId, createdAt])
   @@map("narrative_report")
 }
 
 model ReportPreference {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   cadence   String   @default("weekly")
   updatedAt DateTime @updatedAt
 
@@ -481,13 +510,12 @@ enum ReminderCadence {
 /// Per-user opt-in for gentle check-in reminder emails. Distinct from
 /// ReportPreference: reminders default to *off* (`enabled = false`) because a
 /// "you haven't checked in" nudge is more intrusive than a periodic recap,
-/// which ships with a default cadence. One row per user (like
-/// ReportPreference), so the anonymous->identified reassignment drops it
-/// rather than moving it.
+/// which ships with a default cadence. One row per profile (like
+/// ReportPreference).
 model CheckinReminderPreference {
   id        String          @id @default(cuid())
-  userId    String          @unique
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String          @unique
+  profile   Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
   enabled   Boolean         @default(false)
   cadence   ReminderCadence @default(weekly)
   createdAt DateTime        @default(now())
@@ -498,31 +526,30 @@ model CheckinReminderPreference {
 
 /// Idempotent claim row for a single check-in reminder, mirroring
 /// NarrativeReport: the cron creates one *before* attempting a send, and the
-/// unique (userId, periodStart) is what makes overlapping/retried cron runs
+/// unique (profileId, periodStart) is what makes overlapping/retried cron runs
 /// safe — a P2002 on insert means another invocation already owns this
-/// user's reminder for this period. `sentAt` is null until the email is
+/// profile's reminder for this period. `sentAt` is null until the email is
 /// actually sent (and the row is deleted again on send failure so the next
-/// tick retries). Multiple rows per user over time, so the reassignment
-/// transaction moves them with updateMany.
+/// tick retries). Multiple rows per profile over time.
 model CheckinReminder {
   id          String          @id @default(cuid())
-  userId      String
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId   String
+  profile     Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
   cadence     ReminderCadence
   periodStart DateTime
   periodEnd   DateTime
   sentAt      DateTime?
   createdAt   DateTime        @default(now())
 
-  @@unique([userId, periodStart])
-  @@index([userId, createdAt])
+  @@unique([profileId, periodStart])
+  @@index([profileId, createdAt])
   @@map("checkin_reminder")
 }
 
 model ChatThread {
   id                  String               @id @default(cuid())
-  userId              String
-  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId           String
+  profile             Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title               String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
@@ -534,7 +561,7 @@ model ChatThread {
   summary             ConversationSummary?
   weeklyCheckinPrompt WeeklyCheckinPrompt?
 
-  @@index([userId, updatedAt])
+  @@index([profileId, updatedAt])
   @@map("chat_thread")
 }
 
@@ -544,8 +571,8 @@ model ChatThread {
 /// row and packages/ai/src/chat/checkin-reaction.ts for what a click leads to.
 model WeeklyCheckinPreference {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   enabled   Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
@@ -554,14 +581,14 @@ model WeeklyCheckinPreference {
 
 /// One weekly check-in email send, and — if the recipient clicks a score
 /// button — the outcome of that click. The row is created at send time as
-/// the cron's idempotency claim (unique on [userId, periodStart], same
+/// the cron's idempotency claim (unique on [profileId, periodStart], same
 /// pattern as NarrativeReport); clickedAt/score/checkin/thread are filled
 /// in later, once, by the first click any of the email's 10 score buttons
 /// resolves to (see apps/web/app/api/checkin-prompts/click/route.ts).
 model WeeklyCheckinPrompt {
   id          String       @id @default(cuid())
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId   String
+  profile     Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
   periodStart DateTime
   periodEnd   DateTime
   sentAt      DateTime?
@@ -573,8 +600,8 @@ model WeeklyCheckinPrompt {
   thread      ChatThread?  @relation(fields: [threadId], references: [id], onDelete: SetNull)
   createdAt   DateTime     @default(now())
 
-  @@unique([userId, periodStart])
-  @@index([userId, createdAt])
+  @@unique([profileId, periodStart])
+  @@index([profileId, createdAt])
   @@map("weekly_checkin_prompt")
 }
 

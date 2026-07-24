@@ -1,5 +1,5 @@
 import { prisma } from "@repo/db";
-import { analyzeSessions, type SessionsAnalysis } from "@repo/db/queries";
+import { analyzeSessions, resolveProfileId, type SessionsAnalysis } from "@repo/db/queries";
 import { z } from "zod";
 import {
   getInsight,
@@ -145,7 +145,8 @@ export async function generateReportContent(
   periodEnd: Date,
   opts?: { defer?: Defer },
 ): Promise<ReportContent | null> {
-  const periodWhere = { userId, createdAt: { gte: periodStart, lt: periodEnd } };
+  const profileId = await resolveProfileId(userId);
+  const periodWhere = { profileId, createdAt: { gte: periodStart, lt: periodEnd } };
 
   const [summaryCount, checkinCount] = await Promise.all([
     prisma.conversationSummary.count({ where: periodWhere }),

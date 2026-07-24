@@ -10,6 +10,7 @@ import {
 } from "ai";
 import type { z } from "zod";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, getModel, type Feature } from "./models";
 
@@ -52,10 +53,11 @@ async function recordUsage(args: {
     const inputTokens = args.usage?.inputTokens ?? 0;
     const outputTokens = args.usage?.outputTokens ?? 0;
     const totalTokens = args.usage?.totalTokens ?? inputTokens + outputTokens;
+    const profileId = await resolveProfileId(args.userId);
 
     const row = await prisma.llmUsage.create({
       data: {
-        userId: args.userId,
+        profileId,
         feature: args.feature,
         model: args.model,
         inputTokens,

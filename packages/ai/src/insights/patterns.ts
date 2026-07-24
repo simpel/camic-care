@@ -1,4 +1,5 @@
 import { prisma, type CheckinTag } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
@@ -160,10 +161,11 @@ export async function computePatterns(
   opts?: { defer?: Defer },
 ): Promise<PatternsInsight> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
+  const profileId = await resolveProfileId(userId);
 
   const [checkins, sessions] = await Promise.all([
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
       select: { rating: true, note: true, tags: true, createdAt: true },
     }),
