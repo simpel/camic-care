@@ -53,24 +53,24 @@ export async function getMcpToolStats(): Promise<McpToolStats> {
   const since = new Date(Date.now() - STATS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const events = await prisma.mcpToolEvent.findMany({
     where: { createdAt: { gte: since } },
-    select: { userId: true, toolName: true, success: true, createdAt: true },
+    select: { profileId: true, toolName: true, success: true, createdAt: true },
   });
 
   const idleMs = idleThresholdMs();
 
   const callsByToolMap = new Map<string, number>();
-  const timestampsByUser = new Map<string, Date[]>();
+  const timestampsByProfile = new Map<string, Date[]>();
   let successCount = 0;
 
   for (const event of events) {
     callsByToolMap.set(event.toolName, (callsByToolMap.get(event.toolName) ?? 0) + 1);
     if (event.success) successCount += 1;
-    const userTimestamps = timestampsByUser.get(event.userId) ?? [];
-    userTimestamps.push(event.createdAt);
-    timestampsByUser.set(event.userId, userTimestamps);
+    const profileTimestamps = timestampsByProfile.get(event.profileId) ?? [];
+    profileTimestamps.push(event.createdAt);
+    timestampsByProfile.set(event.profileId, profileTimestamps);
   }
 
-  const allSessions = [...timestampsByUser.values()].flatMap((timestamps) =>
+  const allSessions = [...timestampsByProfile.values()].flatMap((timestamps) =>
     deriveSessions(timestamps, idleMs),
   );
   const totalDurationMs = allSessions.reduce(
@@ -83,7 +83,7 @@ export async function getMcpToolStats(): Promise<McpToolStats> {
     callsByTool: [...callsByToolMap.entries()]
       .map(([toolName, count]) => ({ toolName, count }))
       .sort((a, b) => b.count - a.count),
-    activeUsers: timestampsByUser.size,
+    activeUsers: timestampsByProfile.size,
     errorRate: events.length === 0 ? 0 : 1 - successCount / events.length,
     sessionCount: allSessions.length,
     avgSessionDurationMs:

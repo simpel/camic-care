@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { CheckCircle2 } from "lucide-react";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements, isFreePaidTierUser } from "@repo/billing";
 import {
 	Breadcrumb,
@@ -92,9 +93,11 @@ export default async function BillingPage({
 	const user = session.user;
 	const { checkout } = await searchParams;
 
+	const profileId = await resolveProfileId(user.id);
+
 	const [entitlements, subscription, hasFreePaidTier] = await Promise.all([
 		getEntitlements(user.id),
-		prisma.subscription.findUnique({ where: { userId: user.id } }),
+		prisma.subscription.findUnique({ where: { profileId } }),
 		isFreePaidTierUser(user.id),
 	]);
 
@@ -104,7 +107,7 @@ export default async function BillingPage({
 					by: ["feature"],
 					_sum: { totalTokens: true },
 					where: {
-						userId: user.id,
+						profileId,
 						createdAt: { gte: entitlements.periodStart, lt: entitlements.periodEnd },
 					},
 				})
@@ -255,10 +258,10 @@ export default async function BillingPage({
 									{usageByFeature.length > 0 && (
 										<ul className="flex flex-col gap-2 text-sm">
 											{usageByFeature
-												.filter((row) => (row._sum.totalTokens ?? 0) > 0)
+												.filter((row) => (row._sum?.totalTokens ?? 0) > 0)
 												.sort(
 													(a, b) =>
-														(b._sum.totalTokens ?? 0) - (a._sum.totalTokens ?? 0)
+														(b._sum?.totalTokens ?? 0) - (a._sum?.totalTokens ?? 0)
 												)
 												.map((row) => (
 													<li
@@ -269,7 +272,7 @@ export default async function BillingPage({
 															{friendlyFeatureLabel(row.feature)}
 														</span>
 														<span className="tabular-nums">
-															{formatTokens(row._sum.totalTokens ?? 0)}
+															{formatTokens(row._sum?.totalTokens ?? 0)}
 														</span>
 													</li>
 												))}

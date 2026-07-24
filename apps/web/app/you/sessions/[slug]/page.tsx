@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -93,11 +94,12 @@ export default async function SessionDetailPage({
 		);
 	}
 
-	// IDOR guard: scope every lookup to userId directly (both slug and the
+	// IDOR guard: scope every lookup to profileId directly (both slug and the
 	// raw-id fallback for a pre-backfill legacy row) so a session that
 	// belongs to someone else — or doesn't exist — looks identical.
+	const profileId = await resolveProfileId(user.id);
 	const thread = await prisma.chatThread.findFirst({
-		where: { userId: user.id, OR: [{ slug }, { id: slug }] },
+		where: { profileId, OR: [{ slug }, { id: slug }] },
 		include: { messages: { orderBy: { createdAt: "asc" } } },
 	});
 
@@ -127,7 +129,7 @@ export default async function SessionDetailPage({
 	}
 
 	const summary = await prisma.conversationSummary.findFirst({
-		where: { userId: user.id, OR: [{ slug }, { id: slug }] },
+		where: { profileId, OR: [{ slug }, { id: slug }] },
 	});
 
 	if (!summary) {

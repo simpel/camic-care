@@ -24,9 +24,16 @@ export default async function AdminUsersPage() {
   const [session, users] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
     prisma.user.findMany({
+      // techniqueUsages and freePaidTier live on the user's Profile now, so
+      // reach them through the relation and flatten back to the shape the
+      // table expects.
       include: {
-        _count: { select: { techniqueUsages: true } },
-        freePaidTier: true,
+        profile: {
+          select: {
+            _count: { select: { techniqueUsages: true } },
+            freePaidTier: { select: { id: true } },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -34,7 +41,8 @@ export default async function AdminUsersPage() {
 
   const usersWithFreePaidTier = users.map((user) => ({
     ...user,
-    freePaidTier: !!user.freePaidTier,
+    _count: { techniqueUsages: user.profile._count.techniqueUsages },
+    freePaidTier: !!user.profile.freePaidTier,
   }));
 
   return (

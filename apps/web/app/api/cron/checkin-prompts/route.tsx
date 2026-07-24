@@ -28,6 +28,9 @@ const TIME_BUDGET_MS = 90_000;
 const SCORES = Array.from({ length: 10 }, (_, i) => i + 1);
 
 type Candidate = {
+  // Profile owns the subscription, the prompt claim, the preference, and the
+  // mood check-ins; userId + email identify a real member to prompt and email.
+  profileId: string;
   userId: string;
   email: string;
   periodStart: Date;
@@ -77,35 +80,57 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const subscriptions = await prisma.subscription.findMany({
     where: { status: { in: PAID_STATUSES } },
     select: {
-      userId: true,
-      user: { select: { email: true, weeklyCheckinPreference: { select: { enabled: true } } } },
+      profileId: true,
+      profile: {
+        select: {
+          weeklyCheckinPreference: { select: { enabled: true } },
+          // A real, emailable member of the profile; anonymous-only profiles
+          // have none and are skipped.
+          users: {
+            where: { isAnonymous: { not: true } },
+            orderBy: { createdAt: "asc" },
+            take: 1,
+            select: { id: true, email: true },
+          },
+        },
+      },
     },
   });
 
-  const candidates: Candidate[] = subscriptions
-    .filter((sub) => sub.user.weeklyCheckinPreference?.enabled)
-    .map((sub) => ({ userId: sub.userId, email: sub.user.email, periodStart, periodEnd }));
+  const candidates: Candidate[] = [];
+  for (const sub of subscriptions) {
+    if (!sub.profile.weeklyCheckinPreference?.enabled) continue;
+    const member = sub.profile.users[0];
+    if (!member) continue; // paid profile with no non-anonymous, emailable user
+    candidates.push({
+      profileId: sub.profileId,
+      userId: member.id,
+      email: member.email,
+      periodStart,
+      periodEnd,
+    });
+  }
 
   if (candidates.length === 0) return [];
 
   const [alreadyClaimed, checkedIn] = await Promise.all([
     prisma.weeklyCheckinPrompt.findMany({
-      where: { userId: { in: candidates.map((c) => c.userId) }, periodStart },
-      select: { userId: true },
+      where: { profileId: { in: candidates.map((c) => c.profileId) }, periodStart },
+      select: { profileId: true },
     }),
     prisma.moodCheckin.findMany({
       where: {
-        userId: { in: candidates.map((c) => c.userId) },
+        profileId: { in: candidates.map((c) => c.profileId) },
         createdAt: { gte: periodStart, lt: periodEnd },
       },
-      select: { userId: true },
+      select: { profileId: true },
     }),
   ]);
-  const claimedUsers = new Set(alreadyClaimed.map((c) => c.userId));
-  const checkedInUsers = new Set(checkedIn.map((c) => c.userId));
+  const claimedProfiles = new Set(alreadyClaimed.map((c) => c.profileId));
+  const checkedInProfiles = new Set(checkedIn.map((c) => c.profileId));
 
   return candidates
-    .filter((c) => !claimedUsers.has(c.userId) && !checkedInUsers.has(c.userId))
+    .filter((c) => !claimedProfiles.has(c.profileId) && !checkedInProfiles.has(c.profileId))
     .slice(0, BATCH_SIZE);
 }
 
@@ -145,7 +170,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
   let claim: { id: string };
   try {
     claim = await prisma.weeklyCheckinPrompt.create({
-      data: { userId: candidate.userId, periodStart: candidate.periodStart, periodEnd: candidate.periodEnd },
+      data: { profileId: candidate.profileId, periodStart: candidate.periodStart, periodEnd: candidate.periodEnd },
       select: { id: true },
     });
   } catch (err) {

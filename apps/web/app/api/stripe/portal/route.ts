@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getStripe } from "@repo/billing";
 import { auth } from "@/lib/auth";
 
@@ -14,8 +15,9 @@ export async function POST() {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  const profileId = await resolveProfileId(session.user.id);
   const billingAccount = await prisma.billingAccount.findUnique({
-    where: { userId: session.user.id },
+    where: { profileId },
   });
   if (!billingAccount) {
     return NextResponse.json({ error: "no_billing_account" }, { status: 404 });

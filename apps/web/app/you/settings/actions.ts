@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { REPORT_CADENCES, type ReportCadence } from "./cadence";
 import { REMINDER_CADENCES, type CheckinReminderSetting } from "./reminder";
@@ -27,9 +28,10 @@ export async function setReportCadence(cadence: ReportCadence): Promise<SetRepor
 		return { ok: false, error: "invalid_cadence" };
 	}
 
+	const profileId = await resolveProfileId(session.user.id);
 	await prisma.reportPreference.upsert({
-		where: { userId: session.user.id },
-		create: { userId: session.user.id, cadence },
+		where: { profileId },
+		create: { profileId, cadence },
 		update: { cadence },
 	});
 
@@ -58,9 +60,10 @@ export async function setCheckinReminderPreference(
 		return { ok: false, error: "invalid_setting" };
 	}
 
+	const profileId = await resolveProfileId(session.user.id);
 	await prisma.checkinReminderPreference.upsert({
-		where: { userId: session.user.id },
-		create: { userId: session.user.id, enabled: setting.enabled, cadence: setting.cadence },
+		where: { profileId },
+		create: { profileId, enabled: setting.enabled, cadence: setting.cadence },
 		update: { enabled: setting.enabled, cadence: setting.cadence },
 	});
 
@@ -85,9 +88,10 @@ export async function setWeeklyCheckinEmailEnabled(
 		return { ok: false, error: "unauthorized" };
 	}
 
+	const profileId = await resolveProfileId(session.user.id);
 	await prisma.weeklyCheckinPreference.upsert({
-		where: { userId: session.user.id },
-		create: { userId: session.user.id, enabled },
+		where: { profileId },
+		create: { profileId, enabled },
 		update: { enabled },
 	});
 

@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { generateCheckinReactionMessage } from "@repo/ai/chat";
 import { getEntitlements } from "@repo/billing";
 import { buildSessionSlug, prisma } from "@repo/db";
-import { saveMoodCheckin } from "@repo/db/queries";
+import { resolveProfileId, saveMoodCheckin } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifyCheckinPromptClickToken } from "@/lib/checkin-prompt";
 
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
     return redirectTo("/sign-in?redirect=%2Fyou", request);
   }
   const userId = session.user.id;
+  const profileId = await resolveProfileId(userId);
 
   const prompt = await prisma.weeklyCheckinPrompt.findUnique({
     where: { id: promptId },
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   });
   // IDOR guard: a prompt id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
-  if (!prompt || prompt.userId !== userId) {
+  if (!prompt || prompt.profileId !== profileId) {
     return redirectTo("/you", request);
   }
 
@@ -85,7 +86,7 @@ export async function GET(request: Request) {
   }
 
   const thread = await prisma.chatThread.create({
-    data: { userId, title: THREAD_TITLE },
+    data: { profileId, title: THREAD_TITLE },
   });
   const slug = buildSessionSlug(THREAD_TITLE, thread.id);
 

@@ -45,26 +45,30 @@ function pickBaseItem(subscription: Stripe.Subscription): Stripe.SubscriptionIte
   return items.find((item) => item.price.recurring?.usage_type !== "metered") ?? items[0]!;
 }
 
-async function resolveUserId(subscription: Stripe.Subscription): Promise<string | null> {
-  const metadataUserId = subscription.metadata.userId;
-  if (metadataUserId) return metadataUserId;
+async function resolveProfileId(subscription: Stripe.Subscription): Promise<string | null> {
+  // New checkouts stamp the profileId into subscription metadata.
+  const metadataProfileId = subscription.metadata.profileId;
+  if (metadataProfileId) return metadataProfileId;
 
+  // Fallback for subscriptions created before the Profile split (metadata may
+  // still carry a userId, and the BillingAccount is now keyed by profileId):
+  // look it up by the Stripe customer, which every checkout creates.
   const customerId =
     typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
   const billingAccount = await prisma.billingAccount.findUnique({
     where: { stripeCustomerId: customerId },
   });
-  return billingAccount?.userId ?? null;
+  return billingAccount?.profileId ?? null;
 }
 
 async function syncSubscription(subscriptionId: string): Promise<void> {
   const stripe = getStripe();
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
 
-  const userId = await resolveUserId(subscription);
-  if (!userId) {
+  const profileId = await resolveProfileId(subscription);
+  if (!profileId) {
     console.error(
-      `[stripe-webhook] could not resolve userId for subscription ${subscription.id} (customer ${
+      `[stripe-webhook] could not resolve profileId for subscription ${subscription.id} (customer ${
         typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id
       })`,
     );
@@ -74,10 +78,10 @@ async function syncSubscription(subscriptionId: string): Promise<void> {
   const baseItem = pickBaseItem(subscription);
 
   await prisma.subscription.upsert({
-    where: { userId },
+    where: { profileId },
     create: {
       id: subscription.id,
-      userId,
+      profileId,
       status: subscription.status,
       priceId: baseItem.price.id,
       currentPeriodStart: new Date(baseItem.current_period_start * 1000),
