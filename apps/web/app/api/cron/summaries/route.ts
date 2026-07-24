@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { NextResponse } from "next/server";
+import { prisma } from "@repo/db";
 import {
   listThreadsNeedingSummary,
   saveThreadSummary,
@@ -30,8 +31,22 @@ const SETTLE_MINUTES = 30;
 
 async function summarizeThread(thread: ThreadNeedingSummary): Promise<"saved" | "empty" | "failed"> {
   try {
+    // generateThreadSummary/saveThreadSummary still speak in terms of a
+    // User.id (they resolve to profileId internally, same as every other
+    // query-layer function) — but a thread needing summarization is only
+    // known by its profileId here, so look up any User hanging off that
+    // Profile to use as the representative id.
+    const owner = await prisma.user.findFirst({
+      where: { profileId: thread.profileId },
+      select: { id: true },
+    });
+    if (!owner) {
+      console.error("[cron/summaries] no user found for profile", thread.profileId);
+      return "failed";
+    }
+
     const result = await generateThreadSummary({
-      userId: thread.userId,
+      userId: owner.id,
       messages: thread.messages,
       defer: (task) => after(task),
     });
@@ -39,7 +54,7 @@ async function summarizeThread(thread: ThreadNeedingSummary): Promise<"saved" | 
     // report "empty" so the drain doesn't count it as a real save.
     if (!result) return "empty";
 
-    await saveThreadSummary(thread.userId, thread.id, {
+    await saveThreadSummary(owner.id, thread.id, {
       title: result.title,
       summary: result.summary,
     });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { unsubscribeConfirmationPage, verifyUnsubscribeToken } from "@/lib/email-unsubscribe";
 
 function htmlResponse(body: string, status: number): NextResponse {
@@ -45,8 +46,9 @@ export async function GET(request: Request) {
     // a row exists we flip enabled=false, otherwise there's nothing to
     // send anyway (the cron only mails users with an explicit enabled=true
     // row).
+    const profileId = await resolveProfileId(userId);
     await prisma.weeklyCheckinPreference.updateMany({
-      where: { userId },
+      where: { profileId },
       data: { enabled: false },
     });
   } catch (err) {

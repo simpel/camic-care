@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { anonymous, magicLink, mcp } from "better-auth/plugins";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
+import { attachUserToProfile } from "@repo/db/queries";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
@@ -49,6 +50,35 @@ export const auth = betterAuth({
         input: false,
         defaultValue: "user",
       },
+      // The durable Profile every User resolves to (see
+      // docs/decisions/profile-vs-user.md). Server-set only (`input: false`)
+      // and populated by the `user.create.before` hook below — declared here
+      // so Better Auth's adapter actually persists the column. Not marked
+      // required: the hook always sets it and the DB column is NOT NULL, so
+      // integrity is enforced without Better Auth demanding it from input.
+      profileId: {
+        type: "string",
+        input: false,
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // Mint a fresh Profile for every new User (anonymous guest, Google, or
+        // magic-link alike) and attach it at creation time. All user-owned
+        // data hangs off Profile, so this is what makes a User ownable. Seed
+        // the profile's contact identity from the user's own email/name (a
+        // social login gives us both up front — prefilling onboarding); an
+        // anonymous guest's placeholder values get overwritten from the real
+        // user on conversion (onLinkAccount below).
+        before: async (user) => {
+          const profile = await prisma.profile.create({
+            data: { email: user.email ?? null, name: user.name ?? null },
+          });
+          return { data: { ...user, profileId: profile.id } };
+        },
+      },
     },
   },
   // Origins Better Auth accepts credentialed requests from (CSRF check
@@ -73,86 +103,37 @@ export const auth = betterAuth({
   },
   plugins: [
     anonymous({
-      // Better Auth hard-deletes the anonymous User row (cascading to all
-      // its data) once the guest signs in for real — the identified user
-      // gets a different id. Reassign tracked history to the new id here,
-      // before that delete happens, or it's silently lost on conversion.
+      // A guest's history lives on their Profile, not their User row, so
+      // converting to a real account is just re-pointing the new User at the
+      // guest's Profile — no per-table data migration. (See
+      // docs/decisions/profile-vs-user.md.)
+      //
+      // Keep the anonymous User row on conversion instead of hard-deleting it:
+      // its Better Auth session and, crucially, its MCP OAuth access token
+      // hang off that row, so deleting it would break a connected MCP client
+      // and force a re-auth. Kept, the token stays valid and — because its
+      // user still resolves to the (now shared) Profile — keeps reaching the
+      // same data. The lingering anon user is just an extra credential on the
+      // profile; the crons filter it out (isAnonymous) and the browser uses
+      // the real user's session.
+      disableDeleteAnonymousUser: true,
       onLinkAccount: async ({ anonymousUser, newUser }) => {
         if (anonymousUser.user.id === newUser.user.id) return;
-        await prisma.$transaction([
-          prisma.techniqueUsage.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.mcpToolEvent.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          // Content-free crisis-safety audit rows (multiple per user over
-          // time) — move them like the other multi-row history tables.
-          prisma.crisisSignalEvent.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.conversationSummary.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          // Fixes a live bug: anonymous users' mood check-ins were previously
-          // dropped on signup because nothing reassigned them before Better
-          // Auth hard-deletes the anonymous User row.
-          prisma.moodCheckin.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.chatThread.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          // Goals have no per-user-unique constraint, so reassign (don't
-          // drop) them — same as mood check-ins/summaries above, not the
-          // deleteMany branch used for unique-per-user cache tables below.
-          prisma.goal.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.llmUsage.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.narrativeReport.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          // CheckinReminder rows have no per-user-unique constraint (many
-          // per user over time), so reassign like narrativeReport above —
-          // not the deleteMany branch used for the unique preference row.
-          prisma.checkinReminder.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          prisma.weeklyCheckinPrompt.updateMany({
-            where: { userId: anonymousUser.user.id },
-            data: { userId: newUser.user.id },
-          }),
-          // Insight, ReportPreference, CheckinReminderPreference, and
-          // WeeklyCheckinPreference are unique-per-user (recomputable
-          // caches / defaulted prefs) — reassigning could collide with rows
-          // the new user already has, so drop the anonymous user's copies
-          // instead of moving them.
-          prisma.insight.deleteMany({
-            where: { userId: anonymousUser.user.id },
-          }),
-          prisma.reportPreference.deleteMany({
-            where: { userId: anonymousUser.user.id },
-          }),
-          prisma.checkinReminderPreference.deleteMany({
-            where: { userId: anonymousUser.user.id },
-          }),
-          prisma.weeklyCheckinPreference.deleteMany({
-            where: { userId: anonymousUser.user.id },
-          }),
-        ]);
+        // Read the guest's profile id fresh rather than trusting the passed
+        // user object to carry our custom column.
+        const anon = await prisma.user.findUnique({
+          where: { id: anonymousUser.user.id },
+          select: { profileId: true },
+        });
+        if (!anon) return;
+        // Hand the guest's Profile (which owns all the data) to the just-created
+        // real user, copying its identity over and dropping the real user's
+        // empty fresh profile. onboardedAt on the guest profile stays null, so
+        // the /you layout still routes the converted user through onboarding.
+        // The anonymous User row itself is kept (disableDeleteAnonymousUser
+        // above), so its MCP OAuth token stays valid and resolves to this same
+        // Profile — a connected MCP client keeps working with no re-auth.
+        await attachUserToProfile(newUser.user.id, anon.profileId);
       },
     }),
     magicLink({

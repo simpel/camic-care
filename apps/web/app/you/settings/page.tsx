@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import {
 	Breadcrumb,
@@ -40,11 +41,12 @@ export default async function SettingsPage() {
 	const user = session.user;
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
+	const profileId = await resolveProfileId(user.id);
 	const [entitlements, reportPreference, checkinReminderPreference, weeklyCheckinPreference] = await Promise.all([
 		getEntitlements(user.id),
-		prisma.reportPreference.findUnique({ where: { userId: user.id } }),
-		prisma.checkinReminderPreference.findUnique({ where: { userId: user.id } }),
-		prisma.weeklyCheckinPreference.findUnique({ where: { userId: user.id } }),
+		prisma.reportPreference.findUnique({ where: { profileId } }),
+		prisma.checkinReminderPreference.findUnique({ where: { profileId } }),
+		prisma.weeklyCheckinPreference.findUnique({ where: { profileId } }),
 	]);
 
 	// ReportPreference defaults to "weekly" when no row exists yet — matches

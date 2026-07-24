@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { prisma } from "@repo/db";
-import { countUnifiedSessions } from "@repo/db/queries";
+import { countUnifiedSessions, resolveProfileId } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
@@ -19,9 +19,10 @@ const GENERIC_TEASER =
  * side is ungated) to make the upgrade pitch concrete rather than generic.
  */
 export async function YouTeaser({ userId }: { userId: string }) {
+	const profileId = await resolveProfileId(userId);
 	const [checkinCount, techniqueUsageCount, sessionCount] = await Promise.all([
-		prisma.moodCheckin.count({ where: { userId } }),
-		prisma.techniqueUsage.count({ where: { userId } }),
+		prisma.moodCheckin.count({ where: { profileId } }),
+		prisma.techniqueUsage.count({ where: { profileId } }),
 		countUnifiedSessions(userId),
 	]);
 

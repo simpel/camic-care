@@ -1,4 +1,5 @@
 import { prisma } from "../../src/index";
+import { resolveProfileId } from "../../src/queries/profile";
 
 const ADMIN_USER_ID = "dev-seed-admin";
 const USAGE_COUNT = 14;
@@ -11,14 +12,15 @@ export async function seedTechniqueUsage() {
     return;
   }
 
-  await prisma.techniqueUsage.deleteMany({ where: { userId: ADMIN_USER_ID } });
+  const profileId = await resolveProfileId(ADMIN_USER_ID);
+  await prisma.techniqueUsage.deleteMany({ where: { profileId } });
 
   const now = Date.now();
   const data = Array.from({ length: USAGE_COUNT }, (_, i) => {
     const technique = techniques[Math.floor(Math.random() * techniques.length)]!;
     const createdAt = new Date(now - Math.floor(Math.random() * SPAN_DAYS * 24 * 60 * 60 * 1000) - i * 1000);
     return {
-      userId: ADMIN_USER_ID,
+      profileId,
       techniqueId: technique.id,
       createdAt,
     };

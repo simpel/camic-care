@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
 import { NotSubscribedError, TokenLimitError } from "./errors";
 import { isFreeFeature, type Feature } from "./features";
@@ -41,11 +42,12 @@ export type Entitlements = {
  * Stripe API, so this is safe to call on every LLM-gated request.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
+  const profileId = await resolveProfileId(userId);
   const [user, subscription, billingAccount, freePaidTier] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
-    prisma.subscription.findUnique({ where: { userId } }),
-    prisma.billingAccount.findUnique({ where: { userId } }),
-    prisma.freePaidTier.findUnique({ where: { userId } }),
+    prisma.subscription.findUnique({ where: { profileId } }),
+    prisma.billingAccount.findUnique({ where: { profileId } }),
+    prisma.freePaidTier.findUnique({ where: { profileId } }),
   ]);
 
   const isAdmin = isAdminEmail(user?.email);
@@ -62,7 +64,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     const usage = await prisma.llmUsage.aggregate({
       _sum: { totalTokens: true },
       where: {
-        userId,
+        profileId,
         createdAt: { gte: periodStart, lt: periodEnd },
       },
     });
@@ -126,8 +128,9 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
  * Whether a user has been granted free paid tier access by an admin.
  */
 export async function isFreePaidTierUser(userId: string): Promise<boolean> {
+  const profileId = await resolveProfileId(userId);
   const freePaidTier = await prisma.freePaidTier.findUnique({
-    where: { userId },
+    where: { profileId },
   });
   return !!freePaidTier;
 }

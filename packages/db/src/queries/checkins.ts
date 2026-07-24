@@ -1,4 +1,5 @@
 import { prisma, type CheckinTag } from "../index";
+import { resolveProfileId } from "./profile";
 
 export type { CheckinTag };
 
@@ -30,8 +31,9 @@ export async function saveMoodCheckin(
   userId: string,
   { rating, note, tags }: SaveMoodCheckinInput,
 ): Promise<SavedMoodCheckin> {
+  const profileId = await resolveProfileId(userId);
   return prisma.moodCheckin.create({
-    data: { userId, rating, note: note ?? null, tags: tags ?? [] },
+    data: { profileId, rating, note: note ?? null, tags: tags ?? [] },
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }
@@ -48,8 +50,9 @@ export async function listRecentCheckins(
   userId: string,
   limit: number = DEFAULT_RECENT_CHECKINS_LIMIT,
 ): Promise<SavedMoodCheckin[]> {
+  const profileId = await resolveProfileId(userId);
   return prisma.moodCheckin.findMany({
-    where: { userId },
+    where: { profileId },
     orderBy: { createdAt: "desc" },
     take: limit,
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
@@ -95,9 +98,10 @@ function utcDayNumber(date: Date): number {
  * - `longest`: the longest consecutive-day run anywhere in the window.
  */
 export async function getCheckinStreak(userId: string): Promise<CheckinStreak> {
+  const profileId = await resolveProfileId(userId);
   const since = new Date(Date.now() - STREAK_WINDOW_DAYS * DAY_MS);
   const rows = await prisma.moodCheckin.findMany({
-    where: { userId, createdAt: { gte: since } },
+    where: { profileId, createdAt: { gte: since } },
     select: { createdAt: true },
   });
   if (rows.length === 0) return { current: 0, longest: 0 };

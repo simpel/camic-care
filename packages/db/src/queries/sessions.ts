@@ -1,5 +1,6 @@
 import { prisma } from "../index";
 import { buildSessionSlug } from "../slug";
+import { resolveProfileId } from "./profile";
 
 /**
  * Where a conversation came from. A paid user can talk things through with
@@ -45,8 +46,9 @@ export async function listSessions(
   userId: string,
   limit: number = DEFAULT_SESSIONS_LIST_LIMIT,
 ): Promise<SessionListItem[]> {
+  const profileId = await resolveProfileId(userId);
   const rows = await prisma.conversationSummary.findMany({
-    where: { userId },
+    where: { profileId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SESSIONS_LIST_LIMIT),
     select: {
@@ -91,8 +93,9 @@ export async function getSession(
   userId: string,
   id: string,
 ): Promise<GetSessionResult> {
+  const profileId = await resolveProfileId(userId);
   const session = await prisma.conversationSummary.findFirst({
-    where: { id, userId },
+    where: { id, profileId },
     select: {
       id: true,
       title: true,
@@ -129,8 +132,9 @@ export async function listConversationSummaries(
   userId: string,
   limit: number = DEFAULT_SUMMARY_LIMIT,
 ): Promise<ConversationSummaryListItem[]> {
+  const profileId = await resolveProfileId(userId);
   const rows = await prisma.conversationSummary.findMany({
-    where: { userId },
+    where: { profileId },
     orderBy: { createdAt: "desc" },
     take: Math.min(limit, MAX_SUMMARY_LIMIT),
     select: {
@@ -167,8 +171,9 @@ export async function saveConversationSummary(
   userId: string,
   { title, summary, source = "claude" }: SaveConversationSummaryInput,
 ): Promise<SavedConversationSummary> {
+  const profileId = await resolveProfileId(userId);
   const created = await prisma.conversationSummary.create({
-    data: { userId, title, summary, source },
+    data: { profileId, title, summary, source },
     select: { id: true, title: true, summary: true, createdAt: true },
   });
   return prisma.conversationSummary.update({
@@ -190,9 +195,10 @@ export async function saveThreadSummary(
   threadId: string,
   { title, summary }: { title: string; summary: string },
 ): Promise<SavedConversationSummary> {
+  const profileId = await resolveProfileId(userId);
   const saved = await prisma.conversationSummary.upsert({
     where: { threadId },
-    create: { userId, threadId, title, summary, source: "app" },
+    create: { profileId, threadId, title, summary, source: "app" },
     update: { title, summary },
     select: { id: true, title: true, slug: true, summary: true, createdAt: true },
   });
@@ -240,17 +246,18 @@ export async function listUnifiedSessions(
   userId: string,
   limit: number = DEFAULT_SESSIONS_LIST_LIMIT,
 ): Promise<UnifiedSessionListItem[]> {
+  const profileId = await resolveProfileId(userId);
   const take = Math.min(limit, MAX_UNIFIED_SESSIONS);
 
   const [summaries, threads] = await Promise.all([
     prisma.conversationSummary.findMany({
-      where: { userId, source: "claude" },
+      where: { profileId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
       select: { id: true, title: true, slug: true, createdAt: true },
     }),
     prisma.chatThread.findMany({
-      where: { userId },
+      where: { profileId },
       orderBy: { updatedAt: "desc" },
       take,
       select: { id: true, title: true, slug: true, updatedAt: true },
@@ -285,9 +292,10 @@ export async function listUnifiedSessions(
  * is).
  */
 export async function countUnifiedSessions(userId: string): Promise<number> {
+  const profileId = await resolveProfileId(userId);
   const [summaryCount, threadCount] = await Promise.all([
-    prisma.conversationSummary.count({ where: { userId, source: "claude" } }),
-    prisma.chatThread.count({ where: { userId } }),
+    prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
+    prisma.chatThread.count({ where: { profileId } }),
   ]);
   return summaryCount + threadCount;
 }
@@ -295,7 +303,7 @@ export async function countUnifiedSessions(userId: string): Promise<number> {
 /** One in-app chat thread awaiting a summary, with its transcript. */
 export type ThreadNeedingSummary = {
   id: string;
-  userId: string;
+  profileId: string;
   messages: { role: string; parts: unknown }[];
 };
 
@@ -321,7 +329,7 @@ export async function listThreadsNeedingSummary(
     take: limit,
     select: {
       id: true,
-      userId: true,
+      profileId: true,
       messages: {
         orderBy: { createdAt: "asc" },
         select: { role: true, parts: true },
@@ -380,6 +388,7 @@ export async function analyzeSessions(
   userId: string,
   windowDays: number = DEFAULT_ANALYSIS_WINDOW_DAYS,
 ): Promise<SessionsAnalysis> {
+  const profileId = await resolveProfileId(userId);
   const now = Date.now();
   const windowMs = windowDays * 24 * 60 * 60 * 1000;
   const since = new Date(now - windowMs);
@@ -394,24 +403,24 @@ export async function analyzeSessions(
     priorMoodCheckins,
   ] = await Promise.all([
     prisma.techniqueUsage.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       include: { technique: { include: { school: true } } },
     }),
     prisma.techniqueUsage.count({
-      where: { userId, createdAt: { gte: priorSince, lt: since } },
+      where: { profileId, createdAt: { gte: priorSince, lt: since } },
     }),
     prisma.conversationSummary.count({
-      where: { userId, source: "claude", createdAt: { gte: since } },
+      where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
     prisma.chatThread.count({
-      where: { userId, updatedAt: { gte: since } },
+      where: { profileId, updatedAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       select: { rating: true },
     }),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: priorSince, lt: since } },
+      where: { profileId, createdAt: { gte: priorSince, lt: since } },
       select: { rating: true },
     }),
   ]);

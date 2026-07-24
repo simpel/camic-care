@@ -1,4 +1,5 @@
 import { Prisma, prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { requireAdmin } from "@/lib/require-admin";
 
 export async function POST(
@@ -19,10 +20,11 @@ export async function POST(
       return Response.json({ error: "User not found" }, { status: 404 });
     }
 
+    const profileId = await resolveProfileId(userId);
     await prisma.freePaidTier.upsert({
-      where: { userId },
+      where: { profileId },
       update: {},
-      create: { userId },
+      create: { profileId },
     });
 
     return Response.json({
@@ -59,8 +61,9 @@ export async function DELETE(
       return Response.json({ error: "User not found" }, { status: 404 });
     }
 
+    const profileId = await resolveProfileId(userId);
     try {
-      await prisma.freePaidTier.delete({ where: { userId } });
+      await prisma.freePaidTier.delete({ where: { profileId } });
     } catch (error) {
       // Record already didn't exist, which is fine — anything else propagates.
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")) {

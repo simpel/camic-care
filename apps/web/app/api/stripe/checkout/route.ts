@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { Prisma, prisma, type BillingAccount } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getBasePriceId, getMeteredPriceId, getStripe } from "@repo/billing";
 import { auth } from "@/lib/auth";
 
@@ -9,28 +10,28 @@ function appUrl(): string {
 }
 
 async function findOrCreateBillingAccount(
-  userId: string,
+  profileId: string,
   email: string,
 ): Promise<BillingAccount> {
-  const existing = await prisma.billingAccount.findUnique({ where: { userId } });
+  const existing = await prisma.billingAccount.findUnique({ where: { profileId } });
   if (existing) return existing;
 
   const stripe = getStripe();
   const customer = await stripe.customers.create({
     email,
-    metadata: { userId },
+    metadata: { profileId },
   });
 
   try {
     return await prisma.billingAccount.create({
-      data: { userId, stripeCustomerId: customer.id },
+      data: { profileId, stripeCustomerId: customer.id },
     });
   } catch (err) {
     // Lost a race with a concurrent request that created the BillingAccount
-    // first (userId is unique) — re-read instead of failing. The extra
+    // first (profileId is unique) — re-read instead of failing. The extra
     // Stripe customer we just created is orphaned but harmless.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      const account = await prisma.billingAccount.findUnique({ where: { userId } });
+      const account = await prisma.billingAccount.findUnique({ where: { profileId } });
       if (account) return account;
     }
     throw err;
@@ -52,7 +53,8 @@ export async function POST() {
     );
   }
 
-  const billingAccount = await findOrCreateBillingAccount(session.user.id, session.user.email);
+  const profileId = await resolveProfileId(session.user.id);
+  const billingAccount = await findOrCreateBillingAccount(profileId, session.user.email);
 
   const stripe = getStripe();
   const base = appUrl();
@@ -67,7 +69,7 @@ export async function POST() {
     success_url: `${base}/you/billing?checkout=success`,
     cancel_url: `${base}/pricing`,
     subscription_data: {
-      metadata: { userId: session.user.id },
+      metadata: { profileId },
     },
   });
 

@@ -27,6 +27,9 @@ const TIME_BUDGET_MS = 90_000;
 type SendableCadence = Extract<ReminderCadence, "daily" | "weekly">;
 
 type Candidate = {
+  // Profile owns the subscription, the reminder claim, the preference, and the
+  // mood check-ins; userId + email identify a real member to nudge and email.
+  profileId: string;
   userId: string;
   email: string;
   cadence: SendableCadence;
@@ -92,11 +95,19 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const subscriptions = await prisma.subscription.findMany({
     where: { status: { in: PAID_STATUSES } },
     select: {
-      userId: true,
-      user: {
+      profileId: true,
+      profile: {
         select: {
           email: true,
           checkinReminderPreference: { select: { enabled: true, cadence: true } },
+          // A real member of the profile (for its User.id); anonymous-only
+          // profiles have none and are skipped.
+          users: {
+            where: { isAnonymous: { not: true } },
+            orderBy: { createdAt: "asc" },
+            take: 1,
+            select: { id: true, email: true },
+          },
         },
       },
     },
@@ -104,13 +115,16 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
 
   const candidates: Candidate[] = [];
   for (const sub of subscriptions) {
-    const pref = sub.user.checkinReminderPreference;
+    const member = sub.profile.users[0];
+    if (!member) continue; // paid profile with no non-anonymous, emailable user
+    const pref = sub.profile.checkinReminderPreference;
     if (!pref?.enabled) continue; // default-off, or explicitly disabled
     if (pref.cadence !== "daily" && pref.cadence !== "weekly") continue; // "off"/unknown
     const { periodStart, periodEnd } = periodFor(pref.cadence, now);
     candidates.push({
-      userId: sub.userId,
-      email: sub.user.email,
+      profileId: sub.profileId,
+      userId: member.id,
+      email: sub.profile.email ?? member.email,
       cadence: pref.cadence,
       periodStart,
       periodEnd,
@@ -124,31 +138,31 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const [alreadyClaimed, checkedIn] = await Promise.all([
     prisma.checkinReminder.findMany({
       where: {
-        OR: candidates.map((c) => ({ userId: c.userId, periodStart: c.periodStart })),
+        OR: candidates.map((c) => ({ profileId: c.profileId, periodStart: c.periodStart })),
       },
-      select: { userId: true, periodStart: true },
+      select: { profileId: true, periodStart: true },
     }),
     prisma.moodCheckin.findMany({
       where: {
         OR: candidates.map((c) => ({
-          userId: c.userId,
+          profileId: c.profileId,
           createdAt: { gte: c.periodStart, lt: c.periodEnd },
         })),
       },
-      select: { userId: true },
+      select: { profileId: true },
     }),
   ]);
 
   const claimedKeys = new Set(
-    alreadyClaimed.map((c) => `${c.userId}|${c.periodStart.toISOString()}`),
+    alreadyClaimed.map((c) => `${c.profileId}|${c.periodStart.toISOString()}`),
   );
-  const checkedInUsers = new Set(checkedIn.map((c) => c.userId));
+  const checkedInProfiles = new Set(checkedIn.map((c) => c.profileId));
 
   return candidates
     .filter(
       (c) =>
-        !claimedKeys.has(`${c.userId}|${c.periodStart.toISOString()}`) &&
-        !checkedInUsers.has(c.userId),
+        !claimedKeys.has(`${c.profileId}|${c.periodStart.toISOString()}`) &&
+        !checkedInProfiles.has(c.profileId),
     )
     .slice(0, BATCH_SIZE);
 }
@@ -175,7 +189,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
   try {
     claim = await prisma.checkinReminder.create({
       data: {
-        userId: candidate.userId,
+        profileId: candidate.profileId,
         cadence: candidate.cadence,
         periodStart: candidate.periodStart,
         periodEnd: candidate.periodEnd,

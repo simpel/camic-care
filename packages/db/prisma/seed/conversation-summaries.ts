@@ -1,4 +1,5 @@
 import { prisma } from "../../src/index";
+import { resolveProfileId } from "../../src/queries/profile";
 
 const ADMIN_USER_ID = "dev-seed-admin";
 const SPAN_DAYS = 30;
@@ -32,11 +33,12 @@ const SAMPLE_SUMMARIES = [
 ];
 
 export async function seedConversationSummaries() {
-  await prisma.conversationSummary.deleteMany({ where: { userId: ADMIN_USER_ID } });
+  const profileId = await resolveProfileId(ADMIN_USER_ID);
+  await prisma.conversationSummary.deleteMany({ where: { profileId } });
 
   const now = Date.now();
   const data = SAMPLE_SUMMARIES.map((sample, i) => ({
-    userId: ADMIN_USER_ID,
+    profileId,
     title: sample.title,
     summary: sample.summary,
     createdAt: new Date(now - Math.floor((i / SAMPLE_SUMMARIES.length) * SPAN_DAYS * 24 * 60 * 60 * 1000)),

@@ -6,6 +6,7 @@ import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
 export const maxDuration = 120;
@@ -129,6 +130,8 @@ export async function POST(req: Request) {
   const body: { threadId?: string; message: UIMessage } = await req.json();
   const { message } = body;
 
+  const profileId = await resolveProfileId(userId);
+
   const thread = body.threadId
     ? await prisma.chatThread.findUnique({
         where: { id: body.threadId },
@@ -141,7 +144,7 @@ export async function POST(req: Request) {
   }
   // IDOR guard: a threadId belonging to another user must 404, not leak
   // via a 403 (which would confirm the id exists).
-  if (thread && thread.userId !== userId) {
+  if (thread && thread.profileId !== profileId) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
@@ -152,7 +155,7 @@ export async function POST(req: Request) {
   }));
 
   let activeThread =
-    thread ?? (await prisma.chatThread.create({ data: { userId, title: null } }));
+    thread ?? (await prisma.chatThread.create({ data: { profileId, title: null } }));
 
   // Set title + slug as soon as a brand-new thread has its first message,
   // rather than waiting for onFinish — this lets the client learn the
@@ -183,7 +186,7 @@ export async function POST(req: Request) {
   if (crisisSignal) {
     after(async () => {
       try {
-        await prisma.crisisSignalEvent.create({ data: { userId } });
+        await prisma.crisisSignalEvent.create({ data: { profileId } });
       } catch (err) {
         console.error("[chat] failed to log crisis signal event", err);
       }

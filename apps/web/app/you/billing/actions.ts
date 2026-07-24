@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
 export type SetOverageOptInResult = { ok: true } | { ok: false; error: string };
@@ -20,15 +21,17 @@ export async function setOverageOptIn(optIn: boolean): Promise<SetOverageOptInRe
 		return { ok: false, error: "unauthorized" };
 	}
 
+	const profileId = await resolveProfileId(session.user.id);
+
 	const billingAccount = await prisma.billingAccount.findUnique({
-		where: { userId: session.user.id },
+		where: { profileId },
 	});
 	if (!billingAccount) {
 		return { ok: false, error: "no_billing_account" };
 	}
 
 	await prisma.billingAccount.update({
-		where: { userId: session.user.id },
+		where: { profileId },
 		data: { overageOptIn: optIn },
 	});
 

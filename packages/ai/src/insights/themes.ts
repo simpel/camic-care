@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
@@ -70,11 +71,12 @@ export async function computeThemes(
   opts?: { defer?: Defer },
 ): Promise<ThemesInsight> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
+  const profileId = await resolveProfileId(userId);
 
   const [sessions, checkins] = await Promise.all([
     buildSessionCorpus(userId, windowDays),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
       select: { rating: true, note: true, createdAt: true },
     }),

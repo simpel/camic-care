@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { getInsight } from "@repo/ai/insights";
 import { getEntitlements } from "@repo/billing";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -130,8 +131,9 @@ async function PaidInsights({ userId }: { userId: string }) {
  * standalone /dashboard home that weren't already covered by the insight
  * cards above (mood over time is covered by ThemesCard's moodSeries). */
 async function ActivitySection({ userId }: { userId: string }) {
+	const profileId = await resolveProfileId(userId);
 	const usages = await prisma.techniqueUsage.findMany({
-		where: { userId },
+		where: { profileId },
 		include: { technique: { include: { category: true, school: true } } },
 		orderBy: { createdAt: "desc" },
 	});

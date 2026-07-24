@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import type { Defer } from "../run-llm";
 import { computeEffectiveness } from "./effectiveness";
@@ -60,18 +61,18 @@ const COMPUTE: Record<
  * technique usage in the window changes the hash and forces a recompute
  * (subject to entitlement — see getInsight below).
  */
-async function fingerprint(userId: string, windowDays: number): Promise<string> {
+async function fingerprint(profileId: string, windowDays: number): Promise<string> {
   const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
-  const createdWhere = { userId, createdAt: { gte: since } };
+  const createdWhere = { profileId, createdAt: { gte: since } };
 
   const [summaries, threads, checkins, usages] = await Promise.all([
     prisma.conversationSummary.aggregate({
-      where: { userId, source: "claude", createdAt: { gte: since } },
+      where: { profileId, source: "claude", createdAt: { gte: since } },
       _count: true,
       _max: { createdAt: true },
     }),
     prisma.chatThread.aggregate({
-      where: { userId, updatedAt: { gte: since } },
+      where: { profileId, updatedAt: { gte: since } },
       _count: true,
       _max: { updatedAt: true },
     }),
@@ -118,11 +119,12 @@ export async function getInsight<K extends InsightKind>(
   opts?: { defer?: Defer },
 ): Promise<GetInsightResult<K> | null> {
   const schema = SCHEMAS[kind];
+  const profileId = await resolveProfileId(userId);
 
   const [inputHash, cached] = await Promise.all([
-    fingerprint(userId, windowDays),
+    fingerprint(profileId, windowDays),
     prisma.insight.findUnique({
-      where: { userId_kind_windowDays: { userId, kind, windowDays } },
+      where: { profileId_kind_windowDays: { profileId, kind, windowDays } },
     }),
   ]);
 
@@ -163,9 +165,9 @@ export async function getInsight<K extends InsightKind>(
   const payload = schema.parse(computed) as InsightPayloadFor<K>;
 
   const row = await prisma.insight.upsert({
-    where: { userId_kind_windowDays: { userId, kind, windowDays } },
+    where: { profileId_kind_windowDays: { profileId, kind, windowDays } },
     create: {
-      userId,
+      profileId,
       kind,
       windowDays,
       payload: payload as unknown as Prisma.InputJsonValue,
@@ -194,8 +196,9 @@ export async function getCachedInsight<K extends InsightKind>(
   kind: K,
   windowDays = 90,
 ): Promise<InsightPayloadFor<K> | null> {
+  const profileId = await resolveProfileId(userId);
   const cached = await prisma.insight.findUnique({
-    where: { userId_kind_windowDays: { userId, kind, windowDays } },
+    where: { profileId_kind_windowDays: { profileId, kind, windowDays } },
   });
   if (!cached) return null;
   const result = SCHEMAS[kind].safeParse(cached.payload);

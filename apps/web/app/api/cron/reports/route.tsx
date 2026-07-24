@@ -35,6 +35,10 @@ const TIME_BUDGET_MS = 240_000;
 const SWEEP_LIMIT = 100;
 
 type Candidate = {
+  // The Profile owns the subscription, the report claim, and the cadence
+  // preference; the userId + email identify a real (non-anonymous) member of
+  // that profile to generate for and email.
+  profileId: string;
   userId: string;
   email: string;
   cadence: ReportCadence;
@@ -120,19 +124,38 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const subscriptions = await prisma.subscription.findMany({
     where: { status: { in: PAID_STATUSES } },
     select: {
-      userId: true,
-      user: { select: { email: true, reportPreference: { select: { cadence: true } } } },
+      profileId: true,
+      profile: {
+        select: {
+          email: true,
+          reportPreference: { select: { cadence: true } },
+          // A real member of the profile whose User.id the report generator
+          // needs (it keys on userId internally). Ordered oldest-first for
+          // stability; an anonymous-only profile has none and is skipped.
+          users: {
+            where: { isAnonymous: { not: true } },
+            orderBy: { createdAt: "asc" },
+            take: 1,
+            select: { id: true, email: true },
+          },
+        },
+      },
     },
   });
 
   const candidates: Candidate[] = [];
   for (const sub of subscriptions) {
-    const rawCadence = sub.user.reportPreference?.cadence ?? "weekly";
+    const member = sub.profile.users[0];
+    if (!member) continue; // paid profile with no non-anonymous, emailable user
+    const rawCadence = sub.profile.reportPreference?.cadence ?? "weekly";
     if (rawCadence !== "weekly" && rawCadence !== "monthly") continue; // "off", or unrecognized — skip
     const { periodStart, periodEnd } = rawCadence === "weekly" ? weekly : monthly;
     candidates.push({
-      userId: sub.userId,
-      email: sub.user.email,
+      profileId: sub.profileId,
+      userId: member.id,
+      // Profile owns the contact address; fall back to the member's login
+      // email for any profile predating the email backfill.
+      email: sub.profile.email ?? member.email,
       cadence: rawCadence,
       periodStart,
       periodEnd,
@@ -144,19 +167,19 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const alreadyClaimed = await prisma.narrativeReport.findMany({
     where: {
       OR: candidates.map((c) => ({
-        userId: c.userId,
+        profileId: c.profileId,
         cadence: c.cadence,
         periodStart: c.periodStart,
       })),
     },
-    select: { userId: true, cadence: true, periodStart: true },
+    select: { profileId: true, cadence: true, periodStart: true },
   });
   const claimedKeys = new Set(
-    alreadyClaimed.map((c) => `${c.userId}|${c.cadence}|${c.periodStart.toISOString()}`),
+    alreadyClaimed.map((c) => `${c.profileId}|${c.cadence}|${c.periodStart.toISOString()}`),
   );
 
   return candidates
-    .filter((c) => !claimedKeys.has(`${c.userId}|${c.cadence}|${c.periodStart.toISOString()}`))
+    .filter((c) => !claimedKeys.has(`${c.profileId}|${c.cadence}|${c.periodStart.toISOString()}`))
     .slice(0, BATCH_SIZE);
 }
 
@@ -186,7 +209,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
   try {
     claim = await prisma.narrativeReport.create({
       data: {
-        userId: candidate.userId,
+        profileId: candidate.profileId,
         cadence: candidate.cadence,
         periodStart: candidate.periodStart,
         periodEnd: candidate.periodEnd,

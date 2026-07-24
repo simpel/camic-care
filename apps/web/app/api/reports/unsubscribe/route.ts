@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { unsubscribeConfirmationPage, verifyUnsubscribeToken } from "@/lib/email-unsubscribe";
 
 function htmlResponse(body: string, status: number): NextResponse {
@@ -43,9 +44,10 @@ export async function GET(request: Request) {
   }
 
   try {
+    const profileId = await resolveProfileId(userId);
     await prisma.reportPreference.upsert({
-      where: { userId },
-      create: { userId, cadence: "off" },
+      where: { profileId },
+      create: { profileId, cadence: "off" },
       update: { cadence: "off" },
     });
   } catch (err) {
