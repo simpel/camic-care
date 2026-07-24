@@ -98,9 +98,10 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       profileId: true,
       profile: {
         select: {
+          email: true,
           checkinReminderPreference: { select: { enabled: true, cadence: true } },
-          // A real, emailable member of the profile; anonymous-only profiles
-          // have none and are skipped.
+          // A real member of the profile (for its User.id); anonymous-only
+          // profiles have none and are skipped.
           users: {
             where: { isAnonymous: { not: true } },
             orderBy: { createdAt: "asc" },
@@ -123,7 +124,7 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
     candidates.push({
       profileId: sub.profileId,
       userId: member.id,
-      email: member.email,
+      email: sub.profile.email ?? member.email,
       cadence: pref.cadence,
       periodStart,
       periodEnd,

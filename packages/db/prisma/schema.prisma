@@ -24,6 +24,18 @@ model Profile {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // The in-app identity, distinct from any single login credential. `email`
+  // is the contact address used for all app-sent mail (reports, reminders,
+  // weekly check-ins) — seeded from the User's email at creation and refreshed
+  // from the real user on anonymous→real conversion. `name` is what we greet
+  // the person by (collected/confirmed during onboarding, prefilled from a
+  // social login when available). `onboardedAt` is null until the two-step
+  // on-site onboarding is completed; a non-anonymous profile with a null value
+  // is what the /you layout redirects to /onboarding.
+  name        String?
+  email       String?
+  onboardedAt DateTime?
+
   users User[]
 
   techniqueUsages       TechniqueUsage[]

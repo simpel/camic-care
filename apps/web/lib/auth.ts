@@ -66,9 +66,15 @@ export const auth = betterAuth({
       create: {
         // Mint a fresh Profile for every new User (anonymous guest, Google, or
         // magic-link alike) and attach it at creation time. All user-owned
-        // data hangs off Profile, so this is what makes a User ownable.
+        // data hangs off Profile, so this is what makes a User ownable. Seed
+        // the profile's contact identity from the user's own email/name (a
+        // social login gives us both up front — prefilling onboarding); an
+        // anonymous guest's placeholder values get overwritten from the real
+        // user on conversion (onLinkAccount below).
         before: async (user) => {
-          const profile = await prisma.profile.create({ data: {} });
+          const profile = await prisma.profile.create({
+            data: { email: user.email ?? null, name: user.name ?? null },
+          });
           return { data: { ...user, profileId: profile.id } };
         },
       },
@@ -122,6 +128,14 @@ export const auth = betterAuth({
           prisma.user.update({
             where: { id: newUser.user.id },
             data: { profileId: anon.profileId },
+          }),
+          // Overwrite the guest Profile's placeholder contact identity with the
+          // real user's. Leaves onboardedAt untouched (null for a guest), so
+          // the /you layout still routes the freshly-converted user through
+          // onboarding to confirm their name and email preferences.
+          prisma.profile.update({
+            where: { id: anon.profileId },
+            data: { email: newUser.user.email ?? null, name: newUser.user.name ?? null },
           }),
           // The empty Profile minted for the real user at signup is now
           // orphaned (no users, no data) — drop it.

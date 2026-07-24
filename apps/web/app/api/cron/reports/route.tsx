@@ -127,10 +127,11 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       profileId: true,
       profile: {
         select: {
+          email: true,
           reportPreference: { select: { cadence: true } },
-          // A real, emailable member of the profile to send to. Ordered
-          // oldest-first for stability; an anonymous-only profile has none and
-          // is skipped (no address to reach).
+          // A real member of the profile whose User.id the report generator
+          // needs (it keys on userId internally). Ordered oldest-first for
+          // stability; an anonymous-only profile has none and is skipped.
           users: {
             where: { isAnonymous: { not: true } },
             orderBy: { createdAt: "asc" },
@@ -152,7 +153,9 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
     candidates.push({
       profileId: sub.profileId,
       userId: member.id,
-      email: member.email,
+      // Profile owns the contact address; fall back to the member's login
+      // email for any profile predating the email backfill.
+      email: sub.profile.email ?? member.email,
       cadence: rawCadence,
       periodStart,
       periodEnd,
