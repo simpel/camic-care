@@ -329,7 +329,7 @@ export async function listThreadsNeedingSummary(
     take: limit,
     select: {
       id: true,
-      userId: true,
+      profileId: true,
       messages: {
         orderBy: { createdAt: "asc" },
         select: { role: true, parts: true },
@@ -388,6 +388,7 @@ export async function analyzeSessions(
   userId: string,
   windowDays: number = DEFAULT_ANALYSIS_WINDOW_DAYS,
 ): Promise<SessionsAnalysis> {
+  const profileId = await resolveProfileId(userId);
   const now = Date.now();
   const windowMs = windowDays * 24 * 60 * 60 * 1000;
   const since = new Date(now - windowMs);
@@ -402,24 +403,24 @@ export async function analyzeSessions(
     priorMoodCheckins,
   ] = await Promise.all([
     prisma.techniqueUsage.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       include: { technique: { include: { school: true } } },
     }),
     prisma.techniqueUsage.count({
-      where: { userId, createdAt: { gte: priorSince, lt: since } },
+      where: { profileId, createdAt: { gte: priorSince, lt: since } },
     }),
     prisma.conversationSummary.count({
-      where: { userId, source: "claude", createdAt: { gte: since } },
+      where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
     prisma.chatThread.count({
-      where: { userId, updatedAt: { gte: since } },
+      where: { profileId, updatedAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       select: { rating: true },
     }),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: priorSince, lt: since } },
+      where: { profileId, createdAt: { gte: priorSince, lt: since } },
       select: { rating: true },
     }),
   ]);

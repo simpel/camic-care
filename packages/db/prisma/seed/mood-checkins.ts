@@ -1,4 +1,5 @@
 import { prisma } from "../../src/index";
+import { resolveProfileId } from "../../src/queries/profile";
 
 const ADMIN_USER_ID = "dev-seed-admin";
 
@@ -19,11 +20,12 @@ const SAMPLE = [
 ];
 
 export async function seedMoodCheckins() {
-  await prisma.moodCheckin.deleteMany({ where: { userId: ADMIN_USER_ID } });
+  const profileId = await resolveProfileId(ADMIN_USER_ID);
+  await prisma.moodCheckin.deleteMany({ where: { profileId } });
 
   const now = Date.now();
   const data = SAMPLE.map((s) => ({
-    userId: ADMIN_USER_ID,
+    profileId,
     rating: s.rating,
     note: s.note,
     createdAt: new Date(now - s.daysAgo * 24 * 60 * 60 * 1000),
