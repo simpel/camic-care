@@ -87,6 +87,14 @@ export async function completeOnboarding(
       where: { id: profileId },
       data: { name, onboardedAt: new Date() },
     }),
+    // Keep the acting user's own name in sync so the greeting (and any
+    // auth-level display of `user.name`) matches what they entered here —
+    // profile.name is canonical, this mirror just avoids a divergence for the
+    // common single-user-per-profile case.
+    prisma.user.update({
+      where: { id: userId },
+      data: { name },
+    }),
     prisma.reportPreference.upsert({
       where: { profileId },
       create: { profileId, cadence: reportCadence },
