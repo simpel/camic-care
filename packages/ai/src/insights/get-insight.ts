@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import type { Defer } from "../run-llm";
 import { computeEffectiveness } from "./effectiveness";

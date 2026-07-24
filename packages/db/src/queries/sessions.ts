@@ -295,7 +295,7 @@ export async function countUnifiedSessions(userId: string): Promise<number> {
 /** One in-app chat thread awaiting a summary, with its transcript. */
 export type ThreadNeedingSummary = {
   id: string;
-  userId: string;
+  profileId: string;
   messages: { role: string; parts: unknown }[];
 };
 

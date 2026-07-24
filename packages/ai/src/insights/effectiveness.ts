@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";
 import { runGenerateObject, type Defer } from "../run-llm";
 import { DAY_MS, average, round1 } from "./stats";
@@ -51,15 +52,16 @@ export async function computeEffectiveness(
   opts?: { defer?: Defer },
 ): Promise<EffectivenessInsight> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
+  const profileId = await resolveProfileId(userId);
 
   const [usages, checkins] = await Promise.all([
     prisma.techniqueUsage.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       include: { technique: { include: { school: true } } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.moodCheckin.findMany({
-      where: { userId, createdAt: { gte: since } },
+      where: { profileId, createdAt: { gte: since } },
       select: { rating: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),

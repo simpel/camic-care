@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { resolveProfileId } from "@repo/db/queries";
 import { DAY_MS } from "./stats";
 
 /**
@@ -49,17 +50,18 @@ export async function buildSessionCorpus(
   windowDays: number,
 ): Promise<SessionCorpusEntry[]> {
   const since = new Date(Date.now() - windowDays * DAY_MS);
+  const profileId = await resolveProfileId(userId);
 
   const [summaries, threads] = await Promise.all([
     prisma.conversationSummary.findMany({
-      where: { userId, source: "claude", createdAt: { gte: since } },
+      where: { profileId, source: "claude", createdAt: { gte: since } },
       orderBy: { createdAt: "asc" },
       select: { title: true, summary: true, createdAt: true },
     }),
     prisma.chatThread.findMany({
       // Active in the window, by last message — a thread that carried on
       // into the window still counts even if it was opened before it.
-      where: { userId, updatedAt: { gte: since } },
+      where: { profileId, updatedAt: { gte: since } },
       orderBy: { updatedAt: "asc" },
       select: {
         title: true,
