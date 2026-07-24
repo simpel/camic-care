@@ -242,6 +242,44 @@ instead of emailing, and a `/claim` route plants the anon session cookie:
 
 This is the fallback; prefer the Profile flow.
 
+## Migration — MUST be generated + run against a real DB
+
+The code and schema landed together, but **no Prisma migration is committed**:
+the dev sandbox had no `DATABASE_URL`, and this repo forbids hand-written
+migrations (see `packages/db/CLAUDE.md`). Before deploying, generate it against
+a real database with the sanctioned unsafe-migration flow:
+
+```
+cd packages/db
+script -q /dev/null npx prisma migrate dev --name profile_split --create-only
+```
+
+Then hand-edit the generated `migration.sql` to insert the **backfill** between
+the additive DDL and the `NOT NULL` / FK / drop-column steps. Required order:
+
+1. `CREATE TABLE "profile"` (+ new `email`/`name`/`onboardedAt` columns).
+2. One profile per existing user; point the user at it and seed identity:
+   ```sql
+   INSERT INTO "profile" (id, "createdAt", "updatedAt", email, name, "onboardedAt")
+   SELECT gen_random_uuid(), now(), now(), u.email, u.name,
+          CASE WHEN u."isAnonymous" IS TRUE THEN NULL ELSE now() END
+   FROM "user" u;
+   -- then set user.profileId to that row (e.g. via a temp mapping or a
+   -- per-user UPDATE ... FROM), before the NOT NULL + FK on user.profileId.
+   ```
+   Note: existing non-anonymous users get `onboardedAt = now()` so they are
+   **not** forced back through onboarding; only brand-new / just-converted
+   users hit it.
+3. For every moved table: add `profileId`, backfill
+   `profileId = (SELECT "profileId" FROM "user" WHERE "user".id = t."userId")`,
+   then `NOT NULL` + FK to `profile`, then drop the old `userId` column and
+   re-create indexes/uniques on `profileId`.
+
+Because each existing user maps 1:1 to a fresh profile, no data is merged or
+lost. Verify on a branch/preview DB before production. `Profile.email` backfills
+from `User.email`, so the crons' `profile.email ?? member.email` fallback covers
+the window before/after the backfill.
+
 ## Status
 
 Proposed. UI already shipped: the sign-in "Continue as guest" button now opens a
