@@ -3,14 +3,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /**
  * Shared crypto + presentation for the one-click unsubscribe links carried
  * by this app's outbound emails — progress reports
- * (apps/web/app/api/reports/unsubscribe/route.ts), check-in reminders
- * (apps/web/app/api/checkin-reminders/unsubscribe/route.ts), and weekly
- * check-in prompts (apps/web/app/api/checkin-prompts/unsubscribe/route.ts).
- * The HMAC keys only on `userId` (not on which email type), so the token
- * core is genuinely shared: the same signed value authorizes any of the
- * three unsubscribe endpoints, and only the URL path — and the preference
- * each route flips — differs. Kept as one module rather than duplicating
- * the HMAC logic per route so the token format can never drift.
+ * (apps/web/app/api/reports/unsubscribe/route.ts) and check-in prompts
+ * (apps/web/app/api/checkin-prompts/unsubscribe/route.ts). The HMAC keys
+ * only on `userId` (not on which email type), so the token core is
+ * genuinely shared: the same signed value authorizes either unsubscribe
+ * endpoint, and only the URL path — and the preference each route flips —
+ * differs. Kept as one module rather than duplicating the HMAC logic per
+ * route so the token format can never drift.
  *
  * Deliberately fails closed: every function here returns `null`/`false`
  * when REPORT_UNSUBSCRIBE_SECRET isn't set, rather than falling back to an
@@ -51,12 +50,6 @@ function buildUnsubscribeUrl(userId: string, path: string): string | null {
  * if the secret isn't configured (callers must not send without one). */
 export function reportUnsubscribeUrl(userId: string): string | null {
   return buildUnsubscribeUrl(userId, "/api/reports/unsubscribe");
-}
-
-/** Absolute one-click unsubscribe URL for check-in reminder emails, or
- * `null` if the secret isn't configured. */
-export function checkinReminderUnsubscribeUrl(userId: string): string | null {
-  return buildUnsubscribeUrl(userId, "/api/checkin-reminders/unsubscribe");
 }
 
 /** Absolute one-click unsubscribe URL for weekly check-in prompt emails, or

@@ -30,8 +30,7 @@ import { submitOnboarding } from "./actions";
 const schema = z.object({
   name: z.string().trim().min(1, "Please enter your name.").max(100, "That name is too long."),
   reportCadence: z.enum(["weekly", "monthly", "off"]),
-  checkinReminders: z.boolean(),
-  weeklyCheckin: z.boolean(),
+  weeklyCheckin: z.enum(["off", "daily", "weekly"]),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -52,8 +51,7 @@ export function OnboardingForm({
     defaultValues: {
       name: defaultName,
       reportCadence: "weekly",
-      checkinReminders: false,
-      weeklyCheckin: false,
+      weeklyCheckin: "off",
     },
   });
 
@@ -145,50 +143,25 @@ export function OnboardingForm({
 
               <FormField
                 control={form.control}
-                name="checkinReminders"
-                render={({ field }) => (
-                  <FormItem>
-                    <label className="border-input hover:bg-accent/40 flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors">
-                      <FormControl>
-                        <input
-                          type="checkbox"
-                          className="accent-primary mt-0.5 size-4"
-                          checked={field.value}
-                          onChange={(e) => field.onChange(e.target.checked)}
-                        />
-                      </FormControl>
-                      <span className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">Check-in reminders</span>
-                        <span className="text-muted-foreground text-sm">
-                          A nudge when you haven&apos;t checked in for a while.
-                        </span>
-                      </span>
-                    </label>
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
                 name="weeklyCheckin"
                 render={({ field }) => (
                   <FormItem>
-                    <label className="border-input hover:bg-accent/40 flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors">
+                    <FormLabel>Check-in email</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
-                        <input
-                          type="checkbox"
-                          className="accent-primary mt-0.5 size-4"
-                          checked={field.value}
-                          onChange={(e) => field.onChange(e.target.checked)}
-                        />
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
                       </FormControl>
-                      <span className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">Weekly mood check-in</span>
-                        <span className="text-muted-foreground text-sm">
-                          A short weekly email to log how you&apos;re feeling in one tap.
-                        </span>
-                      </span>
-                    </label>
+                      <SelectContent>
+                        <SelectItem value="off">Don&apos;t send it</SelectItem>
+                        <SelectItem value="daily">Daily</SelectItem>
+                        <SelectItem value="weekly">Weekly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      A short email to log how you&apos;re feeling in one tap.
+                    </FormDescription>
                   </FormItem>
                 )}
               />

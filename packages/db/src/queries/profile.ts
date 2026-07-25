@@ -233,29 +233,36 @@ export async function claimProfile(userId: string, token: string): Promise<Claim
   return "ok";
 }
 
+/** Check-in email choice offered at onboarding: "off" disables it, "daily"/
+ * "weekly" opt in at that cadence. Maps onto WeeklyCheckinPreference's
+ * `enabled` + `cadence` pair. */
+export type WeeklyCheckinChoice = "off" | "daily" | "weekly";
+
 export type CompleteOnboardingInput = {
   name: string;
   /** Progress-report cadence, or "off" to disable it. */
   reportCadence: ReportCadenceChoice;
-  /** Opt in to the gentle "you haven't checked in" reminder emails. */
-  checkinReminders: boolean;
-  /** Opt in to the interactive weekly mood check-in email. */
-  weeklyCheckin: boolean;
+  /** Check-in email cadence, or "off" to disable it. */
+  weeklyCheckin: WeeklyCheckinChoice;
 };
 
 /**
  * Persist the two-step onboarding for a profile: the confirmed name and the
- * three notification preferences, then stamp `onboardedAt` so the /you gate
+ * two notification preferences, then stamp `onboardedAt` so the /you gate
  * stops redirecting here. All in one transaction so a half-saved onboarding
  * never leaves the user stuck re-answering. Report cadence "off" is stored as
  * the literal cadence value (the reports cron treats anything other than
- * weekly/monthly as "skip").
+ * weekly/monthly as "skip"). The check-in email choice splits into
+ * WeeklyCheckinPreference's `enabled` (false for "off") and `cadence`
+ * (defaults to "weekly" when off, since there's no prior cadence to keep).
  */
 export async function completeOnboarding(
   userId: string,
-  { name, reportCadence, checkinReminders, weeklyCheckin }: CompleteOnboardingInput,
+  { name, reportCadence, weeklyCheckin }: CompleteOnboardingInput,
 ): Promise<void> {
   const profileId = await resolveProfileId(userId);
+  const checkinEnabled = weeklyCheckin !== "off";
+  const checkinCadence = weeklyCheckin === "off" ? "weekly" : weeklyCheckin;
   await prisma.$transaction([
     prisma.profile.update({
       where: { id: profileId },
@@ -274,15 +281,10 @@ export async function completeOnboarding(
       create: { profileId, cadence: reportCadence },
       update: { cadence: reportCadence },
     }),
-    prisma.checkinReminderPreference.upsert({
-      where: { profileId },
-      create: { profileId, enabled: checkinReminders },
-      update: { enabled: checkinReminders },
-    }),
     prisma.weeklyCheckinPreference.upsert({
       where: { profileId },
-      create: { profileId, enabled: weeklyCheckin },
-      update: { enabled: weeklyCheckin },
+      create: { profileId, enabled: checkinEnabled, cadence: checkinCadence },
+      update: { enabled: checkinEnabled, cadence: checkinCadence },
     }),
   ]);
 }

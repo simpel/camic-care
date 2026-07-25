@@ -25,8 +25,8 @@ const RATINGS = Array.from(
  * constructs a PrismaClient at module load and can't be imported from a
  * "use client" file.
  *
- * Same optimistic-update-with-rollback idiom as ReminderPicker
- * (apps/web/app/you/settings/reminder-picker.tsx): the rating grid
+ * Same optimistic-update-with-rollback idiom as CheckinEmailPicker
+ * (apps/web/app/you/settings/checkin-email-picker.tsx): the rating grid
  * optimistically highlights the clicked rating and reverts it on failure;
  * the Save button optimistically shows "Saved" and reverts that on
  * failure. There's no `previous` note/tags to roll back to in the same
