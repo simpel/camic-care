@@ -71,7 +71,7 @@ function computeTimeOfDayPatterns(checkins: { rating: number; createdAt: Date }[
     .filter((entry) => entry.checkinCount > 0);
 }
 
-function computeTagCorrelations(
+export function computeTagCorrelations(
   checkins: { rating: number; tags: CheckinTag[] }[],
 ): TagCorrelation[] {
   const byTag = new Map<CheckinTag, number[]>();
@@ -95,7 +95,7 @@ function computeTagCorrelations(
  * as a banner; `message` is phrased supportively either way, never
  * clinically ("consider reaching out for support", not a diagnosis).
  */
-function computeEarlyWarning(checkins: { rating: number; createdAt: Date }[]): EarlyWarning | null {
+export function computeEarlyWarning(checkins: { rating: number; createdAt: Date }[]): EarlyWarning | null {
   const now = Date.now();
   const recentSince = now - EARLY_WARNING_WINDOW_MS;
   const priorSince = now - 2 * EARLY_WARNING_WINDOW_MS;

@@ -38,3 +38,10 @@ export {
 } from "./get-insight";
 export { topRecommendedTechniques } from "./effectiveness";
 export { getNormativeNotes } from "./normative-notes";
+// The two pure-code pattern detectors, re-exported so cron-local policy
+// (e.g. apps/web/app/api/cron/session-invites/detect.ts) can build on the
+// same detection @repo/ai/chat's opening greeting already trusts, instead
+// of reimplementing it. See docs/decisions/checkin-vs-session.md: only a
+// pattern the check-ins themselves produced may invite someone into a
+// session — never a schedule.
+export { computeEarlyWarning, computeTagCorrelations } from "./patterns";

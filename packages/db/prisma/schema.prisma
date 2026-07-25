@@ -57,6 +57,9 @@ model Profile {
   weeklyCheckinPreference WeeklyCheckinPreference?
   weeklyCheckinPrompts    WeeklyCheckinPrompt[]
 
+  sessionInvitePreference SessionInvitePreference?
+  sessionInvites          SessionInvite[]
+
   @@map("profile")
 }
 
@@ -577,6 +580,75 @@ model WeeklyCheckinPrompt {
   @@unique([profileId, periodStart])
   @@index([profileId, createdAt])
   @@map("weekly_checkin_prompt")
+}
+
+/// Which pure-code detector (packages/ai/src/insights/patterns.ts, wrapped by
+/// the cron-local policy in apps/web/app/api/cron/session-invites/detect.ts)
+/// earned this invite: an active `computeEarlyWarning` dip, or the worst tag
+/// from `computeTagCorrelations`. Kept as a real enum (not a free-text
+/// `kind`) since it's a closed, code-defined set — never LLM output.
+enum SessionInvitePatternKind {
+  early_warning
+  tag_correlation
+}
+
+/// A pattern-triggered invitation into a session — the one thing allowed to
+/// *ask* for a session, per docs/decisions/checkin-vs-session.md: check-ins
+/// accumulate, a pattern is detected in pure code, and only then does an
+/// invite get sent. `periodStart` is the retry-idempotency key (the unique
+/// claim row the cron creates before sending, same pattern as
+/// WeeklyCheckinPrompt/NarrativeReport) — it is deliberately NOT a spam
+/// window; the cooldowns that actually pace how often a user hears from us
+/// (INVITE_COOLDOWN_DAYS, RECENT_SESSION_SKIP_DAYS) live in the cron's
+/// eligibility query, not on this row. There is deliberately no `threadId`:
+/// `/you/session` stays ephemeral until the user's first real message (see
+/// ChatThread's own doc comment), so an invite that's never acted on never
+/// creates a thread — nothing here to link to until they start typing.
+/// `clickedAt` is the conversion signal: did the invite actually lead
+/// somewhere, independent of whether a thread was ever created from it.
+model SessionInvite {
+  id            String                   @id @default(cuid())
+  profileId     String
+  profile       Profile                  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  periodStart   DateTime
+  kind          SessionInvitePatternKind
+  /// The assistant's opening line for /you/session if this invite is
+  /// clicked — either the one LLM call's output, or (on an LLM failure that
+  /// isn't a token-limit exhaustion) a deterministic per-kind template. See
+  /// `llmGenerated`.
+  sessionOpener String                   @db.Text
+  /// False when the LLM call failed (and wasn't a TokenLimitError, which
+  /// skips the invite entirely rather than sending a degraded one) and the
+  /// email/opener fell back to a deterministic template instead. A model
+  /// hiccup shouldn't cost the user their nudge, but it's worth knowing how
+  /// often the fallback copy actually shipped.
+  llmGenerated  Boolean                  @default(true)
+  sentAt        DateTime?
+  clickedAt     DateTime?
+  createdAt     DateTime                 @default(now())
+
+  @@unique([profileId, periodStart])
+  @@index([profileId, createdAt])
+  @@map("session_invite")
+}
+
+/// Opt-in (default off, deliberately — see docs/decisions/checkin-vs-session.md:
+/// a schedule never earns the right to ask for a session, only a detected
+/// pattern does, so there is no reason to default this on or to ask about it
+/// at onboarding) preference gating the session-invites cron
+/// (apps/web/app/api/cron/session-invites/route.tsx). Modeled as its own
+/// on/off row (not folded into WeeklyCheckinPreference/ReportPreference)
+/// since it has no cadence of its own — the pattern detector decides
+/// *whether* an invite fires at all, this only decides *whether the user
+/// wants to be asked* if one does.
+model SessionInvitePreference {
+  id        String   @id @default(cuid())
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("session_invite_preference")
 }
 
 model ChatMessage {
