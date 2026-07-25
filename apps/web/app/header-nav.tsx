@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { getEntitlements } from "@repo/billing";
 import { listUnifiedSessions, type UnifiedSessionListItem } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
+import { isAdminSession } from "@/lib/require-admin";
 import { HeaderNavLinks } from "./header-nav-links";
 
 /** How many recent sessions to preview in the drawer (the full list lives
@@ -49,7 +50,7 @@ async function getAccountData(): Promise<AccountData | null> {
 		email: user.email,
 		image: user.image ?? null,
 		paid: entitlements.paid,
-		isAdmin: user.role === "admin",
+		isAdmin: isAdminSession(session),
 		sessions,
 	};
 }

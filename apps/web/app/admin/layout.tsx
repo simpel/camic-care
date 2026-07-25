@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { isAdminSession } from "@/lib/require-admin";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -10,7 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!session) {
     redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }
-  if (session.user.role !== "admin") {
+  if (!isAdminSession(session)) {
     redirect("/you");
   }
 

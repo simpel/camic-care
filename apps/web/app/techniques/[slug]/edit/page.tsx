@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
+import { isAdminSession } from "@/lib/require-admin";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { TechniqueEditForm } from "./technique-edit-form";
 
@@ -17,7 +18,7 @@ export default async function TechniqueEditPage({
   if (!session) {
     redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }
-  if (session.user.role !== "admin") {
+  if (!isAdminSession(session)) {
     notFound();
   }
 
