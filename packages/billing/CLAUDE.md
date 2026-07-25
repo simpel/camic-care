@@ -49,10 +49,21 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
   BillingAccount + a `LlmUsage` sum over the current period) — **never**
   call the Stripe API on a request hot path.
 - `ADMIN_EMAILS` (comma-separated, case-insensitive, see `.env.example`) is
-  an allowlist checked inside `getEntitlements` — a matching email gets
-  `paid`/`canUseLlm` for free with no Subscription row, no Stripe customer
-  involved. This is separate from `User.role === "admin"` (gates the
+  checked inside `getEntitlements` and returned as `isAdmin` — informational
+  only, it grants **no** paid features by itself. An admin who needs paid
+  access gets the same `FreePaidTier` grant anyone else would (see below).
+  This is also separate from `User.role === "admin"` (gates the
   content-management `/admin` CMS area, unrelated to billing).
+- `FreePaidTier` is an explicit per-profile admin grant (no Subscription
+  row, no Stripe customer) that counts as paid everywhere: `paid` in
+  `getEntitlements`, and `paidProfileWhere()` — the shared Prisma
+  `Profile` where-clause the report/reminder/prompt crons use to find their
+  batch of paid users. Any code deciding "is this profile paid?" in bulk
+  (rather than one `userId` via `getEntitlements`) should use
+  `paidProfileWhere()` rather than re-deriving the check from `Subscription`
+  alone, or it'll silently miss `FreePaidTier` grants — exactly the bug this
+  fixed (the three crons previously queried `Subscription` directly and
+  never saw `FreePaidTier`-granted users).
 - Included allowance and pricing knobs live in `src/plans.ts`
   (`INCLUDED_TOKENS_PER_PERIOD`, `METER_EVENT_NAME`, env price-ID
   accessors). Change numbers there, nowhere else.

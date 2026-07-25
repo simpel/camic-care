@@ -1,6 +1,7 @@
 import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { WeeklyCheckinEmail } from "@/emails/weekly-checkin";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
@@ -11,8 +12,6 @@ import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
 // BATCH_SIZE users, comfortably fits inside Vercel's max serverless
 // duration on the plans this app targets.
 export const maxDuration = 120;
-
-const PAID_STATUSES = ["active", "trialing", "past_due"];
 
 /** Due users loaded per query. Hit once a day (see /vercel.json); a single
  * invocation drains batch after batch until nothing is due or the time
@@ -67,46 +66,42 @@ function weeklyPeriod(now: Date): { periodStart: Date; periodEnd: Date } {
 }
 
 /**
- * Finds paid, opted-in users due for this week's check-in prompt: an
- * active/trialing/past_due subscription (the same paid gate the reports
- * and reminders crons apply), an enabled WeeklyCheckinPreference, no
- * WeeklyCheckinPrompt claim row yet for (userId, this week's periodStart),
- * and no MoodCheckin already logged this week — an interactive prompt for
- * someone who already checked in is pointless. Caps at BATCH_SIZE.
+ * Finds paid, opted-in users due for this week's check-in prompt:
+ * `paidProfileWhere()` (the same paid gate the reports and reminders crons
+ * apply), an enabled WeeklyCheckinPreference, no WeeklyCheckinPrompt claim
+ * row yet for (userId, this week's periodStart), and no MoodCheckin
+ * already logged this week — an interactive prompt for someone who already
+ * checked in is pointless. Caps at BATCH_SIZE.
  */
 async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const { periodStart, periodEnd } = weeklyPeriod(now);
 
-  const subscriptions = await prisma.subscription.findMany({
-    where: { status: { in: PAID_STATUSES } },
+  const profiles = await prisma.profile.findMany({
+    where: paidProfileWhere(),
     select: {
-      profileId: true,
-      profile: {
-        select: {
-          email: true,
-          weeklyCheckinPreference: { select: { enabled: true } },
-          // A real member of the profile (for its User.id); anonymous-only
-          // profiles have none and are skipped.
-          users: {
-            where: { isAnonymous: { not: true } },
-            orderBy: { createdAt: "asc" },
-            take: 1,
-            select: { id: true, email: true },
-          },
-        },
+      id: true,
+      email: true,
+      weeklyCheckinPreference: { select: { enabled: true } },
+      // A real member of the profile (for its User.id); anonymous-only
+      // profiles have none and are skipped.
+      users: {
+        where: { isAnonymous: { not: true } },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { id: true, email: true },
       },
     },
   });
 
   const candidates: Candidate[] = [];
-  for (const sub of subscriptions) {
-    if (!sub.profile.weeklyCheckinPreference?.enabled) continue;
-    const member = sub.profile.users[0];
+  for (const profile of profiles) {
+    if (!profile.weeklyCheckinPreference?.enabled) continue;
+    const member = profile.users[0];
     if (!member) continue; // paid profile with no non-anonymous, emailable user
     candidates.push({
-      profileId: sub.profileId,
+      profileId: profile.id,
       userId: member.id,
-      email: sub.profile.email ?? member.email,
+      email: profile.email ?? member.email,
       periodStart,
       periodEnd,
     });
