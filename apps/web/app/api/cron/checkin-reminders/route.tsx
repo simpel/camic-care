@@ -297,5 +297,9 @@ export async function GET(request: Request) {
     if (exhaustedBudget) break;
   }
 
+  console.log(
+    `[cron/checkin-reminders] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
+  );
+
   return NextResponse.json({ processed, sent, skipped, failed, exhaustedBudget });
 }
