@@ -7,7 +7,7 @@ import {
   type ReportCadence,
   type ReportContent,
 } from "@repo/ai/reports";
-import { sweepUnreportedUsage } from "@repo/billing";
+import { paidProfileWhere, sweepUnreportedUsage } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
@@ -17,8 +17,6 @@ import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits
 // inside Vercel's max serverless duration on the plans this app targets.
 export const maxDuration = 300;
-
-const PAID_STATUSES = ["active", "trialing", "past_due"];
 
 /** Due users loaded per query. The route is hit once a day (see
  * /vercel.json), so a single invocation keeps draining batch after batch
@@ -109,53 +107,51 @@ function toMarkdown(content: ReportContent): string {
 }
 
 /**
- * Finds paid users due for a report right now: an active/trialing/past_due
- * subscription, an effective cadence (ReportPreference.cadence, default
- * "weekly" when no row exists) that isn't "off", and no NarrativeReport
- * row yet for (userId, cadence, the current period's periodStart) — that
- * absence is the entire "due" check, since a claim row is created for
- * every outcome (sent OR skipped-no-activity), not just successful sends.
- * Caps the result at BATCH_SIZE.
+ * Finds paid users due for a report right now: `paidProfileWhere()` (a real
+ * subscription in a paid status, or an explicit FreePaidTier grant — same
+ * definition `getEntitlements` uses), an effective cadence
+ * (ReportPreference.cadence, default "weekly" when no row exists) that
+ * isn't "off", and no NarrativeReport row yet for (userId, cadence, the
+ * current period's periodStart) — that absence is the entire "due" check,
+ * since a claim row is created for every outcome (sent OR
+ * skipped-no-activity), not just successful sends. Caps the result at
+ * BATCH_SIZE.
  */
 async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   const weekly = weeklyPeriod(now);
   const monthly = monthlyPeriod(now);
 
-  const subscriptions = await prisma.subscription.findMany({
-    where: { status: { in: PAID_STATUSES } },
+  const profiles = await prisma.profile.findMany({
+    where: paidProfileWhere(),
     select: {
-      profileId: true,
-      profile: {
-        select: {
-          email: true,
-          reportPreference: { select: { cadence: true } },
-          // A real member of the profile whose User.id the report generator
-          // needs (it keys on userId internally). Ordered oldest-first for
-          // stability; an anonymous-only profile has none and is skipped.
-          users: {
-            where: { isAnonymous: { not: true } },
-            orderBy: { createdAt: "asc" },
-            take: 1,
-            select: { id: true, email: true },
-          },
-        },
+      id: true,
+      email: true,
+      reportPreference: { select: { cadence: true } },
+      // A real member of the profile whose User.id the report generator
+      // needs (it keys on userId internally). Ordered oldest-first for
+      // stability; an anonymous-only profile has none and is skipped.
+      users: {
+        where: { isAnonymous: { not: true } },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { id: true, email: true },
       },
     },
   });
 
   const candidates: Candidate[] = [];
-  for (const sub of subscriptions) {
-    const member = sub.profile.users[0];
+  for (const profile of profiles) {
+    const member = profile.users[0];
     if (!member) continue; // paid profile with no non-anonymous, emailable user
-    const rawCadence = sub.profile.reportPreference?.cadence ?? "weekly";
+    const rawCadence = profile.reportPreference?.cadence ?? "weekly";
     if (rawCadence !== "weekly" && rawCadence !== "monthly") continue; // "off", or unrecognized — skip
     const { periodStart, periodEnd } = rawCadence === "weekly" ? weekly : monthly;
     candidates.push({
-      profileId: sub.profileId,
+      profileId: profile.id,
       userId: member.id,
       // Profile owns the contact address; fall back to the member's login
       // email for any profile predating the email backfill.
-      email: sub.profile.email ?? member.email,
+      email: profile.email ?? member.email,
       cadence: rawCadence,
       periodStart,
       periodEnd,

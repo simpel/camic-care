@@ -1,6 +1,7 @@
 import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma, type ReminderCadence } from "@repo/db";
 import { CheckinReminderEmail } from "@/emails/checkin-reminder";
 import { checkinReminderUnsubscribeUrl } from "@/lib/email-unsubscribe";
@@ -8,8 +9,6 @@ import { checkinReminderUnsubscribeUrl } from "@/lib/email-unsubscribe";
 // No LLM call here — this route only renders a static template and sends it,
 // so a batch of sends comfortably fits well inside the serverless budget.
 export const maxDuration = 120;
-
-const PAID_STATUSES = ["active", "trialing", "past_due"];
 
 /** Due users loaded per query. Hit once a day (see /vercel.json); a single
  * invocation drains batch after batch until nothing is due or the time
@@ -84,47 +83,43 @@ function periodFor(cadence: SendableCadence, now: Date): { periodStart: Date; pe
 }
 
 /**
- * Finds paid, opted-in users due for a check-in reminder right now: an
- * active/trialing/past_due subscription (the same paid gate the reports cron
- * applies), an enabled CheckinReminderPreference with a sendable cadence,
- * NO CheckinReminder claim row yet for (userId, current periodStart), AND no
+ * Finds paid, opted-in users due for a check-in reminder right now:
+ * `paidProfileWhere()` (the same paid gate the reports cron applies), an
+ * enabled CheckinReminderPreference with a sendable cadence, NO
+ * CheckinReminder claim row yet for (userId, current periodStart), AND no
  * MoodCheckin already logged in the current period — a nudge for someone who
  * already checked in this period is pointless. Caps at BATCH_SIZE.
  */
 async function loadDueCandidates(now: Date): Promise<Candidate[]> {
-  const subscriptions = await prisma.subscription.findMany({
-    where: { status: { in: PAID_STATUSES } },
+  const profiles = await prisma.profile.findMany({
+    where: paidProfileWhere(),
     select: {
-      profileId: true,
-      profile: {
-        select: {
-          email: true,
-          checkinReminderPreference: { select: { enabled: true, cadence: true } },
-          // A real member of the profile (for its User.id); anonymous-only
-          // profiles have none and are skipped.
-          users: {
-            where: { isAnonymous: { not: true } },
-            orderBy: { createdAt: "asc" },
-            take: 1,
-            select: { id: true, email: true },
-          },
-        },
+      id: true,
+      email: true,
+      checkinReminderPreference: { select: { enabled: true, cadence: true } },
+      // A real member of the profile (for its User.id); anonymous-only
+      // profiles have none and are skipped.
+      users: {
+        where: { isAnonymous: { not: true } },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { id: true, email: true },
       },
     },
   });
 
   const candidates: Candidate[] = [];
-  for (const sub of subscriptions) {
-    const member = sub.profile.users[0];
+  for (const profile of profiles) {
+    const member = profile.users[0];
     if (!member) continue; // paid profile with no non-anonymous, emailable user
-    const pref = sub.profile.checkinReminderPreference;
+    const pref = profile.checkinReminderPreference;
     if (!pref?.enabled) continue; // default-off, or explicitly disabled
     if (pref.cadence !== "daily" && pref.cadence !== "weekly") continue; // "off"/unknown
     const { periodStart, periodEnd } = periodFor(pref.cadence, now);
     candidates.push({
-      profileId: sub.profileId,
+      profileId: profile.id,
       userId: member.id,
-      email: sub.profile.email ?? member.email,
+      email: profile.email ?? member.email,
       cadence: pref.cadence,
       periodStart,
       periodEnd,

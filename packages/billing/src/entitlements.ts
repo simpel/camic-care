@@ -1,16 +1,20 @@
-import { prisma } from "@repo/db";
+import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
 import { NotSubscribedError, TokenLimitError } from "./errors";
 import { isFreeFeature, type Feature } from "./features";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
-const PAID_STATUSES = new Set(["active", "trialing", "past_due"]);
+export const PAID_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
 
 /**
  * Comma-separated allowlist (`ADMIN_EMAILS` in the environment) of emails
- * that get every paid feature for free, no Subscription row required.
- * Compared case-insensitively.
+ * with `User.role === "admin"`-style access to the `/admin` CMS. This is
+ * informational only — being an admin email grants **no** paid features by
+ * itself. An admin who wants paid access needs the same explicit grant
+ * anyone else would (a `FreePaidTier` row), kept separate on purpose so
+ * "can manage content" and "gets paid AI features for free" can't drift
+ * into meaning the same thing by accident.
  */
 const ADMIN_EMAILS = new Set(
   (process.env.ADMIN_EMAILS ?? "")
@@ -21,6 +25,23 @@ const ADMIN_EMAILS = new Set(
 
 export function isAdminEmail(email: string | null | undefined): boolean {
   return !!email && ADMIN_EMAILS.has(email.toLowerCase());
+}
+
+/**
+ * Prisma `Profile` where-clause matching anyone who counts as "paid": a
+ * real subscription in a paid status, or an explicit `FreePaidTier` grant.
+ * Deliberately excludes `ADMIN_EMAILS` (see `isAdminEmail`) — shared so
+ * every batch job (the report/reminder/prompt crons) uses the exact same
+ * definition of "paid" as `getEntitlements`, instead of each re-deriving
+ * it from `Subscription` alone.
+ */
+export function paidProfileWhere(): Prisma.ProfileWhereInput {
+  return {
+    OR: [
+      { subscription: { status: { in: [...PAID_STATUSES] } } },
+      { freePaidTier: { isNot: null } },
+    ],
+  };
 }
 
 export type Entitlements = {
@@ -50,10 +71,13 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     prisma.freePaidTier.findUnique({ where: { profileId } }),
   ]);
 
+  // Informational only — does not affect `paid`/`canUseLlm` (see
+  // `isAdminEmail`'s docs). An admin gets paid features only via the same
+  // `FreePaidTier` grant anyone else would need.
   const isAdmin = isAdminEmail(user?.email);
   const hasFreePaidTier = !!freePaidTier;
   const status = subscription?.status ?? null;
-  const paid = isAdmin || hasFreePaidTier || (status !== null && PAID_STATUSES.has(status));
+  const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
   const overageOptIn = billingAccount?.overageOptIn ?? false;
@@ -71,10 +95,8 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     usedTokens = usage._sum.totalTokens ?? 0;
   }
 
-  const remainingTokens = isAdmin
-    ? Number.MAX_SAFE_INTEGER
-    : Math.max(includedTokens - usedTokens, 0);
-  const canUseLlm = isAdmin || (paid && (remainingTokens > 0 || overageOptIn));
+  const remainingTokens = Math.max(includedTokens - usedTokens, 0);
+  const canUseLlm = paid && (remainingTokens > 0 || overageOptIn);
 
   return {
     paid,

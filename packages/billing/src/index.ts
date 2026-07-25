@@ -13,6 +13,8 @@ export {
   canAccessFeature,
   isFreePaidTierUser,
   isAdminEmail,
+  PAID_STATUSES,
+  paidProfileWhere,
 } from "./entitlements";
 export type { Feature, Tier } from "./features";
 export { FEATURE_TIER, featureTier, isFreeFeature, hasFeature } from "./features";
