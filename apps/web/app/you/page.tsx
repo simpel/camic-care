@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getEntitlements } from "@repo/billing";
-import { CHECKIN_TAGS, type CheckinTag } from "@repo/db/queries";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -17,27 +16,10 @@ import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
-import { CheckinWidget, type CheckinTagOption } from "./checkin-widget";
+import { CHECKIN_TAG_OPTIONS } from "./checkin-tags";
+import { CheckinWidget } from "./checkin-widget";
 import { DashboardGrid } from "./dashboard-grid";
 import { StatePanel } from "./state-panel";
-
-// Human labels for CHECKIN_TAGS, in its order — kept here (a plain server
-// module, not the "use server" checkin-actions.ts, which may only export
-// async actions) so the check-in widget's tag chips can't drift from the
-// CheckinTag enum without also getting a label. Passed down as a prop
-// rather than imported directly, since @repo/db/queries constructs a
-// PrismaClient at module load and can't be imported from "use client".
-const CHECKIN_TAG_LABELS: Record<CheckinTag, string> = {
-	sleep: "Sleep",
-	social: "Social",
-	work_stress: "Work stress",
-	physical_symptoms: "Physical symptoms",
-};
-
-const CHECKIN_TAG_OPTIONS: CheckinTagOption[] = CHECKIN_TAGS.map((tag) => ({
-	value: tag,
-	label: CHECKIN_TAG_LABELS[tag],
-}));
 
 export default async function YouPage() {
 	const h = await headers();

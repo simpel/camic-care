@@ -7,8 +7,9 @@ export type WeeklyCheckinEmailProps = {
    * "this week" — matched to the user's cadence by the cron route. */
   periodLabel: string;
   /** One absolute, single-use URL per score 1-10 — clicking it logs the
-   * recipient in, records that score, and opens a chat thread already
-   * primed with the assistant's reaction. Built by the cron route
+   * recipient in, records that score, and lands on a confirm page
+   * (/you/checkin/{promptId}) where a session can be offered but is never
+   * entered automatically. Built by the cron route
    * (apps/web/app/api/cron/checkin-prompts/route.tsx) from a Better Auth
    * magic-link token plus a signed callback (apps/web/lib/checkin-prompt.ts). */
   scoreUrls: Record<number, string>;
@@ -35,12 +36,13 @@ const scoreButtonStyle: React.CSSProperties = {
 };
 
 /**
- * The check-in email — the interactive lead-in to a conversation: pick how
- * you're feeling right now (1-10) and land straight in a chat already
- * primed with a reaction grounded in your own recent history. Sent by the
- * check-in prompts cron (apps/web/app/api/cron/checkin-prompts/route.tsx)
- * to opted-in paid users who haven't checked in yet in their current
- * period — daily or weekly, per their cadence.
+ * The check-in email: pick how you're feeling right now (1-10) and log it
+ * in one click, no LLM call and no chat thread involved (see
+ * docs/decisions/checkin-vs-session.md — a check-in must never silently
+ * become a session). Sent by the check-in prompts cron
+ * (apps/web/app/api/cron/checkin-prompts/route.tsx) to opted-in paid users
+ * who haven't checked in yet in their current period — daily or weekly,
+ * per their cadence.
  */
 export function WeeklyCheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeUrl }: WeeklyCheckinEmailProps) {
   return (
@@ -68,8 +70,8 @@ export function WeeklyCheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubs
           margin: "0 0 24px",
         }}
       >
-        Pick a number from 1 (very low) to 10 (very good) &mdash; it takes one click, and
-        opens straight into a conversation about it.
+        Pick a number from 1 (very low) to 10 (very good) &mdash; it takes one click, no
+        conversation required.
       </Text>
 
       <Section style={{ margin: "0 0 8px" }}>

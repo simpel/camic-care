@@ -15,6 +15,7 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 ## Conventions
 
 - Env vars live in `.env` (local) — see `.env.example` for the full list. `DATABASE_URL`/`DIRECT_URL` are duplicated here from `packages/db/.env` because Next.js only loads env files from the app directory, not the monorepo root.
+- **`apps/web/vercel.json` is the only `vercel.json`** — cron schedules and any other Vercel config belong here, not at the repo root. Vercel reads exactly one `vercel.json`: the one inside the project's Root Directory, which is `apps/web`. A root-level `vercel.json` used to exist alongside this one; it was inert (every cron added to it never ran), the two silently drifted, and one commit had to reconcile them by hand before the root copy was deleted. Do not re-add it.
 - Import shadcn primitives from `@repo/ui/shadcn/components/ui/*`, composed components from `@repo/ui/components/*`. Never edit `@repo/ui`'s `src/shadcn/` directly from this app.
 - `lib/auth.ts` (server) and `lib/auth-client.ts` (browser) are the only places that construct Better Auth instances — import `auth`/`authClient` from there, don't re-instantiate.
 - `app/api/[transport]/route.ts` (matches `mcp-handler`'s expected mount convention — URL is still `/api/mcp`) is auth-gated (Better Auth OAuth session via `withMcpAuth`, or `MCP_API_KEY` bearer token as a dev-only shortcut for non-browser clients like MCP Inspector's CLI) before delegating to `@repo/mcp`'s stateless handler — keep it that way when adding real tools.

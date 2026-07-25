@@ -6,8 +6,7 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/constants";
 import { annotateCheckin, submitCheckin } from "./checkin-actions";
-
-export type CheckinTagOption = { value: string; label: string };
+import type { CheckinTagOption } from "./checkin-tags";
 
 const RATINGS = Array.from(
 	{ length: MAX_MOOD_RATING - MIN_MOOD_RATING + 1 },

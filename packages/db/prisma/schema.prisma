@@ -530,7 +530,6 @@ model ChatThread {
   updatedAt           DateTime             @updatedAt
   messages            ChatMessage[]
   summary             ConversationSummary?
-  weeklyCheckinPrompt WeeklyCheckinPrompt?
 
   @@index([profileId, updatedAt])
   @@map("chat_thread")
@@ -539,10 +538,11 @@ model ChatThread {
 /// Opt-in (default off) preference for the check-in email — the interactive
 /// "pick a 1-10 mood score" email, distinct from the passive narrative
 /// NarrativeReport. See WeeklyCheckinPrompt for the per-send claim row and
-/// packages/ai/src/chat/checkin-reaction.ts for what a click leads to.
-/// `enabled` is the on/off switch; `cadence` is only meaningful while
-/// enabled (a paused user keeps their chosen cadence rather than losing it
-/// when paused).
+/// apps/web/app/you/checkin/[promptId]/page.tsx for what a click leads to
+/// (a confirm page — see docs/decisions/checkin-vs-session.md for why it's
+/// never a ChatThread). `enabled` is the on/off switch; `cadence` is only
+/// meaningful while enabled (a paused user keeps their chosen cadence
+/// rather than losing it when paused).
 model WeeklyCheckinPreference {
   id        String          @id @default(cuid())
   profileId String          @unique
@@ -557,9 +557,10 @@ model WeeklyCheckinPreference {
 /// One weekly check-in email send, and — if the recipient clicks a score
 /// button — the outcome of that click. The row is created at send time as
 /// the cron's idempotency claim (unique on [profileId, periodStart], same
-/// pattern as NarrativeReport); clickedAt/score/checkin/thread are filled
-/// in later, once, by the first click any of the email's 10 score buttons
-/// resolves to (see apps/web/app/api/checkin-prompts/click/route.ts).
+/// pattern as NarrativeReport); clickedAt/score/checkin are filled in later,
+/// once, by the first click any of the email's 10 score buttons resolves to
+/// (see apps/web/app/api/checkin-prompts/click/route.ts). No thread link —
+/// a check-in click never creates a ChatThread (docs/decisions/checkin-vs-session.md).
 model WeeklyCheckinPrompt {
   id          String       @id @default(cuid())
   profileId   String
@@ -571,8 +572,6 @@ model WeeklyCheckinPrompt {
   score       Int?
   checkinId   String?      @unique
   checkin     MoodCheckin? @relation(fields: [checkinId], references: [id], onDelete: SetNull)
-  threadId    String?      @unique
-  thread      ChatThread?  @relation(fields: [threadId], references: [id], onDelete: SetNull)
   createdAt   DateTime     @default(now())
 
   @@unique([profileId, periodStart])

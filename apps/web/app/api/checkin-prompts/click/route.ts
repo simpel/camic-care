@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { generateCheckinReactionMessage } from "@repo/ai/chat";
-import { getEntitlements } from "@repo/billing";
-import { buildSessionSlug, prisma } from "@repo/db";
+import { prisma } from "@repo/db";
 import { resolveProfileId, saveMoodCheckin } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifyCheckinPromptClickToken } from "@/lib/checkin-prompt";
-
-const THREAD_TITLE = "Weekly check-in";
 
 function redirectTo(path: string, request: Request): NextResponse {
   return NextResponse.redirect(new URL(path, request.url));
@@ -19,6 +15,12 @@ function redirectTo(path: string, request: Request): NextResponse {
  * `callbackURL` (see apps/web/app/api/cron/checkin-prompts/route.tsx) — by
  * the time this handler runs, the click has already logged the recipient
  * in, so `auth.api.getSession` below reads a real, just-created session.
+ *
+ * Logs the score and stops there — see docs/decisions/checkin-vs-session.md:
+ * a check-in must never silently become a session, so this path never
+ * creates a ChatThread and never spends an LLM call. Every tier lands on
+ * the same /you/checkin/{promptId} confirm page, where a session is
+ * offered (never entered) alongside the score.
  *
  * Every failure mode redirects to /you rather than rendering an error
  * page: an expired/reused link (e.g. an email security scanner
@@ -47,7 +49,6 @@ export async function GET(request: Request) {
 
   const prompt = await prisma.weeklyCheckinPrompt.findUnique({
     where: { id: promptId },
-    include: { thread: { select: { slug: true } } },
   });
   // IDOR guard: a prompt id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
@@ -56,57 +57,18 @@ export async function GET(request: Request) {
   }
 
   // Idempotent: a second click of the same (or another) button on an
-  // already-answered prompt just returns to what the first click created,
-  // rather than recording a second score or generating a second reaction.
+  // already-answered prompt just returns to the confirm page rather than
+  // recording a second score.
   if (prompt.clickedAt) {
-    return redirectTo(prompt.thread?.slug ? `/you/sessions/${prompt.thread.slug}` : "/you", request);
+    return redirectTo(`/you/checkin/${prompt.id}`, request);
   }
 
   const checkin = await saveMoodCheckin(userId, { rating: score });
 
-  const entitlements = await getEntitlements(userId);
-  if (!entitlements.paid) {
-    // The check-in write itself is free (same convention as the MCP/chat
-    // checkins_save tool) — only the AI reaction + chat thread are paid.
-    // /you renders its own paywall for a non-paid user, so there's nothing
-    // more to build here.
-    await prisma.weeklyCheckinPrompt.update({
-      where: { id: prompt.id },
-      data: { clickedAt: new Date(), score, checkinId: checkin.id },
-    });
-    return redirectTo("/you", request);
-  }
-
-  let reactionText: string;
-  try {
-    reactionText = await generateCheckinReactionMessage(userId, score);
-  } catch (err) {
-    console.error(`[checkin-prompts/click] failed to generate reaction for user ${userId}`, err);
-    reactionText = "Thanks for checking in. What's on your mind today?";
-  }
-
-  const thread = await prisma.chatThread.create({
-    data: { profileId, title: THREAD_TITLE },
+  await prisma.weeklyCheckinPrompt.update({
+    where: { id: prompt.id },
+    data: { clickedAt: new Date(), score, checkinId: checkin.id },
   });
-  const slug = buildSessionSlug(THREAD_TITLE, thread.id);
 
-  await prisma.$transaction([
-    prisma.chatThread.update({
-      where: { id: thread.id },
-      data: { slug },
-    }),
-    prisma.chatMessage.create({
-      data: {
-        threadId: thread.id,
-        role: "assistant",
-        parts: [{ type: "text", text: reactionText }],
-      },
-    }),
-    prisma.weeklyCheckinPrompt.update({
-      where: { id: prompt.id },
-      data: { clickedAt: new Date(), score, checkinId: checkin.id, threadId: thread.id },
-    }),
-  ]);
-
-  return redirectTo(`/you/sessions/${slug}`, request);
+  return redirectTo(`/you/checkin/${prompt.id}`, request);
 }
