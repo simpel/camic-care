@@ -114,5 +114,9 @@ export async function GET(request: Request) {
     if (exhaustedBudget) break;
   }
 
+  console.log(
+    `[cron/summaries] done processed=${processed} saved=${saved} empty=${empty} failed=${failed} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
+  );
+
   return NextResponse.json({ processed, saved, empty, failed, exhaustedBudget });
 }

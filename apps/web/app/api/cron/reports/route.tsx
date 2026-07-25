@@ -342,6 +342,10 @@ export async function GET(request: Request) {
 
   const swept = await sweepUnreportedUsage(SWEEP_LIMIT);
 
+  console.log(
+    `[cron/reports] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} swept=${swept} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
+  );
+
   return NextResponse.json({
     processed,
     sent,
