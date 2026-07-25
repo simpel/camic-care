@@ -239,6 +239,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // Fail fast on missing config: every candidate would fail identically deep
+  // in processCandidate (see checkinPromptUnsubscribeUrl's fail-closed
+  // behavior), burying a global misconfiguration inside N per-user "failed"
+  // outcomes in a 200 response. Surface it as one loud, alertable error
+  // instead of a buried log line.
+  if (!process.env.REPORT_UNSUBSCRIBE_SECRET) {
+    return NextResponse.json({ error: "REPORT_UNSUBSCRIBE_SECRET is not set" }, { status: 500 });
+  }
+
   const started = Date.now();
 
   let processed = 0;
