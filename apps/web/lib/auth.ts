@@ -4,6 +4,7 @@ import { anonymous, magicLink, mcp } from "better-auth/plugins";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { attachUserToProfile } from "@repo/db/queries";
+import { getEmailSender } from "@/lib/email-sender";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
@@ -152,7 +153,7 @@ export const auth = betterAuth({
         }
         const resend = new Resend(process.env.RESEND_API_KEY);
         await resend.emails.send({
-          from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+          from: getEmailSender(),
           to: email,
           subject: "Sign in",
           html: `<a href="${url}">Sign in</a>`,

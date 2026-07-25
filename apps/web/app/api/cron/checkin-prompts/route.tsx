@@ -7,6 +7,7 @@ import { WeeklyCheckinEmail } from "@/emails/weekly-checkin";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { getEmailSender } from "@/lib/email-sender";
 
 // One magic-link mint + one Resend send per due user, times up to
 // BATCH_SIZE users, comfortably fits inside Vercel's max serverless
@@ -205,7 +206,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+      from: getEmailSender(),
       to: candidate.email,
       subject: "How are you feeling this week?",
       html,
