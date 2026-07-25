@@ -12,6 +12,7 @@ import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { getEmailSender } from "@/lib/email-sender";
 
 // Generation (one `runGenerateObject` call for the "report" feature) plus a
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits
@@ -260,7 +261,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+      from: getEmailSender(),
       to: candidate.email,
       subject: content.subject,
       html,

@@ -5,6 +5,7 @@ import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma, type ReminderCadence } from "@repo/db";
 import { CheckinReminderEmail } from "@/emails/checkin-reminder";
 import { checkinReminderUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { getEmailSender } from "@/lib/email-sender";
 
 // No LLM call here — this route only renders a static template and sends it,
 // so a batch of sends comfortably fits well inside the serverless budget.
@@ -220,7 +221,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+      from: getEmailSender(),
       to: candidate.email,
       subject: "A quiet moment to check in?",
       html,
