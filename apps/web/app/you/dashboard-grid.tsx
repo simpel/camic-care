@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { History } from "lucide-react";
-import { listRecentCheckins, listUnifiedSessions } from "@repo/db/queries";
+import { listUnifiedSessions } from "@repo/db/queries";
 import { relativeTime } from "@/lib/relative-time";
 import { SessionSourceBadge } from "./session-source-badge";
-import { CheckinsChart } from "./checkins-chart";
+import { CheckinsSection } from "./checkins-section";
+import { LockedSessionsCard } from "./locked-sessions-card";
 
 const RECENT_SESSIONS_LIMIT = 6;
 
@@ -46,37 +47,15 @@ async function RecentSessions({ userId }: { userId: string }) {
 	);
 }
 
-async function CheckinsSection({ userId }: { userId: string }) {
-	const checkins = await listRecentCheckins(userId);
-
-	return (
-		<section className="flex flex-col gap-4">
-			<h2 className="text-2xl font-semibold">Recent check-ins</h2>
-			{checkins.length === 0 ? (
-				<p className="text-muted-foreground text-balance">
-					No mood check-ins yet — Claude or the in-app chat can log one as you talk.
-				</p>
-			) : (
-				<CheckinsChart
-					data={[...checkins].reverse().map((c) => ({
-						id: c.id,
-						date: c.createdAt.toISOString(),
-						rating: c.rating,
-						note: c.note,
-					}))}
-				/>
-			)}
-		</section>
-	);
-}
-
-/** Two-column body of the paid /you dashboard: past sessions on the left,
- * the mood check-in graph on the right. Each column fetches independently
- * so one being empty never blocks the other from rendering. */
-export function DashboardGrid({ userId }: { userId: string }) {
+/** Two-column body of the /you dashboard: sessions (or, for free users, the
+ * locked sessions pitch) on the left, the mood check-in graph on the right —
+ * check-ins render for both tiers since they're the free habit loop. Each
+ * column fetches independently so one being empty never blocks the other
+ * from rendering. */
+export function DashboardGrid({ userId, paid }: { userId: string; paid: boolean }) {
 	return (
 		<div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-8">
-			<RecentSessions userId={userId} />
+			{paid ? <RecentSessions userId={userId} /> : <LockedSessionsCard userId={userId} />}
 			<CheckinsSection userId={userId} />
 		</div>
 	);

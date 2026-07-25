@@ -30,13 +30,14 @@ export type Tier = "free" | "paid";
  * pricing page's free/paid columns — reads from this map.
  *
  * The free tier is deliberately "one-shot help": the user only gets
- * technique lookups. Everything that accumulates (memory, mood check-ins,
- * session history/analysis, insights, chat) is paid — but only the *reads*
- * and the dashboard are gated. The write tools (save_conversation_summary,
- * checkins_save) still run silently for free users, so their data
- * accumulates in the background and their full history unlocks the moment
- * they upgrade. (`checkins` therefore has no direct write gate; it's the
- * mood-tracking benefit shown in pricing, enforced by the gated reads.)
+ * technique lookups, plus mood check-ins — check-ins are the product's free
+ * habit loop (the in-app /you check-in widget, the MCP tool, and the chat
+ * tool all write and read them for free). Everything else that accumulates
+ * (memory, session history/analysis, insights, chat) stays paid, and for
+ * those only the *reads* and the dashboard are gated: the write tools
+ * (e.g. save_conversation_summary) still run silently for free users, so
+ * their data accumulates in the background and their full history unlocks
+ * the moment they upgrade.
  *
  * Note this answers tier access only. Features that spend LLM tokens
  * (`deepInsights`, `inAppChat`, `progressReports`) additionally need a
@@ -46,7 +47,7 @@ export type Tier = "free" | "paid";
 export const FEATURE_TIER: Record<Feature, Tier> = {
   techniques: "free",
   memory: "paid",
-  checkins: "paid",
+  checkins: "free",
   sessionHistory: "paid",
   sessionAnalysis: "paid",
   deepInsights: "paid",

@@ -32,12 +32,16 @@ const TREND_LABEL: Record<"up" | "down" | "steady" | "new", string> = {
 };
 
 /**
- * "Where you're at" snapshot at the top of the paid /you dashboard, plus the
- * main nudge to start a new session. Every number here is a cheap, in-code
- * read (streak, latest check-in, windowed mood average/trend) — no LLM call,
- * so the page stays fast even before the two-column section below loads.
+ * "Where you're at" snapshot at the top of /you, plus the main nudge to
+ * start a new session. Every number here is a cheap, in-code read (streak,
+ * latest check-in, windowed mood average/trend) — no LLM call, so the page
+ * stays fast even before the two-column section below loads. Shown to both
+ * tiers (the stats are pure SQL, not paid-gated); only the bottom CTA
+ * differs — paid users get a real "Start new session" link, free users get
+ * an upgrade CTA, since /you/session renders a paywall for them rather than
+ * a usable session.
  */
-export async function StatePanel({ userId }: { userId: string }) {
+export async function StatePanel({ userId, paid }: { userId: string; paid: boolean }) {
 	const [streak, recentCheckins, analysis] = await Promise.all([
 		getCheckinStreak(userId),
 		listRecentCheckins(userId, 1),
@@ -73,9 +77,15 @@ export async function StatePanel({ userId }: { userId: string }) {
 				/>
 			</div>
 
-			<Button size="lg" render={<Link href="/you/session" />} nativeButton={false} className="self-start">
-				<MessageCircle /> Start new session
-			</Button>
+			{paid ? (
+				<Button size="lg" render={<Link href="/you/session" />} nativeButton={false} className="self-start">
+					<MessageCircle /> Start new session
+				</Button>
+			) : (
+				<Button size="lg" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
+					<MessageCircle /> Upgrade to start a session
+				</Button>
+			)}
 		</section>
 	);
 }
