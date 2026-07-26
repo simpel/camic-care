@@ -96,7 +96,7 @@ export default async function Home() {
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free
+								Free &mdash; in Claude only
 							</h3>
 							<div className="flex flex-col gap-1">
 								<p className="text-3xl font-semibold">
