@@ -87,10 +87,9 @@ export default async function Home() {
 						id="get-started"
 						className="flex scroll-mt-8 flex-col gap-8"
 					>
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Start free in Claude. Upgrade when you want more.</SectionHeader>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Always free in Claude. Upgrade when you want more.</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Start free: look up any technique and work through it with
-						Claude, at no cost. {PAID_PLAN_NAME} unlocks everything that
+						Look up any technique and work through it with Claude, forever at no cost. No credit card required. {PAID_PLAN_NAME} unlocks everything that
 						lasts &mdash; memory across conversations, mood tracking,
 						session history and analysis, AI insights, and in-app chat.
 					</p>
@@ -100,13 +99,14 @@ export default async function Home() {
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
 								Free
 							</h3>
-							<p className="text-3xl font-semibold">
-								$0
-								<span className="text-base font-normal text-muted-foreground">
-									{" "}
-									forever
-								</span>
-							</p>
+							<div className="flex flex-col gap-1">
+								<p className="text-3xl font-semibold">
+									$0
+								</p>
+								<p className="text-sm text-muted-foreground">
+									Forever, on every account. No credit card required.
+								</p>
+							</div>
 							<FeatureList
 								features={FREE_FEATURES}
 								limit={PLAN_TEASER_LIMIT}
