@@ -1,9 +1,9 @@
 # Stripe — what's left
 
 Follow-ups from the implementation review (`docs/stripe-implementation-review.md`)
-and the fixes in PR #62. The code changes are done and merged/in review; what's
-left is almost entirely **configuration in the Stripe and Vercel dashboards**,
-which no amount of code can do for us.
+and the fixes in PR #62. **The code changes are merged.** What's left is almost
+entirely **configuration in the Stripe and Vercel dashboards**, which no amount
+of code can do for us.
 
 Ordered by consequence. The first section is the part where shipping the code
 without doing the config leaves a fix inert.
@@ -114,8 +114,12 @@ rest of the codebase. That is only a safety net if something is watching. A log
 nobody reads is not a safety net.
 
 - [ ] Add a Vercel log drain or alert on these prefixes:
-  - `[usage-sweep]` — rows retired as unreportable, or still failing. **Means
-    metered revenue is being lost.**
+  - `[usage-sweep] stopped with work outstanding` — the sweep hit its row cap
+    or time budget before draining. On a daily schedule that usage stays
+    unreported for another **whole day**, and every day it slips brings it
+    closer to Stripe's 35-day cutoff. Highest-priority of these.
+  - `[usage-sweep]` (retired / still failing) — rows given up on, or failing
+    repeatedly. **Means metered revenue is being lost.**
   - `[stripe-meter-errors]` — Stripe rejected meter events. Same.
   - `[webhook-prune]` — events claimed but never completed, now past Stripe's
     retry window. **Means some customer's subscription state is stale.**
@@ -187,12 +191,16 @@ technical one — which is why it's here rather than already implemented.
       to restore access if the dispute is won).
 - [ ] At minimum, make disputes visible — they're currently silent.
 
-### 2.6 Check the state of existing usage rows before the first sweep runs
+### 2.6 Check the state of existing usage rows
 
-The new sweep retires anything past Stripe's 35-day backdating window. If a
-backlog already exists, the first run will retire the old part of it —
+The sweep retires anything past Stripe's 35-day backdating window. If a backlog
+already existed when this shipped, the first run retires the old part of it —
 correctly, but it's revenue that was already lost, and it's better to know the
 number than to find it in a log.
+
+**Time-sensitive:** the cron runs daily at 02:00 UTC, so if it has already run
+since the merge, the retired rows now carry `unreportableAt` and a reason in
+`reportError`. The second query below finds them after the fact.
 
 ```sql
 SELECT count(*) FILTER (WHERE "createdAt" < now() - interval '33 days') AS will_retire,
@@ -201,9 +209,16 @@ FROM llm_usage
 WHERE "reportedToStripeAt" IS NULL AND "unreportableAt" IS NULL;
 ```
 
-- [ ] Run against production before this deploys.
-- [ ] If `will_retire` is non-zero, that usage was never billed and can't be.
-      Worth knowing the value before it disappears into a log line.
+If the sweep has already run, this finds what it retired:
+
+```sql
+SELECT count(*), min("createdAt"), max("createdAt"), sum("totalTokens")
+FROM llm_usage WHERE "unreportableAt" IS NOT NULL;
+```
+
+- [ ] Run one or both against production.
+- [ ] If either is non-zero, that usage was never billed and can't be. Worth
+      knowing the value rather than letting it disappear into a log line.
 
 ### 2.7 Backfill `Subscription.stripeCreatedAt` (optional)
 
@@ -250,7 +265,29 @@ it asynchronously, which a mock can't reproduce.
       against sandbox, covering at minimum: checkout → webhook → entitlements,
       and a deliberately malformed meter event reaching `/api/stripe/meter-errors`.
 
-### 3.4 Housekeeping
+### 3.4 Revisit the daily-cron limit
+
+The usage sweep runs daily because sub-daily crons aren't available on the
+current plan. It compensates by draining the whole backlog in one invocation,
+which fixes the throughput half of the problem — but not the timing half.
+
+Subscriptions renew on their own anchor, not at 02:00 UTC. Usage that the fast
+path missed and the sweep only recovers the next morning can land *after* that
+period's invoice has finalised, at which point it's billed late or not at all.
+A more frequent sweep would shrink that window from a day to an hour.
+
+This is only worth money if the fast path is actually dropping usage. It
+shouldn't be — `reportUsageToStripe` is awaited on every LLM call now — so
+treat the alert from §2.1 as the trigger:
+
+- [ ] If `[usage-sweep] stopped with work outstanding` or a non-zero recovered
+      count shows up regularly, work out why the fast path is missing, rather
+      than reaching for a more frequent sweep first.
+- [ ] Only if that turns out to be unavoidable, price up a plan that allows
+      sub-daily crons and change the schedule in `/vercel.json`. The route
+      already drains in batches, so nothing else needs to change.
+
+### 3.5 Housekeeping
 
 - [ ] Rename the CI job `lint-and-typecheck` → something like `ci`, now that it
       also runs tests. Left alone deliberately in case a branch-protection rule
