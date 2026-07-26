@@ -97,14 +97,16 @@ export default async function Home() {
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free
+								Free, in Claude
 							</h3>
 							<div className="flex flex-col gap-1">
 								<p className="text-3xl font-semibold">
 									$0
 								</p>
 								<p className="text-sm text-muted-foreground">
-									Forever, on every account. No credit card required.
+									Forever, on every account. No credit card required &mdash;
+									no app to sign into either. It runs as a connector inside
+									Claude itself.
 								</p>
 							</div>
 							<FeatureList
@@ -113,8 +115,9 @@ export default async function Home() {
 								moreHref="/pricing"
 							/>
 							<div className="mt-auto flex flex-col gap-2 pt-2">
-								<p className="text-xs text-muted-foreground">
-									Copy this link into Claude (Settings &rarr; Connectors):
+								<p className="text-xs font-medium text-foreground">
+									Get started: paste this link into Claude (Settings &rarr;
+									Connectors):
 								</p>
 								<McpUrlCopy url={mcpUrl} />
 							</div>

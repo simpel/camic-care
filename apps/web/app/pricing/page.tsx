@@ -121,18 +121,21 @@ export default async function PricingPage() {
 				<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
 					<div className="relative flex flex-col gap-6 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
 						<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
-							Free
+							Free, in Claude
 						</h2>
 						<div className="flex flex-col gap-1">
 							<p className="text-4xl font-semibold">$0</p>
 							<p className="text-sm text-muted-foreground">
-								Forever, on every account
+								Forever, on every account. No credit card required &mdash;
+								no app to sign into either. It runs as a connector inside
+								Claude itself, not on this website.
 							</p>
 						</div>
 						<FeatureList features={FREE_FEATURES} />
 						<div className="mt-auto flex flex-col gap-2 pt-2">
-							<p className="text-xs text-muted-foreground">
-								Copy this link into Claude (Settings &rarr; Connectors):
+							<p className="text-xs font-medium text-foreground">
+								Get started: paste this link into Claude (Settings &rarr;
+								Connectors):
 							</p>
 							<McpUrlCopy url={mcpUrl} />
 						</div>
