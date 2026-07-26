@@ -1,5 +1,14 @@
 # Stripe implementation review
 
+> **Status: all findings below have been addressed.** This document is kept as
+> the rationale for those changes — each fix has a regression test naming the
+> finding it guards against, so read this before "simplifying" the sweep loop,
+> the webhook idempotency flow, or the comped-account period.
+>
+> One correction to the original review, marked inline below: **C2 was
+> narrower than first reported.** The `defer` path was already correct; only
+> the inline path dropped the promise. The rest stands as written.
+
 Date: 2026-07-25
 Scope: `packages/billing/*`, `apps/web/app/api/stripe/*`, `apps/web/app/you/billing/*`,
 `packages/ai/src/run-llm.ts`, `apps/web/app/api/cron/reports/route.tsx`, the billing models in
@@ -100,44 +109,47 @@ for (const row of rows) {
 }
 ```
 
-### C2. Meter reporting is fire-and-forget on *both* branches — usage is dropped on serverless
+### C2. Meter reporting is fire-and-forget on the inline path — usage is dropped on serverless
 
 `packages/ai/src/run-llm.ts:69-74`
 
 ```ts
 const report = () => reportUsageToStripe(row.id).catch(console.error);
 if (args.defer) {
-  args.defer(async () => report());   // returns immediately — report() not awaited
+  args.defer(async () => report());
 } else {
   report();                            // not awaited
 }
 ```
 
-The `defer` branch exists specifically so Next.js's `after()` can keep the function alive until the
-Stripe call finishes. It does not do that. `async () => report()` returns a promise that resolves
-as soon as `report()` is *called*, not when it *resolves*, so `after(task)` is handed an
-already-settled promise and the runtime is free to freeze the instance mid-request to Stripe.
+> **Correction to the original review.** This was first reported as broken on *both* branches. It
+> isn't. `async () => report()` returns a promise that **adopts** `report()`'s promise — an async
+> function returning a promise waits for it to settle — so `after(task)` did wait correctly. The
+> `defer` path was fine. Verified by reverting the fix and watching only the inline test fail.
 
-The non-`defer` branch (used by the reports cron, `cron/reports/route.tsx:229-233`) has the same
-problem, and there the comment explicitly claims the call "just fires inline". It does not — the
-cron can return its JSON response and be frozen with the meter call outstanding.
+The bug is the `else`. A bare `report();` means the meter call is merely *started* before
+`recordUsage` returns; on serverless the instance can be frozen before it completes, and the event
+is silently lost. Nothing keeps it alive, because `defer` is exactly the mechanism that would have.
 
-So on the primary path, an unknown fraction of meter events never leave the process. They fall
-through to the sweep — which is the component that C1 shows can be permanently wedged. The two
-findings compound: the fast path leaks, and the safety net can be jammed shut.
+The caller that takes this path is the reports cron (`cron/reports/route.tsx:229-233`), whose
+comment claims the call "just fires inline". It does not — the cron can return its JSON response
+with the meter call still outstanding.
 
-Fix is one `await` in each branch:
+So the leak is narrower than "the primary path", but it is real and it is on the path with no other
+safety: those events fall through to the sweep, which C1 shows can be permanently wedged. The two
+findings still compound.
+
+Fix:
 
 ```ts
 if (args.defer) {
-  args.defer(report);
+  args.defer(report);      // equivalent to before, but says what it means
 } else {
-  await report();
+  await report();          // the actual fix
 }
 ```
 
-(`report` is already `.catch`-guarded, so passing the reference directly is safe and `await`ing it
-cannot fail the user-facing call.)
+(`report` is `try/catch`-guarded internally, so `await`ing it cannot fail the user-facing call.)
 
 ### C3. Webhook marks events processed *before* doing the work, then swallows failures
 
@@ -410,40 +422,76 @@ recording that the two are assumed identical.
 
 ## Testing
 
-There are no tests in the repository — `find` for `*.test.ts` / `*.spec.ts` returns nothing.
+*(At review time: no tests existed anywhere in the repository. The suite described below was
+written as part of the fixes — 73 tests across `@repo/billing`, `@repo/ai` and the web route
+handlers.)*
 
-For a billing integration this is the highest-leverage gap after the critical findings, because
-every issue above is in a failure path that manual QA does not exercise. The ones that would have
-caught real bugs here, roughly in order of value:
+For a billing integration this was the highest-leverage gap after the critical findings, because
+every issue above lives in a failure path that manual QA does not exercise. Each fix has a test
+that fails against the original code:
 
-1. `sweepUnreportedUsage` with a stubbed Stripe that throws on the first row — asserts the rest
-   still get reported (**C1**).
-2. `recordUsage` asserting the deferred task's promise resolves only after the meter call settles
-   (**C2**).
-3. Webhook handler with a failing `syncSubscription` — asserts non-2xx and that the event is
-   re-processable (**C3**).
-4. `getEntitlements` for a `FreePaidTier` holder past 2M tokens (**C4**).
-5. Webhook fixture replay: `created` → `deleted` → `created` out of order, asserting final state
-   (**H2**).
-6. Checkout route called twice for an already-subscribed profile (**H1**).
+| Test | Guards |
+|------|--------|
+| `meter.test.ts` — "keeps reporting the remaining rows when one row fails hard" | **C1** |
+| `run-llm.test.ts` — "awaits the report inline when no `defer` is supplied" | **C2** |
+| `route.test.ts` (webhook) — "returns 5xx and leaves the event incomplete when the sync throws", "retries a claimed-but-incomplete event" | **C3** |
+| `entitlements.test.ts` — "is capped at the same allowance rather than being unlimited" | **C4** |
+| `route.test.ts` (checkout) — "refuses to start a second checkout for an existing subscriber" | **H1** |
+| `sync.test.ts` — "ignores an event for a subscription the profile has already replaced" | **H2** |
 
-Stripe's fixture events (`stripe trigger`, or committed JSON fixtures) make 3 and 5 cheap.
+Each of these was verified by reverting the corresponding fix and confirming the test goes red —
+which is how the C2 correction above was found. `compedPeriod` also has a property test over a
+year of grant dates, including month-ends, asserting the window always contains `now`.
+
+The gap that remains: these are unit tests with a mocked Stripe and a mocked Prisma. They pin down
+our logic, not our assumptions about Stripe's behaviour. An integration pass against a sandbox
+account (`stripe trigger`, `stripe listen`) would be the natural next layer, particularly for the
+meter-event validation path, where the whole risk is that Stripe accepts a call and rejects it
+asynchronously.
 
 ---
 
-## Suggested order of work
+## What was done
 
-| # | Finding | Why first |
-|---|---------|-----------|
-| 1 | **C2** — `await` the meter report | Two-line fix, stops active revenue leak |
-| 2 | **C1** — per-row try/catch in sweep | Small fix, unblocks the safety net C2 depends on |
-| 3 | **C4** — cap comped accounts | Unbounded cost, no ceiling today |
-| 4 | **C3** — webhook retry semantics | Larger change; needs the idempotency table reshaped |
-| 5 | **H3** — meter error webhooks | Cheap, and it's the only way to see H3-class failures at all |
-| 6 | **H1** + **H2** — duplicate/stale subscriptions | Correctness; H2 may want a schema change |
-| 7 | **H5** — dedicated sweep cron | Removes the coupling that makes C1 catastrophic |
-| 8 | **H4** — Stripe Tax | Compliance; needs a business decision, not just code |
-| 9 | **M1** — pin `apiVersion` | Prevents the next upgrade from becoming an incident |
+| Finding | Change |
+|---------|--------|
+| **C1** | Per-row `try`/`catch` in `sweepUnreportedUsage`, plus a terminal `unreportableAt` state and a `reportAttempts` budget. Rows past Stripe's 35-day backdating window are retired rather than retried forever. `reportUsageToStripe` now returns a `ReportOutcome` instead of throwing on a Stripe rejection. |
+| **C2** | `await report()` on the inline path; `defer(report)` on the deferred one. |
+| **C3** | `StripeWebhookEvent` gained `completedAt` + `attempts`. The handler claims an event before the work and stamps completion only after it succeeds; a failed sync returns 5xx so Stripe redelivers, and a redelivery takes over an incomplete claim. Terminal outcomes (unattributable, superseded) complete instead of looping. |
+| **C4** | `compedPeriod()` synthesises a monthly window from the grant date, so `FreePaidTier` accounts are metered against the same allowance. `Entitlements.compedAccess` exposes it to the UI. |
+| **H1** | Checkout 409s when the profile already has a subscription. |
+| **H2** | `Subscription.stripeCreatedAt` records Stripe's creation time; a sync for a *different* subscription created earlier than the one on file is rejected as superseded. |
+| **H3** | New `/api/stripe/meter-errors` thin-event endpoint for `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found`, with its own `STRIPE_METER_WEBHOOK_SECRET`. |
+| **H4** | Stripe Tax wired up (`automatic_tax`, `tax_id_collection`, `billing_address_collection`, `customer_update`) behind `STRIPE_AUTOMATIC_TAX=true`. **Off by default — see below.** |
+| **H5** | New `/api/cron/usage-sweep` on its own hourly schedule; removed from the reports cron. Limit raised 100 → 500, with `moreAvailable` reporting a non-drained backlog. |
+| **M1** | `apiVersion` pinned to `2026-02-25.clover`, typed against the SDK's `LatestApiVersion` so a dependency bump is a compile error. Added `maxNetworkRetries: 2` and `appInfo`. |
+| **M2** | Added `customer.subscription.{paused,resumed,trial_will_end}`, `invoice.paid`, `invoice.payment_action_required`. |
+| **M3** | `success_url` carries `{CHECKOUT_SESSION_ID}`; `/you/billing` reconciles from the session on return, which is also the recovery path for a dropped webhook. `client_reference_id` set. |
+| **M4** | The setup script now *verifies* an existing price against the code's constants (allowance, rates, meter, interval) and fails loudly on mismatch instead of reporting success. Product lookup moved from name to stable metadata. |
+| **M5** | Idempotency key on `customers.create`, so a race converges on one customer instead of orphaning one. |
+| **M6** | Documented in `getEntitlements` — the base-item vs metered-item period assumption is now stated where it's relied on. |
+| Low | Webhook log retention (`pruneWebhookEventLog`, completed rows >30d, keeping incomplete ones as evidence); anonymous guard on the portal route; 500 instead of 400 for a missing signing secret; overage copy now says already-incurred overage is still billed; overage toggle hidden for comped accounts (it had nothing to write to). |
+| Tests | 73 across `@repo/billing`, `@repo/ai`, and the web route handlers. `pnpm test` runs with no database. |
 
-Items 1–3 are roughly an hour of work and remove the ongoing revenue and cost leaks. Item 4 is the
-one that deserves real design attention.
+Subscription writes were consolidated into `packages/billing/src/sync.ts`, shared by the webhook and
+the checkout-return path, so the recovery path can't drift from the primary one.
+
+## Still needs a decision
+
+Two things are deliberately left inert, because they aren't mine to switch on:
+
+1. **Stripe Tax (H4) is off by default.** Setting `automatic_tax` before Stripe Tax is enabled and
+   registered on the account makes Checkout fail outright, so the code is gated behind
+   `STRIPE_AUTOMATIC_TAX=true`. Enabling it needs the account configured and the registrations in
+   place — a question for whoever handles the company's accounting. Until then the $9 is booked with
+   no tax line.
+
+2. **The meter-error endpoint needs a destination created.** `/api/stripe/meter-errors` does nothing
+   until a *thin* event destination is created in Workbench pointing at it, subscribed to the two
+   meter events, with its signing secret in `STRIPE_METER_WEBHOOK_SECRET`. The Vercel native
+   integration doesn't manage this one.
+
+Also worth knowing: the alerting for every failure path here is `console.error`, matching the rest of
+the codebase. That's fine as long as something is actually watching Vercel's logs for
+`[usage-sweep]`, `[stripe-meter-errors]`, and `[webhook-prune]`. If nothing is, these findings will
+recur silently — a log nobody reads is not a safety net.

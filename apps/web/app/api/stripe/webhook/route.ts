@@ -1,18 +1,37 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
-import { getStripe } from "@repo/billing";
+import { getStripe, syncSubscriptionById } from "@repo/billing";
 
 // Event types that carry (directly or indirectly) a subscription we need to
 // resync locally. We always re-fetch the subscription from Stripe rather
-// than trust the webhook payload, so all four are handled identically once
-// we've extracted a subscription id.
+// than trust the webhook payload, so all of them are handled identically
+// once we've extracted a subscription id.
+//
+// Keep this in sync with the event types the endpoint is *subscribed* to in
+// Stripe. The Vercel native integration owns that configuration (see
+// packages/billing/CLAUDE.md), so handling an event here does nothing until
+// the destination is also subscribed to it — and vice versa.
 const SUBSCRIPTION_SYNC_EVENTS = new Set<Stripe.Event["type"]>([
   "checkout.session.completed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
+  // A paused subscription reports status `paused`, which isn't in
+  // PAID_STATUSES, so access is revoked; without `resumed` nothing restored
+  // it until some unrelated event happened to fire.
+  "customer.subscription.paused",
+  "customer.subscription.resumed",
+  "customer.subscription.trial_will_end",
+  // Payment outcomes move `status` (active <-> past_due <-> unpaid), which is
+  // what PAID_STATUSES gates on. `invoice.paid` is the canonical "they're
+  // current again" signal; without it, recovery from past_due depended on an
+  // incidental customer.subscription.updated arriving.
+  "invoice.paid",
   "invoice.payment_failed",
+  // SCA is mandatory in the EU — a customer stuck on 3DS needs their status
+  // reflected locally rather than silently keeping access.
+  "invoice.payment_action_required",
 ]);
 
 /** Pull the relevant subscription id out of an event's payload, if any. */
@@ -25,11 +44,16 @@ function extractSubscriptionId(event: Stripe.Event): string | null {
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
-    case "customer.subscription.deleted": {
+    case "customer.subscription.deleted":
+    case "customer.subscription.paused":
+    case "customer.subscription.resumed":
+    case "customer.subscription.trial_will_end": {
       const subscription = event.data.object as Stripe.Subscription;
       return subscription.id;
     }
-    case "invoice.payment_failed": {
+    case "invoice.paid":
+    case "invoice.payment_failed":
+    case "invoice.payment_action_required": {
       const invoice = event.data.object as Stripe.Invoice;
       const sub = invoice.parent?.subscription_details?.subscription;
       return typeof sub === "string" ? sub : (sub?.id ?? null);
@@ -39,63 +63,11 @@ function extractSubscriptionId(event: Stripe.Event): string | null {
   }
 }
 
-/** The subscription item that isn't the metered usage item — carries the plan's price + billing period. */
-function pickBaseItem(subscription: Stripe.Subscription): Stripe.SubscriptionItem {
-  const items = subscription.items.data;
-  return items.find((item) => item.price.recurring?.usage_type !== "metered") ?? items[0]!;
-}
-
-async function resolveProfileId(subscription: Stripe.Subscription): Promise<string | null> {
-  // New checkouts stamp the profileId into subscription metadata.
-  const metadataProfileId = subscription.metadata.profileId;
-  if (metadataProfileId) return metadataProfileId;
-
-  // Fallback for subscriptions created before the Profile split (metadata may
-  // still carry a userId, and the BillingAccount is now keyed by profileId):
-  // look it up by the Stripe customer, which every checkout creates.
-  const customerId =
-    typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
-  const billingAccount = await prisma.billingAccount.findUnique({
-    where: { stripeCustomerId: customerId },
-  });
-  return billingAccount?.profileId ?? null;
-}
-
-async function syncSubscription(subscriptionId: string): Promise<void> {
-  const stripe = getStripe();
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-
-  const profileId = await resolveProfileId(subscription);
-  if (!profileId) {
-    console.error(
-      `[stripe-webhook] could not resolve profileId for subscription ${subscription.id} (customer ${
-        typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id
-      })`,
-    );
-    return;
-  }
-
-  const baseItem = pickBaseItem(subscription);
-
-  await prisma.subscription.upsert({
-    where: { profileId },
-    create: {
-      id: subscription.id,
-      profileId,
-      status: subscription.status,
-      priceId: baseItem.price.id,
-      currentPeriodStart: new Date(baseItem.current_period_start * 1000),
-      currentPeriodEnd: new Date(baseItem.current_period_end * 1000),
-      cancelAtPeriodEnd: subscription.cancel_at_period_end,
-    },
-    update: {
-      id: subscription.id,
-      status: subscription.status,
-      priceId: baseItem.price.id,
-      currentPeriodStart: new Date(baseItem.current_period_start * 1000),
-      currentPeriodEnd: new Date(baseItem.current_period_end * 1000),
-      cancelAtPeriodEnd: subscription.cancel_at_period_end,
-    },
+/** Stamp an event as fully handled so redeliveries short-circuit. */
+async function markCompleted(eventId: string): Promise<void> {
+  await prisma.stripeWebhookEvent.update({
+    where: { id: eventId },
+    data: { completedAt: new Date() },
   });
 }
 
@@ -107,8 +79,11 @@ export async function POST(request: Request) {
 
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) {
+    // Our own misconfiguration, not a bad request. A 5xx makes Stripe retry
+    // (so events survive a bad deploy) and surfaces as a server error in the
+    // dashboard, instead of looking like Stripe sent us something invalid.
     console.error("[stripe-webhook] STRIPE_WEBHOOK_SECRET is not set");
-    return NextResponse.json({ error: "not_configured" }, { status: 400 });
+    return NextResponse.json({ error: "not_configured" }, { status: 500 });
   }
   if (!signature) {
     return NextResponse.json({ error: "missing_signature" }, { status: 400 });
@@ -123,33 +98,71 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_signature" }, { status: 400 });
   }
 
-  // Idempotency: record the event id first. A unique-violation means we've
-  // already processed it, so return 200 immediately without redoing work.
+  // Idempotency, in two steps.
+  //
+  // Claim the event id first, so two concurrent deliveries can't both do the
+  // work. But a claim is NOT a completion: `completedAt` is stamped only
+  // after the work succeeds, and a failure returns 5xx so Stripe redelivers.
+  // Previously the row was written up front and every error was swallowed
+  // with a 200, which made any transient failure permanent — a dropped
+  // `customer.subscription.deleted` left a cancelled user with paid access
+  // indefinitely, with nothing but a log line to show for it.
   try {
     await prisma.stripeWebhookEvent.create({
-      data: { id: event.id, type: event.type },
+      data: { id: event.id, type: event.type, attempts: 1 },
     });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+      throw err;
+    }
+    // Already claimed. If it also completed, this is a duplicate delivery and
+    // there's nothing to do. If it didn't, a previous attempt failed and this
+    // redelivery takes over the claim.
+    const claimed = await prisma.stripeWebhookEvent.findUnique({ where: { id: event.id } });
+    if (claimed?.completedAt) {
       return NextResponse.json({ received: true, duplicate: true });
     }
-    throw err;
+    const attempts = (claimed?.attempts ?? 0) + 1;
+    await prisma.stripeWebhookEvent.update({ where: { id: event.id }, data: { attempts } });
+    console.warn(`[stripe-webhook] retrying ${event.type} (${event.id}), attempt ${attempts}`);
   }
 
   if (SUBSCRIPTION_SYNC_EVENTS.has(event.type)) {
     const subscriptionId = extractSubscriptionId(event);
     if (!subscriptionId) {
-      console.error(`[stripe-webhook] no subscription id found on ${event.type} (${event.id})`);
+      // Nothing to sync, and nothing a retry would change (e.g. a one-off
+      // invoice with no subscription). Complete it so it isn't redelivered.
+      console.warn(`[stripe-webhook] no subscription id on ${event.type} (${event.id})`);
+      await markCompleted(event.id);
       return NextResponse.json({ received: true });
     }
+
     try {
-      await syncSubscription(subscriptionId);
+      const outcome = await syncSubscriptionById(subscriptionId);
+      // Both non-"synced" outcomes are terminal, not retryable: an
+      // unattributable subscription stays unattributable, and an event about
+      // a superseded subscription must never be applied. Log and complete.
+      if (outcome === "unattributable") {
+        console.error(
+          `[stripe-webhook] could not resolve a profile for subscription ${subscriptionId} (${event.type})`,
+        );
+      } else if (outcome === "superseded") {
+        console.warn(
+          `[stripe-webhook] ignoring ${event.type} for superseded subscription ${subscriptionId}`,
+        );
+      }
     } catch (err) {
-      console.error(`[stripe-webhook] failed to sync subscription for ${event.type} (${event.id})`, err);
-      // Already recorded as processed above; don't make Stripe retry forever
-      // for an error that's likely to be permanent (bad data, missing user).
+      // Leave the claim incomplete and ask Stripe to redeliver. Stripe retries
+      // with backoff for up to ~3 days and then gives up — a bounded safety
+      // net, and exactly the right behaviour for a transient Stripe/DB error.
+      console.error(
+        `[stripe-webhook] failed to sync subscription for ${event.type} (${event.id})`,
+        err,
+      );
+      return NextResponse.json({ error: "sync_failed" }, { status: 500 });
     }
   }
 
+  await markCompleted(event.id);
   return NextResponse.json({ received: true });
 }
