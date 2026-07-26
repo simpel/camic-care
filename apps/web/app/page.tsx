@@ -89,15 +89,8 @@ export default async function Home() {
 					>
 					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Therapy</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						<strong className="font-semibold text-foreground">Free, in Claude:</strong>{" "}
-						basic access &mdash; look up any technique and work through it with
-						Claude, forever, no account or credit card required.{" "}
-						<strong className="font-semibold text-foreground">
-							{PAID_PLAN_NAME}, ${PAID_PLAN_PRICE_USD}/month:
-						</strong>{" "}
-						deep analytics &mdash; memory across conversations, session
-						history and analysis, AI insights, and in-app chat &mdash;
-						available both in Claude and here on the web app.
+						Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
+						deep analytics, in Claude and on the web.
 					</p>
 
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -110,9 +103,7 @@ export default async function Home() {
 									$0
 								</p>
 								<p className="text-sm text-muted-foreground">
-									Basic access, forever, on every account. No credit card
-									required &mdash; no app to sign into either. It runs as a
-									connector inside Claude itself.
+									Basic access, forever. No credit card required.
 								</p>
 							</div>
 							<FeatureList
@@ -141,7 +132,7 @@ export default async function Home() {
 								</span>
 							</p>
 							<p className="text-sm text-accent-foreground/70">
-								Deep analytics, in Claude and here on the web app.
+								In Claude and on the web.
 							</p>
 							<FeatureList
 								features={PAID_FEATURES}
