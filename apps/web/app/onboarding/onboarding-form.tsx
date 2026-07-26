@@ -70,7 +70,6 @@ export function OnboardingForm({
         return;
       }
       router.push("/you");
-      router.refresh();
     } catch {
       toast.error("Something went wrong. Try again.");
     } finally {
