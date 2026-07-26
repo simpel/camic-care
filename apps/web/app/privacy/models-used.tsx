@@ -12,6 +12,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	insight_patterns: "AI insights: patterns, triggers & goals",
 	report: "Weekly & monthly email progress reports",
 	summary: "Summaries of your in-app chat conversations",
+	session_invite: "Pattern-triggered session-invite emails",
 };
 
 /**

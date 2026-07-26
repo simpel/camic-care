@@ -70,3 +70,36 @@ export async function setCheckinEmailPreference(
 	revalidatePath("/you/settings");
 	return { ok: true };
 }
+
+export type SetSessionInviteEnabledResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Upserts the signed-in user's SessionInvitePreference.enabled. Deliberately
+ * has no paid-plan check, same as the other preference setters here: a free
+ * user can opt in ahead of time, the preference just sits inert until the
+ * session-invites cron's paid-subscription filter starts including them
+ * (apps/web/app/api/cron/session-invites/route.tsx). No cadence to
+ * validate here (unlike report/check-in preferences) — this is a plain
+ * on/off switch, since the pattern detector (not a schedule) decides
+ * whether an invite ever fires.
+ */
+export async function setSessionInviteEnabled(enabled: boolean): Promise<SetSessionInviteEnabledResult> {
+	const session = await auth.api.getSession({ headers: await headers() });
+	if (!session) {
+		return { ok: false, error: "unauthorized" };
+	}
+
+	if (typeof enabled !== "boolean") {
+		return { ok: false, error: "invalid_setting" };
+	}
+
+	const profileId = await resolveProfileId(session.user.id);
+	await prisma.sessionInvitePreference.upsert({
+		where: { profileId },
+		create: { profileId, enabled },
+		update: { enabled },
+	});
+
+	revalidatePath("/you/settings");
+	return { ok: true };
+}

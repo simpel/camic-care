@@ -22,6 +22,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
 | Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
+| Session invites (pattern-triggered) | — | ✔ opt-in |
 | Included LLM tokens | — | 2,000,000 / month |
 | Overage | — | Opt-in, $5 per additional 1M tokens |
 
@@ -272,6 +273,44 @@ period get one — check in today, and you won't be asked today.
 
 Why a check-in never turns into a session: see
 `docs/decisions/checkin-vs-session.md`.
+
+**Session invites** are the one thing allowed to invite someone into a
+session — never a schedule, only a pattern the check-ins themselves
+produced (`docs/decisions/checkin-vs-session.md`). Detection is **pure
+code, no LLM**: a daily cron (`/api/cron/session-invites`) reuses the same
+two detectors the patterns insight already computes
+(`computeEarlyWarning`/`computeTagCorrelations`,
+`packages/ai/src/insights/patterns.ts`) — an active early-warning dip wins
+outright, otherwise the worst check-in tag counts only if it has ≥3
+check-ins and averages at least a point below the window overall. No
+pattern, no invite. Only once a pattern clears that bar does the feature
+spend its **one LLM call** (`amazon/nova-micro`, the "session_invite"
+model feature), grounded only in the detected pattern plus the user's
+windowed mood stats — no free text, no PII — to write the invite email's
+copy and the exact opening line the in-app chat companion will greet them
+with if they click through, so accepting still costs zero extra tokens.
+
+- **Cooldowns**: an invite is claimed per (profile, day) for idempotency;
+  a sent invite blocks another for 14 days, and a `ChatThread` touched in
+  the last 7 days skips the nudge outright — someone already in a session
+  doesn't need one. Out-of-tokens users are skipped rather than invited
+  into a session they couldn't actually have.
+- **The check-in email always wins a same-day tie**: if a user already got
+  a check-in-prompt email today, the session-invite cron skips them for
+  today only — the check-in email is the lower-friction ask, and it's
+  what feeds the very check-in data an invite is derived from.
+- **Off by default, settings-only** — deliberately not asked about at
+  onboarding, since a schedule never earns the right to ask for a session,
+  only a detected pattern does.
+- **Delivery**: React Email template via Resend (same non-clinical
+  disclaimer, settings link, one-click HMAC-signed unsubscribe without
+  login, and `List-Unsubscribe` header as the other two email types), one
+  CTA button.
+- **Scheduling**: a Vercel cron hits `/api/cron/session-invites` **daily at
+  16:00 UTC**, after `checkin-prompts` (14:00 UTC) so the same-day tie
+  above sees today's check-in-email sends. The unique claim row on
+  `SessionInvite(profileId, periodStart)` makes retries and overlapping
+  runs safe.
 
 ### 5. Billing (Stripe)
 

@@ -26,6 +26,7 @@ import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
 import { CheckinEmailPicker } from "./checkin-email-picker";
 import { DEFAULT_CHECKIN_EMAIL_SETTING, type CheckinEmailSetting } from "./checkin-email";
+import { SessionInviteToggle } from "./session-invite-toggle";
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -41,10 +42,11 @@ export default async function SettingsPage() {
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const profileId = await resolveProfileId(user.id);
-	const [entitlements, reportPreference, weeklyCheckinPreference] = await Promise.all([
+	const [entitlements, reportPreference, weeklyCheckinPreference, sessionInvitePreference] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.reportPreference.findUnique({ where: { profileId } }),
 		prisma.weeklyCheckinPreference.findUnique({ where: { profileId } }),
+		prisma.sessionInvitePreference.findUnique({ where: { profileId } }),
 	]);
 
 	// ReportPreference defaults to "weekly" when no row exists yet — matches
@@ -159,6 +161,34 @@ export default async function SettingsPage() {
 						</CardHeader>
 						<CardContent>
 							<CheckinEmailPicker initialSetting={checkinEmailSetting} />
+						</CardContent>
+					</Card>
+				</section>
+
+				<section className="flex flex-col gap-4">
+					<h2 className="text-2xl font-semibold">Session invites</h2>
+					<p className="text-sm text-muted-foreground text-balance">
+						Occasionally, a real pattern in your check-ins &mdash; not a schedule &mdash; may
+						earn an email inviting you to start a session. Off by default.
+					</p>
+					{!entitlements.paid && (
+						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
+							<p className="text-balance">
+								Session invites are part of {PAID_PLAN_NAME} &mdash; you can set your
+								preference now; it&rsquo;ll take effect once you&rsquo;re subscribed.
+							</p>
+							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
+								See plans
+							</Button>
+						</div>
+					)}
+					<Card>
+						<CardHeader>
+							<CardDescription>Session-invite email</CardDescription>
+							<CardTitle className="text-lg font-medium">Let a real pattern ask, not a schedule</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<SessionInviteToggle initialEnabled={sessionInvitePreference?.enabled ?? false} />
 						</CardContent>
 					</Card>
 				</section>

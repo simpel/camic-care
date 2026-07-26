@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
 import { getOpeningInsightsLines } from "@repo/ai/chat";
+import { resolveInviteOpener } from "./resolve-invite";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -70,7 +71,11 @@ function Crumb() {
  * rendered directly for paid users; `/you` is now a dashboard that nudges
  * here, and a continued thread lives at its permalink under /you/sessions.
  */
-export default async function NewSessionPage() {
+export default async function NewSessionPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ invite?: string }>;
+}) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
 	if (!session) {
@@ -81,6 +86,7 @@ export default async function NewSessionPage() {
 	const greeting = greetingForHour(new Date().getHours());
 
 	const entitlements = await getEntitlements(user.id);
+	const { invite: inviteId } = await searchParams;
 
 	return (
 		<div className="flex flex-col">
@@ -94,21 +100,26 @@ export default async function NewSessionPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			{entitlements.paid ? <PaidChat userId={user.id} /> : <ChatPaywall />}
+			{entitlements.paid ? <PaidChat userId={user.id} inviteId={inviteId} /> : <ChatPaywall />}
 		</div>
 	);
 }
 
-async function PaidChat({ userId }: { userId: string }) {
-	const insightsLines = await getOpeningInsightsLines(userId);
+async function PaidChat({ userId, inviteId }: { userId: string; inviteId?: string }) {
+	// No thread is created here — /api/chat still owns thread+slug creation
+	// on the first user message (see docs/decisions/checkin-vs-session.md).
+	// A clicked session invite only ever supplies this one line's *content*.
+	const inviteOpener = inviteId ? await resolveInviteOpener(userId, inviteId) : null;
+	const insightsLines = inviteOpener ? [] : await getOpeningInsightsLines(userId);
 	const openingMessage: UIMessage = {
 		id: "opening",
 		role: "assistant",
 		// One part per line — the chat UI already renders each message part as
 		// its own paragraph (see MessagePart in chat-client.tsx), so a couple of
 		// short lines read as short, separate beats rather than one paragraph.
-		parts:
-			insightsLines.length > 0
+		parts: inviteOpener
+			? [{ type: "text", text: inviteOpener }]
+			: insightsLines.length > 0
 				? insightsLines.map((text) => ({ type: "text" as const, text }))
 				: [{ type: "text", text: "What's on your mind today?" }],
 	};

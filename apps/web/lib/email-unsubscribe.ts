@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { resolveProfileId } from "@repo/db/queries";
 
 /**
  * Shared crypto + presentation for the one-click unsubscribe links carried
@@ -58,6 +60,12 @@ export function checkinPromptUnsubscribeUrl(userId: string): string | null {
   return buildUnsubscribeUrl(userId, "/api/checkin-prompts/unsubscribe");
 }
 
+/** Absolute one-click unsubscribe URL for session-invite emails, or `null`
+ * if the secret isn't configured. */
+export function sessionInviteUnsubscribeUrl(userId: string): string | null {
+  return buildUnsubscribeUrl(userId, "/api/session-invites/unsubscribe");
+}
+
 /** Constant-time verification of a `(userId, token)` pair against the
  * current secret. Returns `false` (never throws) on a missing secret,
  * malformed token, or mismatch. */
@@ -100,4 +108,95 @@ export function unsubscribeConfirmationPage(opts: {
 </div>
 </body>
 </html>`;
+}
+
+function htmlResponse(body: string, status: number): NextResponse {
+  return new NextResponse(body, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+/** The four pieces of copy `handleUnsubscribeRequest` needs to render the
+ * three possible outcomes (bad/expired link, an update failure, success) —
+ * each of the three unsubscribe routes supplies its own wording, since
+ * what got turned off (and where to turn it back on) differs per route,
+ * even though the control flow around it doesn't. */
+export type UnsubscribeCopy = {
+  invalidTitle: string;
+  invalidMessage: string;
+  errorTitle: string;
+  errorMessage: string;
+  successTitle: string;
+  successMessage: string;
+};
+
+/**
+ * Shared GET-handler body for every one-click unsubscribe route
+ * (progress reports, check-in prompts, session invites): parse and verify
+ * the `(u, t)` query params, resolve `userId` to a `profileId`, apply the
+ * caller's preference update, and render the shared confirmation page.
+ * The three routes differ only in `copy` (their wording) and `apply`
+ * (which preference flips) — never in this control flow — so this is the
+ * one place that logic lives, rather than three copies of it that could
+ * drift (e.g. one route quietly losing the fail-closed check the other
+ * two keep). Deliberately keeps the three routes as three distinct URL
+ * paths (unsubscribe links live in already-delivered inboxes) — this only
+ * dedupes the implementation behind them.
+ */
+export async function handleUnsubscribeRequest(
+  request: Request,
+  opts: {
+    settingsUrl: string;
+    copy: UnsubscribeCopy;
+    apply: (profileId: string) => Promise<void>;
+    /** Route name for the console.error prefix on an apply failure, e.g.
+     * "reports/unsubscribe". */
+    logLabel: string;
+  },
+): Promise<NextResponse> {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("u");
+  const token = url.searchParams.get("t");
+
+  // Fails closed: verifyUnsubscribeToken itself returns false (never throws)
+  // when REPORT_UNSUBSCRIBE_SECRET is unset, a param is missing, or the
+  // token doesn't match — all three land here as the same 400.
+  if (!userId || !token || !verifyUnsubscribeToken(userId, token)) {
+    return htmlResponse(
+      unsubscribeConfirmationPage({
+        title: opts.copy.invalidTitle,
+        message: opts.copy.invalidMessage,
+        linkHref: opts.settingsUrl,
+        linkLabel: "Go to Settings",
+      }),
+      400,
+    );
+  }
+
+  try {
+    const profileId = await resolveProfileId(userId);
+    await opts.apply(profileId);
+  } catch (err) {
+    console.error(`[${opts.logLabel}] failed to update preference for ${userId}`, err);
+    return htmlResponse(
+      unsubscribeConfirmationPage({
+        title: opts.copy.errorTitle,
+        message: opts.copy.errorMessage,
+        linkHref: opts.settingsUrl,
+        linkLabel: "Go to Settings",
+      }),
+      400,
+    );
+  }
+
+  return htmlResponse(
+    unsubscribeConfirmationPage({
+      title: opts.copy.successTitle,
+      message: opts.copy.successMessage,
+      linkHref: opts.settingsUrl,
+      linkLabel: "Go to Settings",
+    }),
+    200,
+  );
 }

@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/checkin-prompts",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/session-invites",
+      "schedule": "0 16 * * *"
     }
   ]
 }
