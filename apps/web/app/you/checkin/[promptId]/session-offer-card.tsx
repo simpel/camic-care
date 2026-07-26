@@ -16,7 +16,7 @@ import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
  * ever. A session is offered, not entered — paid users get a plain link to
  * /you/session (an ephemeral, template-based greeting waits there; nothing
  * happens until they send a first message themselves), free users get the
- * same upgrade pitch used by LockedSessionsCard, reusing
+ * same upgrade pitch used by the dashboard's PaidLock panels, reusing
  * PAID_PLAN_NAME/PAID_PLAN_PRICE_USD from @/lib/pricing.
  */
 export function SessionOfferCard({ paid }: { paid: boolean }) {
