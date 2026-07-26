@@ -119,10 +119,10 @@ export function SignInForm() {
       window.location.href = callbackURL;
     } else {
       // Normal in-app destination (/you, redirect param): a soft SPA
-      // navigation is smoother than a full page reload. refresh() re-runs the
-      // server components so they pick up the just-created session.
+      // navigation is smoother than a full page reload, and push() alone
+      // already fetches the destination fresh (there's no stale cached
+      // entry for a route this session hasn't visited yet).
       router.push(callbackURL);
-      router.refresh();
     }
   }
 
