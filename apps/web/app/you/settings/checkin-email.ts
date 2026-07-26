@@ -12,7 +12,7 @@ export type CheckinEmailSetting = {
 	cadence: CheckinEmailCadence;
 };
 
-/** The default surfaced when no WeeklyCheckinPreference row exists yet —
+/** The default surfaced when no CheckinEmailPreference row exists yet —
  * matches the schema (`enabled = false`, `cadence = weekly`). */
 export const DEFAULT_CHECKIN_EMAIL_SETTING: CheckinEmailSetting = {
 	enabled: false,

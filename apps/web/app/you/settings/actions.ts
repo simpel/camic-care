@@ -42,7 +42,7 @@ export async function setReportCadence(cadence: ReportCadence): Promise<SetRepor
 export type SetCheckinEmailPreferenceResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Upserts the signed-in user's WeeklyCheckinPreference (enabled + cadence).
+ * Upserts the signed-in user's CheckinEmailPreference (enabled + cadence).
  * Deliberately has no paid-plan check, same as setReportCadence: a free
  * user can opt in ahead of time, the preference just sits inert until the
  * checkin-prompts cron's paid-subscription filter starts including them
@@ -61,7 +61,7 @@ export async function setCheckinEmailPreference(
 	}
 
 	const profileId = await resolveProfileId(session.user.id);
-	await prisma.weeklyCheckinPreference.upsert({
+	await prisma.checkinEmailPreference.upsert({
 		where: { profileId },
 		create: { profileId, enabled: setting.enabled, cadence: setting.cadence },
 		update: { enabled: setting.enabled, cadence: setting.cadence },

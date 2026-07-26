@@ -42,10 +42,10 @@ export default async function SettingsPage() {
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const profileId = await resolveProfileId(user.id);
-	const [entitlements, reportPreference, weeklyCheckinPreference, sessionInvitePreference] = await Promise.all([
+	const [entitlements, reportPreference, checkinEmailPreference, sessionInvitePreference] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.reportPreference.findUnique({ where: { profileId } }),
-		prisma.weeklyCheckinPreference.findUnique({ where: { profileId } }),
+		prisma.checkinEmailPreference.findUnique({ where: { profileId } }),
 		prisma.sessionInvitePreference.findUnique({ where: { profileId } }),
 	]);
 
@@ -56,13 +56,13 @@ export default async function SettingsPage() {
 			? reportPreference.cadence
 			: "weekly";
 
-	// WeeklyCheckinPreference defaults to off/weekly when no row exists —
+	// CheckinEmailPreference defaults to off/weekly when no row exists —
 	// matches the schema defaults. The picker only offers daily/weekly, so a
 	// stored "off" cadence (unreachable via the picker) falls back to weekly.
-	const checkinEmailSetting: CheckinEmailSetting = weeklyCheckinPreference
+	const checkinEmailSetting: CheckinEmailSetting = checkinEmailPreference
 		? {
-				enabled: weeklyCheckinPreference.enabled,
-				cadence: weeklyCheckinPreference.cadence === "daily" ? "daily" : "weekly",
+				enabled: checkinEmailPreference.enabled,
+				cadence: checkinEmailPreference.cadence === "daily" ? "daily" : "weekly",
 			}
 		: DEFAULT_CHECKIN_EMAIL_SETTING;
 

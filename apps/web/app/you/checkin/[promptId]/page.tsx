@@ -53,7 +53,7 @@ export default async function CheckinDetailPage({
 	// stand on its own — never assume a caller only ever arrives via a
 	// verified email link.
 	const profileId = await resolveProfileId(user.id);
-	const prompt = await prisma.weeklyCheckinPrompt.findUnique({
+	const prompt = await prisma.checkinPrompt.findUnique({
 		where: { id: promptId },
 		include: { checkin: true },
 	});

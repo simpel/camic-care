@@ -30,7 +30,7 @@ import { submitOnboarding } from "./actions";
 const schema = z.object({
   name: z.string().trim().min(1, "Please enter your name.").max(100, "That name is too long."),
   reportCadence: z.enum(["weekly", "monthly", "off"]),
-  weeklyCheckin: z.enum(["off", "daily", "weekly"]),
+  checkinCadence: z.enum(["off", "daily", "weekly"]),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -51,7 +51,7 @@ export function OnboardingForm({
     defaultValues: {
       name: defaultName,
       reportCadence: "weekly",
-      weeklyCheckin: "off",
+      checkinCadence: "off",
     },
   });
 
@@ -143,7 +143,7 @@ export function OnboardingForm({
 
               <FormField
                 control={form.control}
-                name="weeklyCheckin"
+                name="checkinCadence"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Check-in email</FormLabel>

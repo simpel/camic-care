@@ -266,7 +266,7 @@ period get one — check in today, and you won't be asked today.
 - **Scheduling**: a Vercel cron hits `/api/cron/checkin-prompts` **daily at
   14:00 UTC**; each user's cadence decides whether they're due that day. One run
   drains a batch within a time budget, and the unique claim row on
-  `WeeklyCheckinPrompt(profileId, periodStart)` makes retries and overlapping
+  `CheckinPrompt(profileId, periodStart)` makes retries and overlapping
   runs safe.
 - Every send is recorded on that same row, along with the score if the
   recipient clicked one.

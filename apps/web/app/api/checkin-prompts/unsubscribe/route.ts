@@ -6,7 +6,7 @@ import { handleUnsubscribeRequest } from "@/lib/email-unsubscribe";
  * (?u=<userId>&t=<hex hmac-sha256(userId, REPORT_UNSUBSCRIBE_SECRET)>, see
  * apps/web/lib/email-unsubscribe.ts — the same signing key every email
  * type shares). Deliberately unauthenticated: the HMAC authorizes the
- * write, not a cookie. This flips only `WeeklyCheckinPreference.enabled`
+ * write, not a cookie. This flips only `CheckinEmailPreference.enabled`
  * to false, leaving the progress-report preference (and its own
  * unsubscribe route) untouched.
  */
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     // send anyway (the cron only mails users with an explicit enabled=true
     // row).
     apply: async (profileId) => {
-      await prisma.weeklyCheckinPreference.updateMany({
+      await prisma.checkinEmailPreference.updateMany({
         where: { profileId },
         data: { enabled: false },
       });

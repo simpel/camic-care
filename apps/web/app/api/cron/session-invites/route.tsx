@@ -117,7 +117,7 @@ function fallbackCopyFor(pattern: DetectedPattern): SessionInviteCopy {
  *    — today's idempotency anti-join.
  * 4. No `SessionInvite.sentAt` within `INVITE_COOLDOWN_DAYS`.
  * 5. No `ChatThread.updatedAt` within `RECENT_SESSION_SKIP_DAYS`.
- * 6. No `WeeklyCheckinPrompt.sentAt` today — the check-in email always
+ * 6. No `CheckinPrompt.sentAt` today — the check-in email always
  *    wins a same-day tie. It's the lower-friction ask, and it's also what
  *    feeds the very data a session invite is derived from, so losing here
  *    means "skip today, try again tomorrow", never "lose the pattern" —
@@ -188,7 +188,7 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       },
       select: { profileId: true },
     }),
-    prisma.weeklyCheckinPrompt.findMany({
+    prisma.checkinPrompt.findMany({
       where: {
         profileId: { in: profileIds },
         sentAt: { gte: periodStart, lt: todayEnd },

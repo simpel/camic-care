@@ -2,8 +2,8 @@ import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { paidProfileWhere } from "@repo/billing";
-import { Prisma, prisma, type ReminderCadence } from "@repo/db";
-import { WeeklyCheckinEmail } from "@/emails/weekly-checkin";
+import { Prisma, prisma, type CheckinCadence } from "@repo/db";
+import { CheckinEmail } from "@/emails/checkin-email";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
@@ -26,7 +26,7 @@ const TIME_BUDGET_MS = 90_000;
 
 /** Only daily and weekly are sendable cadences; "off" (or an unrecognized
  * value) is skipped. */
-type SendableCadence = Extract<ReminderCadence, "daily" | "weekly">;
+type SendableCadence = Extract<CheckinCadence, "daily" | "weekly">;
 
 const SCORES = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -75,7 +75,7 @@ function dailyPeriod(now: Date): { periodStart: Date; periodEnd: Date } {
  * Deterministic *current-week* period, a pure function of `now`: [most
  * recent Monday 00:00 UTC, next Monday 00:00 UTC). Every invocation during
  * the same ISO week computes the same boundaries, so retries on later days
- * of the same week target the same claim row (WeeklyCheckinPrompt is
+ * of the same week target the same claim row (CheckinPrompt is
  * unique on [profileId, periodStart]).
  */
 function weeklyPeriod(now: Date): { periodStart: Date; periodEnd: Date } {
@@ -92,8 +92,8 @@ function periodFor(cadence: SendableCadence, now: Date): { periodStart: Date; pe
 /**
  * Finds paid, opted-in users due for a check-in prompt right now:
  * `paidProfileWhere()` (the same paid gate the reports cron applies), an
- * enabled WeeklyCheckinPreference with a sendable cadence, no
- * WeeklyCheckinPrompt claim row yet for (profileId, that cadence's current
+ * enabled CheckinEmailPreference with a sendable cadence, no
+ * CheckinPrompt claim row yet for (profileId, that cadence's current
  * periodStart), and no MoodCheckin already logged in the current period —
  * an interactive prompt for someone who already checked in is pointless.
  * Caps at BATCH_SIZE.
@@ -104,7 +104,7 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
     select: {
       id: true,
       email: true,
-      weeklyCheckinPreference: { select: { enabled: true, cadence: true } },
+      checkinEmailPreference: { select: { enabled: true, cadence: true } },
       // A real member of the profile (for its User.id); anonymous-only
       // profiles have none and are skipped.
       users: {
@@ -120,7 +120,7 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   for (const profile of profiles) {
     const member = profile.users[0];
     if (!member) continue; // paid profile with no non-anonymous, emailable user
-    const pref = profile.weeklyCheckinPreference;
+    const pref = profile.checkinEmailPreference;
     if (!pref?.enabled) continue; // default-off, or explicitly disabled
     if (pref.cadence !== "daily" && pref.cadence !== "weekly") continue; // "off"/unknown
     const { periodStart, periodEnd } = periodFor(pref.cadence, now);
@@ -143,7 +143,7 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
   // (profileId, periodStart) per candidate rather than a single shared
   // periodStart.
   const [alreadyClaimed, checkedIn] = await Promise.all([
-    prisma.weeklyCheckinPrompt.findMany({
+    prisma.checkinPrompt.findMany({
       where: {
         OR: candidates.map((c) => ({ profileId: c.profileId, periodStart: c.periodStart })),
       },
@@ -205,7 +205,7 @@ async function mintMagicLinkToken(email: string): Promise<string> {
 
 /**
  * Processes one due user: claim -> mint -> send -> finalize. The claim
- * (`WeeklyCheckinPrompt.create`) happens first and is what makes this safe
+ * (`CheckinPrompt.create`) happens first and is what makes this safe
  * under overlapping/retried cron runs — a unique-constraint hit (P2002 on
  * [profileId, periodStart]) means another invocation already owns this
  * profile's prompt for this period, so this call backs off rather than
@@ -218,7 +218,7 @@ async function mintMagicLinkToken(email: string): Promise<string> {
 async function processCandidate(candidate: Candidate): Promise<Outcome> {
   let claim: { id: string };
   try {
-    claim = await prisma.weeklyCheckinPrompt.create({
+    claim = await prisma.checkinPrompt.create({
       data: { profileId: candidate.profileId, periodStart: candidate.periodStart, periodEnd: candidate.periodEnd },
       select: { id: true },
     });
@@ -253,7 +253,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     }
 
     const html = await render(
-      <WeeklyCheckinEmail
+      <CheckinEmail
         periodLabel={periodLabel(candidate.cadence)}
         scoreUrls={scoreUrls}
         settingsUrl={settingsUrl}
@@ -270,7 +270,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
     });
 
-    await prisma.weeklyCheckinPrompt.update({
+    await prisma.checkinPrompt.update({
       where: { id: claim.id },
       data: { sentAt: new Date() },
     });
@@ -281,7 +281,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       `[cron/checkin-prompts] failed for user ${candidate.userId} (${candidate.cadence}, ${candidate.periodStart.toISOString()})`,
       err,
     );
-    await prisma.weeklyCheckinPrompt.delete({ where: { id: claim.id } }).catch((deleteErr) => {
+    await prisma.checkinPrompt.delete({ where: { id: claim.id } }).catch((deleteErr) => {
       console.error(`[cron/checkin-prompts] failed to release claim ${claim.id} for retry`, deleteErr);
     });
     return "failed";

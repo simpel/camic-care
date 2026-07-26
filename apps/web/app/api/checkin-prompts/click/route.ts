@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   const userId = session.user.id;
   const profileId = await resolveProfileId(userId);
 
-  const prompt = await prisma.weeklyCheckinPrompt.findUnique({
+  const prompt = await prisma.checkinPrompt.findUnique({
     where: { id: promptId },
   });
   // IDOR guard: a prompt id that doesn't exist or belongs to someone else
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
 
   const checkin = await saveMoodCheckin(userId, { rating: score });
 
-  await prisma.weeklyCheckinPrompt.update({
+  await prisma.checkinPrompt.update({
     where: { id: prompt.id },
     data: { clickedAt: new Date(), score, checkinId: checkin.id },
   });

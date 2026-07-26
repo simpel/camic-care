@@ -2,7 +2,7 @@ import { Heading, Row, Column, Section, Text } from "@react-email/components";
 import * as React from "react";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
-export type WeeklyCheckinEmailProps = {
+export type CheckinEmailProps = {
   /** Human-readable label for the current check-in period, e.g. "today" or
    * "this week" — matched to the user's cadence by the cron route. */
   periodLabel: string;
@@ -44,7 +44,7 @@ const scoreButtonStyle: React.CSSProperties = {
  * who haven't checked in yet in their current period — daily or weekly,
  * per their cadence.
  */
-export function WeeklyCheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeUrl }: WeeklyCheckinEmailProps) {
+export function CheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeUrl }: CheckinEmailProps) {
   return (
     <EmailLayout
       previewText={`How are you feeling ${periodLabel}? Pick a number to start.`}
@@ -111,4 +111,4 @@ export function WeeklyCheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubs
   );
 }
 
-export default WeeklyCheckinEmail;
+export default CheckinEmail;

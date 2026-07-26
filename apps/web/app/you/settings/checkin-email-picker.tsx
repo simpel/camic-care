@@ -37,7 +37,7 @@ function optionToSetting(option: Option, previous: CheckinEmailSetting): Checkin
 
 /**
  * Check-in email preference control: a single Off/Daily/Weekly segmented
- * choice backing WeeklyCheckinPreference's `enabled` + `cadence` pair. Same
+ * choice backing CheckinEmailPreference's `enabled` + `cadence` pair. Same
  * optimistic-update-with-rollback idiom as CadencePicker: each change is
  * applied to local state immediately and reverted if the server action
  * fails.
