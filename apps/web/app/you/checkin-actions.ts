@@ -3,14 +3,33 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
-import { CHECKIN_TAGS, resolveProfileId, saveMoodCheckin, type CheckinTag } from "@repo/db/queries";
+import { resolveProfileId, saveMoodCheckin } from "@repo/db/queries";
 import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/constants";
+import { canAccessFeature } from "@repo/billing";
+import { getCheckinTagVocabulary } from "@repo/ai/insights";
 import { auth } from "@/lib/auth";
 
-function isValidTagList(tags: string[] | undefined): tags is CheckinTag[] | undefined {
-	if (!tags) return true;
-	const allowed: readonly string[] = CHECKIN_TAGS;
-	return tags.every((tag) => allowed.includes(tag));
+/**
+ * Tags are validated against *this user's own* generated vocabulary rather
+ * than a global list — there is no global list any more. Two things fall out
+ * of that, both deliberate:
+ *
+ * - Tagging is a paid capability (`checkinTags` in @repo/billing), so a free
+ *   user submitting tags is rejected rather than silently ignored. They are
+ *   offered no chips in the first place; this is the server-side half.
+ * - A tag outside the vocabulary is rejected too, so the column can't fill up
+ *   with arbitrary strings from a hand-crafted request and quietly break the
+ *   tag-correlation grouping the session-invite detector reads.
+ */
+async function assertTagsAllowed(
+	userId: string,
+	tags: string[] | undefined,
+): Promise<string | null> {
+	if (!tags || tags.length === 0) return null;
+	if (!(await canAccessFeature(userId, "checkinTags"))) return "tags_not_available";
+	const vocabulary = await getCheckinTagVocabulary(userId);
+	const allowed = new Set(vocabulary?.tags ?? []);
+	return tags.every((tag) => allowed.has(tag)) ? null : "invalid_tag";
 }
 
 export type SubmitCheckinInput = {
@@ -38,8 +57,9 @@ export async function submitCheckin({ rating, note, tags }: SubmitCheckinInput):
 		return { ok: false, error: "invalid_rating" };
 	}
 
-	if (!isValidTagList(tags)) {
-		return { ok: false, error: "invalid_tag" };
+	const tagError = await assertTagsAllowed(session.user.id, tags);
+	if (tagError) {
+		return { ok: false, error: tagError };
 	}
 
 	const trimmedNote = note?.trim();
@@ -79,13 +99,14 @@ export async function annotateCheckin(
 		return { ok: false, error: "unauthorized" };
 	}
 
-	if (!isValidTagList(tags)) {
-		return { ok: false, error: "invalid_tag" };
+	const tagError = await assertTagsAllowed(session.user.id, tags);
+	if (tagError) {
+		return { ok: false, error: tagError };
 	}
 
 	const profileId = await resolveProfileId(session.user.id);
 
-	const data: { note?: string | null; tags?: CheckinTag[] } = {};
+	const data: { note?: string | null; tags?: string[] } = {};
 	if (note !== undefined) {
 		const trimmed = note.trim();
 		data.note = trimmed.length > 0 ? trimmed : null;

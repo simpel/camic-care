@@ -12,6 +12,7 @@ export type Feature =
   | "techniques" // browse/search/read the techniques library (the only free feature)
   | "memory" // saving + recalling conversation summaries across sessions
   | "checkins" // saving + tracking 1-10 mood check-ins
+  | "checkinTags" // the LLM-derived, per-user check-in tag vocabulary
   | "sessionHistory" // listing/reading saved sessions
   | "sessionAnalysis" // SQL pattern analysis over a user's own rows
   | "deepInsights" // AI insights: themes, effectiveness, patterns
@@ -52,6 +53,7 @@ export const FEATURE_TIER: Record<Feature, Tier> = {
   techniques: "free",
   memory: "paid",
   checkins: "free",
+  checkinTags: "paid",
   sessionHistory: "paid",
   sessionAnalysis: "paid",
   deepInsights: "paid",

@@ -1,4 +1,4 @@
-import { prisma, type CheckinTag } from "@repo/db";
+import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
@@ -72,9 +72,9 @@ function computeTimeOfDayPatterns(checkins: { rating: number; createdAt: Date }[
 }
 
 export function computeTagCorrelations(
-  checkins: { rating: number; tags: CheckinTag[] }[],
+  checkins: { rating: number; tags: string[] }[],
 ): TagCorrelation[] {
-  const byTag = new Map<CheckinTag, number[]>();
+  const byTag = new Map<string, number[]>();
   for (const checkin of checkins) {
     for (const tag of checkin.tags) {
       const ratings = byTag.get(tag) ?? [];

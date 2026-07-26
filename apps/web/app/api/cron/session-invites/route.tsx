@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
 import { paidProfileWhere, sweepUnreportedUsage, TokenLimitError } from "@repo/billing";
-import { Prisma, prisma, type CheckinTag } from "@repo/db";
+import { Prisma, prisma } from "@repo/db";
 import { SessionInviteEmail } from "@/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
@@ -49,7 +49,7 @@ const RECENT_SESSION_SKIP_DAYS = 7;
  * for their own grounding stats. */
 const DETECTION_WINDOW_DAYS = 90;
 
-const TAG_LABELS: Record<CheckinTag, string> = {
+const TAG_LABELS: Record<string, string> = {
   sleep: "sleep",
   social: "social connection",
   work_stress: "work stress",

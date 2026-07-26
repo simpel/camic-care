@@ -47,7 +47,8 @@ export type Feature =
   | "insight_patterns"
   | "report"
   | "summary"
-  | "session_invite";
+  | "session_invite"
+  | "checkin_tags";
 
 export const DEFAULT_MODELS: Record<Feature, string> = {
   chat: "openai/gpt-5-nano",
@@ -60,6 +61,10 @@ export const DEFAULT_MODELS: Record<Feature, string> = {
   // use Nova Micro for, at the catalog's lowest cost.
   summary: "amazon/nova-micro",
   session_invite: "amazon/nova-micro",
+  // Naming a handful of recurring things from a redacted corpus — bounded
+  // extraction, the same shape as the insight features, at the catalog's
+  // lowest cost. Runs at most once a month per user.
+  checkin_tags: "amazon/nova-micro",
 };
 
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
@@ -70,6 +75,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   report: 4096,
   summary: 512,
   session_invite: 512,
+  checkin_tags: 256,
 };
 
 function envVarFor(feature: Feature): string {

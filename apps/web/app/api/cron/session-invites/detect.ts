@@ -1,9 +1,8 @@
-import type { CheckinTag } from "@repo/db";
 import { computeEarlyWarning, computeTagCorrelations } from "@repo/ai/insights";
 
 export type DetectedPattern =
   | { kind: "early_warning" }
-  | { kind: "tag_correlation"; tag: CheckinTag; avgRating: number; checkinCount: number };
+  | { kind: "tag_correlation"; tag: string; avgRating: number; checkinCount: number };
 
 /** A tag needs at least this many check-ins carrying it before its average
  * is trustworthy enough to found an invite on — the same "don't generalize
@@ -52,7 +51,7 @@ function average(ratings: number[]): number | null {
  * never a reason to guess.
  */
 export function detectPattern(
-  checkins: { rating: number; tags: CheckinTag[]; createdAt: Date }[],
+  checkins: { rating: number; tags: string[]; createdAt: Date }[],
 ): DetectedPattern | null {
   const earlyWarning = computeEarlyWarning(checkins);
   if (earlyWarning?.active) {

@@ -57,6 +57,7 @@ model Profile {
   checkinEmailPreference CheckinEmailPreference?
   checkinPrompts         CheckinPrompt[]
 
+  checkinTagVocabulary    CheckinTagVocabulary?
   sessionInvitePreference SessionInvitePreference?
   sessionInvites          SessionInvite[]
 
@@ -298,7 +299,10 @@ model MoodCheckin {
   profile       Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
   rating        Int
   note          String?        @db.Text
-  tags          CheckinTag[]   @default([])
+  /// Free-form, LLM-derived labels from CheckinTagVocabulary — deliberately
+  /// not an enum. A fixed enum meant every user picked from the same four
+  /// options forever, describing nobody's life in particular.
+  tags          String[]       @default([])
   createdAt     DateTime       @default(now())
   checkinPrompt CheckinPrompt?
 
@@ -306,11 +310,28 @@ model MoodCheckin {
   @@map("mood_checkin")
 }
 
-enum CheckinTag {
-  sleep
-  social
-  work_stress
-  physical_symptoms
+/// The check-in tags offered to one profile, generated from their own recent
+/// check-in notes and session summaries by a single cheap LLM call
+/// (packages/ai/src/insights/checkin-tags.ts). A paid feature: free users are
+/// offered no tags at all rather than a generic fixed list.
+///
+/// Cached rather than computed per render, following the same shape as the
+/// Insight table: `inputHash` fingerprints the source rows so the vocabulary
+/// is only regenerated when the underlying history actually changed, and
+/// `computedAt` bounds it by a TTL on top of that. Deliberately its own table
+/// rather than a fourth Insight `kind` — the three insight kinds are wired to
+/// the /you/insights cards, their /learn explainers, and the insights_deep
+/// tool, and a tag vocabulary is none of those things.
+model CheckinTagVocabulary {
+  id         String   @id @default(cuid())
+  profileId  String   @unique
+  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  tags       String[] @default([])
+  model      String?
+  inputHash  String
+  computedAt DateTime @default(now())
+
+  @@map("checkin_tag_vocabulary")
 }
 
 enum GoalStatus {

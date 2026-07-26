@@ -8,7 +8,6 @@ import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/constants";
 import { annotateCheckin, submitCheckin } from "./checkin-actions";
-import type { CheckinTagOption } from "./checkin-tags";
 
 /** Today's check-in as the server sees it — `null` until one is logged. */
 type TodaysCheckin = {
@@ -48,10 +47,13 @@ const RATINGS = Array.from(
  */
 export function CheckinWidget({
 	todaysCheckin,
-	tagOptions,
+	tags: tagVocabulary,
 }: {
 	todaysCheckin: TodaysCheckin | null;
-	tagOptions: CheckinTagOption[];
+	/** This user's generated tag vocabulary. Empty for free users, and for
+	 * paid users whose history hasn't produced one yet — either way the tag
+	 * row simply isn't rendered. */
+	tags: string[];
 }) {
 	// Optimistic rating: applied the instant a number is tapped, then dropped
 	// automatically once the revalidated `todaysCheckin` prop arrives.
@@ -117,7 +119,7 @@ export function CheckinWidget({
 		<CheckedInPanel
 			key={optimisticCheckin.id}
 			checkin={optimisticCheckin}
-			tagOptions={tagOptions}
+			tags={tagVocabulary}
 			isRating={isRating}
 		/>
 	);
@@ -131,11 +133,14 @@ export function CheckinWidget({
  */
 function CheckedInPanel({
 	checkin,
-	tagOptions,
+	tags: tagVocabulary,
 	isRating,
 }: {
 	checkin: TodaysCheckin;
-	tagOptions: CheckinTagOption[];
+	/** This user's generated tag vocabulary. Empty for free users, and for
+	 * paid users whose history hasn't produced one yet — either way the tag
+	 * row simply isn't rendered. */
+	tags: string[];
 	isRating: boolean;
 }) {
 	const [note, setNote] = useState(checkin.note);
@@ -189,23 +194,25 @@ function CheckedInPanel({
 				className="min-h-20"
 			/>
 
-			<div className="flex flex-wrap gap-2" role="group" aria-label="Check-in tags">
-				{tagOptions.map((option) => {
-					const active = tags.includes(option.value);
-					return (
-						<Button
-							key={option.value}
-							type="button"
-							variant={active ? "default" : "ghost"}
-							className="rounded-none border-2 border-border"
-							aria-pressed={active}
-							onClick={() => toggleTag(option.value)}
-						>
-							{option.label}
-						</Button>
-					);
-				})}
-			</div>
+			{tagVocabulary.length > 0 && (
+				<div className="flex flex-wrap gap-2" role="group" aria-label="Check-in tags">
+					{tagVocabulary.map((tag) => {
+						const active = tags.includes(tag);
+						return (
+							<Button
+								key={tag}
+								type="button"
+								variant={active ? "default" : "ghost"}
+								className="rounded-none border-2 border-border"
+								aria-pressed={active}
+								onClick={() => toggleTag(tag)}
+							>
+								{tag}
+							</Button>
+						);
+					})}
+				</div>
+			)}
 
 			<Button type="button" className="self-start" disabled={!canSave || isSaving} onClick={handleSave}>
 				{isSaving && <Loader2 className="size-4 animate-spin" aria-hidden />}

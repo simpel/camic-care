@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { annotateCheckin } from "../../checkin-actions";
-import type { CheckinTagOption } from "../../checkin-tags";
 
 /**
  * Note/tags form for the single check-in this confirm page is about —
@@ -34,12 +33,12 @@ export function CheckinDetailForm({
 	checkinId,
 	initialNote,
 	initialTags,
-	tagOptions,
+	tagVocabulary,
 }: {
 	checkinId: string;
 	initialNote: string;
 	initialTags: string[];
-	tagOptions: CheckinTagOption[];
+	tagVocabulary: string[];
 }) {
 	const [note, setNote] = useState(initialNote);
 	const [tags, setTags] = useState<string[]>(initialTags);
@@ -82,23 +81,25 @@ export function CheckinDetailForm({
 				className="min-h-20"
 			/>
 
-			<div className="flex flex-wrap gap-2" role="group" aria-label="Check-in tags">
-				{tagOptions.map((option) => {
-					const active = tags.includes(option.value);
-					return (
-						<Button
-							key={option.value}
-							type="button"
-							variant={active ? "default" : "ghost"}
-							className="rounded-none border-2 border-border"
-							aria-pressed={active}
-							onClick={() => toggleTag(option.value)}
-						>
-							{option.label}
-						</Button>
-					);
-				})}
-			</div>
+			{tagVocabulary.length > 0 && (
+				<div className="flex flex-wrap gap-2" role="group" aria-label="Check-in tags">
+					{tagVocabulary.map((tag) => {
+						const active = tags.includes(tag);
+						return (
+							<Button
+								key={tag}
+								type="button"
+								variant={active ? "default" : "ghost"}
+								className="rounded-none border-2 border-border"
+								aria-pressed={active}
+								onClick={() => toggleTag(tag)}
+							>
+								{tag}
+							</Button>
+						);
+					})}
+				</div>
+			)}
 
 			<Button type="button" className="self-start" disabled={isPending} onClick={handleSave}>
 				{isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}

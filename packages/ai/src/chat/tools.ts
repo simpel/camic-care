@@ -7,7 +7,6 @@ import {
   MAX_SUMMARY_LIMIT,
   MIN_MOOD_RATING,
   MAX_MOOD_RATING,
-  CHECKIN_TAGS,
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
   getTechnique,
@@ -209,11 +208,13 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           .optional()
           .describe("Optional short note in the user's own words, if they gave one"),
         tags: z
-          .enum(CHECKIN_TAGS)
+          .string()
+          .max(24)
           .array()
+          .max(4)
           .optional()
           .describe(
-            "Optional 2-3 short tags for what may have contributed, if the user mentions them naturally — don't force a checklist",
+            "Optional 2-3 short free-form tags for what may have contributed, if the user mentions them naturally — don't force a checklist. Reuse the person's own words; these are matched against the tags they use in the app, so 'work' and 'work stress' should not both be invented for the same thing",
           ),
       }),
       execute: async ({ rating, note, tags }) => {

@@ -1,4 +1,3 @@
-import type { CheckinTag } from "@repo/db";
 import { analyzeSessions, type MoodStats } from "@repo/db/queries";
 import { z } from "zod";
 import { runGenerateObject, type Defer } from "../run-llm";
@@ -20,7 +19,7 @@ const MOOD_WINDOW_DAYS = 90;
  */
 export type SessionInvitePattern =
   | { kind: "early_warning" }
-  | { kind: "tag_correlation"; tag: CheckinTag; avgRating: number; checkinCount: number };
+  | { kind: "tag_correlation"; tag: string; avgRating: number; checkinCount: number };
 
 const SessionInviteCopySchema = z.object({
   subject: z.string().min(1),
@@ -29,13 +28,6 @@ const SessionInviteCopySchema = z.object({
 });
 
 export type SessionInviteCopy = z.infer<typeof SessionInviteCopySchema>;
-
-const TAG_LABELS: Record<CheckinTag, string> = {
-  sleep: "sleep",
-  social: "social connection",
-  work_stress: "work stress",
-  physical_symptoms: "physical symptoms",
-};
 
 /**
  * Everything the model is allowed to ground the copy in — the already-
@@ -121,7 +113,7 @@ export async function generateSessionInviteCopy(
         ? { kind: "early_warning" }
         : {
             kind: "tag_correlation",
-            tagLabel: TAG_LABELS[pattern.tag],
+            tagLabel: pattern.tag,
             avgRating: pattern.avgRating,
             checkinCount: pattern.checkinCount,
           },

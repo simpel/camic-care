@@ -6,6 +6,7 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { MAX_MOOD_RATING } from "@repo/db/constants";
 import { getEntitlements } from "@repo/billing";
+import { getCheckinTagVocabulary } from "@repo/ai/insights";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -19,7 +20,6 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { CHECKIN_TAG_OPTIONS } from "../../checkin-tags";
 import { CheckinDetailForm } from "./checkin-detail-form";
 import { SessionOfferCard } from "./session-offer-card";
 
@@ -61,7 +61,13 @@ export default async function CheckinDetailPage({
 		notFound();
 	}
 
-	const entitlements = await getEntitlements(user.id);
+	const [entitlements, vocabulary] = await Promise.all([
+		getEntitlements(user.id),
+		getCheckinTagVocabulary(user.id),
+	]);
+	// Read-only here: the vocabulary is refreshed on /you, not on a page the
+	// user lands on from an email and leaves again.
+	const tagVocabulary = entitlements.paid ? (vocabulary?.tags ?? []) : [];
 
 	const scoreLabel = prompt.score !== null ? `${prompt.score}/${MAX_MOOD_RATING}` : "recorded";
 
@@ -121,7 +127,7 @@ export default async function CheckinDetailPage({
 						checkinId={prompt.checkin.id}
 						initialNote={prompt.checkin.note ?? ""}
 						initialTags={prompt.checkin.tags}
-						tagOptions={CHECKIN_TAG_OPTIONS}
+						tagVocabulary={tagVocabulary}
 					/>
 				) : null}
 

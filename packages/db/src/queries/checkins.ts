@@ -1,29 +1,23 @@
-import { prisma, type CheckinTag } from "../index";
+import { prisma } from "../index";
 import { resolveProfileId } from "./profile";
-
-export type { CheckinTag };
 
 // Re-exported from ../constants (not redefined here) so the client-side
 // chart component can import the same values without pulling in this
 // module's top-level `prisma` import.
 export { MIN_MOOD_RATING, MAX_MOOD_RATING } from "../constants";
 
-/** Shared source of truth for the optional check-in tag options, so the
- * chat tool's zod enum and the MCP tool's zod enum can't drift apart —
- * both derive their z.enum(...) list from this array. */
-export const CHECKIN_TAGS = ["sleep", "social", "work_stress", "physical_symptoms"] as const;
 
 export type SaveMoodCheckinInput = {
   rating: number;
   note?: string;
-  tags?: CheckinTag[];
+  tags?: string[];
 };
 
 export type SavedMoodCheckin = {
   id: string;
   rating: number;
   note: string | null;
-  tags: CheckinTag[];
+  tags: string[];
   createdAt: Date;
 };
 

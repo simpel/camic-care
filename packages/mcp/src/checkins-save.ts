@@ -1,22 +1,20 @@
 import {
   MAX_MOOD_RATING,
   MIN_MOOD_RATING,
-  CHECKIN_TAGS,
   saveMoodCheckin as saveMoodCheckinQuery,
-  type CheckinTag,
   type SaveMoodCheckinInput,
 } from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { insightsUrl } from "./site-url";
 
-export { MAX_MOOD_RATING, MIN_MOOD_RATING, CHECKIN_TAGS };
-export type { SaveMoodCheckinInput, CheckinTag };
+export { MAX_MOOD_RATING, MIN_MOOD_RATING };
+export type { SaveMoodCheckinInput };
 
 export type SavedMoodCheckin = {
   id: string;
   rating: number;
   note: string | null;
-  tags: CheckinTag[];
+  tags: string[];
   createdAt: Date;
   url: string;
 };

@@ -45,3 +45,9 @@ export { getNormativeNotes } from "./normative-notes";
 // pattern the check-ins themselves produced may invite someone into a
 // session — never a schedule.
 export { computeEarlyWarning, computeTagCorrelations } from "./patterns";
+export {
+  getCheckinTagVocabulary,
+  refreshCheckinTagVocabulary,
+  CHECKIN_TAG_WINDOW_DAYS,
+  type CheckinTagVocabulary,
+} from "./checkin-tags";

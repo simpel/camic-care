@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getEntitlements } from "@repo/billing";
 import { getTodaysCheckin } from "@repo/db/queries";
+import { getCheckinTagVocabulary, refreshCheckinTagVocabulary } from "@repo/ai/insights";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -17,7 +19,6 @@ import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
-import { CHECKIN_TAG_OPTIONS } from "./checkin-tags";
 import { CheckinWidget } from "./checkin-widget";
 import { DashboardGrid } from "./dashboard-grid";
 import { StatePanel } from "./state-panel";
@@ -35,10 +36,31 @@ export default async function YouPage() {
 	// Read in parallel: the widget renders server-derived state (so a reload or
 	// a check-in logged from Claude shows the same thing), and both actions it
 	// calls revalidate this path, which re-runs this read.
-	const [entitlements, todaysCheckin] = await Promise.all([
+	const [entitlements, todaysCheckin, tagVocabulary] = await Promise.all([
 		getEntitlements(user.id),
 		getTodaysCheckin(user.id),
+		getCheckinTagVocabulary(user.id),
 	]);
+
+	// Tag chips come from this user's own generated vocabulary; free users get
+	// none rather than a generic list (checkinTags is paid — see FEATURE_TIER).
+	const tags = entitlements.paid ? (tagVocabulary?.tags ?? []) : [];
+
+	// Regenerate off the render path: this page never waits on a model to draw
+	// its chips. Whatever is cached renders now, a refresh runs after the
+	// response, and the next visit picks it up. Gated on canUseLlm so an
+	// out-of-tokens user doesn't queue a call that can only throw, and errors
+	// are swallowed — a missing vocabulary degrades to "no chips", never a
+	// failed page render.
+	if (entitlements.paid && entitlements.canUseLlm) {
+		after(async () => {
+			try {
+				await refreshCheckinTagVocabulary(user.id);
+			} catch (err) {
+				console.error(`[you] check-in tag vocabulary refresh failed for ${user.id}`, err);
+			}
+		});
+	}
 
 	return (
 		<div className="flex flex-col">
@@ -88,7 +110,7 @@ export default async function YouPage() {
 								}
 							: null
 					}
-					tagOptions={CHECKIN_TAG_OPTIONS}
+					tags={tags}
 				/>
 				<StatePanel userId={user.id} paid={entitlements.paid} />
 				<DashboardGrid userId={user.id} paid={entitlements.paid} />
