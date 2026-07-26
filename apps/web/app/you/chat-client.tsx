@@ -25,6 +25,14 @@ import {
 } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetFooter,
+	SheetHeader,
+	SheetTitle,
+} from "@repo/ui/shadcn/components/ui/sheet";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
@@ -216,6 +224,79 @@ function ChoiceButtons({
 				))
 			)}
 		</div>
+	);
+}
+
+/** A present_choices call the UI can act on: its id (so an answered or
+ * dismissed set is never re-offered) and the labels to show. */
+type Choice = { toolCallId: string; options: string[] };
+
+/** The choice set a message ends on, if any — the model is told to call
+ * present_choices at most once and last, so the final one is the live offer.
+ * Returns null for a pending or empty call, which has nothing to act on. */
+function choiceFrom(message: UIMessage | undefined): Choice | null {
+	if (!message || message.role !== "assistant") return null;
+	for (const part of [...message.parts].reverse()) {
+		if (part.type !== "tool-present_choices") continue;
+		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
+		if (toolPart.state !== "output-available") return null;
+		const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
+		if (options.length === 0 || !toolPart.toolCallId) return null;
+		return { toolCallId: toolPart.toolCallId, options };
+	}
+	return null;
+}
+
+/** Every present_choices id already in a message list — used to hold the
+ * sheet back for choices that were on screen when the page loaded. */
+function choiceIdsIn(messages: UIMessage[]): string[] {
+	return messages
+		.map((message) => choiceFrom(message)?.toolCallId)
+		.filter((id): id is string => id !== undefined);
+}
+
+// The foreground half of present_choices: when the assistant finishes a turn
+// by offering next steps, they come up as a bottom sheet, so picking one is a
+// thumb-reachable tap instead of a hunt back up the transcript. The inline
+// ChoiceButtons row stays as the record of what was offered — dismissing the
+// sheet (to type something else instead) leaves the same options sitting in
+// the thread, still clickable.
+function ChoiceSheet({
+	choice,
+	onSelect,
+	onDismiss,
+}: {
+	choice: Choice;
+	onSelect: (option: string) => void;
+	onDismiss: () => void;
+}) {
+	return (
+		<Sheet
+			open
+			onOpenChange={(open) => {
+				if (!open) onDismiss();
+			}}
+		>
+			<SheetContent side="bottom" className="mx-auto max-w-3xl gap-0 pb-2">
+				<SheetHeader>
+					<SheetTitle>Where do you want to go next?</SheetTitle>
+					<SheetDescription>Pick one, or close this and write your own reply.</SheetDescription>
+				</SheetHeader>
+				<SheetFooter>
+					{choice.options.map((option) => (
+						<Button
+							key={option}
+							type="button"
+							variant="outline"
+							className="w-full justify-start"
+							onClick={() => onSelect(option)}
+						>
+							{option}
+						</Button>
+					))}
+				</SheetFooter>
+			</SheetContent>
+		</Sheet>
 	);
 }
 
@@ -460,6 +541,15 @@ export function ChatClient({
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+	// Choice sets that must not open as a sheet: ones already answered or
+	// dismissed here, plus everything that was on screen at mount. The sheet
+	// is a reaction to a turn that just landed — a thread resumed at a
+	// question, or the greeting's own quick starts, shouldn't greet you with
+	// a modal on arrival. Both stay available as the inline button row.
+	const [handledChoiceIds, setHandledChoiceIds] = useState<string[]>(() =>
+		choiceIdsIn(initialMessages)
+	);
+
 	const [transport] = useState(
 		() =>
 			new DefaultChatTransport({
@@ -520,7 +610,14 @@ export function ChatClient({
 	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
 		if (isBusy) return;
+		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		sendMessage({ text: option });
+	}
+
+	function markChoiceHandled(toolCallId: string) {
+		setHandledChoiceIds((handled) =>
+			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
+		);
 	}
 
 	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -543,6 +640,15 @@ export function ChatClient({
 		!isBusy &&
 		lastMessage?.role === "assistant" &&
 		(lastMessage.metadata as { truncated?: boolean } | undefined)?.truncated === true;
+
+	// The offer to raise as a sheet: the newest turn's choices, once that turn
+	// has finished streaming (mid-stream the model may still be writing, and a
+	// sheet sliding up over a half-written reply reads as an interruption).
+	const newestChoice = choiceFrom(lastMessage);
+	const activeChoice =
+		!isBusy && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
+			? newestChoice
+			: null;
 
 	return (
 		<div className="flex min-h-[70vh] flex-col">
@@ -604,6 +710,14 @@ export function ChatClient({
 						</>
 					)}
 				</div>
+			)}
+
+			{activeChoice && (
+				<ChoiceSheet
+					choice={activeChoice}
+					onSelect={selectOption}
+					onDismiss={() => markChoiceHandled(activeChoice.toolCallId)}
+				/>
 			)}
 
 			<div className="flex items-end gap-2 border-2 border-border bg-secondary p-2">

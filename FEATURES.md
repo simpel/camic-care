@@ -174,7 +174,11 @@ connected assistant. Free users get a friendly explanation + `/pricing` link
 ### 2. In-app AI chat (`/you`, the chat-first home)
 
 A full chat interface for subscribers who don't use Claude — powered by the
-Vercel AI SDK + AI Gateway (Sonnet-class model).
+Vercel AI SDK + AI Gateway. Chat runs on the `conversation` model tier —
+the one place where the model's own judgement (what to say, which tool to
+reach for, when to stop) is the product, so it's deliberately not the cheap
+tier the background extraction calls use; `/privacy` always names the exact
+models in use.
 
 - Same capabilities as the MCP surface: the chat model has tools to search
   and read techniques, list/read your sessions, save summaries, recall past
@@ -187,9 +191,11 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   "Try &lt;technique&gt;"), so a session can start with a tap.
 - **Replies are short, and offers are buttons.** The companion answers in a
   few sentences rather than a written plan, and when there are several ways
-  forward it puts them in a row of buttons under its reply instead of listing
-  them in prose — one tap picks one. Asking how you're feeling renders the
-  1–10 scale the same way, so a check-in is a tap and not a typed number.
+  forward it offers them as choices instead of listing them in prose — they
+  slide up as a sheet from the bottom of the screen, one tap picks one, and
+  closing it leaves the same options in the thread if you'd rather type.
+  Asking how you're feeling renders the 1–10 scale as buttons too, so a
+  check-in is a tap and not a typed number.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
 - **Crisis-safety detection** — the chat scans your message text for language

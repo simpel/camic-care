@@ -23,15 +23,22 @@ generation.
   the model call with `MAX_OUTPUT_TOKENS[feature]`, an `LlmUsage` row, and
   a deferred `reportUsageToStripe`. Usage-recording failures never fail the
   user-facing call.
-- Model selection lives in `src/models.ts` only, one model per `Feature`
-  (`DEFAULT_MODELS`), not a shared tier — swap a single feature without
-  touching the others. `getModel(feature)` checks an `AI_MODEL_<FEATURE>`
-  env var first (e.g. `AI_MODEL_CHAT`) before falling back to the default,
-  so a model can be changed per environment without a code deploy. Plain
-  `"provider/model"` strings route through the AI Gateway automatically
-  when `AI_GATEWAY_API_KEY` is set. Current defaults are chosen for lowest
-  cost, not quality — see the comment in `src/models.ts` before changing
-  them.
+- Model selection lives in `src/models.ts` only, and goes through a **tier**:
+  each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
+  `extraction` for schema-pinned background calls, `conversation` for in-app
+  chat) and each tier names one model (`TIER_MODELS`). `getModel(feature)`
+  resolves `AI_MODEL_<FEATURE>` → `AI_MODEL_TIER_<TIER>` → the tier default,
+  so either a single feature or a whole tier can be repointed per
+  environment without a code deploy. Plain `"provider/model"` strings route
+  through the AI Gateway automatically when `AI_GATEWAY_API_KEY` is set.
+  Add a feature to an existing tier by default; add a *new* tier only when
+  its work genuinely differs from both (the split is about what the model
+  has to decide, not about price).
+- `getProviderOptions(feature)` carries per-provider request options for the
+  resolved model, keyed by provider name (`{ openai: {...} }`) so a
+  cross-provider override ignores them instead of erroring. Chat's GPT-5
+  entries (`reasoningEffort`/`textVerbosity` low) are the model-level half of
+  the short-reply contract — keep prompt rules and these in sync.
 - Privacy rules for prompts: only redacted free text and coarse
   (day-granularity) dates go to the model — never user ids, names, or
   emails. Use `src/redact.ts` (`redactPii`, `buildCorpusEntry`) when
