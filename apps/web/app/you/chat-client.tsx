@@ -18,7 +18,9 @@ import {
 	ListChecks,
 	Loader2,
 	NotebookPen,
+	Scissors,
 	Search,
+	Target,
 	type LucideIcon,
 } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
@@ -38,6 +40,8 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	recall_conversation_summaries: "Recalled past conversations",
 	checkins_save: "Saved a mood check-in",
 	save_conversation_summary: "Saved a summary of this conversation",
+	goals_save: "Saved a goal",
+	goals_list: "Checked your goals",
 };
 
 // Short, comma-joinable forms of the same tools, used when several calls
@@ -50,6 +54,8 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 	recall_conversation_summaries: "conversation recall",
 	checkins_save: "mood check-in",
 	save_conversation_summary: "conversation summary",
+	goals_save: "goal saved",
+	goals_list: "goal check",
 };
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -60,6 +66,8 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 	recall_conversation_summaries: Brain,
 	checkins_save: ClipboardCheck,
 	save_conversation_summary: NotebookPen,
+	goals_save: Target,
+	goals_list: Target,
 };
 
 function toolStatusLabel(toolName: string): string {
@@ -211,6 +219,93 @@ function ChoiceButtons({
 	);
 }
 
+// Renders the request_mood_rating tool's output as the 1-10 scale, so a
+// check-in is one tap instead of a typed number. The tapped value is sent as
+// the user's next message (see selectOption), which is what the model reads
+// before calling checkins_save — the buttons are a faster way to say "7",
+// not a separate write path, so nothing is stored until the model saves it.
+function MoodScaleButtons({
+	part,
+	interactive,
+	onSelect,
+}: {
+	part: UIMessage["parts"][number];
+	interactive: boolean;
+	onSelect: (value: string) => void;
+}) {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		state?: string;
+		output?: unknown;
+	};
+	if (toolPart.state === "output-error") return null;
+
+	const output = toolPart.output as { question?: string | null; min?: number; max?: number } | undefined;
+	const isPending = toolPart.state !== "output-available";
+	const min = output?.min ?? 1;
+	const max = output?.max ?? 10;
+	const ratings = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+
+	if (isPending) {
+		return (
+			<div className="py-1">
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Preparing a check-in…
+				</Shimmer>
+			</div>
+		);
+	}
+
+	return (
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300">
+			<p className="text-sm text-muted-foreground">
+				{output?.question || "How are you feeling right now?"}
+			</p>
+			<div className="flex flex-wrap gap-1.5">
+				{ratings.map((rating) => (
+					<Button
+						key={rating}
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-9 tabular-nums"
+						disabled={!interactive}
+						onClick={() => onSelect(String(rating))}
+					>
+						{rating}
+					</Button>
+				))}
+			</div>
+			<p className="text-xs text-muted-foreground/70">
+				{min} = very low · {max} = very good
+			</p>
+		</div>
+	);
+}
+
+// The assistant's reply stopped because it ran out of output budget, not
+// because it was done (finishReason "length" — see /api/chat's
+// messageMetadata). The partial text is already persisted, so the honest fix
+// is to say so and offer to keep going rather than leave a sentence hanging
+// mid-word with no explanation.
+function TruncatedNotice({ onContinue, disabled }: { onContinue: () => void; disabled: boolean }) {
+	return (
+		<div className="flex animate-in fade-in-0 items-center gap-2 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
+			<Scissors className="size-3.5 shrink-0" aria-hidden />
+			<span className="italic">That reply got cut off.</span>
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				className="h-auto p-0 text-xs"
+				disabled={disabled}
+				onClick={onContinue}
+			>
+				Continue
+			</Button>
+		</div>
+	);
+}
+
 function MarkdownLink({ ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
 	return <a {...props} target="_blank" rel="noopener noreferrer" />;
 }
@@ -247,7 +342,16 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 type MessageGroup =
 	| { type: "text"; text: string }
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
-	| { type: "choice"; part: UIMessage["parts"][number] };
+	| { type: "choice"; part: UIMessage["parts"][number] }
+	| { type: "mood-scale"; part: UIMessage["parts"][number] };
+
+// The two UI-only tools (packages/ai/src/chat/tools.ts): they fetch nothing,
+// and render as their own interactive row rather than as a "used a tool"
+// status line, so they're never folded into one.
+const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale"> = {
+	"tool-present_choices": "choice",
+	"tool-request_mood_rating": "mood-scale",
+};
 
 function ChatMessageRow({
 	message,
@@ -266,9 +370,9 @@ function ChatMessageRow({
 	// how the exchange actually unfolded rather than lumping all status
 	// lines above or below the message text. Runs of consecutive plain tool
 	// calls are then folded into a single group so they render as one
-	// combined status line instead of one per call — present_choices is
-	// never folded in, since it renders as its own button row rather than a
-	// status line.
+	// combined status line instead of one per call — the UI-only tools
+	// (see UI_TOOL_GROUPS) are never folded in, since they render as their
+	// own button row rather than a status line.
 	const renderableParts = message.parts.filter(
 		(p) => (p.type === "text" && p.text.trim().length > 0) || isToolPart(p)
 	);
@@ -288,8 +392,9 @@ function ChatMessageRow({
 			groups.push({ type: "text", text: part.text });
 			continue;
 		}
-		if (part.type === "tool-present_choices") {
-			groups.push({ type: "choice", part });
+		const uiToolGroup = UI_TOOL_GROUPS[part.type];
+		if (uiToolGroup) {
+			groups.push({ type: uiToolGroup, part });
 			continue;
 		}
 		const last = groups.at(-1);
@@ -305,6 +410,10 @@ function ChatMessageRow({
 			{groups.map((group, i) => {
 				if (group.type === "text") return <MessageBubble key={i} isUser={isUser} text={group.text} />;
 				if (group.type === "tools") return <ToolStatusLine key={i} parts={group.parts} />;
+				if (group.type === "mood-scale")
+					return (
+						<MoodScaleButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />
+					);
 				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
 			})}
 		</div>
@@ -407,7 +516,8 @@ export function ChatClient({
 		sendMessage({ text });
 	}
 
-	// Sends a present_choices button's label as if the user had typed it.
+	// Sends a button's label (a present_choices option, or a mood rating from
+	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
 		if (isBusy) return;
 		sendMessage({ text: option });
@@ -421,6 +531,18 @@ export function ChatClient({
 	}
 
 	const errorInfo = error ? parseError(error) : null;
+
+	// Whether the newest assistant turn stopped for lack of output budget
+	// rather than because it was finished (`/api/chat` flags it on the
+	// message's metadata). Only ever true for a turn streamed in this
+	// session: metadata isn't persisted, so a reload shows the partial reply
+	// without the notice — fine, since the offer to continue is only useful
+	// while the thread is still in front of you.
+	const lastMessage = messages.at(-1);
+	const lastWasTruncated =
+		!isBusy &&
+		lastMessage?.role === "assistant" &&
+		(lastMessage.metadata as { truncated?: boolean } | undefined)?.truncated === true;
 
 	return (
 		<div className="flex min-h-[70vh] flex-col">
@@ -438,6 +560,9 @@ export function ChatClient({
 						onSelectOption={selectOption}
 					/>
 				))}
+				{lastWasTruncated && (
+					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />
+				)}
 				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
 			</div>

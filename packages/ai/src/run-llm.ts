@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
-import { MAX_OUTPUT_TOKENS, getModel, type Feature } from "./models";
+import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -103,6 +103,7 @@ export async function runGenerateText(
     system: opts.system,
     prompt: opts.prompt,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
   });
 
   await recordUsage({
@@ -128,6 +129,7 @@ export async function runGenerateObject<T>(
     prompt: opts.prompt,
     schema: opts.schema,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
   });
 
   await recordUsage({
@@ -177,6 +179,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     tools: opts.tools,
     stopWhen: opts.stopWhen,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
     onFinish: async (event) => {
       await opts.onFinish?.(event);
       await recordUsage({

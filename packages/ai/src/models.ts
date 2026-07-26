@@ -40,6 +40,8 @@
  *   templated, numbers-only grounding, the same shape report/insight
  *   generation already uses Nova Micro for.
  */
+import type { JSONValue } from "ai";
+
 export type Feature =
   | "chat"
   | "insight_themes"
@@ -67,8 +69,20 @@ export const DEFAULT_MODELS: Record<Feature, string> = {
   checkin_tags: "amazon/nova-micro",
 };
 
+/**
+ * Per-call output budget, applied to every step of a tool loop (not to the
+ * turn as a whole).
+ *
+ * `chat` has deliberate slack in it. On a reasoning model the budget covers
+ * *reasoning* tokens as well as the visible answer, so a cap sized to the
+ * reply alone gets spent thinking and the answer stops mid-sentence — which
+ * is exactly what a 2048 budget did here. Brevity is the system prompt's job
+ * (see chat/system-prompt.ts) and `getProviderOptions` keeps the reasoning
+ * cheap; this number only has to be high enough that hitting it means
+ * something went wrong, which the chat route now surfaces as such.
+ */
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
-  chat: 2048,
+  chat: 4096,
   insight_themes: 4096,
   insight_effectiveness: 2048,
   insight_patterns: 4096,
@@ -85,4 +99,31 @@ function envVarFor(feature: Feature): string {
 /** Resolves the model for a feature: env var override, else the default. */
 export function getModel(feature: Feature): string {
   return process.env[envVarFor(feature)] || DEFAULT_MODELS[feature];
+}
+
+/**
+ * Provider-specific request options for a feature's resolved model, keyed by
+ * provider name the way the AI SDK expects them (`{ openai: {...} }`). The
+ * keying is what makes this safe next to an `AI_MODEL_<FEATURE>` override:
+ * a provider only ever reads its own key, so pointing a feature at a
+ * different provider ignores these rather than erroring on them.
+ *
+ * GPT-5 models are the only ones tuned here, because they're the only ones
+ * whose defaults actively fight what chat needs:
+ * - `reasoningEffort: "low"` — reasoning tokens come out of the same budget
+ *   as the answer (see MAX_OUTPUT_TOKENS), and a supportive-reflection reply
+ *   is not a reasoning-heavy task. Deep thinking here buys nothing and costs
+ *   both latency and the answer's own token headroom.
+ * - `textVerbosity: "low"` — the model-level half of the short-reply
+ *   contract the chat prompt asks for in words. Left at its default, GPT-5
+ *   answers a feeling with a multi-section plan.
+ */
+export function getProviderOptions(
+  feature: Feature,
+): Record<string, Record<string, JSONValue>> | undefined {
+  const model = getModel(feature);
+  if (model.startsWith("openai/gpt-5")) {
+    return { openai: { reasoningEffort: "low", textVerbosity: "low" } };
+  }
+  return undefined;
 }

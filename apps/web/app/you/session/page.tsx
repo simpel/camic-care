@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
-import { getOpeningInsightsLines } from "@repo/ai/chat";
+import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
 import { resolveInviteOpener } from "./resolve-invite";
 import { resolveTechniqueStart } from "./resolve-technique-start";
 import {
@@ -126,20 +126,51 @@ async function PaidChat({
 	// prefilled first message — same non-committal shape.
 	const techniqueStart = techniqueSlug ? await resolveTechniqueStart(techniqueSlug) : null;
 	const inviteOpener = !techniqueStart && inviteId ? await resolveInviteOpener(userId, inviteId) : null;
-	const insightsLines = techniqueStart || inviteOpener ? [] : await getOpeningInsightsLines(userId);
+	const opening = techniqueStart || inviteOpener ? null : await getOpening(userId);
+
+	const openingLines = techniqueStart
+		? [techniqueStart.opener]
+		: inviteOpener
+			? [inviteOpener]
+			: opening && opening.lines.length > 0
+				? opening.lines
+				: ["What's on your mind today?"];
+
+	// Quick starts, rendered as buttons by the same component the model's own
+	// present_choices calls go through — so the first turn already offers a
+	// tap instead of a blank composer. A technique start is the exception: its
+	// prefilled first message *is* the quick start, and a competing row of
+	// buttons next to it would just be a second thing to decide about.
+	const openingOptions = techniqueStart
+		? []
+		: inviteOpener
+			? INVITE_OPENING_OPTIONS
+			: (opening?.options ?? []);
+
 	const openingMessage: UIMessage = {
 		id: "opening",
 		role: "assistant",
 		// One part per line — the chat UI already renders each message part as
 		// its own paragraph (see MessagePart in chat-client.tsx), so a couple of
 		// short lines read as short, separate beats rather than one paragraph.
-		parts: techniqueStart
-			? [{ type: "text", text: techniqueStart.opener }]
-			: inviteOpener
-				? [{ type: "text", text: inviteOpener }]
-				: insightsLines.length > 0
-					? insightsLines.map((text) => ({ type: "text" as const, text }))
-					: [{ type: "text", text: "What's on your mind today?" }],
+		parts: [
+			...openingLines.map((text) => ({ type: "text" as const, text })),
+			// Shaped as a completed present_choices call so it renders through
+			// the normal path. This turn is never persisted and never sent back
+			// to the server (the client only ever posts the newest *user*
+			// message), so the synthetic tool-call id is display-only.
+			...(openingOptions.length > 0
+				? [
+						{
+							type: "tool-present_choices" as const,
+							toolCallId: "opening-choices",
+							state: "output-available" as const,
+							input: { options: openingOptions },
+							output: { options: openingOptions },
+						},
+					]
+				: []),
+		],
 	};
 
 	return (

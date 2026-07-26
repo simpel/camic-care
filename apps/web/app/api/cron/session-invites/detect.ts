@@ -33,7 +33,7 @@ function average(ratings: number[]): number | null {
  * *ask* for a session — this function is where that rule gets enforced in
  * code.
  *
- * Precedence mirrors what `getOpeningInsightsLines` already uses
+ * Precedence mirrors what `getOpening` already uses
  * (packages/ai/src/chat/opening.ts): an *active* early warning outranks
  * everything else and is returned alone — it's the strongest, most
  * actionable signal the check-ins can produce, and pairing it with a

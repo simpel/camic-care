@@ -182,7 +182,14 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   invents a rating).
 - The chat greeting may reference your most recent saved session ("last time
   we talked about X") when that session was within the past week, adding
-  continuity without requiring you to scroll back.
+  continuity without requiring you to scroll back. It also opens with up to
+  three quick-start buttons ("Pick up from last time", "Log how I'm feeling",
+  "Try &lt;technique&gt;"), so a session can start with a tap.
+- **Replies are short, and offers are buttons.** The companion answers in a
+  few sentences rather than a written plan, and when there are several ways
+  forward it puts them in a row of buttons under its reply instead of listing
+  them in prose — one tap picks one. Asking how you're feeling renders the
+  1–10 scale the same way, so a check-in is a tap and not a typed number.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
 - **Crisis-safety detection** — the chat scans your message text for language

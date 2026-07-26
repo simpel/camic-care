@@ -27,32 +27,59 @@ function streakMilestone(current: number): number | null {
   return hit;
 }
 
+/** The opening turn: a couple of short lines, plus the quick-start options
+ * the chat UI renders as buttons under them (see `MAX_OPENING_OPTIONS`). */
+export type Opening = { lines: string[]; options: string[] };
+
+/** Buttons are a shortcut, not a menu — past three, picking one is more work
+ * than typing. */
+const MAX_OPENING_OPTIONS = 3;
+
+/** Always-available quick starts, in the order they're worth offering. Each
+ * one reads as a thing the assistant will then do (and, for the first two,
+ * immediately reaches for a tool to do it), so a tap opens the session on
+ * something concrete instead of on "so, what's up?". */
+const BASE_OPTIONS = ["Log how I'm feeling", "Suggest a technique"] as const;
+
 /**
- * Short, template-based lines for the /you login greeting (at most
- * `MAX_OPENING_LINES`), in priority order: an active early warning outranks
- * everything else and is returned alone; otherwise, session continuity, a
- * technique recommendation, and a recent theme are combined (highest
- * priority first) up to the cap. Deliberately read-only — the insight
- * checks go through `getCachedInsight` (never `getInsight`) and the session
- * check is a plain indexed query — so this never triggers an LLM compute.
- * `/you` renders on every login, and the insight cache's fingerprint
- * changes on nearly every new chat message, so anything that could
- * recompute here would mean a real model call (and real latency) on most
- * logins — this only ever reads whatever is already sitting in the cache
- * or the database, and returns `[]` if there's nothing usable yet.
+ * Short, template-based lines for the login greeting (at most
+ * `MAX_OPENING_LINES`) plus matching quick-start buttons, in priority order:
+ * an active early warning outranks everything else and is returned alone;
+ * otherwise, session continuity, a technique recommendation, and a recent
+ * theme are combined (highest priority first) up to the cap. Deliberately
+ * read-only — the insight checks go through `getCachedInsight` (never
+ * `getInsight`) and the session check is a plain indexed query — so this
+ * never triggers an LLM compute. `/you/session` renders on every
+ * start-a-session click, and the insight cache's fingerprint changes on
+ * nearly every new chat message, so anything that could recompute here would
+ * mean a real model call (and real latency) most times — this only ever
+ * reads whatever is already sitting in the cache or the database, and falls
+ * back to no lines at all if there's nothing usable yet.
  */
-export async function getOpeningInsightsLines(userId: string): Promise<string[]> {
+export async function getOpening(userId: string): Promise<Opening> {
   const patterns = await getCachedInsight(userId, "patterns", DEFAULT_WINDOW_DAYS);
   if (patterns?.earlyWarning?.active) {
-    // Serious enough to stand alone — a second line would dilute it.
-    return [patterns.earlyWarning.message];
+    // Serious enough to stand alone — a second line would dilute it. The
+    // buttons stay deliberately soft here: the line is already a nudge, and
+    // the one thing worth offering is a way in that isn't "type it all out".
+    return {
+      lines: [patterns.earlyWarning.message],
+      options: ["Talk it through", ...BASE_OPTIONS].slice(0, MAX_OPENING_OPTIONS),
+    };
   }
 
-  const lines: string[] = [];
+  // Each candidate line carries the button that follows from it, so a line
+  // that loses out to MAX_OPENING_LINES takes its button with it — a "Try
+  // Box breathing" offer sitting under a greeting that never mentioned the
+  // technique reads like the app lost its train of thought.
+  const candidates: { line: string; option?: string }[] = [];
 
   const [recentSession] = await listConversationSummaries(userId, 1);
   if (recentSession && Date.now() - recentSession.createdAt.getTime() <= RECENT_SESSION_WINDOW_MS) {
-    lines.push(`Last time we talked about ${recentSession.title}.`);
+    candidates.push({
+      line: `Last time we talked about ${recentSession.title}.`,
+      option: "Pick up from last time",
+    });
   }
 
   // A check-in streak milestone — a positive, motivating nudge that sits
@@ -63,26 +90,57 @@ export async function getOpeningInsightsLines(userId: string): Promise<string[]>
   const { current: streak } = await getCheckinStreak(userId);
   const milestone = streakMilestone(streak);
   if (milestone !== null) {
-    lines.push(
-      milestone >= 30
-        ? `That's a ${streak}-day check-in streak — remarkable consistency. Keep going?`
-        : `You're on a ${streak}-day check-in streak — nice consistency. Keep it going?`,
-    );
+    candidates.push({
+      line:
+        milestone >= 30
+          ? `That's a ${streak}-day check-in streak — remarkable consistency. Keep going?`
+          : `You're on a ${streak}-day check-in streak — nice consistency. Keep it going?`,
+    });
   }
 
   const effectiveness = await getCachedInsight(userId, "effectiveness", DEFAULT_WINDOW_DAYS);
   const [topTechnique] = effectiveness ? topRecommendedTechniques(effectiveness, 1) : [];
   if (topTechnique) {
-    lines.push(`${topTechnique.name} has measurably helped before — want to try it again?`);
+    candidates.push({
+      line: `${topTechnique.name} has measurably helped before — want to try it again?`,
+      // The line already names it, so the button is the yes — which also
+      // hands the model the technique's name to search for on turn one.
+      option: `Try ${topTechnique.name}`,
+    });
   } else {
     const themes = await getCachedInsight(userId, "themes", DEFAULT_WINDOW_DAYS);
     const latestTheme = themes?.themes
       .slice()
       .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen))[0];
     if (latestTheme) {
-      lines.push(`I've noticed ${latestTheme.label.toLowerCase()} has come up a bit recently.`);
+      candidates.push({
+        line: `I've noticed ${latestTheme.label.toLowerCase()} has come up a bit recently.`,
+      });
     }
   }
 
-  return lines.slice(0, MAX_OPENING_LINES);
+  const shown = candidates.slice(0, MAX_OPENING_LINES);
+  const contextual = shown
+    .map(({ option }) => option)
+    .filter((option): option is string => option !== undefined);
+
+  // Contextual options first, then the standing ones — minus "Suggest a
+  // technique", which is redundant once a specific "Try X" is already there.
+  const namesATechnique = contextual.some((option) => option.startsWith("Try "));
+  const standing = namesATechnique
+    ? BASE_OPTIONS.filter((option) => option !== "Suggest a technique")
+    : BASE_OPTIONS;
+
+  return {
+    lines: shown.map(({ line }) => line),
+    options: [...contextual, ...standing].slice(0, MAX_OPENING_OPTIONS),
+  };
 }
+
+/** Quick-start buttons for an opening line that came from somewhere else — a
+ * clicked session invite, whose line is already about one specific pattern.
+ * The offer is a way in, not a menu of everything. */
+export const INVITE_OPENING_OPTIONS: string[] = ["Talk it through", ...BASE_OPTIONS].slice(
+  0,
+  MAX_OPENING_OPTIONS,
+);

@@ -287,6 +287,18 @@ export async function POST(req: Request) {
   // `messageMetadata`), which useChat does expose.
   return result.toUIMessageStreamResponse({
     headers: { "x-thread-id": activeThread.id },
-    messageMetadata: () => ({ threadId: activeThread.id, slug: activeThread.slug }),
+    // Called on both the `start` and `finish` parts, and the client merges
+    // what each one returns — so the thread identity goes out immediately
+    // (the client needs it to learn the permalink slug), and `truncated` is
+    // added at the end only when the model stopped for lack of output budget
+    // (`finishReason: "length"`) rather than because it was done. Without
+    // that flag a reply cut mid-sentence is indistinguishable from a reply
+    // that simply ended there; chat-client uses it to say so and offer to
+    // continue.
+    messageMetadata: ({ part }) => ({
+      threadId: activeThread.id,
+      slug: activeThread.slug,
+      ...(part.type === "finish" && part.finishReason === "length" ? { truncated: true } : {}),
+    }),
   });
 }

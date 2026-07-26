@@ -24,7 +24,10 @@ const ThreadSummarySchema = z.object({
     .string()
     .min(1)
     .max(120)
-    .describe("Short label for the conversation, under ~8 words"),
+    .describe(
+      "Short label for the conversation, under ~8 words, naming what it was " +
+        "about — not the kind of thing it is",
+    ),
   summary: z
     .string()
     .min(1)
@@ -77,6 +80,14 @@ function buildPrompt(transcript: string): string {
     "assistant. Return a short `title` and a few-sentence `summary` " +
     "(third person, past tense) capturing what was discussed and where " +
     "the user's thinking ended up.\n\n" +
+    // The title is read back to the user verbatim ("Last time we talked
+    // about ___." — see chat/opening.ts), so a generic label for the
+    // artifact instead of the topic makes the greeting sound like it
+    // remembers nothing.
+    "The title names the subject the way the user would say it (\"Travelling " +
+    "home tomorrow\", \"A tense week at work\") — never the format of the " +
+    "conversation itself (\"Chat Session\", \"Mood Check-In Summary\", " +
+    "\"Reflection\").\n\n" +
     "Conversation:\n" +
     transcript
   );

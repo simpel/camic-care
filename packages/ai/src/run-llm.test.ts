@@ -12,6 +12,7 @@ vi.mock("@repo/billing", () => ({
 }));
 vi.mock("./models", () => ({
   getModel: () => "test-model",
+  getProviderOptions: () => undefined,
   MAX_OUTPUT_TOKENS: { chat: 1000 },
 }));
 vi.mock("ai", () => ({
