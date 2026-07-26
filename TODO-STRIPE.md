@@ -12,7 +12,32 @@ without doing the config leaves a fix inert.
 
 ## 1. Blocking — the code is in place but does nothing until these are done
 
-### 1.1 Subscribe the webhook endpoint to the new event types
+### 1.1 Enable Stripe Tax and set `STRIPE_AUTOMATIC_TAX=true`
+
+The one with legal exposure, so it goes first. Checkout passes `automatic_tax`,
+`tax_id_collection`, `billing_address_collection` and `customer_update` — but
+only when `STRIPE_AUTOMATIC_TAX=true`, because setting them before Stripe Tax
+is configured makes Checkout fail outright. So the code is complete and inert.
+
+Selling digital services to EU consumers, VAT is charged at the **customer's**
+local rate. While this is off, the $9 is booked with no tax line: the invoices
+aren't compliant records, and any VAT owed comes out of margin rather than
+being collected.
+
+- [ ] Decide with whoever handles the company's accounting: which
+      jurisdictions, and is OSS/MOSS registration in place?
+- [ ] Stripe → **Settings → Tax**: enable Stripe Tax, set the origin address
+      and the product tax category (digital services / SaaS).
+- [ ] Add tax registrations for every jurisdiction being sold into.
+- [ ] Set `STRIPE_AUTOMATIC_TAX=true` per Vercel environment — sandbox first.
+- [ ] Run a sandbox checkout from an EU address and confirm a VAT line appears
+      and the total is correct.
+- [ ] Decide what happens to **existing** subscriptions: turning this on
+      affects new checkouts. Existing subscriptions need
+      `automatic_tax` enabling on the subscription itself to be taxed on
+      renewal.
+
+### 1.2 Subscribe the webhook endpoint to the new event types
 
 The handler gained five event types. Handling an event in code does nothing
 until the Stripe **event destination** is also subscribed to it — and vice
@@ -46,7 +71,7 @@ invoice.payment_action_required       ← new
 with nothing to restore it on resume, and recovery from `past_due` still
 depends on an incidental `customer.subscription.updated` happening to arrive.
 
-### 1.2 Create the thin event destination for meter errors
+### 1.3 Create the thin event destination for meter errors
 
 `/api/stripe/meter-errors` exists and is tested, but receives nothing until a
 destination points at it. This is the **only** signal that Stripe is rejecting
@@ -63,7 +88,7 @@ are still marked reported, so the sweep won't catch it either.
 - [ ] Repeat for sandbox and live.
 - [ ] Verify with `stripe trigger v1.billing.meter.error_report_triggered`.
 
-### 1.3 Verify the live Stripe catalog actually matches the code
+### 1.4 Verify the live Stripe catalog actually matches the code
 
 `pnpm --filter @repo/billing setup:stripe` now *verifies* an existing price
 against the constants in `src/plans.ts` instead of assuming a matching lookup
@@ -118,7 +143,51 @@ makes sense if Stripe is actually retrying and emailing the customer.
 - [ ] Billing → Revenue recovery → Retries: confirm Smart Retries is on.
 - [ ] Confirm failed-payment customer emails are enabled.
 
-### 2.4 Check the state of existing usage rows before the first sweep runs
+### 2.4 Account-level Stripe settings
+
+None of this is code, and none of it was touched by the review — but it's all
+customer-facing, and it's the sort of thing that's noticed only after the first
+real customer hits it. Worth walking once, per mode.
+
+- [ ] **Payment methods** (Settings → Payment methods). Checkout only ever
+      offers what's enabled here. Cards are on by default; for a Swedish
+      business selling into the EU, consider Klarna, iDEAL, Bancontact and SEPA
+      Direct Debit. Note SEPA settles slowly, which interacts with how long a
+      subscription sits in `incomplete`.
+- [ ] **Statement descriptor** (Settings → Business). What shows on the
+      customer's card statement. An unrecognisable one is a leading cause of
+      chargebacks on subscriptions.
+- [ ] **Public business name, support email/phone, address.** These appear on
+      Checkout and on receipts.
+- [ ] **Customer emails** (Settings → Customer emails). §2.3 covers the
+      failed-payment ones; decide separately whether successful payments should
+      send a receipt or invoice. Right now nothing in our own code emails a
+      customer about billing at all — if Stripe doesn't, nobody does.
+- [ ] **Checkout branding** (Settings → Branding): logo, colours. Defaults look
+      like a test integration.
+- [ ] **Terms of service and privacy links on Checkout.** The app already has a
+      `/privacy` page; add both URLs so they appear at the point of payment.
+- [ ] Confirm **sandbox and live are configured identically** — everything in
+      this file has to be done twice, and drift between them means preview
+      testing stops predicting production.
+
+### 2.5 Decide what a chargeback should do
+
+Not handled anywhere: `charge.dispute.created` isn't in the webhook's event
+set, and nothing in the app reacts to a dispute. Today a customer can dispute a
+payment and keep full paid access until the subscription lapses on its own.
+
+This is a genuine gap I'd have flagged in the review had I been looking beyond
+the subscription lifecycle, but the right behaviour is a policy question, not a
+technical one — which is why it's here rather than already implemented.
+
+- [ ] Decide the policy: revoke access immediately on dispute, or leave access
+      and just alert someone?
+- [ ] If revoking, handle `charge.dispute.created` (and `charge.dispute.closed`
+      to restore access if the dispute is won).
+- [ ] At minimum, make disputes visible — they're currently silent.
+
+### 2.6 Check the state of existing usage rows before the first sweep runs
 
 The new sweep retires anything past Stripe's 35-day backdating window. If a
 backlog already exists, the first hourly run will retire the old part of it —
@@ -136,7 +205,7 @@ WHERE "reportedToStripeAt" IS NULL AND "unreportableAt" IS NULL;
 - [ ] If `will_retire` is non-zero, that usage was never billed and can't be.
       Worth knowing the value before it disappears into a log line.
 
-### 2.5 Backfill `Subscription.stripeCreatedAt` (optional)
+### 2.7 Backfill `Subscription.stripeCreatedAt` (optional)
 
 The stale-subject guard needs `stripeCreatedAt` to be set. Existing rows have
 `NULL`, which is deliberately treated as "unknown, allow the write" — so the
@@ -165,7 +234,7 @@ us warn at, say, 80%.
 
 Pricing is hard-coded USD (`stripe-setup.ts`) for what appears to be a Swedish
 business selling into the EU. Not wrong, but worth a deliberate decision rather
-than a default — and it interacts with the Stripe Tax work in §1 above.
+than a default — and it interacts with the Stripe Tax work in §1.1.
 
 - [ ] Decide: stay USD, switch to EUR/SEK, or use Stripe's `currency_options`
       for per-currency pricing.
