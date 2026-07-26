@@ -375,6 +375,12 @@ with if they click through, so accepting still costs zero extra tokens.
   Stripe. All tokens are reported; the $0 first tier implements the
   allowance, so invoices are self-explanatory and the allowance resets
   automatically each period.
+- **Cost is tracked per call, not just tokens.** Rows also record the
+  cached-input and reasoning token splits and the modeled cost of the call at
+  the rates of the model that ran it — so usage stays comparable when
+  different features run on different models. Your allowance and your bill
+  stay denominated in tokens (that's what the plan sells); the cost figures
+  are an internal margin view on `/admin/billing`.
 - **Overage is opt-in**: with the toggle off (default), AI features simply
   pause when the 2M allowance is exhausted (insights serve cached results,
   chat/report generation declines politely) — the metered line item stays $0.

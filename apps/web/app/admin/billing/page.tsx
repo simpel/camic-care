@@ -12,6 +12,7 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { StripeSyncButton } from "./stripe-sync-button";
+import { LlmCostPanel } from "./llm-cost-panel";
 
 export const metadata: Metadata = {
 	title: "Admin: Billing",
@@ -73,6 +74,7 @@ export default function AdminBillingPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16">
+				<LlmCostPanel />
 				<StripeSyncButton />
 			</div>
 		</div>

@@ -81,6 +81,22 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
   tokens $0. "No overage unless opted in" is enforced app-side via
   `canUseLlm` (`BillingAccount.overageOptIn`) — a non-opted-in user is
   short-circuited before any model call, so their metered line item stays $0.
+- **The billable unit is a raw token, and cost is tracked separately.** One
+  `LlmUsage.totalTokens` counts the same against the allowance whichever model
+  produced it, because that's what the plan sells (a token allowance, overage
+  per 1M tokens) and what every user-facing surface says. Real cost varies by
+  ~100x across the catalogue, so each row *also* stores `costMicroUsd` priced
+  at call time (@repo/ai's `MODEL_PRICES`); `/admin/billing` sums it per model.
+  Two consequences to respect when changing models or plan numbers:
+  - A model whose *blended* rate exceeds the overage rate (currently $5/1M)
+    means overage is sold below cost. Sonnet-class ($3/$15 per Mtok) lands
+    around $3.70/1M on a chat-shaped mix and is the practical ceiling; check
+    the admin panel after any tier change.
+  - Re-denominating the allowance in cost instead of tokens would change what
+    "2M tokens included" means, so it's a pricing decision, not a refactor:
+    it needs the Stripe meter's unit, the graduated price tiers
+    (`src/stripe-catalog.ts`), and the `/pricing` + `/you/billing` copy moved
+    together.
 - The Stripe client pins `apiVersion` explicitly (`src/stripe.ts`). It's typed
   as the SDK's own `LatestApiVersion` literal, so bumping the `stripe`
   dependency is a **type error** until the constant is updated — deliberately,

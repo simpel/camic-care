@@ -34,6 +34,15 @@ generation.
   Add a feature to an existing tier by default; add a *new* tier only when
   its work genuinely differs from both (the split is about what the model
   has to decide, not about price).
+- `src/model-pricing.ts` (`MODEL_PRICES`) is the per-model rate table —
+  input, cached input, output, in USD per 1M tokens. **Adding a model to a
+  tier or an `AI_MODEL_*` override means adding its rates here too**: an
+  unpriced model still records exact token counts, but `costMicroUsd` comes
+  out null (never zero) and `/admin/billing` flags the gap. Cost is computed
+  once, at write time, and frozen on the `LlmUsage` row — every reader sums
+  the stored number, so editing a rate never rewrites what history cost.
+  Rates are hand-entered list prices and drift; re-check the provider page
+  before making a margin call on them.
 - `getProviderOptions(feature)` carries per-provider request options for the
   resolved model, keyed by provider name (`{ openai: {...} }`) so a
   cross-provider override ignores them instead of erroring. Chat's GPT-5

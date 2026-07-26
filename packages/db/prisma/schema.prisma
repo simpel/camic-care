@@ -505,6 +505,18 @@ model LlmUsage {
   inputTokens        Int
   outputTokens       Int
   totalTokens        Int
+  /// Subset of `inputTokens` the provider served from its prompt cache, billed
+  /// at a fraction of the input rate. Zero when the provider reports none.
+  cachedInputTokens  Int       @default(0)
+  /// Reasoning tokens, already counted inside `outputTokens` (providers bill
+  /// them as output). Stored separately so a model burning its output budget
+  /// on reasoning is diagnosable rather than just expensive.
+  reasoningTokens    Int       @default(0)
+  /// Modeled cost of this call in micro-USD, from the per-model rates in
+  /// @repo/ai's MODEL_PRICES, frozen at write time — so re-pricing a model
+  /// later never rewrites what history cost. Null when the model wasn't in
+  /// the pricing table (unknown, deliberately not zero).
+  costMicroUsd       Int?
   reportedToStripeAt DateTime?
   /// Set when a row can never be reported to Stripe (e.g. it aged past the
   /// meter's 35-day backdating window). Terminal: the sweep skips these
