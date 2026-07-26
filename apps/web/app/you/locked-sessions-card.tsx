@@ -56,30 +56,40 @@ export async function LockedSessionsCard({ userId }: { userId: string }) {
 		: GENERIC_PITCH;
 
 	return (
-		<Card className="relative overflow-hidden">
+		<Card>
 			<CardHeader>
 				<CardDescription>Sessions</CardDescription>
 				<CardTitle className="text-xl">Recent sessions</CardTitle>
 			</CardHeader>
-			<CardContent>
-				<div aria-hidden className="pointer-events-none select-none opacity-60 blur-[3px]">
-					<div className="flex flex-col gap-4">
-						{[0, 1, 2].map((i) => (
-							<div key={i} className="flex items-baseline justify-between gap-4">
-								<div className="h-3 w-1/2 bg-muted" />
-								<div className="h-3 w-12 bg-muted" />
-							</div>
-						))}
-					</div>
+			{/* Layering, deliberately this way round: the blurred skeleton is the
+			    absolutely-positioned layer and the real pitch sits in normal
+			    flow, so the card is always exactly as tall as the pitch needs.
+			    Doing it the other way (skeleton in flow, pitch absolute) clipped
+			    the lock icon off the top and the button off the bottom whenever
+			    the pitch was taller than the fake rows behind it. The header
+			    also stays outside this box, so it can't sit behind the scrim
+			    and collide with the centered text. */}
+			<CardContent className="relative overflow-hidden">
+				<div
+					aria-hidden
+					className="pointer-events-none absolute inset-0 flex select-none flex-col gap-4 p-6 opacity-60 blur-[3px]"
+				>
+					{[0, 1, 2, 3].map((i) => (
+						<div key={i} className="flex items-baseline justify-between gap-4">
+							<div className="h-3 w-1/2 bg-muted" />
+							<div className="h-3 w-12 bg-muted" />
+						</div>
+					))}
+				</div>
+				<div className="pointer-events-none absolute inset-0 bg-background/85" aria-hidden />
+				<div className="relative flex flex-col items-center gap-3 py-2 text-center">
+					<Lock className="size-6 text-muted-foreground" aria-hidden />
+					<p className="max-w-xs text-sm text-balance">{pitch}</p>
+					<Button size="sm" render={<Link href="/pricing" />} nativeButton={false}>
+						Upgrade to {PAID_PLAN_NAME} — ${PAID_PLAN_PRICE_USD}/mo
+					</Button>
 				</div>
 			</CardContent>
-			<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/85 p-6 text-center">
-				<Lock className="size-6 text-muted-foreground" aria-hidden />
-				<p className="max-w-xs text-sm text-balance">{pitch}</p>
-				<Button size="sm" render={<Link href="/pricing" />} nativeButton={false}>
-					Upgrade to {PAID_PLAN_NAME} — ${PAID_PLAN_PRICE_USD}/mo
-				</Button>
-			</div>
 		</Card>
 	);
 }

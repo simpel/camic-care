@@ -1,4 +1,5 @@
 import { listRecentCheckins } from "@repo/db/queries";
+import { MAX_MOOD_RATING } from "@repo/db/constants";
 import { CheckinsChart } from "./checkins-chart";
 
 /** Right column of the /you dashboard grid: the mood check-in graph. Shown
@@ -8,6 +9,7 @@ import { CheckinsChart } from "./checkins-chart";
  * the paid-only RecentSessions/LockedSessionsCard slot. */
 export async function CheckinsSection({ userId }: { userId: string }) {
 	const checkins = await listRecentCheckins(userId);
+	const latest = checkins[0];
 
 	return (
 		<section className="flex flex-col gap-4">
@@ -15,6 +17,15 @@ export async function CheckinsSection({ userId }: { userId: string }) {
 			{checkins.length === 0 ? (
 				<p className="text-muted-foreground text-balance">
 					No check-ins yet — use the check-in above to log how you&rsquo;re doing.
+				</p>
+			) : checkins.length === 1 && latest ? (
+				// A line chart of one point is a single dot floating in empty
+				// space — which is exactly what a brand-new user sees right
+				// after their first check-in. Say something instead, and start
+				// plotting once there's an actual trend to draw.
+				<p className="text-muted-foreground text-balance">
+					First check-in logged — {latest.rating}/{MAX_MOOD_RATING}. Check in again and a trend
+					line will start to appear here.
 				</p>
 			) : (
 				<CheckinsChart
