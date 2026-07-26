@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
 import { HeaderNav } from "../../header-nav";
+import { ReseedButton } from "./reseed-button";
 
 export const metadata: Metadata = {
   title: "Admin: Techniques",
@@ -74,6 +75,7 @@ export default async function AdminTechniquesPage() {
           <PageHeader.Main>
             <PageHeader.Eyebrow>Admin</PageHeader.Eyebrow>
             <PageHeader.Title>Techniques</PageHeader.Title>
+            <ReseedButton />
           </PageHeader.Main>
         </PageHeader.Body>
       </PageHeader>

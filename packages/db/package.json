@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./queries": "./src/queries/index.ts",
-    "./constants": "./src/constants.ts"
+    "./constants": "./src/constants.ts",
+    "./seed/techniques": "./prisma/seed/techniques.ts"
   },
   "scripts": {
     "build": "prisma generate && prisma migrate deploy",
