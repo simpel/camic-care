@@ -9,6 +9,7 @@ import {
 	Sheet,
 	SheetClose,
 	SheetContent,
+	SheetFooter,
 	SheetHeader,
 	SheetTitle,
 	SheetTrigger,
@@ -119,7 +120,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 
 	return (
 		<>
-			{account ? (
+			{account &&
 				INLINE_LINKS.map(({ href, label }) => (
 					<PageHeader.BreadcrumbAction key={href} className="hidden sm:inline-flex">
 						<Button
@@ -131,14 +132,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 							{label}
 						</Button>
 					</PageHeader.BreadcrumbAction>
-				))
-			) : (
-				<PageHeader.BreadcrumbAction>
-					<Button variant="outline" render={<Link href="/sign-in" />} nativeButton={false}>
-						Sign up
-					</Button>
-				</PageHeader.BreadcrumbAction>
-			)}
+				))}
 
 			<Sheet>
 				<div className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-50">
@@ -232,7 +226,21 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 						</>
 					) : (
 						<>
-							<div className="flex flex-col gap-2 p-4">
+							<SheetHeader>
+								<SheetTitle>
+									<SheetClose render={<Link href="/" />}>
+										<WordMark>Therapy</WordMark>
+									</SheetClose>
+								</SheetTitle>
+							</SheetHeader>
+
+							<nav className="flex min-h-0 flex-1 flex-col gap-1 p-2">
+								{PUBLIC_LINKS.map((l) => (
+									<SheetLink key={l.href} {...l} pathname={pathname} />
+								))}
+							</nav>
+
+							<SheetFooter>
 								<SheetClose
 									render={
 										<Button render={<Link href="/sign-in" />} nativeButton={false} className="w-full" />
@@ -252,12 +260,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 								>
 									Log in
 								</SheetClose>
-							</div>
-							<nav className="flex flex-col gap-1 p-2">
-								{PUBLIC_LINKS.map((l) => (
-									<SheetLink key={l.href} {...l} pathname={pathname} />
-								))}
-							</nav>
+							</SheetFooter>
 						</>
 					)}
 				</SheetContent>
