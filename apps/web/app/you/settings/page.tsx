@@ -24,9 +24,9 @@ import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { McpUrlCopy } from "../../mcp-url-copy";
 import { CadencePicker } from "./cadence-picker";
 import type { ReportCadence } from "./cadence";
-import { ReminderPicker } from "./reminder-picker";
-import { DEFAULT_CHECKIN_REMINDER_SETTING, type CheckinReminderSetting, type ReminderCadence } from "./reminder";
-import { WeeklyCheckinToggle } from "./weekly-checkin-toggle";
+import { CheckinEmailPicker } from "./checkin-email-picker";
+import { DEFAULT_CHECKIN_EMAIL_SETTING, type CheckinEmailSetting } from "./checkin-email";
+import { SessionInviteToggle } from "./session-invite-toggle";
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -42,11 +42,11 @@ export default async function SettingsPage() {
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const profileId = await resolveProfileId(user.id);
-	const [entitlements, reportPreference, checkinReminderPreference, weeklyCheckinPreference] = await Promise.all([
+	const [entitlements, reportPreference, checkinEmailPreference, sessionInvitePreference] = await Promise.all([
 		getEntitlements(user.id),
 		prisma.reportPreference.findUnique({ where: { profileId } }),
-		prisma.checkinReminderPreference.findUnique({ where: { profileId } }),
-		prisma.weeklyCheckinPreference.findUnique({ where: { profileId } }),
+		prisma.checkinEmailPreference.findUnique({ where: { profileId } }),
+		prisma.sessionInvitePreference.findUnique({ where: { profileId } }),
 	]);
 
 	// ReportPreference defaults to "weekly" when no row exists yet — matches
@@ -56,18 +56,15 @@ export default async function SettingsPage() {
 			? reportPreference.cadence
 			: "weekly";
 
-	// CheckinReminderPreference defaults to off/weekly when no row exists —
+	// CheckinEmailPreference defaults to off/weekly when no row exists —
 	// matches the schema defaults. The picker only offers daily/weekly, so a
 	// stored "off" cadence (unreachable via the picker) falls back to weekly.
-	const reminderSetting: CheckinReminderSetting = checkinReminderPreference
+	const checkinEmailSetting: CheckinEmailSetting = checkinEmailPreference
 		? {
-				enabled: checkinReminderPreference.enabled,
-				cadence:
-					checkinReminderPreference.cadence === "daily"
-						? "daily"
-						: ("weekly" as ReminderCadence),
+				enabled: checkinEmailPreference.enabled,
+				cadence: checkinEmailPreference.cadence === "daily" ? "daily" : "weekly",
 			}
-		: DEFAULT_CHECKIN_REMINDER_SETTING;
+		: DEFAULT_CHECKIN_EMAIL_SETTING;
 
 	return (
 		<div className="flex flex-col">
@@ -144,42 +141,13 @@ export default async function SettingsPage() {
 				</section>
 
 				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Check-in reminders</h2>
+					<h2 className="text-2xl font-semibold">Check-in emails</h2>
 					{!entitlements.paid && (
 						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
 							<p className="text-balance">
-								Check-in reminders are part of {PAID_PLAN_NAME} &mdash; a gentle,
-								low-pressure nudge to note how you&rsquo;re doing when some time has
-								passed. You can set your preference now; it&rsquo;ll take effect once
-								you&rsquo;re subscribed.
-							</p>
-							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-								See plans
-							</Button>
-						</div>
-					)}
-					<Card>
-						<CardHeader>
-							<CardDescription>Gentle nudges</CardDescription>
-							<CardTitle className="text-lg font-medium">
-								A quiet reminder to check in
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<ReminderPicker initialSetting={reminderSetting} />
-						</CardContent>
-					</Card>
-				</section>
-
-				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Weekly check-in</h2>
-					{!entitlements.paid && (
-						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
-							<p className="text-balance">
-								The weekly check-in email is part of {PAID_PLAN_NAME} &mdash; pick a 1-10
-								mood score right from your inbox and land in a chat already primed with a
-								reaction to it. You can opt in now; it&rsquo;ll take effect once
-								you&rsquo;re subscribed.
+								Check-in emails are part of {PAID_PLAN_NAME} &mdash; log your mood in one
+								click, right from your inbox, daily or weekly. You can set your
+								preference now; it&rsquo;ll take effect once you&rsquo;re subscribed.
 							</p>
 							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
 								See plans
@@ -192,7 +160,35 @@ export default async function SettingsPage() {
 							<CardTitle className="text-lg font-medium">A quick mood check-in by email</CardTitle>
 						</CardHeader>
 						<CardContent>
-							<WeeklyCheckinToggle initialEnabled={weeklyCheckinPreference?.enabled ?? false} />
+							<CheckinEmailPicker initialSetting={checkinEmailSetting} />
+						</CardContent>
+					</Card>
+				</section>
+
+				<section className="flex flex-col gap-4">
+					<h2 className="text-2xl font-semibold">Session invites</h2>
+					<p className="text-sm text-muted-foreground text-balance">
+						Occasionally, a real pattern in your check-ins &mdash; not a schedule &mdash; may
+						earn an email inviting you to start a session. Off by default.
+					</p>
+					{!entitlements.paid && (
+						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
+							<p className="text-balance">
+								Session invites are part of {PAID_PLAN_NAME} &mdash; you can set your
+								preference now; it&rsquo;ll take effect once you&rsquo;re subscribed.
+							</p>
+							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
+								See plans
+							</Button>
+						</div>
+					)}
+					<Card>
+						<CardHeader>
+							<CardDescription>Session-invite email</CardDescription>
+							<CardTitle className="text-lg font-medium">Let a real pattern ask, not a schedule</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<SessionInviteToggle initialEnabled={sessionInvitePreference?.enabled ?? false} />
 						</CardContent>
 					</Card>
 				</section>

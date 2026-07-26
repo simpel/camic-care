@@ -33,6 +33,12 @@
  *   (buildChatTools) in an open-ended streaming conversation — OpenAI's
  *   small models have the most proven tool-calling track record of the
  *   cheap tier, worth the small premium over Nova Micro here.
+ * - session_invite: amazon/nova-micro. One call turning an already-detected
+ *   pattern (computed in pure code, not by the LLM — see
+ *   apps/web/app/api/cron/session-invites/detect.ts) plus a handful of
+ *   numbers into an email subject/body and a session opening line — short,
+ *   templated, numbers-only grounding, the same shape report/insight
+ *   generation already uses Nova Micro for.
  */
 export type Feature =
   | "chat"
@@ -41,7 +47,8 @@ export type Feature =
   | "insight_patterns"
   | "report"
   | "summary"
-  | "checkin_reaction";
+  | "session_invite"
+  | "checkin_tags";
 
 export const DEFAULT_MODELS: Record<Feature, string> = {
   chat: "openai/gpt-5-nano",
@@ -53,11 +60,11 @@ export const DEFAULT_MODELS: Record<Feature, string> = {
   // recap — bounded, templated extraction, the same shape reports/insights
   // use Nova Micro for, at the catalog's lowest cost.
   summary: "amazon/nova-micro",
-  // A single short warm reflection grounded in a handful of numbers (the
-  // just-submitted score + a mood-trend summary) — the same bounded,
-  // templated-prose shape as `report`, not the open-ended tool-calling
-  // `chat` does, so it doesn't need chat's pricier model.
-  checkin_reaction: "amazon/nova-micro",
+  session_invite: "amazon/nova-micro",
+  // Naming a handful of recurring things from a redacted corpus — bounded
+  // extraction, the same shape as the insight features, at the catalog's
+  // lowest cost. Runs at most once a month per user.
+  checkin_tags: "amazon/nova-micro",
 };
 
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
@@ -67,7 +74,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   insight_patterns: 4096,
   report: 4096,
   summary: 512,
-  checkin_reaction: 512,
+  session_invite: 512,
+  checkin_tags: 256,
 };
 
 function envVarFor(feature: Feature): string {

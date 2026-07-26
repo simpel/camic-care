@@ -1,16 +1,17 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { resolveProfileId } from "@repo/db/queries";
 
 /**
  * Shared crypto + presentation for the one-click unsubscribe links carried
  * by this app's outbound emails — progress reports
- * (apps/web/app/api/reports/unsubscribe/route.ts), check-in reminders
- * (apps/web/app/api/checkin-reminders/unsubscribe/route.ts), and weekly
- * check-in prompts (apps/web/app/api/checkin-prompts/unsubscribe/route.ts).
- * The HMAC keys only on `userId` (not on which email type), so the token
- * core is genuinely shared: the same signed value authorizes any of the
- * three unsubscribe endpoints, and only the URL path — and the preference
- * each route flips — differs. Kept as one module rather than duplicating
- * the HMAC logic per route so the token format can never drift.
+ * (apps/web/app/api/reports/unsubscribe/route.ts) and check-in prompts
+ * (apps/web/app/api/checkin-prompts/unsubscribe/route.ts). The HMAC keys
+ * only on `userId` (not on which email type), so the token core is
+ * genuinely shared: the same signed value authorizes either unsubscribe
+ * endpoint, and only the URL path — and the preference each route flips —
+ * differs. Kept as one module rather than duplicating the HMAC logic per
+ * route so the token format can never drift.
  *
  * Deliberately fails closed: every function here returns `null`/`false`
  * when REPORT_UNSUBSCRIBE_SECRET isn't set, rather than falling back to an
@@ -31,7 +32,7 @@ function getSecret(): string | null {
 
 /** Hex HMAC-SHA256 of `userId` under REPORT_UNSUBSCRIBE_SECRET, or `null`
  * if the secret isn't configured. */
-export function unsubscribeToken(userId: string): string | null {
+function unsubscribeToken(userId: string): string | null {
   const secret = getSecret();
   if (!secret) return null;
   return createHmac("sha256", secret).update(userId).digest("hex");
@@ -53,22 +54,22 @@ export function reportUnsubscribeUrl(userId: string): string | null {
   return buildUnsubscribeUrl(userId, "/api/reports/unsubscribe");
 }
 
-/** Absolute one-click unsubscribe URL for check-in reminder emails, or
- * `null` if the secret isn't configured. */
-export function checkinReminderUnsubscribeUrl(userId: string): string | null {
-  return buildUnsubscribeUrl(userId, "/api/checkin-reminders/unsubscribe");
-}
-
 /** Absolute one-click unsubscribe URL for weekly check-in prompt emails, or
  * `null` if the secret isn't configured. */
 export function checkinPromptUnsubscribeUrl(userId: string): string | null {
   return buildUnsubscribeUrl(userId, "/api/checkin-prompts/unsubscribe");
 }
 
+/** Absolute one-click unsubscribe URL for session-invite emails, or `null`
+ * if the secret isn't configured. */
+export function sessionInviteUnsubscribeUrl(userId: string): string | null {
+  return buildUnsubscribeUrl(userId, "/api/session-invites/unsubscribe");
+}
+
 /** Constant-time verification of a `(userId, token)` pair against the
  * current secret. Returns `false` (never throws) on a missing secret,
  * malformed token, or mismatch. */
-export function verifyUnsubscribeToken(userId: string, token: string): boolean {
+function verifyUnsubscribeToken(userId: string, token: string): boolean {
   const expected = unsubscribeToken(userId);
   if (!expected) return false;
 
@@ -85,7 +86,7 @@ const FONT_STACK = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica
  * both unsubscribe routes so their look (and the Therapy wordmark/palette)
  * stays identical. Pure string — each route wraps it in its own
  * NextResponse with the right status. */
-export function unsubscribeConfirmationPage(opts: {
+function unsubscribeConfirmationPage(opts: {
   title: string;
   message: string;
   linkHref: string;
@@ -107,4 +108,95 @@ export function unsubscribeConfirmationPage(opts: {
 </div>
 </body>
 </html>`;
+}
+
+function htmlResponse(body: string, status: number): NextResponse {
+  return new NextResponse(body, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+/** The four pieces of copy `handleUnsubscribeRequest` needs to render the
+ * three possible outcomes (bad/expired link, an update failure, success) —
+ * each of the three unsubscribe routes supplies its own wording, since
+ * what got turned off (and where to turn it back on) differs per route,
+ * even though the control flow around it doesn't. */
+type UnsubscribeCopy = {
+  invalidTitle: string;
+  invalidMessage: string;
+  errorTitle: string;
+  errorMessage: string;
+  successTitle: string;
+  successMessage: string;
+};
+
+/**
+ * Shared GET-handler body for every one-click unsubscribe route
+ * (progress reports, check-in prompts, session invites): parse and verify
+ * the `(u, t)` query params, resolve `userId` to a `profileId`, apply the
+ * caller's preference update, and render the shared confirmation page.
+ * The three routes differ only in `copy` (their wording) and `apply`
+ * (which preference flips) — never in this control flow — so this is the
+ * one place that logic lives, rather than three copies of it that could
+ * drift (e.g. one route quietly losing the fail-closed check the other
+ * two keep). Deliberately keeps the three routes as three distinct URL
+ * paths (unsubscribe links live in already-delivered inboxes) — this only
+ * dedupes the implementation behind them.
+ */
+export async function handleUnsubscribeRequest(
+  request: Request,
+  opts: {
+    settingsUrl: string;
+    copy: UnsubscribeCopy;
+    apply: (profileId: string) => Promise<void>;
+    /** Route name for the console.error prefix on an apply failure, e.g.
+     * "reports/unsubscribe". */
+    logLabel: string;
+  },
+): Promise<NextResponse> {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("u");
+  const token = url.searchParams.get("t");
+
+  // Fails closed: verifyUnsubscribeToken itself returns false (never throws)
+  // when REPORT_UNSUBSCRIBE_SECRET is unset, a param is missing, or the
+  // token doesn't match — all three land here as the same 400.
+  if (!userId || !token || !verifyUnsubscribeToken(userId, token)) {
+    return htmlResponse(
+      unsubscribeConfirmationPage({
+        title: opts.copy.invalidTitle,
+        message: opts.copy.invalidMessage,
+        linkHref: opts.settingsUrl,
+        linkLabel: "Go to Settings",
+      }),
+      400,
+    );
+  }
+
+  try {
+    const profileId = await resolveProfileId(userId);
+    await opts.apply(profileId);
+  } catch (err) {
+    console.error(`[${opts.logLabel}] failed to update preference for ${userId}`, err);
+    return htmlResponse(
+      unsubscribeConfirmationPage({
+        title: opts.copy.errorTitle,
+        message: opts.copy.errorMessage,
+        linkHref: opts.settingsUrl,
+        linkLabel: "Go to Settings",
+      }),
+      400,
+    );
+  }
+
+  return htmlResponse(
+    unsubscribeConfirmationPage({
+      title: opts.copy.successTitle,
+      message: opts.copy.successMessage,
+      linkHref: opts.settingsUrl,
+      linkLabel: "Go to Settings",
+    }),
+    200,
+  );
 }

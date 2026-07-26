@@ -1,4 +1,3 @@
-import { CHECKIN_TAGS } from "@repo/db/queries";
 import { z } from "zod";
 
 /**
@@ -122,7 +121,7 @@ export const GoalSchema = z.object({
 export type Goal = z.infer<typeof GoalSchema>;
 
 export const TagCorrelationSchema = z.object({
-  tag: z.enum(CHECKIN_TAGS),
+  tag: z.string().min(1),
   avgRating: z.number(),
   checkinCount: z.number().int().min(0).catch(0),
 });

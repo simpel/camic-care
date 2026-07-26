@@ -62,10 +62,26 @@ function CheckinDot(props: DotProps & { payload?: CheckinPoint }) {
 /** Line chart of a user's most recent mood check-ins, oldest to newest.
  * Fixed to the real rating scale (not auto-scaled to the data's min/max) so
  * a flat run of high or low ratings doesn't visually read as volatile. */
-export function CheckinsChart({ data }: { data: CheckinPoint[] }) {
+export function CheckinsChart({
+	data,
+	flushRight = false,
+}: {
+	data: CheckinPoint[];
+	/** Run the line all the way to the right edge with no inset, for when the
+	 * chart sits flush against a container border. The dot radius is dropped
+	 * to 0 on that side's last point via `margin.right = 0`, so the line
+	 * terminates exactly on the border rather than stopping short of it. */
+	flushRight?: boolean;
+}) {
 	return (
-		<ChartContainer config={chartConfig} className="aspect-auto h-56 w-full border-none">
-			<LineChart data={data} margin={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+		<ChartContainer
+			config={chartConfig}
+			className={flushRight ? "aspect-auto h-24 w-full border-none" : "aspect-auto h-56 w-full border-none"}
+		>
+			<LineChart
+				data={data}
+				margin={flushRight ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 8, bottom: 8, left: 8, right: 8 }}
+			>
 				<YAxis domain={[MIN_MOOD_RATING, MAX_MOOD_RATING]} hide />
 				<Line
 					dataKey="rating"

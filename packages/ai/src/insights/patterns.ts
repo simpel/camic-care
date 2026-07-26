@@ -1,4 +1,4 @@
-import { prisma, type CheckinTag } from "@repo/db";
+import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
@@ -71,10 +71,10 @@ function computeTimeOfDayPatterns(checkins: { rating: number; createdAt: Date }[
     .filter((entry) => entry.checkinCount > 0);
 }
 
-function computeTagCorrelations(
-  checkins: { rating: number; tags: CheckinTag[] }[],
+export function computeTagCorrelations(
+  checkins: { rating: number; tags: string[] }[],
 ): TagCorrelation[] {
-  const byTag = new Map<CheckinTag, number[]>();
+  const byTag = new Map<string, number[]>();
   for (const checkin of checkins) {
     for (const tag of checkin.tags) {
       const ratings = byTag.get(tag) ?? [];
@@ -95,7 +95,7 @@ function computeTagCorrelations(
  * as a banner; `message` is phrased supportively either way, never
  * clinically ("consider reaching out for support", not a diagnosis).
  */
-function computeEarlyWarning(checkins: { rating: number; createdAt: Date }[]): EarlyWarning | null {
+export function computeEarlyWarning(checkins: { rating: number; createdAt: Date }[]): EarlyWarning | null {
   const now = Date.now();
   const recentSince = now - EARLY_WARNING_WINDOW_MS;
   const priorSince = now - 2 * EARLY_WARNING_WINDOW_MS;

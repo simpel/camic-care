@@ -1,18 +1,18 @@
 "use server";
 
 import { headers } from "next/headers";
-import { completeOnboarding, type ReportCadenceChoice } from "@repo/db/queries";
+import { completeOnboarding, type ReportCadenceChoice, type CheckinCadenceChoice } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
 const REPORT_CADENCES: ReportCadenceChoice[] = ["weekly", "monthly", "off"];
+const CHECKIN_CADENCE_CHOICES: CheckinCadenceChoice[] = ["off", "daily", "weekly"];
 
 export type OnboardingActionState = { error: string } | null;
 
 export type CompleteOnboardingArgs = {
   name: string;
   reportCadence: ReportCadenceChoice;
-  checkinReminders: boolean;
-  weeklyCheckin: boolean;
+  checkinCadence: CheckinCadenceChoice;
 };
 
 /**
@@ -38,11 +38,14 @@ export async function submitOnboarding(
     return { error: "Pick a valid report frequency." };
   }
 
+  if (!CHECKIN_CADENCE_CHOICES.includes(args.checkinCadence)) {
+    return { error: "Pick a valid check-in email frequency." };
+  }
+
   await completeOnboarding(session.user.id, {
     name,
     reportCadence: args.reportCadence,
-    checkinReminders: Boolean(args.checkinReminders),
-    weeklyCheckin: Boolean(args.weeklyCheckin),
+    checkinCadence: args.checkinCadence,
   });
 
   return null;

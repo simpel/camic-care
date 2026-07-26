@@ -2,10 +2,14 @@ import { Heading, Row, Column, Section, Text } from "@react-email/components";
 import * as React from "react";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
-export type WeeklyCheckinEmailProps = {
+export type CheckinEmailProps = {
+  /** Human-readable label for the current check-in period, e.g. "today" or
+   * "this week" — matched to the user's cadence by the cron route. */
+  periodLabel: string;
   /** One absolute, single-use URL per score 1-10 — clicking it logs the
-   * recipient in, records that score, and opens a chat thread already
-   * primed with the assistant's reaction. Built by the cron route
+   * recipient in, records that score, and lands on a confirm page
+   * (/you/checkin/{promptId}) where a session can be offered but is never
+   * entered automatically. Built by the cron route
    * (apps/web/app/api/cron/checkin-prompts/route.tsx) from a Better Auth
    * magic-link token plus a signed callback (apps/web/lib/checkin-prompt.ts). */
   scoreUrls: Record<number, string>;
@@ -32,28 +36,30 @@ const scoreButtonStyle: React.CSSProperties = {
 };
 
 /**
- * The weekly check-in email — the interactive lead-in to a conversation:
- * pick how you're feeling right now (1-10) and land straight in a chat
- * already primed with a reaction grounded in your own recent history. Sent
- * by the check-in prompts cron (apps/web/app/api/cron/checkin-prompts/
- * route.tsx) to opted-in paid users who haven't checked in yet this week.
+ * The check-in email: pick how you're feeling right now (1-10) and log it
+ * in one click, no LLM call and no chat thread involved (see
+ * docs/decisions/checkin-vs-session.md — a check-in must never silently
+ * become a session). Sent by the check-in prompts cron
+ * (apps/web/app/api/cron/checkin-prompts/route.tsx) to opted-in paid users
+ * who haven't checked in yet in their current period — daily or weekly,
+ * per their cadence.
  */
-export function WeeklyCheckinEmail({ scoreUrls, settingsUrl, unsubscribeUrl }: WeeklyCheckinEmailProps) {
+export function CheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeUrl }: CheckinEmailProps) {
   return (
     <EmailLayout
-      previewText="How are you feeling this week? Pick a number to start."
+      previewText={`How are you feeling ${periodLabel}? Pick a number to start.`}
       settingsUrl={settingsUrl}
       unsubscribeUrl={unsubscribeUrl}
       settingsLabel="Check-in email settings"
       disclaimer={
         <>
-          This is a weekly check-in you opted into. It isn&rsquo;t a diagnosis, clinical
+          This is a check-in email you opted into. It isn&rsquo;t a diagnosis, clinical
           advice, or a substitute for care from a qualified professional.
         </>
       }
     >
       <Heading as="h1" style={{ fontSize: 22, color: EMAIL_COLORS.foreground, margin: "0 0 12px" }}>
-        How are you feeling this week?
+        How are you feeling {periodLabel}?
       </Heading>
 
       <Text
@@ -64,8 +70,8 @@ export function WeeklyCheckinEmail({ scoreUrls, settingsUrl, unsubscribeUrl }: W
           margin: "0 0 24px",
         }}
       >
-        Pick a number from 1 (very low) to 10 (very good) &mdash; it takes one click, and
-        opens straight into a conversation about it.
+        Pick a number from 1 (very low) to 10 (very good) &mdash; it takes one click, no
+        conversation required.
       </Text>
 
       <Section style={{ margin: "0 0 8px" }}>
@@ -105,4 +111,4 @@ export function WeeklyCheckinEmail({ scoreUrls, settingsUrl, unsubscribeUrl }: W
   );
 }
 
-export default WeeklyCheckinEmail;
+export default CheckinEmail;

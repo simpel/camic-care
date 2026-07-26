@@ -1,29 +1,23 @@
-import { prisma, type CheckinTag } from "../index";
+import { prisma } from "../index";
 import { resolveProfileId } from "./profile";
-
-export type { CheckinTag };
 
 // Re-exported from ../constants (not redefined here) so the client-side
 // chart component can import the same values without pulling in this
 // module's top-level `prisma` import.
 export { MIN_MOOD_RATING, MAX_MOOD_RATING } from "../constants";
 
-/** Shared source of truth for the optional check-in tag options, so the
- * chat tool's zod enum and the MCP tool's zod enum can't drift apart —
- * both derive their z.enum(...) list from this array. */
-export const CHECKIN_TAGS = ["sleep", "social", "work_stress", "physical_symptoms"] as const;
 
 export type SaveMoodCheckinInput = {
   rating: number;
   note?: string;
-  tags?: CheckinTag[];
+  tags?: string[];
 };
 
 export type SavedMoodCheckin = {
   id: string;
   rating: number;
   note: string | null;
-  tags: CheckinTag[];
+  tags: string[];
   createdAt: Date;
 };
 
@@ -55,6 +49,30 @@ export async function listRecentCheckins(
     where: { profileId },
     orderBy: { createdAt: "desc" },
     take: limit,
+    select: { id: true, rating: true, note: true, tags: true, createdAt: true },
+  });
+}
+
+/**
+ * The user's most recent check-in from *today* (UTC), or `null` if they
+ * haven't logged one yet. Lets the `/you` check-in widget render
+ * server-derived truth instead of holding "have I checked in?" purely in
+ * client state — so a reload, a second tab, or a check-in logged from Claude
+ * all show the same thing, and the widget's optimistic state has a real
+ * value to settle back to.
+ *
+ * "Today" is the UTC calendar day, matching the convention
+ * `getCheckinStreak` counts runs in and the crons compute their periods in.
+ */
+export async function getTodaysCheckin(userId: string): Promise<SavedMoodCheckin | null> {
+  const profileId = await resolveProfileId(userId);
+  const now = new Date();
+  const startOfToday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  return prisma.moodCheckin.findFirst({
+    where: { profileId, createdAt: { gte: startOfToday } },
+    orderBy: { createdAt: "desc" },
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }

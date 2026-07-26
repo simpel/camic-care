@@ -10,31 +10,44 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | | **Free** | **Deep Analytics — $9/month** |
 |---|---|---|
 | Techniques library (`techniques_search`/`get`, via Claude or the web) | ✔ | ✔ |
-| Save conversations & mood check-ins (`save_conversation_summary`, `checkins_save`) | ✔ recorded silently | ✔ |
+| Mood check-ins — log, streak & own history (`/you` widget, `checkins_save`) | ✔ | ✔ |
+| Personalized check-in tags (generated from your own history) | — | ✔ |
+| Mood trend over 90 days | — | ✔ |
+| Save conversations (`save_conversation_summary`) | ✔ recorded silently | ✔ |
 | Memory recall (`recall_conversation_summaries`) | — upgrade note | ✔ |
 | Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
 | Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
 | Goal tracking (`goals_save`/`goals_list`) | ✔ recorded silently | ✔ |
-| Dashboard home, chat & session history (`/you`, mood, technique usage) | Locked (upgrade prompt) | ✔ |
+| Dashboard home (`/you`) — check-in widget, streak, own mood chart | ✔ | ✔ |
+| Session history & technique usage on `/you` | Locked (upgrade prompt) | ✔ |
 | AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
 | In-app AI chat | — | ✔ |
 | Emailed progress reports | — | ✔ weekly or monthly |
-| Check-in reminders (email nudges) | — | ✔ daily or weekly (opt-in) |
+| Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
+| Session invites (pattern-triggered) | — | ✔ opt-in |
 | Included LLM tokens | — | 2,000,000 / month |
 | Overage | — | Opt-in, $5 per additional 1M tokens |
 
-The dividing line: the **Free plan is one-shot help** — the user only gets
-technique lookups (via Claude or the web). Everything that accumulates —
-memory recall, mood/session viewing, analysis, insights, chat, reports — is
-Deep Analytics, and a free user hits an upgrade trigger when they try to
-*access* it. Since chat is the main reason to log in, a free/anonymous user
-still lands on `/you` after signing in — they just get a personalized
-teaser (using their own real, already-recorded activity counts) with chat
-locked, rather than the live chat interface. **But the write tools are
-never gated**: a free user's `save_conversation_summary` and
-`checkins_save` calls still record silently in the background, so their
-history is complete the moment they upgrade — they just can't see or
-benefit from it before then.
+The dividing line is **instrumentation vs. interpretation**. Check-ins are
+the free habit loop: anyone can log a 1–10 score on `/you`, and see their own
+streak and mood chart back. They're cheap to record, they cost no tokens, and
+they're the raw signal everything else is derived from. What's paid is what
+the app *does* with that signal — insights, session history and analysis,
+memory recall, chat, reports — plus technique lookups, which stay free for
+everyone.
+
+A free user therefore lands on a `/you` with real content on it: the check-in
+widget, their streak, their own chart. The locked pieces (session history,
+chat, insights) show an upgrade pitch built from their own activity counts.
+**And the remaining write tools are still never gated**: a free user's
+`save_conversation_summary` and `goals_save` calls record silently in the
+background, so their history is complete the moment they upgrade — they just
+can't read it back before then.
+
+Why this split: a user who has checked in daily for a month and is then shown
+"there's a pattern here, and this is what it takes to look at it" is a far
+stronger upgrade moment than an empty locked dashboard. See
+`docs/decisions/checkin-vs-session.md`.
 
 **Single source of truth:** which tier each capability sits in is
 `FEATURE_TIER` in `packages/billing/src/features.ts`. Flip a value there and
@@ -57,11 +70,13 @@ return a short upgrade note on the Free plan:
   (CBT/DBT/ACT etc.), with fuzzy search (`pg_trgm`). `techniques_get` records
   a `TechniqueUsage` row — the raw signal behind usage analytics.
 - `save_conversation_summary` / `checkins_save` — **Write, never gated.**
-  Persist a session summary, or a 1–5 mood check-in with an optional note.
-  These run on every plan — a free user's data accumulates silently so their
-  history is complete when they upgrade; they just can't read it back yet.
-  No raw transcripts are ever stored — only the title + summary the assistant
-  writes with consent, and it only saves a mood rating the user actually gave.
+  Persist a session summary, or a 1–10 mood check-in with an optional note
+  and tags. These run on every plan. Check-ins are fully free — a free user
+  can read theirs back on `/you` too — while summaries accumulate silently so
+  a free user's history is complete when they upgrade, even though they can't
+  read it back yet. No raw transcripts are ever stored — only the title +
+  summary the assistant writes with consent, and it only saves a mood rating
+  the user actually gave.
 - `recall_conversation_summaries` — **Deep Analytics (memory).** Recall past
   summaries in a future thread. On the Free plan this returns an upgrade note
   instead of entries.
@@ -87,13 +102,21 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 - **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
   `/admin`.
-- **Dashboard home + chat** (`/you`, `/you/session`, `/you/sessions`) —
-  **Deep Analytics.** Paying users land on a `/you` dashboard (check-in
-  streak, latest mood, windowed trend, recent sessions, a check-in graph)
-  with a "Start new session" nudge into `/you/session`. Free users see a
-  personalized teaser on `/you` instead (their own real activity counts)
-  with chat locked — their data is recorded silently in the background but
-  stays hidden until they upgrade.
+- **Check-in home** (`/you`) — **Mixed, and deliberately about one thing.**
+  Both tiers land here: the check-in widget first, then the streak, the last
+  score, and the user's own check-in graph on one row — all free, all cheap
+  in-code reads with no LLM call. Below that, the 90-day mood trend read out
+  of those same check-ins, which is paid (interpretation, not raw data). Free
+  users see it as a locked panel: dummy data under a gradient with one
+  message and one CTA, the same pattern every locked surface uses.
+  Session history is **not** on this page — it lives at `/you/sessions` and in
+  the header nav, and duplicating it here made the page about two things.
+- **Sessions** (`/you/session`, `/you/sessions`) — **Deep Analytics.** Start a
+  session, browse past ones. `/you/session` renders a paywall for free users,
+  so `/you`'s CTA points them at `/pricing` instead.
+- **Check-in confirm** (`/you/checkin/{promptId}`) — **Free.** Where a score
+  button in the check-in email lands. Shows the score already recorded, takes
+  an optional note and tags, and offers a session as an explicit choice.
 - **Anonymous → real accounts** — guests get a working account immediately;
   on sign-up all their data (check-ins, summaries, usage, chat threads, …)
   is reassigned to the real account. (This work fixed a bug where anonymous
@@ -210,30 +233,111 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
 - The same cron run sweeps any LLM-usage rows that weren't yet reported to
   the Stripe meter (reconciliation).
 
-### 4. Check-in Streaks & Reminders
+### 4. Check-ins, Streaks & Check-in Emails
 
-A **streak** is a count of consecutive days with at least one mood check-in.
-The streak is computed passively and occasionally surfaced in the chat
-greeting at key milestones — 3, 7, 14, and 30+ consecutive days. It's
-reflection tooling, not a commitment device; no notifications or pressure,
-just a gentle acknowledgment when a habit is forming.
+A **check-in** is the smallest thing a user can do: a 1–10 mood score, plus an
+optional note and tags.
+It takes seconds, spends no tokens, and is deliberately **terminal** — logging
+one never starts a conversation. Check-ins are the instrumentation the rest of
+the product reads from, so they're free on every plan.
 
-A **check-in reminder** is a separate, opt-in email that nudges a subscriber
-who hasn't logged a mood check-in yet during the current period. It's
-**off by default** — a free user's preference is recorded silently; on the
-paid tier, they can enable it in `/you/settings` and choose a cadence
-(**daily** or **weekly**). Reminders are only sent to paid, opted-in users
-who haven't already checked in that period — if you've already checked in
-today, you won't see a reminder that day. It's a separate subscription from
-progress reports, so you can turn one on or off without affecting the other.
+**Tags are personal, not a fixed list.** There is deliberately no global set of
+tag options: a single enum (`sleep`, `social`, `work_stress`,
+`physical_symptoms`) described nobody's life in particular. Instead each paid
+profile gets its own vocabulary, generated by one cheap LLM call from their own
+redacted check-in notes and session summaries over 90 days — so the chips read
+like "deadline week" or "my sister" rather than four generic categories.
 
+- Cached in `CheckinTagVocabulary` with a source fingerprint and a 30-day TTL,
+  so it regenerates only when the underlying history actually moved. Refreshed
+  off the render path (`after()` on `/you`), never blocking a page on a model.
+- Below three corpus entries it generates nothing — an empty vocabulary is a
+  first-class state, and the user is simply offered no chips rather than a
+  guess dressed up as personalization.
+- Tagging is paid (`checkinTags` in `FEATURE_TIER`). Free users log a rating
+  and a note; they're offered no tags at all rather than a generic list. The
+  server validates submitted tags against that user's own vocabulary, so the
+  column can't fill with arbitrary strings.
+- `checkins_save` (MCP and the chat tool) accepts free-form tag strings and is
+  told to reuse the person's own words, so a tag Claude records and one tapped
+  in the app land in the same vocabulary.
+
+There are three ways to record one, all writing the same `MoodCheckin` row via
+`saveMoodCheckin`:
+
+- **The `/you` widget** — the primary path. Tap a number; it saves immediately,
+  then offers an optional note and tags.
+- **The check-in email** — ten score buttons in the inbox (below).
+- **`checkins_save`** — from Claude over MCP, or the in-app chat's tool, when a
+  user states a mood in conversation.
+
+A **streak** is a count of consecutive days with at least one check-in. It's
+computed passively (in code, no LLM, deduped by UTC day) and surfaced on `/you`
+and occasionally in the chat greeting at milestones — 3, 7, 14, and 30+ days.
+It's reflection tooling, not a commitment device.
+
+A **check-in email** is an opt-in nudge to someone who hasn't checked in yet
+during the current period. It carries the ten 1–10 buttons directly: one click
+signs the recipient in via a magic link, records the score, and lands them on
+`/you/checkin/{id}`, a confirm page where they can add a note and tags — and
+where a session is *offered*, never entered. Nothing on this path calls an LLM.
+
+It's **off by default**, with a cadence of off / daily / weekly set in
+`/you/settings` or at onboarding, and it's a separate subscription from
+progress reports. Only paid, opted-in users who haven't already checked in that
+period get one — check in today, and you won't be asked today.
+
+- **Delivery**: React Email template via Resend (same non-clinical disclaimer,
+  settings link, one-click HMAC-signed unsubscribe without login, and
+  `List-Unsubscribe` header as progress reports).
+- **Scheduling**: a Vercel cron hits `/api/cron/checkin-prompts` **daily at
+  14:00 UTC**; each user's cadence decides whether they're due that day. One run
+  drains a batch within a time budget, and the unique claim row on
+  `CheckinPrompt(profileId, periodStart)` makes retries and overlapping
+  runs safe.
+- Every send is recorded on that same row, along with the score if the
+  recipient clicked one.
+
+Why a check-in never turns into a session: see
+`docs/decisions/checkin-vs-session.md`.
+
+**Session invites** are the one thing allowed to invite someone into a
+session — never a schedule, only a pattern the check-ins themselves
+produced (`docs/decisions/checkin-vs-session.md`). Detection is **pure
+code, no LLM**: a daily cron (`/api/cron/session-invites`) reuses the same
+two detectors the patterns insight already computes
+(`computeEarlyWarning`/`computeTagCorrelations`,
+`packages/ai/src/insights/patterns.ts`) — an active early-warning dip wins
+outright, otherwise the worst check-in tag counts only if it has ≥3
+check-ins and averages at least a point below the window overall. No
+pattern, no invite. Only once a pattern clears that bar does the feature
+spend its **one LLM call** (`amazon/nova-micro`, the "session_invite"
+model feature), grounded only in the detected pattern plus the user's
+windowed mood stats — no free text, no PII — to write the invite email's
+copy and the exact opening line the in-app chat companion will greet them
+with if they click through, so accepting still costs zero extra tokens.
+
+- **Cooldowns**: an invite is claimed per (profile, day) for idempotency;
+  a sent invite blocks another for 14 days, and a `ChatThread` touched in
+  the last 7 days skips the nudge outright — someone already in a session
+  doesn't need one. Out-of-tokens users are skipped rather than invited
+  into a session they couldn't actually have.
+- **The check-in email always wins a same-day tie**: if a user already got
+  a check-in-prompt email today, the session-invite cron skips them for
+  today only — the check-in email is the lower-friction ask, and it's
+  what feeds the very check-in data an invite is derived from.
+- **Off by default, settings-only** — deliberately not asked about at
+  onboarding, since a schedule never earns the right to ask for a session,
+  only a detected pattern does.
 - **Delivery**: React Email template via Resend (same non-clinical
   disclaimer, settings link, one-click HMAC-signed unsubscribe without
-  login, and `List-Unsubscribe` header as progress reports).
-- **Scheduling**: a Vercel cron hits `/api/cron/checkin-reminders` **daily at
-  17:00 UTC**. One run drains a batch of due users within a time budget;
-  retries target the same claim row, making re-runs safe.
-- Every sent reminder is archived (`CheckinReminder` table).
+  login, and `List-Unsubscribe` header as the other two email types), one
+  CTA button.
+- **Scheduling**: a Vercel cron hits `/api/cron/session-invites` **daily at
+  16:00 UTC**, after `checkin-prompts` (14:00 UTC) so the same-day tie
+  above sees today's check-in-email sends. The unique claim row on
+  `SessionInvite(profileId, periodStart)` makes retries and overlapping
+  runs safe.
 
 ### 5. Billing (Stripe)
 

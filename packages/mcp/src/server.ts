@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { CHECKIN_TAGS, MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
+import { MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
 import {
   DEFAULT_SUMMARY_LIMIT,
   MAX_SUMMARY_LIMIT,
@@ -238,11 +238,13 @@ export const mcpHandler = createMcpHandler(
             .optional()
             .describe("Optional short note in the user's own words, if they gave one"),
           tags: z
-            .enum(CHECKIN_TAGS)
+            .string()
+            .max(24)
             .array()
+            .max(4)
             .optional()
             .describe(
-              "Optional 2-3 short tags for what may have contributed, if the user mentions them naturally — don't force a checklist",
+              "Optional 2-3 short free-form tags for what may have contributed, if the user mentions them naturally — don't force a checklist. Reuse the person's own words; these are matched against the tags they use in the app, so 'work' and 'work stress' should not both be invented for the same thing",
             ),
         },
       },

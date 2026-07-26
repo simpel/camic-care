@@ -54,23 +54,25 @@ model Profile {
   chatThreads      ChatThread[]
   goals            Goal[]
 
-  checkinReminderPreference CheckinReminderPreference?
-  checkinReminders          CheckinReminder[]
-  weeklyCheckinPreference   WeeklyCheckinPreference?
-  weeklyCheckinPrompts      WeeklyCheckinPrompt[]
+  checkinEmailPreference CheckinEmailPreference?
+  checkinPrompts         CheckinPrompt[]
+
+  checkinTagVocabulary    CheckinTagVocabulary?
+  sessionInvitePreference SessionInvitePreference?
+  sessionInvites          SessionInvite[]
 
   @@map("profile")
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
+  id            String   @id @default(cuid())
+  email         String   @unique
   name          String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  emailVerified Boolean   @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  emailVerified Boolean  @default(false)
   image         String?
-  role          String    @default("user")
+  role          String   @default("user")
 
   // Every User resolves to exactly one Profile. Created together (a Profile is
   // minted in the Better Auth `user.create.before` hook, see apps/web/lib/
@@ -292,24 +294,44 @@ model ConversationSummary {
 }
 
 model MoodCheckin {
-  id                  String               @id @default(cuid())
-  profileId           String
-  profile             Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  rating              Int
-  note                String?              @db.Text
-  tags                CheckinTag[]         @default([])
-  createdAt           DateTime             @default(now())
-  weeklyCheckinPrompt WeeklyCheckinPrompt?
+  id            String         @id @default(cuid())
+  profileId     String
+  profile       Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  rating        Int
+  note          String?        @db.Text
+  /// Free-form, LLM-derived labels from CheckinTagVocabulary — deliberately
+  /// not an enum. A fixed enum meant every user picked from the same four
+  /// options forever, describing nobody's life in particular.
+  tags          String[]       @default([])
+  createdAt     DateTime       @default(now())
+  checkinPrompt CheckinPrompt?
 
   @@index([profileId])
   @@map("mood_checkin")
 }
 
-enum CheckinTag {
-  sleep
-  social
-  work_stress
-  physical_symptoms
+/// The check-in tags offered to one profile, generated from their own recent
+/// check-in notes and session summaries by a single cheap LLM call
+/// (packages/ai/src/insights/checkin-tags.ts). A paid feature: free users are
+/// offered no tags at all rather than a generic fixed list.
+///
+/// Cached rather than computed per render, following the same shape as the
+/// Insight table: `inputHash` fingerprints the source rows so the vocabulary
+/// is only regenerated when the underlying history actually changed, and
+/// `computedAt` bounds it by a TTL on top of that. Deliberately its own table
+/// rather than a fourth Insight `kind` — the three insight kinds are wired to
+/// the /you/insights cards, their /learn explainers, and the insights_deep
+/// tool, and a tag vocabulary is none of those things.
+model CheckinTagVocabulary {
+  id         String   @id @default(cuid())
+  profileId  String   @unique
+  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  tags       String[] @default([])
+  model      String?
+  inputHash  String
+  computedAt DateTime @default(now())
+
+  @@map("checkin_tag_vocabulary")
 }
 
 enum GoalStatus {
@@ -544,96 +566,62 @@ model ReportPreference {
   @@map("report_preference")
 }
 
-/// How often a user wants a check-in reminder nudge. Unlike ReportPreference
+/// How often a user wants the check-in email. Unlike ReportPreference
 /// (a String + doc-comment), this is a real enum — the newer convention for
 /// status/kind fields adopted with Goal/GoalStatus. "off" is modeled as an
 /// explicit cadence value alongside the separate `enabled` flag so a user
 /// can keep a chosen cadence while paused.
-enum ReminderCadence {
+enum CheckinCadence {
   daily
   weekly
   off
 }
 
-/// Per-user opt-in for gentle check-in reminder emails. Distinct from
-/// ReportPreference: reminders default to *off* (`enabled = false`) because a
-/// "you haven't checked in" nudge is more intrusive than a periodic recap,
-/// which ships with a default cadence. One row per profile (like
-/// ReportPreference).
-model CheckinReminderPreference {
-  id        String          @id @default(cuid())
-  profileId String          @unique
-  profile   Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  enabled   Boolean         @default(false)
-  cadence   ReminderCadence @default(weekly)
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-
-  @@map("checkin_reminder_preference")
-}
-
-/// Idempotent claim row for a single check-in reminder, mirroring
-/// NarrativeReport: the cron creates one *before* attempting a send, and the
-/// unique (profileId, periodStart) is what makes overlapping/retried cron runs
-/// safe — a P2002 on insert means another invocation already owns this
-/// profile's reminder for this period. `sentAt` is null until the email is
-/// actually sent (and the row is deleted again on send failure so the next
-/// tick retries). Multiple rows per profile over time.
-model CheckinReminder {
-  id          String          @id @default(cuid())
-  profileId   String
-  profile     Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  cadence     ReminderCadence
-  periodStart DateTime
-  periodEnd   DateTime
-  sentAt      DateTime?
-  createdAt   DateTime        @default(now())
-
-  @@unique([profileId, periodStart])
-  @@index([profileId, createdAt])
-  @@map("checkin_reminder")
-}
-
 model ChatThread {
-  id                  String               @id @default(cuid())
-  profileId           String
-  profile             Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  title               String?
+  id        String               @id @default(cuid())
+  profileId String
+  profile   Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title     String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug                String?              @unique
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  messages            ChatMessage[]
-  summary             ConversationSummary?
-  weeklyCheckinPrompt WeeklyCheckinPrompt?
+  slug      String?              @unique
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  messages  ChatMessage[]
+  summary   ConversationSummary?
 
   @@index([profileId, updatedAt])
   @@map("chat_thread")
 }
 
-/// Opt-in (default off) preference for the weekly check-in email — the
-/// interactive "pick a 1-10 mood score" email, distinct from the passive
-/// narrative NarrativeReport. See WeeklyCheckinPrompt for the per-send claim
-/// row and packages/ai/src/chat/checkin-reaction.ts for what a click leads to.
-model WeeklyCheckinPreference {
-  id        String   @id @default(cuid())
-  profileId String   @unique
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  enabled   Boolean  @default(false)
-  updatedAt DateTime @updatedAt
+/// Opt-in (default off) preference for the check-in email — the interactive
+/// "pick a 1-10 mood score" email, distinct from the passive narrative
+/// NarrativeReport. See CheckinPrompt for the per-send claim row and
+/// apps/web/app/you/checkin/[promptId]/page.tsx for what a click leads to
+/// (a confirm page — see docs/decisions/checkin-vs-session.md for why it's
+/// never a ChatThread). `enabled` is the on/off switch; `cadence` is only
+/// meaningful while enabled (a paused user keeps their chosen cadence
+/// rather than losing it when paused).
+model CheckinEmailPreference {
+  id        String         @id @default(cuid())
+  profileId String         @unique
+  profile   Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  enabled   Boolean        @default(false)
+  cadence   CheckinCadence @default(weekly)
+  updatedAt DateTime       @updatedAt
 
-  @@map("weekly_checkin_preference")
+  @@map("checkin_email_preference")
 }
 
 /// One weekly check-in email send, and — if the recipient clicks a score
 /// button — the outcome of that click. The row is created at send time as
 /// the cron's idempotency claim (unique on [profileId, periodStart], same
-/// pattern as NarrativeReport); clickedAt/score/checkin/thread are filled
-/// in later, once, by the first click any of the email's 10 score buttons
-/// resolves to (see apps/web/app/api/checkin-prompts/click/route.ts).
-model WeeklyCheckinPrompt {
+/// pattern as NarrativeReport); clickedAt/score/checkin are filled in later,
+/// once, by the first click any of the email's 10 score buttons resolves to
+/// (see apps/web/app/api/checkin-prompts/click/route.ts). No thread link —
+/// a check-in click never creates a ChatThread (docs/decisions/checkin-vs-session.md).
+model CheckinPrompt {
   id          String       @id @default(cuid())
   profileId   String
   profile     Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
@@ -644,13 +632,80 @@ model WeeklyCheckinPrompt {
   score       Int?
   checkinId   String?      @unique
   checkin     MoodCheckin? @relation(fields: [checkinId], references: [id], onDelete: SetNull)
-  threadId    String?      @unique
-  thread      ChatThread?  @relation(fields: [threadId], references: [id], onDelete: SetNull)
   createdAt   DateTime     @default(now())
 
   @@unique([profileId, periodStart])
   @@index([profileId, createdAt])
-  @@map("weekly_checkin_prompt")
+  @@map("checkin_prompt")
+}
+
+/// Which pure-code detector (packages/ai/src/insights/patterns.ts, wrapped by
+/// the cron-local policy in apps/web/app/api/cron/session-invites/detect.ts)
+/// earned this invite: an active `computeEarlyWarning` dip, or the worst tag
+/// from `computeTagCorrelations`. Kept as a real enum (not a free-text
+/// `kind`) since it's a closed, code-defined set — never LLM output.
+enum SessionInvitePatternKind {
+  early_warning
+  tag_correlation
+}
+
+/// A pattern-triggered invitation into a session — the one thing allowed to
+/// *ask* for a session, per docs/decisions/checkin-vs-session.md: check-ins
+/// accumulate, a pattern is detected in pure code, and only then does an
+/// invite get sent. `periodStart` is the retry-idempotency key (the unique
+/// claim row the cron creates before sending, same pattern as
+/// CheckinPrompt/NarrativeReport) — it is deliberately NOT a spam
+/// window; the cooldowns that actually pace how often a user hears from us
+/// (INVITE_COOLDOWN_DAYS, RECENT_SESSION_SKIP_DAYS) live in the cron's
+/// eligibility query, not on this row. There is deliberately no `threadId`:
+/// `/you/session` stays ephemeral until the user's first real message (see
+/// ChatThread's own doc comment), so an invite that's never acted on never
+/// creates a thread — nothing here to link to until they start typing.
+/// `clickedAt` is the conversion signal: did the invite actually lead
+/// somewhere, independent of whether a thread was ever created from it.
+model SessionInvite {
+  id            String                   @id @default(cuid())
+  profileId     String
+  profile       Profile                  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  periodStart   DateTime
+  kind          SessionInvitePatternKind
+  /// The assistant's opening line for /you/session if this invite is
+  /// clicked — either the one LLM call's output, or (on an LLM failure that
+  /// isn't a token-limit exhaustion) a deterministic per-kind template. See
+  /// `llmGenerated`.
+  sessionOpener String                   @db.Text
+  /// False when the LLM call failed (and wasn't a TokenLimitError, which
+  /// skips the invite entirely rather than sending a degraded one) and the
+  /// email/opener fell back to a deterministic template instead. A model
+  /// hiccup shouldn't cost the user their nudge, but it's worth knowing how
+  /// often the fallback copy actually shipped.
+  llmGenerated  Boolean                  @default(true)
+  sentAt        DateTime?
+  clickedAt     DateTime?
+  createdAt     DateTime                 @default(now())
+
+  @@unique([profileId, periodStart])
+  @@index([profileId, createdAt])
+  @@map("session_invite")
+}
+
+/// Opt-in (default off, deliberately — see docs/decisions/checkin-vs-session.md:
+/// a schedule never earns the right to ask for a session, only a detected
+/// pattern does, so there is no reason to default this on or to ask about it
+/// at onboarding) preference gating the session-invites cron
+/// (apps/web/app/api/cron/session-invites/route.tsx). Modeled as its own
+/// on/off row (not folded into CheckinEmailPreference/ReportPreference)
+/// since it has no cadence of its own — the pattern detector decides
+/// *whether* an invite fires at all, this only decides *whether the user
+/// wants to be asked* if one does.
+model SessionInvitePreference {
+  id        String   @id @default(cuid())
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("session_invite_preference")
 }
 
 model ChatMessage {

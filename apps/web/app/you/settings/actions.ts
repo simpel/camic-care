@@ -6,7 +6,7 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { REPORT_CADENCES, type ReportCadence } from "./cadence";
-import { REMINDER_CADENCES, type CheckinReminderSetting } from "./reminder";
+import { CHECKIN_EMAIL_CADENCES, type CheckinEmailSetting } from "./checkin-email";
 
 export type SetReportCadenceResult = { ok: true } | { ok: false; error: string };
 
@@ -39,29 +39,29 @@ export async function setReportCadence(cadence: ReportCadence): Promise<SetRepor
 	return { ok: true };
 }
 
-export type SetCheckinReminderResult = { ok: true } | { ok: false; error: string };
+export type SetCheckinEmailPreferenceResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Upserts the signed-in user's CheckinReminderPreference (enabled + cadence).
- * Like setReportCadence, it has *no* paid-plan check: a free user may set the
- * preference, it just sits inert until they subscribe — the cron
- * (apps/web/app/api/cron/checkin-reminders/route.ts) is the sole place that
- * gates sends on an active/trialing/past_due subscription.
+ * Upserts the signed-in user's CheckinEmailPreference (enabled + cadence).
+ * Deliberately has no paid-plan check, same as setReportCadence: a free
+ * user can opt in ahead of time, the preference just sits inert until the
+ * checkin-prompts cron's paid-subscription filter starts including them
+ * (apps/web/app/api/cron/checkin-prompts/route.tsx).
  */
-export async function setCheckinReminderPreference(
-	setting: CheckinReminderSetting,
-): Promise<SetCheckinReminderResult> {
+export async function setCheckinEmailPreference(
+	setting: CheckinEmailSetting,
+): Promise<SetCheckinEmailPreferenceResult> {
 	const session = await auth.api.getSession({ headers: await headers() });
 	if (!session) {
 		return { ok: false, error: "unauthorized" };
 	}
 
-	if (typeof setting.enabled !== "boolean" || !REMINDER_CADENCES.includes(setting.cadence)) {
+	if (typeof setting.enabled !== "boolean" || !CHECKIN_EMAIL_CADENCES.includes(setting.cadence)) {
 		return { ok: false, error: "invalid_setting" };
 	}
 
 	const profileId = await resolveProfileId(session.user.id);
-	await prisma.checkinReminderPreference.upsert({
+	await prisma.checkinEmailPreference.upsert({
 		where: { profileId },
 		create: { profileId, enabled: setting.enabled, cadence: setting.cadence },
 		update: { enabled: setting.enabled, cadence: setting.cadence },
@@ -71,25 +71,30 @@ export async function setCheckinReminderPreference(
 	return { ok: true };
 }
 
-export type SetWeeklyCheckinEmailEnabledResult = { ok: true } | { ok: false; error: string };
+export type SetSessionInviteEnabledResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Upserts WeeklyCheckinPreference.enabled for the signed-in user.
- * Deliberately has no paid-plan check, same as setReportCadence: a free
+ * Upserts the signed-in user's SessionInvitePreference.enabled. Deliberately
+ * has no paid-plan check, same as the other preference setters here: a free
  * user can opt in ahead of time, the preference just sits inert until the
- * checkin-prompts cron's paid-subscription filter starts including them
- * (apps/web/app/api/cron/checkin-prompts/route.tsx).
+ * session-invites cron's paid-subscription filter starts including them
+ * (apps/web/app/api/cron/session-invites/route.tsx). No cadence to
+ * validate here (unlike report/check-in preferences) — this is a plain
+ * on/off switch, since the pattern detector (not a schedule) decides
+ * whether an invite ever fires.
  */
-export async function setWeeklyCheckinEmailEnabled(
-	enabled: boolean,
-): Promise<SetWeeklyCheckinEmailEnabledResult> {
+export async function setSessionInviteEnabled(enabled: boolean): Promise<SetSessionInviteEnabledResult> {
 	const session = await auth.api.getSession({ headers: await headers() });
 	if (!session) {
 		return { ok: false, error: "unauthorized" };
 	}
 
+	if (typeof enabled !== "boolean") {
+		return { ok: false, error: "invalid_setting" };
+	}
+
 	const profileId = await resolveProfileId(session.user.id);
-	await prisma.weeklyCheckinPreference.upsert({
+	await prisma.sessionInvitePreference.upsert({
 		where: { profileId },
 		create: { profileId, enabled },
 		update: { enabled },
