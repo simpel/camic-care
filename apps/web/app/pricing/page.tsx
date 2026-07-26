@@ -107,11 +107,11 @@ export default async function PricingPage() {
 					<PageHeader.Main>
 						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
 						<PageHeader.Description>
-							Looking up and working through techniques with Claude is free,
-							forever. {PAID_PLAN_NAME} unlocks everything that lasts — memory
-							across conversations, mood tracking, session history and
-							analysis, AI insights, in-app chat, and emailed reports — for $
-							{PAID_PLAN_PRICE_USD}/month.
+							Two ways to use Therapy: basic access through Claude is free,
+							forever. {PAID_PLAN_NAME} unlocks deep analytics, in Claude and
+							here on the web app &mdash; memory across conversations, session
+							history and analysis, AI insights, in-app chat, and emailed
+							reports — for ${PAID_PLAN_PRICE_USD}/month.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
@@ -126,9 +126,9 @@ export default async function PricingPage() {
 						<div className="flex flex-col gap-1">
 							<p className="text-4xl font-semibold">$0</p>
 							<p className="text-sm text-muted-foreground">
-								Forever, on every account. No credit card required &mdash;
-								no app to sign into either. It runs as a connector inside
-								Claude itself, not on this website.
+								Basic access, forever, on every account. No credit card
+								required &mdash; no app to sign into either. It runs as a
+								connector inside Claude itself, not on this website.
 							</p>
 						</div>
 						<FeatureList features={FREE_FEATURES} />
@@ -153,7 +153,8 @@ export default async function PricingPage() {
 								</span>
 							</p>
 							<p className="text-sm text-muted-foreground text-balance">
-								Includes {INCLUDED_TOKENS_LABEL}. Optional overage after that:{" "}
+								Deep analytics, in Claude and here on the web app. Includes{" "}
+								{INCLUDED_TOKENS_LABEL}. Optional overage after that:{" "}
 								{OVERAGE_PRICE_LABEL}, off by default.
 							</p>
 						</div>
