@@ -333,15 +333,20 @@ function ThinkingIndicator() {
 export function ChatClient({
 	threadId,
 	initialMessages,
+	initialInput,
 	basePath = "/you/sessions",
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
+	/** Prefills the composer (e.g. from a technique's "Start session" entry
+	 * point) — editable, not auto-sent, so the user still chooses when and
+	 * what to send first. */
+	initialInput?: string;
 	/** Permalink prefix a brand-new chat's URL is soft-navigated to once the
 	 * server assigns a thread id + slug (see the effect below). */
 	basePath?: string;
 }) {
-	const [input, setInput] = useState("");
+	const [input, setInput] = useState(initialInput ?? "");
 	const currentThreadId = useRef(threadId);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
