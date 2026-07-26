@@ -19,6 +19,7 @@ import { AccountMenu } from "./account-menu";
 
 /** Primary destinations in the drawer when logged in. */
 const PRIMARY_LINKS = [
+	{ href: "/check-ins", label: "Check-ins" },
 	{ href: "/you/sessions", label: "Sessions" },
 	{ href: "/you/insights", label: "Insights" },
 ] as const;
@@ -47,6 +48,7 @@ const PUBLIC_LINKS = [
 
 /** Prominent logged-in links doubled inline on desktop. */
 const INLINE_LINKS = [
+	{ href: "/check-ins", label: "Check-ins" },
 	{ href: "/you/sessions", label: "Sessions" },
 	{ href: "/you/insights", label: "Insights" },
 ] as const;
