@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
@@ -20,11 +21,14 @@ import type { CheckinTagOption } from "../../checkin-tags";
  * lives) constructs a PrismaClient at module load and can't be imported
  * from a "use client" file.
  *
- * Same optimistic-update-with-rollback idiom as CheckinWidget's "done" state
- * (apps/web/app/you/checkin-widget.tsx): note/tags are free-form input, not
- * a fixed set of states, so there's no previous value to roll back to in
- * that sense — rollback applies to the "Saved" confirmation flag instead,
- * alongside a toast.error(...) on failure.
+ * Pending handling matches CheckinWidget's "done" state
+ * (apps/web/app/you/checkin-widget.tsx): a `Loader2`+`animate-spin` spinner
+ * inside the Save button rather than only a disabled attribute, the "Saved"
+ * confirmation set from the server's own success (never optimistically, since
+ * there's nothing to show in the meantime), and `toast.error(...)` on failure.
+ * The `Textarea` is deliberately never disabled while saving — disabling a
+ * focused input mid-edit drops keystrokes and the caret — and toggling a tag
+ * during a save is queued as ordinary state rather than dropped.
  */
 export function CheckinDetailForm({
 	checkinId,
@@ -43,7 +47,6 @@ export function CheckinDetailForm({
 	const [isPending, startTransition] = useTransition();
 
 	function toggleTag(tag: string) {
-		if (isPending) return;
 		setSaved(false);
 		setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
 	}
@@ -55,12 +58,11 @@ export function CheckinDetailForm({
 
 	function handleSave() {
 		if (isPending) return;
-		const wasSaved = saved;
-		setSaved(true);
 		startTransition(async () => {
 			const result = await annotateCheckin(checkinId, { note, tags });
-			if (!result.ok) {
-				setSaved(wasSaved);
+			if (result.ok) {
+				setSaved(true);
+			} else {
 				toast.error("Couldn't save that. Try again.");
 			}
 		});
@@ -77,7 +79,6 @@ export function CheckinDetailForm({
 				value={note}
 				onChange={(e) => handleNoteChange(e.target.value)}
 				placeholder="Anything you want to add? (optional)"
-				disabled={isPending}
 				className="min-h-20"
 			/>
 
@@ -90,7 +91,6 @@ export function CheckinDetailForm({
 							type="button"
 							variant={active ? "default" : "ghost"}
 							className="rounded-none border-2 border-border"
-							disabled={isPending}
 							aria-pressed={active}
 							onClick={() => toggleTag(option.value)}
 						>
@@ -101,7 +101,8 @@ export function CheckinDetailForm({
 			</div>
 
 			<Button type="button" className="self-start" disabled={isPending} onClick={handleSave}>
-				Save
+				{isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+				{isPending ? "Saving…" : "Save"}
 			</Button>
 		</section>
 	);

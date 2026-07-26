@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getEntitlements } from "@repo/billing";
+import { getTodaysCheckin } from "@repo/db/queries";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -31,7 +32,13 @@ export default async function YouPage() {
 	const firstName = (user.name || user.email).split(" ")[0] ?? user.email;
 	const greeting = greetingForHour(new Date().getHours());
 
-	const entitlements = await getEntitlements(user.id);
+	// Read in parallel: the widget renders server-derived state (so a reload or
+	// a check-in logged from Claude shows the same thing), and both actions it
+	// calls revalidate this path, which re-runs this read.
+	const [entitlements, todaysCheckin] = await Promise.all([
+		getEntitlements(user.id),
+		getTodaysCheckin(user.id),
+	]);
 
 	return (
 		<div className="flex flex-col">
@@ -70,7 +77,19 @@ export default async function YouPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
-				<CheckinWidget tagOptions={CHECKIN_TAG_OPTIONS} />
+				<CheckinWidget
+					todaysCheckin={
+						todaysCheckin
+							? {
+									id: todaysCheckin.id,
+									rating: todaysCheckin.rating,
+									note: todaysCheckin.note ?? "",
+									tags: todaysCheckin.tags,
+								}
+							: null
+					}
+					tagOptions={CHECKIN_TAG_OPTIONS}
+				/>
 				<StatePanel userId={user.id} paid={entitlements.paid} />
 				<DashboardGrid userId={user.id} paid={entitlements.paid} />
 			</div>

@@ -59,6 +59,30 @@ export async function listRecentCheckins(
   });
 }
 
+/**
+ * The user's most recent check-in from *today* (UTC), or `null` if they
+ * haven't logged one yet. Lets the `/you` check-in widget render
+ * server-derived truth instead of holding "have I checked in?" purely in
+ * client state — so a reload, a second tab, or a check-in logged from Claude
+ * all show the same thing, and the widget's optimistic state has a real
+ * value to settle back to.
+ *
+ * "Today" is the UTC calendar day, matching the convention
+ * `getCheckinStreak` counts runs in and the crons compute their periods in.
+ */
+export async function getTodaysCheckin(userId: string): Promise<SavedMoodCheckin | null> {
+  const profileId = await resolveProfileId(userId);
+  const now = new Date();
+  const startOfToday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  return prisma.moodCheckin.findFirst({
+    where: { profileId, createdAt: { gte: startOfToday } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, rating: true, note: true, tags: true, createdAt: true },
+  });
+}
+
 export type CheckinStreak = {
   /** Consecutive days (ending today or yesterday) with at least one
    * check-in. 0 when the most recent check-in is older than yesterday, or
