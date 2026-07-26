@@ -11,7 +11,7 @@ import { annotateCheckin, submitCheckin } from "./checkin-actions";
 import type { CheckinTagOption } from "./checkin-tags";
 
 /** Today's check-in as the server sees it — `null` until one is logged. */
-export type TodaysCheckin = {
+type TodaysCheckin = {
 	id: string;
 	rating: number;
 	note: string;

@@ -26,7 +26,7 @@ function message(promptId: string, score: number): string {
 
 /** Hex HMAC-SHA256 of `checkin-prompt:{promptId}:{score}`, or `null` if the
  * secret isn't configured. */
-export function checkinPromptClickToken(promptId: string, score: number): string | null {
+function checkinPromptClickToken(promptId: string, score: number): string | null {
   const secret = getSecret();
   if (!secret) return null;
   return createHmac("sha256", secret).update(message(promptId, score)).digest("hex");

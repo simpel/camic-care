@@ -10,7 +10,7 @@ export type CheckinTagOption = { value: string; label: string };
 // rather than imported directly by either client component, since
 // @repo/db/queries constructs a PrismaClient at module load and can't be
 // imported from a "use client" file.
-export const CHECKIN_TAG_LABELS: Record<CheckinTag, string> = {
+const CHECKIN_TAG_LABELS: Record<CheckinTag, string> = {
 	sleep: "Sleep",
 	social: "Social",
 	work_stress: "Work stress",

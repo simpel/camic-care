@@ -32,7 +32,7 @@ function getSecret(): string | null {
 
 /** Hex HMAC-SHA256 of `userId` under REPORT_UNSUBSCRIBE_SECRET, or `null`
  * if the secret isn't configured. */
-export function unsubscribeToken(userId: string): string | null {
+function unsubscribeToken(userId: string): string | null {
   const secret = getSecret();
   if (!secret) return null;
   return createHmac("sha256", secret).update(userId).digest("hex");
@@ -69,7 +69,7 @@ export function sessionInviteUnsubscribeUrl(userId: string): string | null {
 /** Constant-time verification of a `(userId, token)` pair against the
  * current secret. Returns `false` (never throws) on a missing secret,
  * malformed token, or mismatch. */
-export function verifyUnsubscribeToken(userId: string, token: string): boolean {
+function verifyUnsubscribeToken(userId: string, token: string): boolean {
   const expected = unsubscribeToken(userId);
   if (!expected) return false;
 
@@ -86,7 +86,7 @@ const FONT_STACK = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica
  * both unsubscribe routes so their look (and the Therapy wordmark/palette)
  * stays identical. Pure string — each route wraps it in its own
  * NextResponse with the right status. */
-export function unsubscribeConfirmationPage(opts: {
+function unsubscribeConfirmationPage(opts: {
   title: string;
   message: string;
   linkHref: string;
@@ -122,7 +122,7 @@ function htmlResponse(body: string, status: number): NextResponse {
  * each of the three unsubscribe routes supplies its own wording, since
  * what got turned off (and where to turn it back on) differs per route,
  * even though the control flow around it doesn't. */
-export type UnsubscribeCopy = {
+type UnsubscribeCopy = {
   invalidTitle: string;
   invalidMessage: string;
   errorTitle: string;

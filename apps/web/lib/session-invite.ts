@@ -27,7 +27,7 @@ function message(inviteId: string): string {
 
 /** Hex HMAC-SHA256 of `session-invite:{inviteId}`, or `null` if the secret
  * isn't configured. */
-export function sessionInviteClickToken(inviteId: string): string | null {
+function sessionInviteClickToken(inviteId: string): string | null {
   const secret = getSecret();
   if (!secret) return null;
   return createHmac("sha256", secret).update(message(inviteId)).digest("hex");

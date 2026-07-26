@@ -17,27 +17,31 @@ export type Feature =
   | "deepInsights" // AI insights: themes, effectiveness, patterns
   | "inAppChat" // the in-app AI chat (an alternative to Claude)
   | "progressReports" // emailed weekly/monthly narrative reports
-  | "goalTracking" // listing/reviewing saved goals over time
-  | "dashboard"; // the web dashboard view (charts, history)
+  | "goalTracking"; // listing/reviewing saved goals over time
 
 export type Tier = "free" | "paid";
 
 /**
  * THE single source of truth for which tier each capability belongs to.
  *
- * To move a feature between free and paid, change its value here and
- * nothing else: every gate — MCP read tools, web dashboard routes, and the
- * pricing page's free/paid columns — reads from this map.
+ * To move a feature between free and paid, change its value here: the MCP
+ * read tools (via `canAccessFeature`) and the `/pricing` free/paid columns
+ * (via `FEATURE_ROWS` in apps/web/lib/pricing.ts) both derive from this map.
+ * Note the `/you` routes are **not** among them — they branch on
+ * `getEntitlements(...).paid` directly, since what differs there is which
+ * components render rather than access to a named capability. Every key
+ * here therefore needs a real consumer; a key nothing reads is dead weight
+ * that reads like a gate (there was one, `dashboard`, and it was removed).
  *
  * The free tier is deliberately "one-shot help": the user only gets
  * technique lookups, plus mood check-ins — check-ins are the product's free
  * habit loop (the in-app /you check-in widget, the MCP tool, and the chat
  * tool all write and read them for free). Everything else that accumulates
  * (memory, session history/analysis, insights, chat) stays paid, and for
- * those only the *reads* and the dashboard are gated: the write tools
- * (e.g. save_conversation_summary) still run silently for free users, so
- * their data accumulates in the background and their full history unlocks
- * the moment they upgrade.
+ * those only the *reads* are gated: the write tools (e.g.
+ * save_conversation_summary) still run silently for free users, so their
+ * data accumulates in the background and their full history unlocks the
+ * moment they upgrade.
  *
  * Note this answers tier access only. Features that spend LLM tokens
  * (`deepInsights`, `inAppChat`, `progressReports`) additionally need a
@@ -54,7 +58,6 @@ export const FEATURE_TIER: Record<Feature, Tier> = {
   inAppChat: "paid",
   progressReports: "paid",
   goalTracking: "paid",
-  dashboard: "paid",
 };
 
 /** The tier a feature currently belongs to. */
