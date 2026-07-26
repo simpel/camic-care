@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stripe integration and the entitlements layer for the paid "Deep Analytics"
+Stripe integration and the entitlements layer for the paid "With Insights"
 tier: subscription state, the LLM-token billing meter, and the single
 "is this user allowed to use paid AI features" gate that every surface
 (web routes, MCP tools, `@repo/ai`) calls.
@@ -16,7 +16,7 @@ tier: subscription state, the LLM-token billing meter, and the single
   guards against; see `docs/stripe-implementation-review.md`.
 - `pnpm --filter @repo/billing setup:stripe` — idempotent one-time setup of
   our own catalog: the billing meter (`therapy_usage_billing`, summing
-  payload key `value`), the "Deep Analytics" product, the base monthly
+  payload key `value`), the "With Insights" product, the base monthly
   price, and the metered graduated price. Reads `STRIPE_SECRET_KEY` from
   the environment it's run in; prints the resulting price IDs to copy into
   `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for that same mode. Safe to

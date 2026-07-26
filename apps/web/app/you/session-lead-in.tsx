@@ -36,7 +36,7 @@ export async function SessionLeadIn({ userId, paid }: { userId: string; paid: bo
 						Sessions — real, open-ended conversations with Claude — are part of {PAID_PLAN_NAME}.
 					</p>
 					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-						Upgrade to {PAID_PLAN_NAME}
+						Upgrade — {PAID_PLAN_NAME}
 					</Button>
 				</CardContent>
 			</Card>

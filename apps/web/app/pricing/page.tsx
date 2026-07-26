@@ -31,7 +31,7 @@ import { PrivacyNote } from "./privacy-note";
 export const metadata: Metadata = {
 	title: "Pricing",
 	description:
-		"Free vs Deep Analytics — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
+		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
 };
 
 export default async function PricingPage() {
@@ -108,7 +108,7 @@ export default async function PricingPage() {
 						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
 						<PageHeader.Description>
 							Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
-							deep analytics, in Claude and on the web, for $
+							full analysis, in Claude and on the web, for $
 							{PAID_PLAN_PRICE_USD}/month.
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -119,7 +119,7 @@ export default async function PricingPage() {
 				<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
 					<div className="relative flex flex-col gap-6 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
 						<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
-							Free, in Claude
+							Free
 						</h2>
 						<div className="flex flex-col gap-1">
 							<p className="text-4xl font-semibold">$0</p>

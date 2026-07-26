@@ -37,7 +37,7 @@ export function PaidLock({
 	title,
 	message,
 	preview,
-	ctaLabel = `Upgrade to ${PAID_PLAN_NAME}`,
+	ctaLabel = `Upgrade — ${PAID_PLAN_NAME}`,
 }: {
 	eyebrow: string;
 	title: string;

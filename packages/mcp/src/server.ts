@@ -121,7 +121,7 @@ export const mcpHandler = createMcpHandler(
           "case proceed normally without mentioning the check. Each entry includes a " +
           "`url` to that session on the website — link the title to it (markdown link) " +
           "when you refer back to it. Persistent memory across conversations is a paid " +
-          "Deep Analytics feature: on the Free plan this returns a short upgrade note " +
+          "With Insights feature: on the Free plan this returns a short upgrade note " +
           "instead of history — treat that exactly like an empty result (proceed " +
           "normally, don't surface the upsell), and only mention upgrading if the user " +
           "themselves asks about remembering past sessions. (Summaries are still saved " +
@@ -322,7 +322,7 @@ export const mcpHandler = createMcpHandler(
           "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
           "on my goals?'. Each entry includes a `url` to the goals page on the " +
           "website — link to it when you refer back to them. Reviewing saved goals " +
-          "is a paid Deep Analytics feature: on the Free plan this returns a short " +
+          "is a paid With Insights feature: on the Free plan this returns a short " +
           "upgrade note (pointing to /pricing) instead of a list.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
@@ -369,7 +369,7 @@ export const mcpHandler = createMcpHandler(
           "for a pattern-level view instead of reading through entries one by one. " +
           "Each entry includes a `url` to that session on the website — link the " +
           "title to it (markdown link) when you refer back to it. Browsing saved " +
-          "sessions is a paid Deep Analytics feature: on the Free plan this returns a " +
+          "sessions is a paid With Insights feature: on the Free plan this returns a " +
           "short upgrade note (pointing to /pricing) instead of a list.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
@@ -411,7 +411,7 @@ export const mcpHandler = createMcpHandler(
           "Fetch the full title and summary of one past session by id. Call " +
           "sessions_list first to find the id. Includes a `url` to this session on " +
           "the website — link the title to it when you refer back to it. Reading saved " +
-          "sessions is a paid Deep Analytics feature: on the Free plan this returns a " +
+          "sessions is a paid With Insights feature: on the Free plan this returns a " +
           "short upgrade note instead of the summary.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
@@ -464,7 +464,7 @@ export const mcpHandler = createMcpHandler(
           "the prior one, so you can see whether they're actually feeling better " +
           "over time, not just how much they've been using techniques. Includes a " +
           "`url` to the user's dashboard on the website, worth offering as a place " +
-          "to see the fuller picture. Session analysis is a paid Deep Analytics " +
+          "to see the fuller picture. Session analysis is a paid With Insights " +
           "feature: on the Free plan this returns a short upgrade note (pointing to " +
           "/pricing) instead of the analysis — safe to call proactively to surface the " +
           "option when a free user asks 'how am I doing?'.",
@@ -518,7 +518,7 @@ export const mcpHandler = createMcpHandler(
           "normal for a newer user, not an error. Results are cached for a while and only " +
           "recomputed periodically, so a `stale` flag on a part means it's showing an " +
           "older snapshot (e.g. this billing period's included tokens ran out). This is a " +
-          "Deep Analytics paid-plan feature: for a free-plan user, this returns an upsell " +
+          "With Insights paid-plan feature: for a free-plan user, this returns an upsell " +
           "message pointing to /pricing instead of insight data, with no charge and " +
           "nothing computed — so it's safe to call this proactively (e.g. if the user " +
           "asks 'what deeper patterns are you seeing?' or 'is this technique actually " +

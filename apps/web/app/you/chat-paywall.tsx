@@ -27,7 +27,7 @@ export function ChatPaywall() {
 				<p className="text-lg text-muted-foreground text-balance">
 					Talk things through right here &mdash; it remembers your
 					sessions, techniques, and check-ins, and can log a mood rating or save a
-					summary as you go. Included with {PAID_PLAN_NAME} for ${PAID_PLAN_PRICE_USD}
+					summary as you go. Included in {PAID_PLAN_NAME}, ${PAID_PLAN_PRICE_USD}
 					/month.
 				</p>
 			</div>
@@ -40,7 +40,7 @@ export function ChatPaywall() {
 				))}
 			</ul>
 			<Button render={<Link href="/pricing" />} nativeButton={false}>
-				Upgrade to {PAID_PLAN_NAME}
+				Upgrade — {PAID_PLAN_NAME}
 			</Button>
 		</div>
 	);

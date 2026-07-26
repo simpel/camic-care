@@ -32,7 +32,7 @@ const FEATURES = [
 	{
 		title: "See what's actually working",
 		description:
-			"With Deep Analytics, mood check-ins and session patterns roll up into a dashboard and AI insights — progress you can see, not just feel.",
+			`${PAID_PLAN_NAME} rolls mood check-ins and session patterns into a dashboard and AI insights — progress you can see, not just feel.`,
 	},
 ];
 
@@ -90,13 +90,13 @@ export default async function Home() {
 					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Therapy</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
-						deep analytics, in Claude and on the web.
+						full analysis, in Claude and on the web.
 					</p>
 
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free, in Claude
+								Free
 							</h3>
 							<div className="flex flex-col gap-1">
 								<p className="text-3xl font-semibold">

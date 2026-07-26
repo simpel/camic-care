@@ -176,7 +176,7 @@ export default async function BillingPage({
 						<PageHeader.Title>Billing</PageHeader.Title>
 						<PageHeader.Description>
 							{entitlements.paid
-								? `Your ${PAID_PLAN_NAME} subscription, usage this period, and overage settings.`
+								? `Your subscription (${PAID_PLAN_NAME}), usage this period, and overage settings.`
 								: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -199,7 +199,7 @@ export default async function BillingPage({
 					<section className="flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 						<div className="flex flex-col gap-1">
 							<h2 className="text-2xl font-semibold">
-								Upgrade to {PAID_PLAN_NAME}
+								Upgrade — {PAID_PLAN_NAME}
 							</h2>
 							<p className="text-muted-foreground text-balance">
 								${PAID_PLAN_PRICE_USD}/month &middot; includes{" "}

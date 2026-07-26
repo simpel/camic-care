@@ -1,8 +1,8 @@
 import { pricingUrl } from "./site-url";
 
 /**
- * Shared upsell copy for the read/access tools gated to the paid Deep
- * Analytics plan (recall, session browsing/reading, analysis).
+ * Shared upsell copy for the read/access tools gated to the paid With
+ * Insights plan (recall, session browsing/reading, analysis).
  *
  * The Free plan is one-shot help only — looking up and working through
  * techniques. Everything that accumulates is paid to *access*, but the
@@ -12,7 +12,7 @@ import { pricingUrl } from "./site-url";
  */
 export function paidUpsellMessage(capability: string): string {
   return (
-    `${capability} is part of the paid Deep Analytics plan and isn't included on ` +
+    `${capability} is part of the paid With Insights plan and isn't included on ` +
     "the Free plan, which covers looking up and working through techniques. " +
     `Upgrade at ${pricingUrl()} to unlock memory across conversations, mood ` +
     "check-ins, session history and analysis, AI insights, and in-app chat. " +

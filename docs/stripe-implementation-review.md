@@ -28,7 +28,7 @@ implements.
 
 ## What the integration is
 
-A single paid plan, "Deep Analytics", sold as Stripe's **fixed fee + overage** model:
+A single paid plan, "With Insights", sold as Stripe's **fixed fee + overage** model:
 
 - a flat `$9/month` base price, plus
 - a metered price on a `sum` billing meter (`therapy_usage_billing`) with a **graduated** tier

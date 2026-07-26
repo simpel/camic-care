@@ -1,6 +1,6 @@
 #!/usr/bin/env -S tsx
 /**
- * One-time (idempotent) setup for the Deep Analytics paid tier's Stripe
+ * One-time (idempotent) setup for the With Insights paid tier's Stripe
  * objects: a Billing Meter for LLM token usage, a Product, a flat monthly
  * base Price, and a metered Price with a graduated tier on top of the meter.
  *
@@ -32,7 +32,7 @@
 import { getStripe } from "../src/stripe";
 import { INCLUDED_TOKENS_PER_PERIOD, METER_EVENT_NAME, METER_VALUE_KEY } from "../src/plans";
 
-const PRODUCT_NAME = "Deep Analytics";
+const PRODUCT_NAME = "With Insights";
 const BASE_PRICE_LOOKUP_KEY = "deep_analytics_base_monthly";
 const METERED_PRICE_LOOKUP_KEY = "deep_analytics_metered_llm_tokens";
 const BASE_PRICE_USD_CENTS = 900; // $9.00/month
@@ -90,6 +90,10 @@ async function findOrCreateProduct(stripe: ReturnType<typeof getStripe>) {
       });
       console.log(`[product] stamped ${found.id} with ${PRODUCT_METADATA_KEY} metadata`);
     }
+    if (found.name !== PRODUCT_NAME) {
+      await stripe.products.update(found.id, { name: PRODUCT_NAME });
+      console.log(`[product] renamed ${found.id} from "${found.name}" to "${PRODUCT_NAME}"`);
+    }
     return found;
   }
 
@@ -146,7 +150,7 @@ async function findOrCreateBasePrice(
     currency: "usd",
     unit_amount: BASE_PRICE_USD_CENTS,
     lookup_key: BASE_PRICE_LOOKUP_KEY,
-    nickname: "Deep Analytics base ($9/mo)",
+    nickname: `${PRODUCT_NAME} base ($9/mo)`,
     recurring: { interval: "month" },
   });
   console.log(`[price] created base price ${created.id} (${BASE_PRICE_LOOKUP_KEY})`);
@@ -185,7 +189,7 @@ async function findOrCreateMeteredPrice(
     product: productId,
     currency: "usd",
     lookup_key: METERED_PRICE_LOOKUP_KEY,
-    nickname: "Deep Analytics metered LLM tokens",
+    nickname: `${PRODUCT_NAME} metered LLM tokens`,
     billing_scheme: "tiered",
     tiers_mode: "graduated",
     tiers: [
