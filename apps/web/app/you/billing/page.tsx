@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { CheckCircle2 } from "lucide-react";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getEntitlements, isFreePaidTierUser } from "@repo/billing";
+import { getEntitlements, isFreePaidTierUser, reconcileCheckoutSession } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -83,7 +83,7 @@ function formatDate(date: Date): string {
 export default async function BillingPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ checkout?: string }>;
+	searchParams: Promise<{ checkout?: string; session_id?: string }>;
 }) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
@@ -91,9 +91,23 @@ export default async function BillingPage({
 		redirect(signInUrl(h.get(PATHNAME_HEADER)));
 	}
 	const user = session.user;
-	const { checkout } = await searchParams;
+	const { checkout, session_id: checkoutSessionId } = await searchParams;
 
 	const profileId = await resolveProfileId(user.id);
+
+	// Returning from Checkout: sync straight from the Checkout Session rather
+	// than waiting on the webhook. Usually the webhook has already landed and
+	// this is a no-op that just confirms it — but it's the only recovery path
+	// if that webhook was dropped, which otherwise leaves someone staring at a
+	// Free plan they've just paid for. Best-effort: a failure here must not
+	// break the page, since the webhook remains the primary mechanism.
+	if (checkout === "success" && checkoutSessionId) {
+		try {
+			await reconcileCheckoutSession(checkoutSessionId, profileId);
+		} catch (err) {
+			console.error("[billing] failed to reconcile checkout session", err);
+		}
+	}
 
 	const [entitlements, subscription, hasFreePaidTier] = await Promise.all([
 		getEntitlements(user.id),
@@ -174,10 +188,9 @@ export default async function BillingPage({
 					<div className="flex items-start gap-3 border-2 border-success bg-success/10 p-4 text-sm text-foreground">
 						<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
 						<p className="text-balance">
-							Thanks for subscribing. Your subscription can take a few seconds
-							to activate while we hear back from Stripe &mdash; if the status
-							or usage below still looks like the Free plan, refresh in a
-							moment.
+							{entitlements.paid
+								? "Thanks for subscribing \u2014 your subscription is active and everything below is up to date."
+								: "Thanks for subscribing. Your subscription can take a few seconds to activate while we hear back from Stripe \u2014 if the status or usage below still looks like the Free plan, refresh in a moment."}
 						</p>
 					</div>
 				)}
@@ -210,7 +223,12 @@ export default async function BillingPage({
 										</CardTitle>
 									</CardHeader>
 									<CardContent className="text-sm text-muted-foreground">
-										This account has been granted free access to our paid features.
+										This account has been granted free access to our paid
+										features, including the same {INCLUDED_TOKENS_LABEL} of AI
+										usage each month.
+										{entitlements.periodEnd && (
+											<> Resets on {formatDate(entitlements.periodEnd)}.</>
+										)}
 									</CardContent>
 								</Card>
 							</section>
@@ -282,20 +300,28 @@ export default async function BillingPage({
 							</Card>
 						</section>
 
-						<section className="flex flex-col gap-4">
-							<h2 className="text-2xl font-semibold">Overage</h2>
-							<Card>
-								<CardHeader>
-									<CardDescription className="text-balance">
-										Beyond your included 2M tokens: $5 per 1M tokens. Off = AI
-										features pause until next period.
-									</CardDescription>
-								</CardHeader>
-								<CardContent>
-									<OverageToggle initialOptIn={entitlements.overageOptIn} />
-								</CardContent>
-							</Card>
-						</section>
+						{/* Overage is a Stripe-billed concept, so it only applies to a
+						    real subscription. A comped account has no BillingAccount for
+						    the toggle to write to — it's simply capped at the included
+						    allowance. */}
+						{subscription && (
+							<section className="flex flex-col gap-4">
+								<h2 className="text-2xl font-semibold">Overage</h2>
+								<Card>
+									<CardHeader>
+										<CardDescription className="text-balance">
+											Beyond your included {INCLUDED_TOKENS_LABEL}:{" "}
+											{OVERAGE_PRICE_LABEL}. Off = AI features pause until next
+											period. Turning it off stops further overage, but any
+											already used this period is still billed.
+										</CardDescription>
+									</CardHeader>
+									<CardContent>
+										<OverageToggle initialOptIn={entitlements.overageOptIn} />
+									</CardContent>
+								</Card>
+							</section>
+						)}
 					</>
 				)}
 			</div>

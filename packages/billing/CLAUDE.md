@@ -10,6 +10,10 @@ tier: subscription state, the LLM-token billing meter, and the single
 ## Key commands
 
 - `pnpm --filter @repo/billing check-types` — type-check the package.
+- `pnpm --filter @repo/billing test` — vitest unit tests (meter sweep,
+  entitlements, subscription sync). These are regression tests for specific
+  billing failures, not coverage for its own sake — each one names the bug it
+  guards against; see `docs/stripe-implementation-review.md`.
 - `pnpm --filter @repo/billing setup:stripe` — idempotent one-time setup of
   our own catalog: the billing meter (`therapy_usage_billing`, summing
   payload key `value`), the "Deep Analytics" product, the base monthly
@@ -72,16 +76,61 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
   tokens $0. "No overage unless opted in" is enforced app-side via
   `canUseLlm` (`BillingAccount.overageOptIn`) — a non-opted-in user is
   short-circuited before any model call, so their metered line item stays $0.
+- The Stripe client pins `apiVersion` explicitly (`src/stripe.ts`). It's typed
+  as the SDK's own `LatestApiVersion` literal, so bumping the `stripe`
+  dependency is a **type error** until the constant is updated — deliberately,
+  because this code reads version-sensitive fields (subscription-*item*
+  periods, `invoice.parent.subscription_details`). Read the API changelog
+  before changing it.
 - Meter events are idempotent: the `LlmUsage` row id is the Stripe
-  `identifier`. `reportUsageToStripe(rowId)` is fired after responses (via
-  `after()`/defer); `sweepUnreportedUsage()` (called from the daily cron)
-  re-reports anything that slipped through. Rows for users without a
-  BillingAccount are marked reported-skipped so the sweep never spins.
+  `identifier`. `reportUsageToStripe(rowId)` must be **awaited** — via
+  `after()`/defer on a request path, inline in a cron. An unawaited report is
+  only *started* before the caller returns, and serverless can freeze the
+  instance before it lands.
+- `sweepUnreportedUsage()` re-reports anything that slipped through, from its
+  own hourly cron (`/api/cron/usage-sweep`) — deliberately **not** bolted onto
+  the reports cron, so billing correctness doesn't depend on an email feature
+  succeeding. Rows for profiles without a BillingAccount are marked
+  reported-skipped so the sweep never spins on them.
+- The sweep isolates every row (`try`/`catch` per row) and rows have a
+  terminal state (`unreportableAt`). Stripe rejects meter events older than 35
+  days, so without both, one un-reportable row at the head of the oldest-first
+  queue silently halts *all* metered billing. Don't "simplify" that loop.
+  `reportUsageToStripe` returning a `ReportOutcome` instead of throwing on a
+  Stripe rejection is what makes this work; it still throws on local/database
+  failures, which the caller can't route around.
+- A `200` from `billing.meterEvents.create()` only means "accepted for
+  validation". Stripe reports rejections asynchronously as **thin events** to
+  `/api/stripe/meter-errors`, which has its own event destination and its own
+  `STRIPE_METER_WEBHOOK_SECRET` (not the same value as
+  `STRIPE_WEBHOOK_SECRET`). That endpoint is the only signal that metering has
+  broken — without it, usage vanishes with nothing logged anywhere.
+- A `FreePaidTier` grant has no subscription and therefore no billing period.
+  `getEntitlements` synthesises a monthly window from the grant date
+  (`compedPeriod`) so comped accounts are capped at the same included
+  allowance. Removing that fallback silently restores unlimited LLM spend.
 - The webhook route (`apps/web/app/api/stripe/webhook`) treats events as
   "something changed" signals: it dedupes on the event id
   (`StripeWebhookEvent` table) and re-fetches the subscription rather than
   trusting event payloads/ordering. Subscription period fields live on the
   subscription **item** in current Stripe API versions.
+- `StripeWebhookEvent` separates **claimed** (`processedAt`, written before the
+  work) from **completed** (`completedAt`, written only after it succeeds). A
+  failure leaves the claim incomplete and returns 5xx so Stripe redelivers —
+  it retries with backoff for ~3 days, a bounded safety net. Never go back to
+  "record the id, swallow the error, return 200": that makes every transient
+  failure permanent, and a dropped `customer.subscription.deleted` leaves a
+  cancelled customer with paid access indefinitely.
+- All `Subscription` writes go through `src/sync.ts`, shared by the webhook and
+  the post-checkout return page (`/you/billing?session_id=…`, the only
+  recovery path when a webhook is dropped). Re-fetching guards against a stale
+  *payload*; the `stripeCreatedAt` comparison guards against a stale
+  *subject* — a late event for a subscription the profile has already replaced
+  must not overwrite the newer one.
+- The checkout route refuses to start a second Checkout Session for a profile
+  that already has a subscription. The local mirror is one row per profile, so
+  a duplicate subscription would overwrite the first and be invisible
+  in-product while Stripe billed for both.
 - `stripe` is pinned to v20.x deliberately: v21+ wraps `*_decimal` fields
   in a branded `Decimal` type whose constructor isn't exported from the
   public types, which breaks `unit_amount_decimal` string literals.

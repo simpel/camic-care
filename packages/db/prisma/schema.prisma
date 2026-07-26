@@ -417,16 +417,24 @@ model BillingAccount {
 }
 
 model Subscription {
-  id                 String   @id
-  profileId          String   @unique
-  profile            Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  id                 String    @id
+  profileId          String    @unique
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   status             String
   priceId            String
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
-  cancelAtPeriodEnd  Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  cancelAtPeriodEnd  Boolean   @default(false)
+  /// When Stripe created this subscription (`Subscription.created`), NOT when
+  /// we first saw it. Used by the webhook to reject a late/redelivered event
+  /// for a *superseded* subscription: if an event arrives for a different
+  /// subscription id that Stripe created earlier than the one on file, it's
+  /// stale and must not overwrite the newer one. Nullable because rows
+  /// written before this column existed have no value — those are treated as
+  /// "unknown", and the write is allowed through.
+  stripeCreatedAt    DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([status])
   @@map("subscription")
@@ -441,11 +449,28 @@ model FreePaidTier {
   @@map("free_paid_tier")
 }
 
+/// One row per Stripe event id, used as the webhook's idempotency ledger.
+///
+/// The row is written when the event is *claimed* (before the work runs) so
+/// two concurrent deliveries can't both process it; `completedAt` is stamped
+/// only once the work actually succeeded. A claimed-but-incomplete row is
+/// therefore retryable — the handler returns a 5xx so Stripe redelivers, and
+/// the redelivery is allowed to take over the claim. Distinguishing "we saw
+/// it" from "we handled it" is the whole point of the split.
 model StripeWebhookEvent {
-  id          String   @id
+  id          String    @id
   type        String
-  processedAt DateTime @default(now())
+  /// When the event was first claimed. Retained under the original name so
+  /// existing rows keep their meaning.
+  processedAt DateTime  @default(now())
+  /// When processing finished successfully. Null = claimed but unfinished.
+  completedAt DateTime?
+  /// How many times a delivery has claimed this event. Lets an alert fire on
+  /// an event that keeps failing rather than retrying invisibly.
+  attempts    Int       @default(0)
 
+  @@index([completedAt])
+  @@index([processedAt])
   @@map("stripe_webhook_event")
 }
 
@@ -459,10 +484,21 @@ model LlmUsage {
   outputTokens       Int
   totalTokens        Int
   reportedToStripeAt DateTime?
+  /// Set when a row can never be reported to Stripe (e.g. it aged past the
+  /// meter's 35-day backdating window). Terminal: the sweep skips these
+  /// instead of retrying them forever. Without it, one permanently-failing
+  /// row at the head of the queue blocks every row behind it.
+  unreportableAt     DateTime?
+  /// Why the last report attempt failed, for diagnosing a stuck row.
+  reportError        String?
+  /// Failed report attempts so far. Rows that exhaust the retry budget are
+  /// marked `unreportableAt` rather than retried indefinitely.
+  reportAttempts     Int       @default(0)
   createdAt          DateTime  @default(now())
 
   @@index([profileId, createdAt])
   @@index([reportedToStripeAt, createdAt])
+  @@index([reportedToStripeAt, unreportableAt, createdAt])
   @@map("llm_usage")
 }
 

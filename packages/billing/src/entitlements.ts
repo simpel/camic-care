@@ -55,7 +55,64 @@ export type Entitlements = {
   overageOptIn: boolean;
   canUseLlm: boolean;
   isAdmin: boolean;
+  /** True when `paid` comes from a `FreePaidTier` grant rather than Stripe. */
+  compedAccess: boolean;
 };
+
+/**
+ * The monthly allowance window for a `FreePaidTier` grant.
+ *
+ * A grant has no Stripe subscription and therefore no billing period. It
+ * still needs *a* period, because without one the usage aggregate is skipped
+ * and the account gets an unbounded token allowance — real, uncapped LLM
+ * spend with nothing to stop it.
+ *
+ * So we synthesise a rolling monthly window anchored on the grant date: the
+ * grant renews on its own "anniversary" day each month, exactly like a
+ * subscription anchored on its start date would. Comped means "free up to
+ * the same included allowance", not "unmetered".
+ */
+export function compedPeriod(
+  grantedAt: Date,
+  now: Date = new Date(),
+): { start: Date; end: Date } {
+  // Whole months elapsed since the grant, then corrected: the naive month
+  // difference can overshoot by one when `now` is earlier in the month than
+  // the anchor day.
+  let months =
+    (now.getUTCFullYear() - grantedAt.getUTCFullYear()) * 12 +
+    (now.getUTCMonth() - grantedAt.getUTCMonth());
+  if (months < 0) months = 0;
+  if (addMonthsClamped(grantedAt, months) > now && months > 0) months -= 1;
+
+  return {
+    start: addMonthsClamped(grantedAt, months),
+    end: addMonthsClamped(grantedAt, months + 1),
+  };
+}
+
+/**
+ * Add whole months, clamping the day to the target month's length rather
+ * than overflowing. Plain `setUTCMonth` turns 31 Jan + 1 month into 3 March;
+ * this gives 28 (or 29) February, which is what an anniversary date means.
+ */
+function addMonthsClamped(date: Date, months: number): Date {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  // Day 0 of the *next* month is the last day of the target month.
+  const daysInTargetMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      Math.min(date.getUTCDate(), daysInTargetMonth),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds(),
+    ),
+  );
+}
 
 /**
  * Read-only view of a user's billing state. Pure DB reads (User email +
@@ -78,10 +135,23 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const hasFreePaidTier = !!freePaidTier;
   const status = subscription?.status ?? null;
   const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
-  const periodStart = subscription?.currentPeriodStart ?? null;
-  const periodEnd = subscription?.currentPeriodEnd ?? null;
   const overageOptIn = billingAccount?.overageOptIn ?? false;
   const includedTokens = INCLUDED_TOKENS_PER_PERIOD;
+
+  // A real subscription's period wins; a comped grant falls back to a
+  // synthetic monthly window anchored on the grant date. Without that
+  // fallback a grant has no period at all, the usage aggregate below is
+  // skipped, and the account can spend without limit.
+  //
+  // NOTE: the subscription period is the *base* item's (see `pickBaseItem`
+  // in the webhook), while Stripe resets the metered price's free tier on
+  // the *metered* item's period. Those coincide today because both items are
+  // created together on one monthly cycle; if that ever stops being true,
+  // this window and Stripe's free-tier window drift apart and the two
+  // disagree about how many tokens are included.
+  const comped = !subscription && freePaidTier ? compedPeriod(freePaidTier.createdAt) : null;
+  const periodStart = subscription?.currentPeriodStart ?? comped?.start ?? null;
+  const periodEnd = subscription?.currentPeriodEnd ?? comped?.end ?? null;
 
   let usedTokens = 0;
   if (paid && periodStart && periodEnd) {
@@ -109,6 +179,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     overageOptIn,
     canUseLlm,
     isAdmin,
+    compedAccess: hasFreePaidTier,
   };
 }
 

@@ -19,6 +19,8 @@
 		"NODE_ENV",
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
+		"STRIPE_METER_WEBHOOK_SECRET",
+		"STRIPE_AUTOMATIC_TAX",
 		"STRIPE_PRICE_BASE",
 		"STRIPE_PRICE_METERED",
 		"STRIPE_PUBLISHABLE_KEY",
@@ -53,6 +55,9 @@
 			"dependsOn": [
 				"^check-types"
 			]
+		},
+		"test": {
+			"dependsOn": []
 		},
 		"dev": {
 			"cache": false,

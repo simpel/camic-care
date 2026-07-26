@@ -63,17 +63,68 @@ async function findOrCreateMeter(stripe: ReturnType<typeof getStripe>) {
   return created;
 }
 
+/**
+ * Stable identifier stamped into product metadata. Matching on `name` meant
+ * renaming the product in the dashboard made the next run create a duplicate;
+ * metadata survives display-name changes.
+ */
+const PRODUCT_METADATA_KEY = "therapy_catalog";
+const PRODUCT_METADATA_VALUE = "deep_analytics";
+
 async function findOrCreateProduct(stripe: ReturnType<typeof getStripe>) {
+  // `active: true` only — an archived product can't take new prices anyway.
   const existing = await stripe.products.list({ limit: 100, active: true });
-  const found = existing.data.find((product) => product.name === PRODUCT_NAME);
+  const found =
+    existing.data.find(
+      (product) => product.metadata?.[PRODUCT_METADATA_KEY] === PRODUCT_METADATA_VALUE,
+    ) ??
+    // Fall back to the name for products created before the metadata stamp
+    // existed, and adopt them so we don't create a second one.
+    existing.data.find((product) => product.name === PRODUCT_NAME);
+
   if (found) {
-    console.log(`[product] using existing product ${found.id} (${PRODUCT_NAME})`);
+    console.log(`[product] using existing product ${found.id} (${found.name})`);
+    if (found.metadata?.[PRODUCT_METADATA_KEY] !== PRODUCT_METADATA_VALUE) {
+      await stripe.products.update(found.id, {
+        metadata: { [PRODUCT_METADATA_KEY]: PRODUCT_METADATA_VALUE },
+      });
+      console.log(`[product] stamped ${found.id} with ${PRODUCT_METADATA_KEY} metadata`);
+    }
     return found;
   }
 
-  const created = await stripe.products.create({ name: PRODUCT_NAME });
+  const created = await stripe.products.create({
+    name: PRODUCT_NAME,
+    metadata: { [PRODUCT_METADATA_KEY]: PRODUCT_METADATA_VALUE },
+  });
   console.log(`[product] created product ${created.id} (${PRODUCT_NAME})`);
   return created;
+}
+
+/**
+ * Stripe prices are immutable, and these lookups short-circuit on the lookup
+ * key. That means changing a constant in `plans.ts` and re-running this
+ * script prints a cheerful "using existing price" while the app now enforces
+ * a different allowance than the invoice does — customers billed for overage
+ * the product told them was included.
+ *
+ * So: verify, don't assume. A mismatch is a hard failure with instructions,
+ * because the fix (a new price + a migration of existing subscriptions) is a
+ * decision, not something a setup script should make on its own.
+ */
+function assertMatches(label: string, actual: unknown, expected: unknown): void {
+  if (String(actual) !== String(expected)) {
+    throw new Error(
+      `Existing Stripe price does not match the code.\n` +
+        `  ${label}: Stripe has ${JSON.stringify(actual)}, code expects ${JSON.stringify(expected)}.\n` +
+        `\n` +
+        `Stripe prices are immutable, so this script cannot reconcile them. Either\n` +
+        `revert the constant in packages/billing/src/plans.ts (or this script), or\n` +
+        `deliberately roll a new price: change the *_LOOKUP_KEY here, re-run, then\n` +
+        `migrate existing subscriptions onto the new price and update\n` +
+        `STRIPE_PRICE_BASE / STRIPE_PRICE_METERED for every environment.`,
+    );
+  }
 }
 
 async function findOrCreateBasePrice(
@@ -83,6 +134,9 @@ async function findOrCreateBasePrice(
   const existing = await stripe.prices.list({ lookup_keys: [BASE_PRICE_LOOKUP_KEY], limit: 1 });
   const found = existing.data[0];
   if (found) {
+    assertMatches("base price unit_amount", found.unit_amount, BASE_PRICE_USD_CENTS);
+    assertMatches("base price currency", found.currency, "usd");
+    assertMatches("base price interval", found.recurring?.interval, "month");
     console.log(`[price] using existing base price ${found.id} (${BASE_PRICE_LOOKUP_KEY})`);
     return found;
   }
@@ -107,9 +161,22 @@ async function findOrCreateMeteredPrice(
   const existing = await stripe.prices.list({
     lookup_keys: [METERED_PRICE_LOOKUP_KEY],
     limit: 1,
+    // Tiers aren't returned unless explicitly expanded, and they're the whole
+    // point of the check below.
+    expand: ["data.tiers"],
   });
   const found = existing.data[0];
   if (found) {
+    // The free tier's `up_to` IS the included allowance. If it drifts from
+    // INCLUDED_TOKENS_PER_PERIOD, the app and the invoice disagree about how
+    // many tokens are free — the single worst way for this to fail, because
+    // it only surfaces as an unexpected charge on a customer's bill.
+    const tiers = found.tiers ?? [];
+    assertMatches("metered price tier count", tiers.length, 2);
+    assertMatches("metered price included allowance (tier 1 up_to)", tiers[0]?.up_to, INCLUDED_TOKENS_PER_PERIOD);
+    assertMatches("metered price included rate (tier 1)", tiers[0]?.unit_amount_decimal, ZERO_UNIT_AMOUNT_DECIMAL);
+    assertMatches("metered price overage rate (tier 2)", tiers[1]?.unit_amount_decimal, OVERAGE_UNIT_AMOUNT_DECIMAL);
+    assertMatches("metered price meter", found.recurring?.meter, meterId);
     console.log(`[price] using existing metered price ${found.id} (${METERED_PRICE_LOOKUP_KEY})`);
     return found;
   }
