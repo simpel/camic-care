@@ -39,6 +39,7 @@ const ADMIN_LINKS = [
 	{ href: "/admin/schools", label: "Schools" },
 	{ href: "/admin/categories", label: "Categories" },
 	{ href: "/admin/statistics", label: "Analytics" },
+	{ href: "/admin/billing", label: "Billing" },
 ] as const;
 
 /** Public links shown in the drawer when logged out. */

@@ -24,7 +24,12 @@ tier: subscription state, the LLM-token billing meter, and the single
   (sandbox and live each need their own meter/product/prices) — from
   whichever machine has a `STRIPE_SECRET_KEY` for that mode and network
   access to `api.stripe.com` (e.g. your laptop; Vercel's own build/runtime
-  network works too, this repo's CI does not need to).
+  network works too, this repo's CI does not need to). The same underlying
+  function (`setupStripeCatalog` in `src/stripe-catalog.ts`) also backs the
+  "Sync Stripe catalog" button on `/admin/billing`, for re-syncing an
+  already-bootstrapped environment (e.g. after a plan rename) without shell
+  access to that environment's `STRIPE_SECRET_KEY` — the button runs against
+  whichever mode that deployment's Vercel Stripe integration provisioned.
 
 ## Division of ownership: Vercel's Stripe integration vs. this package
 
