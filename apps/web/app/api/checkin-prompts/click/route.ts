@@ -19,8 +19,8 @@ function redirectTo(path: string, request: Request): NextResponse {
  * Logs the score and stops there — see docs/decisions/checkin-vs-session.md:
  * a check-in must never silently become a session, so this path never
  * creates a ChatThread and never spends an LLM call. Every tier lands on
- * the same /you/checkin/{promptId} confirm page, where a session is
- * offered (never entered) alongside the score.
+ * the same /check-in/{id} confirm page, where a session is offered (never
+ * entered) alongside the score.
  *
  * Every failure mode redirects to /you rather than rendering an error
  * page: an expired/reused link (e.g. an email security scanner
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   // already-answered prompt just returns to the confirm page rather than
   // recording a second score.
   if (prompt.clickedAt) {
-    return redirectTo(`/you/checkin/${prompt.id}`, request);
+    return redirectTo(prompt.checkinId ? `/check-in/${prompt.checkinId}` : "/you", request);
   }
 
   const checkin = await saveMoodCheckin(userId, { rating: score });
@@ -70,5 +70,5 @@ export async function GET(request: Request) {
     data: { clickedAt: new Date(), score, checkinId: checkin.id },
   });
 
-  return redirectTo(`/you/checkin/${prompt.id}`, request);
+  return redirectTo(`/check-in/${checkin.id}`, request);
 }

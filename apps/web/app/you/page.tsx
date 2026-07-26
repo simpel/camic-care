@@ -20,8 +20,9 @@ import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
 import { CheckinWidget } from "./checkin-widget";
-import { MoodTrendPanel } from "./mood-trend-panel";
-import { StatePanel } from "./state-panel";
+import { CheckinsLeadIn } from "./checkins-lead-in";
+import { MoodNowPanel } from "./mood-now-panel";
+import { SessionLeadIn } from "./session-lead-in";
 
 export default async function YouPage() {
 	const h = await headers();
@@ -99,6 +100,15 @@ export default async function YouPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+				{/* /you is the entry point into the two paid-driving surfaces —
+				    sessions and check-ins — not a page about either one in full:
+				    that's what /you/sessions and /check-ins are for. Paid users
+				    see the insights read-out first ("this is how you feel at the
+				    moment"); everyone gets a lead-in to start a session and a
+				    lead-in to their check-in history, with an upgrade trigger on
+				    every paid-only block. */}
+				<MoodNowPanel userId={user.id} paid={entitlements.paid} />
+
 				<CheckinWidget
 					todaysCheckin={
 						todaysCheckin
@@ -112,13 +122,10 @@ export default async function YouPage() {
 					}
 					tags={tags}
 				/>
-				<StatePanel userId={user.id} paid={entitlements.paid} />
-				{/* /you is the check-in page: the widget, the streak and score, the
-				    graph, and the trend read out of those check-ins. Session
-				    history deliberately isn't here — it lives at /you/sessions and
-				    in the header nav's drawer, and duplicating it here made the
-				    page about two different things. */}
-				<MoodTrendPanel userId={user.id} paid={entitlements.paid} />
+
+				<SessionLeadIn userId={user.id} paid={entitlements.paid} />
+
+				<CheckinsLeadIn userId={user.id} />
 			</div>
 		</div>
 	);

@@ -78,6 +78,6 @@ moment than an empty locked dashboard, which is what `YouTeaser` used to be.
   that the reminder system used to own.
 - `generateCheckinReactionMessage` and the `checkin_reaction` model feature are
   deleted — nothing on the check-in path calls an LLM any more.
-- Score clicks land on `/you/checkin/{promptId}`, a confirm page, where the
+- Score clicks land on `/check-in/{id}`, a confirm page, where the
   session is *offered* rather than entered.
 - `FEATURE_TIER.checkins` is `"free"`.

@@ -1,19 +1,9 @@
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
 import { getCheckinStreak, listRecentCheckins, MAX_MOOD_RATING } from "@repo/db/queries";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { relativeTime } from "@/lib/relative-time";
 import { CheckinsChart } from "./checkins-chart";
 
-function StatTile({
-	label,
-	value,
-	hint,
-}: {
-	label: string;
-	value: string;
-	hint?: string;
-}) {
+function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
 	return (
 		<div className="flex flex-col gap-1">
 			<span className="text-sm font-medium text-muted-foreground">{label}</span>
@@ -23,24 +13,17 @@ function StatTile({
 	);
 }
 
-/** How many recent check-ins the inline graph plots. Fewer than the old
- * standalone section showed, since it now sits in a third of the panel
- * width — a denser series in that space reads as noise rather than shape. */
+/** How many recent check-ins the inline graph plots. Fewer than the full
+ * history at /check-ins, since this sits in a third of the panel width. */
 const INLINE_CHART_POINTS = 10;
 
 /**
- * "Where you're at" snapshot at the top of /you: the streak, the last score,
- * and the user's own recent check-in graph, all on one row — three views of
- * the same raw thing the user entered themselves, so all three are free.
- * Interpretation of that history (the windowed trend) moved out to
- * MoodTrendPanel in the paid row below.
- *
- * Every read here is cheap in-code SQL, no LLM call, so the panel renders
- * before the paid row underneath it resolves. Only the CTA differs by tier:
- * free users go to /pricing, because /you/session renders a paywall for them
- * rather than a usable session.
+ * /you's lead-in to /check-ins: the streak, the last score, and a glance at
+ * the recent graph — the raw facts a user entered themselves, so all three
+ * are free (see docs/decisions/checkin-vs-session.md). The full sortable
+ * history and per-check-in detail live at /check-ins.
  */
-export async function StatePanel({ userId, paid }: { userId: string; paid: boolean }) {
+export async function CheckinsLeadIn({ userId }: { userId: string }) {
 	const [streak, recentCheckins] = await Promise.all([
 		getCheckinStreak(userId),
 		listRecentCheckins(userId, INLINE_CHART_POINTS),
@@ -49,7 +32,7 @@ export async function StatePanel({ userId, paid }: { userId: string; paid: boole
 	const latestCheckin = recentCheckins[0] ?? null;
 
 	return (
-		<section className="flex flex-col gap-8 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
+		<section className="flex flex-col gap-8 border-2 border-border p-6 sm:p-8">
 			<div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-3">
 				<StatTile
 					label="Check-in streak"
@@ -88,14 +71,9 @@ export async function StatePanel({ userId, paid }: { userId: string; paid: boole
 				</div>
 			</div>
 
-			<Button
-				size="lg"
-				render={<Link href={paid ? "/you/session" : "/pricing"} />}
-				nativeButton={false}
-				className="self-start"
-			>
-				<MessageCircle /> {paid ? "Start new session" : "Upgrade to start a session"}
-			</Button>
+			<Link href="/check-ins" className="self-start text-sm font-medium underline">
+				View all check-ins
+			</Link>
 		</section>
 	);
 }

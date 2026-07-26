@@ -70,6 +70,7 @@ export async function submitCheckin({ rating, note, tags }: SubmitCheckinInput):
 	});
 
 	revalidatePath("/you");
+	revalidatePath("/check-ins");
 	return { ok: true, id: checkin.id };
 }
 
@@ -82,9 +83,9 @@ export type AnnotateCheckinResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Updates the note/tags on an already-saved check-in — used by the check-in
- * widget's "done" state on /you, and by the /you/checkin/[promptId] confirm
- * page's note/tags form (checkin-detail-form.tsx), kept general (an id + a
- * patch, no page-specific assumptions) so both can reuse it. Scoped to the
+ * widget's "done" state on /you, and by the /check-in/[id] detail page's
+ * note/tags form (checkin-detail-form.tsx), kept general (an id + a patch,
+ * no page-specific assumptions) so both can reuse it. Scoped to the
  * caller's own Profile via a `where: { id, profileId }` update: a checkinId
  * belonging to another profile matches zero rows and comes back as a
  * "not_found" error rather than ever writing to it. Like submitCheckin, no
@@ -125,10 +126,7 @@ export async function annotateCheckin(
 	}
 
 	revalidatePath("/you");
-	// This action doesn't know which prompt (if any) led to this checkinId, so
-	// revalidate the whole dynamic template rather than one promptId's path —
-	// the "page" type tells Next this pattern covers every /you/checkin/*
-	// route rather than the literal string.
-	revalidatePath("/you/checkin/[promptId]", "page");
+	revalidatePath("/check-ins");
+	revalidatePath(`/check-in/${checkinId}`);
 	return { ok: true };
 }

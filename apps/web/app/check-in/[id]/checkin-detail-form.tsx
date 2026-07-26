@@ -5,20 +5,20 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
-import { annotateCheckin } from "../../checkin-actions";
+import { annotateCheckin } from "../../you/checkin-actions";
 
 /**
- * Note/tags form for the single check-in this confirm page is about —
- * reached via /you/checkin/[promptId] rather than the /you widget's "done"
- * state. Saves through the same `annotateCheckin` server action the widget
- * uses (checkin-actions.ts): there is deliberately only one write path for a
- * check-in's note/tags, already profile-scoped there via
- * `where: { id, profileId }`.
+ * Note/tags editor for the check-in this detail page is about
+ * (/check-in/[id]). Saves through the same `annotateCheckin` server action
+ * the /you widget uses (../../you/checkin-actions.ts): there is deliberately
+ * only one write path for a check-in's note/tags, already profile-scoped
+ * there via `where: { id, profileId }`.
  *
  * `tagVocabulary` is this user's own generated tag list, passed in from the
  * server (the page reads it via `getCheckinTagVocabulary`) — there is no
  * global tag set to import, and it's empty for free users, in which case the
- * tag row isn't rendered at all.
+ * tag row isn't rendered at all. The check-in's *own* saved tags are shown
+ * separately, above this form, regardless of vocabulary — see page.tsx.
  *
  * Pending handling matches CheckinWidget's "done" state
  * (apps/web/app/you/checkin-widget.tsx): a `Loader2`+`animate-spin` spinner
@@ -70,7 +70,7 @@ export function CheckinDetailForm({
 	return (
 		<section className="flex flex-col gap-4 border-2 border-border p-6">
 			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-lg font-semibold">Add a note or tags</h2>
+				<h2 className="text-lg font-semibold">Edit note or tags</h2>
 				{saved && !isPending && <span className="text-sm text-muted-foreground">Saved</span>}
 			</div>
 

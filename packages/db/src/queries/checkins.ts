@@ -34,6 +34,10 @@ export async function saveMoodCheckin(
 
 export const DEFAULT_RECENT_CHECKINS_LIMIT = 14;
 
+/** Upper bound for the /check-ins history page, which asks for the whole
+ * list at once rather than a paged slice. Mirrors MAX_UNIFIED_SESSIONS. */
+export const MAX_CHECKINS_LIST_LIMIT = 200;
+
 /**
  * A user's most recent mood check-ins, newest first — the raw points behind
  * the /you dashboard's check-in graph (and available as a "last check-in"
@@ -49,6 +53,19 @@ export async function listRecentCheckins(
     where: { profileId },
     orderBy: { createdAt: "desc" },
     take: limit,
+    select: { id: true, rating: true, note: true, tags: true, createdAt: true },
+  });
+}
+
+/**
+ * A single check-in by id, scoped to the requesting user via `profileId` so
+ * an id can't be used to read another user's check-in — the /check-in/{id}
+ * detail page's only lookup.
+ */
+export async function getCheckin(userId: string, id: string): Promise<SavedMoodCheckin | null> {
+  const profileId = await resolveProfileId(userId);
+  return prisma.moodCheckin.findFirst({
+    where: { id, profileId },
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }
