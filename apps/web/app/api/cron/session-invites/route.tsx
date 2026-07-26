@@ -2,12 +2,13 @@ import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
-import { paidProfileWhere, sweepUnreportedUsage, TokenLimitError } from "@repo/billing";
+import { paidProfileWhere, TokenLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { SessionInviteEmail } from "@/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { getEmailSender } from "@/lib/email-sender";
 import { detectPattern, type DetectedPattern } from "./detect";
 
 // One `runGenerateObject` call (the "session_invite" feature) plus a magic-
@@ -28,8 +29,6 @@ const BATCH_SIZE = 10;
  * still due is picked up by the next daily run (or a manual `curl` with
  * the bearer secret). */
 const TIME_BUDGET_MS = 140_000;
-
-const SWEEP_LIMIT = 100;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -339,7 +338,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+      from: getEmailSender(),
       to: candidate.email,
       subject: copy.subject,
       html,
@@ -423,10 +422,8 @@ export async function GET(request: Request) {
     if (exhaustedBudget) break;
   }
 
-  const swept = await sweepUnreportedUsage(SWEEP_LIMIT);
-
   console.log(
-    `[cron/session-invites] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} swept=${swept} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
+    `[cron/session-invites] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
   );
 
   return NextResponse.json({
@@ -434,7 +431,6 @@ export async function GET(request: Request) {
     sent,
     skipped,
     failed,
-    swept,
     exhaustedBudget,
   });
 }

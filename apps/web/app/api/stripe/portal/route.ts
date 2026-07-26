@@ -14,6 +14,18 @@ export async function POST() {
   if (!session) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  // Same rule as checkout: anonymous users have real sessions but must never
+  // reach billing. Harmless today (an anonymous user can't have a
+  // BillingAccount) but the two routes shouldn't disagree about the rule.
+  if (session.user.isAnonymous) {
+    return NextResponse.json(
+      {
+        error: "anonymous",
+        message: "Create a real account first.",
+      },
+      { status: 403 },
+    );
+  }
 
   const profileId = await resolveProfileId(session.user.id);
   const billingAccount = await prisma.billingAccount.findUnique({

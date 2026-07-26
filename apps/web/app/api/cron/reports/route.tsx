@@ -7,11 +7,12 @@ import {
   type ReportCadence,
   type ReportContent,
 } from "@repo/ai/reports";
-import { paidProfileWhere, sweepUnreportedUsage } from "@repo/billing";
+import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { getEmailSender } from "@/lib/email-sender";
 
 // Generation (one `runGenerateObject` call for the "report" feature) plus a
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits
@@ -29,8 +30,6 @@ const BATCH_SIZE = 10;
  * Anything still due after the budget is picked up by the next daily run
  * (or a manual `curl` with the bearer secret). */
 const TIME_BUDGET_MS = 240_000;
-
-const SWEEP_LIMIT = 100;
 
 type Candidate = {
   // The Profile owns the subscription, the report claim, and the cadence
@@ -227,9 +226,10 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       candidate.periodEnd,
       // No `defer`: this is already a cron invocation with no request/
       // response to send before finishing background work, so the LLM
-      // usage-reporting call inside runGenerateObject just fires inline.
-      // Anything that doesn't make it to Stripe is caught by
-      // sweepUnreportedUsage() below, at the end of this same invocation.
+      // usage-reporting call inside runGenerateObject is awaited inline.
+      // Anything that still doesn't make it to Stripe is picked up by the
+      // usage-sweep cron (/api/cron/usage-sweep), which runs hourly on its
+      // own schedule rather than riding on the end of this route.
     );
 
     if (!content) {
@@ -260,7 +260,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "onboarding@resend.dev",
+      from: getEmailSender(),
       to: candidate.email,
       subject: content.subject,
       html,
@@ -345,10 +345,8 @@ export async function GET(request: Request) {
     if (exhaustedBudget) break;
   }
 
-  const swept = await sweepUnreportedUsage(SWEEP_LIMIT);
-
   console.log(
-    `[cron/reports] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} swept=${swept} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
+    `[cron/reports] done processed=${processed} sent=${sent} skipped=${skipped} failed=${failed} exhaustedBudget=${exhaustedBudget} durationMs=${Date.now() - started}`,
   );
 
   return NextResponse.json({
@@ -356,7 +354,6 @@ export async function GET(request: Request) {
     sent,
     skipped,
     failed,
-    swept,
     exhaustedBudget,
   });
 }

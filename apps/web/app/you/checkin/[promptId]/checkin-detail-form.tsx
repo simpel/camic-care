@@ -15,10 +15,10 @@ import { annotateCheckin } from "../../checkin-actions";
  * check-in's note/tags, already profile-scoped there via
  * `where: { id, profileId }`.
  *
- * `tagOptions` is passed in from the server (see ../../checkin-tags.ts)
- * rather than imported here, since `@repo/db/queries` (where CHECKIN_TAGS
- * lives) constructs a PrismaClient at module load and can't be imported
- * from a "use client" file.
+ * `tagVocabulary` is this user's own generated tag list, passed in from the
+ * server (the page reads it via `getCheckinTagVocabulary`) — there is no
+ * global tag set to import, and it's empty for free users, in which case the
+ * tag row isn't rendered at all.
  *
  * Pending handling matches CheckinWidget's "done" state
  * (apps/web/app/you/checkin-widget.tsx): a `Loader2`+`animate-spin` spinner

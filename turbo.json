@@ -9,7 +9,8 @@
 		"GOOGLE_CLIENT_ID",
 		"GOOGLE_CLIENT_SECRET",
 		"RESEND_API_KEY",
-		"EMAIL_FROM",
+		"EMAIL_FROM_NAME",
+		"EMAIL_FROM_ADDRESS",
 		"NEXT_PUBLIC_APP_URL",
 		"MCP_API_KEY",
 		"MCP_SESSION_IDLE_MINUTES",
@@ -18,6 +19,8 @@
 		"NODE_ENV",
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
+		"STRIPE_METER_WEBHOOK_SECRET",
+		"STRIPE_AUTOMATIC_TAX",
 		"STRIPE_PRICE_BASE",
 		"STRIPE_PRICE_METERED",
 		"STRIPE_PUBLISHABLE_KEY",
@@ -52,6 +55,9 @@
 			"dependsOn": [
 				"^check-types"
 			]
+		},
+		"test": {
+			"dependsOn": []
 		},
 		"dev": {
 			"cache": false,

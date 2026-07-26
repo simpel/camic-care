@@ -66,11 +66,26 @@ async function recordUsage(args: {
       },
     });
 
-    const report = () => reportUsageToStripe(row.id).catch(console.error);
+    // Both paths must end up awaiting the Stripe call.
+    //
+    // The `defer` path hands the task to the runtime (Next.js `after()`),
+    // which keeps the instance alive until it settles. The inline path has no
+    // such help: leaving the promise unawaited meant the meter event was
+    // merely *started* before the caller returned, and on serverless the
+    // instance can be frozen before it completes — silently dropping usage.
+    // The reports cron is the caller that hits this path.
+    const report = async (): Promise<void> => {
+      try {
+        await reportUsageToStripe(row.id);
+      } catch (err) {
+        console.error(`Failed to report usage row ${row.id} to Stripe`, err);
+      }
+    };
+
     if (args.defer) {
-      args.defer(async () => report());
+      args.defer(report);
     } else {
-      report();
+      await report();
     }
   } catch (err) {
     console.error("Failed to record LLM usage", err);

@@ -14,7 +14,8 @@
     "./summaries": "./src/summaries/index.ts"
   },
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@repo/billing": "workspace:*",
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "tsx": "^4.23.0",
-    "typescript": "5.9.2"
+    "typescript": "5.9.2",
+    "vitest": "^4.1.10"
   }
 }
