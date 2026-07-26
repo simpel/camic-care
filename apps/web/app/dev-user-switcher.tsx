@@ -31,7 +31,6 @@ export function DevUserSwitcher() {
       if (res.ok) {
         setOpen(false);
         router.push("/you");
-        router.refresh();
       }
     });
   }
