@@ -88,10 +88,18 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
   only *started* before the caller returns, and serverless can freeze the
   instance before it lands.
 - `sweepUnreportedUsage()` re-reports anything that slipped through, from its
-  own hourly cron (`/api/cron/usage-sweep`) — deliberately **not** bolted onto
-  the reports cron, so billing correctness doesn't depend on an email feature
-  succeeding. Rows for profiles without a BillingAccount are marked
+  own **daily** cron (`/api/cron/usage-sweep`) — deliberately **not** bolted
+  onto the reports cron, so billing correctness doesn't depend on an email
+  feature succeeding. Rows for profiles without a BillingAccount are marked
   reported-skipped so the sweep never spins on them.
+- Daily is a plan constraint (no sub-daily crons available), not a preference,
+  and it has a consequence: one invocation is the only chance to clear a
+  backlog until tomorrow. So the sweep **drains in batches** with a cursor and
+  a time budget rather than taking a single capped page. The cursor is load-
+  bearing — a failed row still matches the where-clause, so re-running the same
+  query would re-select it forever. `moreAvailable` means it stopped with work
+  outstanding and that usage stays unreported for another day; it deserves an
+  alert, not just a log line.
 - The sweep isolates every row (`try`/`catch` per row) and rows have a
   terminal state (`unreportableAt`). Stripe rejects meter events older than 35
   days, so without both, one un-reportable row at the head of the oldest-first

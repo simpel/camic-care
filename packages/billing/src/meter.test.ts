@@ -180,7 +180,9 @@ describe("sweepUnreportedUsage", () => {
           createdAt: { lt: expect.any(Date) },
         }),
         take: 50,
-        orderBy: { createdAt: "asc" },
+        // Stable ordering — createdAt alone isn't unique, and the cursor
+        // between batches would skip or repeat rows that share a timestamp.
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     );
   });
@@ -190,9 +192,84 @@ describe("sweepUnreportedUsage", () => {
     prisma.llmUsage.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
       Promise.resolve(usageRow({ id: where.id })),
     );
+    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const result = await sweepUnreportedUsage(2);
     expect(result.moreAvailable).toBe(true);
+  });
+
+  /**
+   * The cron can only run daily (plan limit), so a single invocation is the
+   * only chance to clear a backlog until tomorrow. It has to keep pulling
+   * batches rather than take one capped page and stop.
+   */
+  it("drains across multiple batches in one run", async () => {
+    prisma.llmUsage.findMany
+      .mockResolvedValueOnce([{ id: "a1" }, { id: "a2" }])
+      .mockResolvedValueOnce([{ id: "b1" }, { id: "b2" }])
+      .mockResolvedValueOnce([{ id: "c1" }]); // short page ⇒ drained
+    prisma.llmUsage.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve(usageRow({ id: where.id })),
+    );
+
+    const result = await sweepUnreportedUsage(100, { batchSize: 2 });
+
+    expect(result.processed).toBe(5);
+    expect(result.reported).toBe(5);
+    expect(result.moreAvailable).toBe(false);
+    expect(prisma.llmUsage.findMany).toHaveBeenCalledTimes(3);
+  });
+
+  /**
+   * A failed row still matches the sweep's where-clause. Without a cursor the
+   * next batch would re-select it forever and the drain loop would spin.
+   */
+  it("walks batches with a cursor so a failing row can't be re-selected", async () => {
+    prisma.llmUsage.findMany
+      .mockResolvedValueOnce([{ id: "a1" }, { id: "a2" }])
+      .mockResolvedValueOnce([]);
+    prisma.llmUsage.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve(usageRow({ id: where.id })),
+    );
+
+    await sweepUnreportedUsage(100, { batchSize: 2 });
+
+    // First query has no cursor; the second resumes after the last row seen.
+    expect(prisma.llmUsage.findMany.mock.calls[0]![0]).not.toHaveProperty("cursor");
+    expect(prisma.llmUsage.findMany.mock.calls[1]![0]).toMatchObject({
+      cursor: { id: "a2" },
+      skip: 1,
+    });
+  });
+
+  it("stops at maxRows and reports the backlog as outstanding", async () => {
+    prisma.llmUsage.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    prisma.llmUsage.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve(usageRow({ id: where.id })),
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await sweepUnreportedUsage(4, { batchSize: 2 });
+
+    expect(result.processed).toBe(4);
+    expect(result.moreAvailable).toBe(true);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("work outstanding"));
+    error.mockRestore();
+  });
+
+  it("stops when the time budget is exhausted", async () => {
+    prisma.llmUsage.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    prisma.llmUsage.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve(usageRow({ id: where.id })),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // A zero budget means the first batch is never started.
+    const result = await sweepUnreportedUsage(1000, { batchSize: 2, timeBudgetMs: 0 });
+
+    expect(result.processed).toBe(0);
+    expect(result.moreAvailable).toBe(true);
+    expect(prisma.llmUsage.findMany).not.toHaveBeenCalled();
   });
 });
 

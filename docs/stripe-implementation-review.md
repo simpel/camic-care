@@ -289,8 +289,10 @@ Three separate problems:
    correctness is downstream of an email feature's success.
 
 `.env.example:56-58` already describes "the usage-sweep ... cron" as if it were a separate route. It
-isn't one. Fix: give it its own route and schedule (hourly is reasonable), decoupled from reports,
-and raise the limit or loop until drained.
+isn't one. Fix: give it its own route and schedule, decoupled from reports, and loop until
+drained rather than taking a single capped page. (Hourly would suit it, but the current plan only
+allows daily crons — hence the batch-draining loop, and the note in the route about invoice timing
+being mitigated rather than solved.)
 
 ---
 
@@ -463,7 +465,7 @@ asynchronously.
 | **H2** | `Subscription.stripeCreatedAt` records Stripe's creation time; a sync for a *different* subscription created earlier than the one on file is rejected as superseded. |
 | **H3** | New `/api/stripe/meter-errors` thin-event endpoint for `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found`, with its own `STRIPE_METER_WEBHOOK_SECRET`. |
 | **H4** | Stripe Tax wired up (`automatic_tax`, `tax_id_collection`, `billing_address_collection`, `customer_update`) behind `STRIPE_AUTOMATIC_TAX=true`. **Off by default — see below.** |
-| **H5** | New `/api/cron/usage-sweep` on its own hourly schedule; removed from the reports cron. Limit raised 100 → 500, with `moreAvailable` reporting a non-drained backlog. |
+| **H5** | New `/api/cron/usage-sweep` on its own daily schedule; removed from the reports cron. Drains in cursor-paginated batches within a time budget instead of taking one capped page of 100, with `moreAvailable` reporting a non-drained backlog. (Sub-daily crons aren't available on the current plan, so the invoice-timing half of this finding is mitigated rather than closed — see the route's doc comment.) |
 | **M1** | `apiVersion` pinned to `2026-02-25.clover`, typed against the SDK's `LatestApiVersion` so a dependency bump is a compile error. Added `maxNetworkRetries: 2` and `appInfo`. |
 | **M2** | Added `customer.subscription.{paused,resumed,trial_will_end}`, `invoice.paid`, `invoice.payment_action_required`. |
 | **M3** | `success_url` carries `{CHECKOUT_SESSION_ID}`; `/you/billing` reconciles from the session on return, which is also the recovery path for a dropped webhook. `client_reference_id` set. |

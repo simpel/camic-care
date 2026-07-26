@@ -5,28 +5,40 @@ import { pruneWebhookEventLog, sweepUnreportedUsage } from "@repo/billing";
  * Reconciles LLM usage that never made it to Stripe's billing meter, and
  * trims the webhook idempotency ledger.
  *
- * This has its own schedule (hourly, see /vercel.json) rather than riding on
- * the end of the daily reports cron, for three reasons:
+ * This has its own daily schedule (see /vercel.json) rather than riding on the
+ * end of the reports cron, for two reasons that hold regardless of frequency:
  *
- *  1. **Throughput.** The old arrangement swept at most 100 rows once a day,
- *     a hard ceiling on recovery. A backlog bigger than that could never
- *     drain, and rows aging past Stripe's 35-day backdating window become
- *     permanently unbillable.
- *  2. **Invoice timing.** Subscriptions renew on their own anchor, not at
- *     06:00 UTC. Usage swept after an invoice finalises isn't on that
- *     invoice. Hourly keeps the worst-case lag to about an hour.
- *  3. **Coupling.** Billing correctness shouldn't depend on an email
- *     feature succeeding: if the reports drain hit its time budget or threw,
- *     the sweep never ran at all.
+ *  1. **Throughput.** The old arrangement swept at most 100 rows, once, at the
+ *     tail of another job — a hard ceiling on recovery. A backlog bigger than
+ *     that could never drain, and rows aging past Stripe's 35-day backdating
+ *     window become permanently unbillable. This route instead drains in
+ *     batches until the queue is empty or the time budget runs out.
+ *  2. **Coupling.** Billing correctness shouldn't depend on an email feature
+ *     succeeding: if the reports drain hit its time budget or threw, the sweep
+ *     never ran at all.
+ *
+ * **Known limitation of the daily schedule.** Subscriptions renew on their own
+ * anchor, not at 02:00 UTC, so usage recovered here can land after the invoice
+ * for that period has finalised — billed late, or not at all. Sub-daily crons
+ * aren't available on the current plan, so the mitigation is to keep the
+ * primary path healthy (the awaited `reportUsageToStripe` on every LLM call,
+ * which is what makes this route recovery rather than the main mechanism) and
+ * to alert on `moreAvailable`.
  */
 export const maxDuration = 300;
 
 /**
- * Rows per invocation. Generous because each row is one small Stripe call and
- * the sweep is the only thing running here — the point is that a backlog can
+ * Ceiling on rows per invocation. High because each row is one small Stripe
+ * call, and with only one run a day the point is that a real backlog can
  * actually drain rather than trickle.
  */
-const SWEEP_LIMIT = 500;
+const MAX_ROWS_PER_RUN = 5000;
+
+/**
+ * Stop starting new batches once this much of maxDuration is spent, leaving
+ * headroom for the in-flight batch and the prune to finish cleanly.
+ */
+const TIME_BUDGET_MS = 240_000;
 
 export async function GET(request: Request) {
   // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
@@ -38,7 +50,9 @@ export async function GET(request: Request) {
   }
 
   const started = Date.now();
-  const sweep = await sweepUnreportedUsage(SWEEP_LIMIT);
+  const sweep = await sweepUnreportedUsage(MAX_ROWS_PER_RUN, {
+    timeBudgetMs: TIME_BUDGET_MS,
+  });
 
   // Best-effort: a failure to prune the log must not fail the sweep, which is
   // the part that moves money.

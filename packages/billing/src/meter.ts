@@ -123,56 +123,125 @@ export type SweepResult = {
   skipped: number;
   unreportable: number;
   failed: number;
-  /** True if we filled `limit` — there is more to do, so run again sooner. */
+  /**
+   * True if the run stopped with work still outstanding — it hit `maxRows` or
+   * the time budget rather than draining the queue. On a daily schedule this
+   * means usage is going unreported for at least another day, so it belongs in
+   * an alert, not just a log line.
+   */
   moreAvailable: boolean;
 };
+
+/** Rows fetched per query while draining. */
+const DEFAULT_BATCH_SIZE = 200;
+
+/**
+ * One page of sweepable rows, oldest first, optionally resuming after
+ * `cursorId`.
+ *
+ * Extracted rather than inlined so `cursorId` is a plain parameter: inline,
+ * the loop below assigns `cursorId` *from* the query's own result, and
+ * TypeScript can't resolve `findMany`'s arg-dependent return type through
+ * that cycle ("'rows' implicitly has type 'any'").
+ */
+function findSweepableRows(cutoff: Date, take: number, cursorId: string | null) {
+  return prisma.llmUsage.findMany({
+    where: {
+      reportedToStripeAt: null,
+      unreportableAt: null,
+      createdAt: { lt: cutoff },
+    },
+    take,
+    // Stable ordering, so the cursor can't skip or repeat a row when two rows
+    // share a createdAt.
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true },
+    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+  });
+}
 
 /**
  * Re-report any LlmUsage rows that never made it to Stripe (a failed request,
  * a crash between the DB write and the API call, a frozen serverless
  * instance). Intended to run on its own cron.
  *
+ * **Drains in batches within a single invocation.** The cron can only run
+ * daily (Vercel plan limit), so one invocation is the only chance to clear a
+ * backlog until tomorrow — it can't lean on frequent re-ticks the way an
+ * hourly schedule could. Same shape as the reports/summaries crons: keep
+ * pulling batches until the queue is empty, `maxRows` is reached, or the time
+ * budget runs out.
+ *
+ * Batches are walked with a cursor rather than re-running the same query,
+ * because a row that fails still matches the where-clause — without the
+ * cursor a failing row would be re-selected forever and the loop would spin.
+ *
  * Every row is isolated: one row that cannot be reported must never stop the
  * rest from being reported. Before this was per-row, a single permanently
  * failing row at the head of the queue (rows are processed oldest-first) threw
  * out of the loop on every run and silently halted all metered billing.
  */
-export async function sweepUnreportedUsage(limit = 500): Promise<SweepResult> {
+export async function sweepUnreportedUsage(
+  maxRows = 2000,
+  opts: { batchSize?: number; timeBudgetMs?: number } = {},
+): Promise<SweepResult> {
+  const batchSize = opts.batchSize ?? DEFAULT_BATCH_SIZE;
+  const timeBudgetMs = opts.timeBudgetMs ?? Number.POSITIVE_INFINITY;
+  const started = Date.now();
   const cutoff = new Date(Date.now() - SWEEP_STALE_MS);
-  const rows = await prisma.llmUsage.findMany({
-    where: {
-      reportedToStripeAt: null,
-      unreportableAt: null,
-      createdAt: { lt: cutoff },
-    },
-    take: limit,
-    orderBy: { createdAt: "asc" },
-    select: { id: true },
-  });
 
   const result: SweepResult = {
-    processed: rows.length,
+    processed: 0,
     reported: 0,
     skipped: 0,
     unreportable: 0,
     failed: 0,
-    moreAvailable: rows.length === limit,
+    moreAvailable: false,
   };
 
-  for (const row of rows) {
-    try {
-      result[await reportUsageToStripe(row.id)] += 1;
-    } catch (err) {
-      // A local/database failure rather than a Stripe rejection. Count it and
-      // keep going — the next run picks the row up again.
-      result.failed += 1;
-      console.error(`[usage-sweep] unexpected failure reporting ${row.id}`, err);
+  let cursorId: string | null = null;
+  let drained = false;
+
+  while (result.processed < maxRows) {
+    if (Date.now() - started >= timeBudgetMs) break;
+
+    const take = Math.min(batchSize, maxRows - result.processed);
+    const rows = await findSweepableRows(cutoff, take, cursorId);
+
+    if (rows.length === 0) {
+      drained = true;
+      break;
+    }
+
+    for (const row of rows) {
+      try {
+        result[await reportUsageToStripe(row.id)] += 1;
+      } catch (err) {
+        // A local/database failure rather than a Stripe rejection. Count it
+        // and keep going — the next run picks the row up again.
+        result.failed += 1;
+        console.error(`[usage-sweep] unexpected failure reporting ${row.id}`, err);
+      }
+      result.processed += 1;
+    }
+
+    cursorId = rows[rows.length - 1]!.id;
+    if (rows.length < take) {
+      drained = true;
+      break;
     }
   }
+
+  result.moreAvailable = !drained;
 
   if (result.unreportable > 0 || result.failed > 0) {
     console.error(
       `[usage-sweep] ${result.unreportable} row(s) retired as unreportable, ${result.failed} still failing — metered revenue is being lost, inspect llm_usage.reportError`,
+    );
+  }
+  if (result.moreAvailable) {
+    console.error(
+      `[usage-sweep] stopped with work outstanding after ${result.processed} row(s) — the next run is a day away, so this usage stays unreported until then`,
     );
   }
 

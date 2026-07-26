@@ -190,7 +190,7 @@ technical one — which is why it's here rather than already implemented.
 ### 2.6 Check the state of existing usage rows before the first sweep runs
 
 The new sweep retires anything past Stripe's 35-day backdating window. If a
-backlog already exists, the first hourly run will retire the old part of it —
+backlog already exists, the first run will retire the old part of it —
 correctly, but it's revenue that was already lost, and it's better to know the
 number than to find it in a log.
 
