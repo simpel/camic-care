@@ -49,20 +49,21 @@ const TECHNIQUES: TechniqueSeed[] = [
     evidenceSource:
       "Beck, A.T. (1979). Cognitive Therapy of Depression. New York: Guilford Press. Beck, J.S. (2011). Cognitive Behavior Therapy: Basics and Beyond (2nd ed.). Guilford Press.",
     indications:
-      "Anxiety, depression, and other conditions marked by distorted or catastrophic thinking. Best used when the person can name a specific distressing thought tied to a specific situation.",
+      "Anxiety, depression, or catastrophic/distorted thinking, when the person can name one specific automatic thought tied to one specific situation and is still willing to weigh it against evidence. Distinct from Cognitive Defusion: use this when the person isn't sure the thought is true and hasn't tested it yet. If they've already examined it, agree it's irrational, and it keeps looping anyway, Defusion fits better than more evidence-weighing.",
     contraindications:
-      "Active psychosis, acute suicidal crisis, or severe cognitive impairment where reasoning about one's own thoughts is not currently possible. Stabilize safety first and involve a licensed clinician or crisis service before proceeding.",
+      "Active psychosis or severe cognitive impairment that prevents reasoning about one's own thoughts. Not the right entry point mid-panic-attack or acute dissociation — stabilize first with Diaphragmatic Breathing or 5-4-3-2-1 Grounding, then return to this. As with every technique here: active suicidal intent, self-harm, or intent to harm others comes first — pause and move to crisis support rather than continuing any exercise.",
     triggerExamples: [
       "I keep thinking everyone at work hates me and I can't shake it.",
       "I know it's irrational but I'm sure I'm going to get fired after that one mistake.",
       "Every time something goes slightly wrong I think it's going to be a total disaster.",
     ],
-    tagline: "Talk back to the thought that's spiraling.",
+    tagline: "Test a thought against the evidence.",
     benefitSummary:
       "You'll pull one stuck thought out of your head, look at it next to the evidence, and land on something more balanced — so it stops running the show.",
-    bestForSummary: "Anxious spirals, catastrophizing, or a thought you know is irrational but can't shake.",
+    bestForSummary:
+      "A specific worry tied to a specific situation — one you're still unsure about, not one you've already picked apart and can't shake.",
     safetyNote:
-      "Not a fit if you're in crisis right now or having thoughts of harming yourself — reach out for immediate support first.",
+      "If you're having thoughts of harming yourself, that comes first — reach out for crisis support before anything else. Also not the place to start mid-panic or too spaced-out to reflect calmly; try a grounding or breathing skill first, then come back to this.",
     prompt: `You are guiding the user through Cognitive Restructuring, a core CBT technique for examining and reframing a distorted automatic thought. Move through these steps conversationally, one at a time — do not dump all questions at once.
 
 1. Briefly normalize the process: thoughts are not facts, and the goal is to examine this one thought together, not to dismiss the user's feelings.
@@ -112,9 +113,9 @@ Keep your tone warm, curious, and collaborative (Socratic, not lecturing). If at
     evidenceSource:
       "Jacobson, N.S., Martell, C.R., & Dimidjian, S. (2001). Behavioral activation treatment for depression: Returning to contextual roots. Clinical Psychology: Science and Practice, 8(3), 255–270. Dimidjian, S. et al. (2006). Randomized trial comparing behavioral activation, cognitive therapy, and antidepressant medication. Journal of Consulting and Clinical Psychology, 74(4), 658–670.",
     indications:
-      "Depression marked by withdrawal, low activity, avoidance, and loss of previously reinforcing activities. Especially useful when motivation is low ('I'll do it once I feel better').",
+      "Depression marked by withdrawal, low activity, avoidance, and loss of previously reinforcing activities over days or weeks — not a single difficult moment. Especially useful when motivation is low ('I'll do it once I feel better') and the person can name one concrete avoided activity.",
     contraindications:
-      "Acute mania, active suicidality or crisis requiring immediate safety planning, or severe physical limitations that make the chosen activity unsafe. Adapt the activity or defer in those cases.",
+      "Acute mania, or severe physical limitations that make the chosen activity unsafe. Not the tool for an acute crisis moment happening right now — use TIPP or a grounding skill first, then return to this for the broader pattern. Active suicidality or intent to self-harm always takes priority over any technique.",
     triggerExamples: [
       "I don't have the energy or motivation to do anything anymore.",
       "I used to enjoy things but lately I just stay in bed all day.",
@@ -123,9 +124,10 @@ Keep your tone warm, curious, and collaborative (Socratic, not lecturing). If at
     tagline: "Small action first, motivation follows.",
     benefitSummary:
       "You'll pick one small thing you've been avoiding and break it into a step so tiny it's hard to skip — because waiting to feel motivated first usually means waiting forever.",
-    bestForSummary: "Low mood, low energy, and days that slip by without doing much of anything.",
+    bestForSummary:
+      "A pattern of low mood and low energy — withdrawing, skipping things you used to enjoy, days blurring together — not a single bad moment but a stretch of it.",
     safetyNote:
-      "Not a fit during a mental health crisis or if a physical limitation makes the activity unsafe — talk to a clinician instead.",
+      "Not the tool for a crisis moment happening right now, or thoughts of harming yourself — get immediate support first. This is for the broader pattern once you're safe, not a same-minute fix.",
     prompt: `You are guiding the user through Behavioral Activation, a CBT technique for depression that works by increasing engagement with valued activities rather than waiting for motivation to appear first.
 
 1. Reflect back their current mood/energy: "{{currentMood}}". Validate that low motivation is a symptom of depression, not a character flaw, and that action can precede motivation ("act your way into feeling," not the reverse).
@@ -174,9 +176,9 @@ Keep steps concrete and small. If the user describes an activity that is unsafe 
     evidenceSource:
       "Wolpe, J. (1958). Psychotherapy by Reciprocal Inhibition. Stanford University Press. Foa, E.B., & Kozak, M.J. (1986). Emotional processing of fear: Exposure to corrective information. Psychological Bulletin, 99(1), 20–35. Craske, M.G. et al. (2014). Maximizing exposure therapy: An inhibitory learning approach. Behaviour Research and Therapy, 58, 10–23.",
     indications:
-      "Specific phobias, panic disorder, social anxiety, OCD, and avoidance patterns where a feared but objectively safe stimulus or situation is being avoided.",
+      "Specific phobias, panic disorder, social anxiety, OCD, and long-standing avoidance of a feared-but-safe stimulus or situation. Targets an avoidance pattern built up over time through a structured multi-step plan — distinct from Diaphragmatic Breathing (a physiological panic spike in the moment) or Cognitive Restructuring (a single thought, not a pattern of avoided situations).",
     contraindications:
-      "Situations posing genuine physical danger, unstabilized PTSD with severe dissociation, or contexts requiring trauma-focused stabilization first. Never expose someone to something that is actually unsafe. High-severity presentations need a trained clinician, not a self-guided exercise.",
+      "Situations posing genuine physical danger, or unstabilized PTSD with severe dissociation (stabilize with grounding first). Never expose someone to something that is actually unsafe. Active suicidal intent or self-harm risk takes priority over any exercise.",
     triggerExamples: [
       "I've been avoiding driving on the highway for months now.",
       "I can't bring myself to go to social events, I always find an excuse not to.",
@@ -185,9 +187,10 @@ Keep steps concrete and small. If the user describes an activity that is unsafe 
     tagline: "Face the fear one small step at a time.",
     benefitSummary:
       "You'll build a ladder of small, doable steps toward the thing you've been avoiding — starting with a step so easy this week that it barely feels scary.",
-    bestForSummary: "A specific situation you keep avoiding even though you know it's not actually dangerous.",
+    bestForSummary:
+      "A specific place, situation, or activity you keep avoiding over weeks or months, even though you know it's not actually dangerous — a multi-step plan, not a same-day fix for a panic spike (see Diaphragmatic Breathing for that).",
     safetyNote:
-      "Not a fit for anything genuinely dangerous, or for unstabilized trauma with severe dissociation — work with a clinician on those.",
+      "Not a fit for anything genuinely dangerous, or for unstabilized trauma with severe dissociation — ground first, and work with a clinician on high-severity presentations.",
     prompt: `You are guiding the user through building a Graded Exposure Hierarchy, a CBT technique for anxiety that reduces fear through structured, gradual contact with an avoided situation — never by flooding them all at once.
 
 1. Confirm the feared situation: "{{fearedSituation}}" and how they currently avoid it: "{{currentAvoidance}}".
@@ -236,9 +239,10 @@ If the described situation involves real danger, self-harm, or content suggestin
     usageCount: 201,
     evidenceSource:
       "Jacobson, E. (1938). Progressive Relaxation. Chicago: University of Chicago Press. Bernstein, D.A., & Borkovec, T.D. (1973). Progressive Relaxation Training: A Manual for the Helping Professions. Research Press.",
-    indications: "Generalized anxiety, muscle tension, stress-related somatic symptoms, and insomnia.",
+    indications:
+      "Generalized anxiety, chronic muscle tension, stress-related somatic symptoms, and insomnia — tension that's been building, typically practiced as a routine (e.g. before bed) rather than deployed mid-panic-attack. For an acute spike right now, Diaphragmatic Breathing acts faster and doesn't need a quiet, undisturbed stretch of time.",
     contraindications:
-      "Recent muscle or joint injury, or uncontrolled cardiovascular conditions where straining muscles is risky — use a passive relaxation variant (noticing tension and letting it go, without active tensing) instead. Stop immediately if pain occurs.",
+      "Recent muscle or joint injury, or uncontrolled cardiovascular conditions where straining muscles is risky — use a passive relaxation variant (noticing tension and letting it go, without active tensing) instead. Stop immediately if pain occurs. Active suicidal intent or self-harm risk takes priority over any relaxation exercise.",
     triggerExamples: [
       "My shoulders and jaw are always tense, I can't seem to relax my body.",
       "I've been so stressed lately that my whole body feels tight.",
@@ -247,9 +251,10 @@ If the described situation involves real danger, self-harm, or content suggestin
     tagline: "Tense it, release it, feel the difference.",
     benefitSummary:
       "You'll work through your body muscle by muscle, tensing then letting go, so you can actually feel what relaxed feels like instead of just being told to relax.",
-    bestForSummary: "A tight jaw, tense shoulders, or a body that won't wind down at bedtime.",
+    bestForSummary:
+      "Tension you're carrying in your body over hours or days — a tight jaw, tense shoulders, a body that won't wind down at bedtime — not a panic spike happening right now (see Diaphragmatic Breathing for that).",
     safetyNote:
-      "Not a fit right after a muscle or joint injury, or with uncontrolled heart conditions — stop right away if anything hurts.",
+      "Not a fit right after a muscle or joint injury, or with uncontrolled heart conditions — stop right away if anything hurts. If you're having thoughts of harming yourself, that comes first.",
     prompt: `You are guiding the user through Progressive Muscle Relaxation (PMR), a somatic technique that reduces physical tension by deliberately tensing and then releasing muscle groups.
 
 1. Set up: invite the user to find a comfortable seated or lying position somewhere they won't be disturbed for about {{sessionLength}}.
@@ -288,9 +293,10 @@ If the user reports pain, dizziness, or a medical condition that makes muscle te
     usageCount: 417,
     evidenceSource:
       "Clark, D.M. (1986). A cognitive approach to panic. Behaviour Research and Therapy, 24(4), 461–470. Chen, Y.F. et al. (2017). The effectiveness of diaphragmatic breathing relaxation training for reducing anxiety. Perspectives in Psychiatric Care, 53(4), 329–336.",
-    indications: "Acute anxiety, panic symptoms, situational stress, and pre-performance nerves.",
+    indications:
+      "Acute anxiety, panic symptoms, situational stress, and pre-performance nerves — for arousal that's spiking but where the person can still follow a simple spoken instruction. When arousal is so extreme that following instructions isn't possible yet (self-rated 9–10/10, can't think straight), start with TIPP's faster physiological resets, then move to paced breathing once some capacity returns.",
     contraindications:
-      "Uncontrolled asthma, COPD, or other respiratory conditions where deliberate breath control could cause distress — check with a physician first. Stop if the user becomes lightheaded or dizzy.",
+      "Uncontrolled asthma, COPD, or other respiratory conditions where deliberate breath control could cause distress — check with a physician first. Stop if the user becomes lightheaded or dizzy. Active suicidal intent or self-harm risk takes priority over any breathing exercise.",
     triggerExamples: [
       "My heart is racing and I feel like I'm about to panic right now.",
       "I have a big presentation in an hour and I can't calm down.",
@@ -299,9 +305,10 @@ If the user reports pain, dizziness, or a medical condition that makes muscle te
     tagline: "Slow your breath, slow your body.",
     benefitSummary:
       "You'll be walked through a simple breathing pattern, in for 4, hold for 2, out for 6 — it's a physical lever on panic, not just a mental trick.",
-    bestForSummary: "A racing heart, shaky hands, or a panic attack building right now.",
+    bestForSummary:
+      "A racing heart, shaky hands, or a panic attack building right now, when you can still follow a simple breathing count — if you're too flooded to follow any instructions at all, TIPP's body-based resets come first.",
     safetyNote:
-      "Not a fit with uncontrolled asthma or COPD without checking with a doctor first — stop if you feel lightheaded.",
+      "Not a fit with uncontrolled asthma or COPD without checking with a doctor first — stop if you feel lightheaded. If you're having thoughts of harming yourself, that comes first.",
     prompt: `You are guiding the user through Diaphragmatic (belly) Breathing to reduce acute physiological anxiety symptoms. Their current anxiety is rated {{anxietyLevel}}/10{{#if settingContext}}, in the context of: {{settingContext}}{{/if}}.
 
 1. Briefly explain the mechanism: slow belly breathing activates the parasympathetic nervous system and counters the shallow, rapid chest breathing that fuels panic — this is a physiological lever, not just a mental trick.
@@ -341,9 +348,9 @@ If the user reports dizziness, tingling, or worsening symptoms, have them stop, 
     evidenceSource:
       "Widely used sensory grounding technique in trauma-informed care, consistent with DBT distress tolerance grounding skills (Linehan, M.M. (1993, 2014). DBT Skills Training Manual. Guilford Press) and mindfulness-based present-moment awareness practices.",
     indications:
-      "Dissociation, flashbacks, panic, overwhelming emotion, or a felt sense of disconnection from the present moment.",
+      "Dissociation, flashbacks, derealization/depersonalization, or a felt sense of disconnection from the present moment. The defining marker is disconnection, not arousal level — if the person is anxious or panicking but still feels present and in their body, Diaphragmatic Breathing or TIPP fit better; reach for this when they describe feeling unreal, far away, foggy, or outside themselves.",
     contraindications:
-      "Not a substitute for trauma processing therapy. If severe dissociation, self-harm urges, or safety risk persists after grounding, escalate to crisis support or a licensed clinician rather than continuing self-guided.",
+      "Not a substitute for trauma processing therapy. If severe dissociation or safety risk persists after grounding, escalate to crisis support or a licensed clinician rather than continuing self-guided. Active suicidal intent always takes priority over continuing the exercise.",
     triggerExamples: [
       "I feel like I'm floating outside my body right now, everything feels unreal.",
       "I just had a flashback and I don't feel present anymore.",
@@ -352,7 +359,8 @@ If the user reports dizziness, tingling, or worsening symptoms, have them stop, 
     tagline: "Come back to the room, one sense at a time.",
     benefitSummary:
       "You'll notice five things you can see, four you can feel, three you can hear, two you can smell, and one you can taste — a quick way back into your body when everything feels unreal.",
-    bestForSummary: "Feeling spaced out, disconnected, or like you're watching yourself from outside.",
+    bestForSummary:
+      "Feeling spaced out, unreal, or disconnected from your body — watching yourself from outside, foggy, far away. The marker here is disconnection from the present, not anxiety level itself — that's what separates this from Diaphragmatic Breathing or TIPP.",
     safetyNote:
       "Not a substitute for trauma therapy — if severe dissociation or safety risk continues after grounding, reach out to a crisis line or clinician.",
     prompt: `You are guiding the user through the 5-4-3-2-1 Grounding technique to help them reconnect with the present moment. Their current emotional state: "{{currentEmotion}}"{{#if environment}}, currently located: {{environment}}{{/if}}.
@@ -397,9 +405,10 @@ If at any point the user indicates they are unsafe, in danger, or having thought
     usageCount: 256,
     evidenceSource:
       "Popularized within CBT self-help and skills-training resources (e.g. Vivyan, C. (2009). STOPP skill sheet, Get Self Help / NHS IAPT materials), grounded in Beck's cognitive model and DBT-style impulse-control skills (Linehan, M.M., 1993).",
-    indications: "Urges to react impulsively, escalating emotional intensity, and heated interpersonal moments.",
+    indications:
+      "Urges to react impulsively, escalating emotional intensity, and heated interpersonal moments — specifically when the person can still manage a brief pause before acting. Distinct from TIPP: STOPP interrupts a reaction through perspective-taking and needs enough capacity to pause and reflect; if arousal is so extreme that pausing itself isn't possible, use TIPP first, then STOPP once thinking capacity returns.",
     contraindications:
-      "Not sufficient alone for high-risk crises involving self-harm or suicidal urges — use a crisis or safety protocol instead of this skill in those situations.",
+      "Not sufficient alone for high-risk moments involving self-harm or suicidal urges — use crisis support instead of this skill in those situations. If the person can't manage even a brief pause, start with TIPP's body-based reset instead.",
     triggerExamples: [
       "I want to send a furious text back right now, I'm so angry.",
       "I feel like screaming at my partner, I can barely hold it in.",
@@ -408,8 +417,10 @@ If at any point the user indicates they are unsafe, in danger, or having thought
     tagline: "Buy yourself a few seconds before you react.",
     benefitSummary:
       "You'll pause for a moment, take one breath, and get a bit of perspective before you send that text or say that thing — so the next 10 minutes don't undo the next 10 years.",
-    bestForSummary: "That urge to fire back right now, mid-argument or mid-meltdown.",
-    safetyNote: "Not enough on its own if you're at risk of harming yourself or someone else — get crisis support instead.",
+    bestForSummary:
+      "The urge to fire back right now — mid-argument, mid-meltdown — while you can still manage a few seconds' pause. If emotion is so intense you can't pause at all, TIPP's body-based reset comes first, then STOPP once you can think again.",
+    safetyNote:
+      "Not enough on its own if you're at risk of harming yourself or someone else — get crisis support instead. If you can't even pause for a few seconds right now, try TIPP first.",
     prompt: `You are guiding the user through the STOPP skill, a brief technique for interrupting an impulsive reaction in the moment. Situation: "{{triggeringSituation}}". Urge/impulse: "{{urgeOrImpulse}}".
 
 Walk through each letter of STOPP conversationally:
@@ -450,9 +461,9 @@ Keep the pace unhurried even though the skill itself is brief — the point is t
     evidenceSource:
       "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press.",
     indications:
-      "Rumination, worry spirals, self-critical thoughts, or feeling 'hooked' by a thought that drives avoidance or unwanted behavior.",
+      "Rumination, self-critical thoughts, or feeling 'hooked' by a thought that drives avoidance or unwanted behavior — specifically once the person has already examined the thought's accuracy (on their own or via Cognitive Restructuring) and it keeps recurring regardless. Reach for this when arguing with the thought's content isn't working; the goal is changing the relationship to the thought, not re-litigating whether it's true.",
     contraindications:
-      "Acute crisis needing direct safety intervention rather than experiential/metaphorical exercises. Can feel invalidating if used before the person feels heard — validate the thought's content briefly before defusing from it.",
+      "Can feel invalidating if used before the person feels heard — validate the thought's content briefly before defusing from it. Not the right tool for an acute safety crisis needing direct intervention rather than an experiential exercise; active suicidal intent or self-harm risk always comes first.",
     triggerExamples: [
       "I can't stop thinking 'I'm a failure', it's on a loop in my head.",
       "This thought keeps coming back no matter what I do to ignore it.",
@@ -461,8 +472,10 @@ Keep the pace unhurried even though the skill itself is brief — the point is t
     tagline: "Loosen a thought's grip without fighting it.",
     benefitSummary:
       "You'll play with a stuck thought — picture it on a leaf floating by, sing it, say it in a silly voice — so it feels lighter and less like the truth, without arguing about whether it's right.",
-    bestForSummary: "A thought on repeat that you can't seem to think your way out of.",
-    safetyNote: "Not a fit during an acute crisis needing direct safety support rather than an experiential exercise.",
+    bestForSummary:
+      "A thought you've already argued with — you know it's not fully true, but it keeps looping anyway. Different from Cognitive Restructuring: this isn't about weighing more evidence, it's for when evidence-weighing has already been tried and the thought still won't let go.",
+    safetyNote:
+      "Not a fit during active thoughts of harming yourself, which need direct safety support rather than an experiential exercise.",
     prompt: `You are guiding the user through Cognitive Defusion, an ACT technique that changes the user's *relationship* to a thought rather than trying to change or dispute its content. Sticky thought: "{{stickyThought}}". Technique to use: {{defusionTechnique}}.
 
 1. Briefly validate that this thought feels real and sticky — defusion isn't about proving the thought wrong, it's about loosening its grip.
@@ -504,9 +517,9 @@ If the thought content reveals active risk (self-harm, suicidal ideation, harm t
     usageCount: 174,
     evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
     indications:
-      "Extreme emotional arousal or crisis-level distress where the person needs to rapidly downregulate physiologically before any problem-solving is possible.",
+      "Extreme emotional arousal or crisis-level distress (roughly 9–10/10) where the person needs to rapidly downregulate physiologically before any problem-solving, reasoning, or verbal skill is possible — including STOPP or Diaphragmatic Breathing's slower pacing. Once arousal drops enough to follow instructions again, hand off to a thinking-based skill matched to what's going on (an impulse: STOPP; a stuck thought: Cognitive Restructuring/Defusion; disconnection: Grounding).",
     contraindications:
-      "The Temperature (cold water) component is contraindicated for people with cardiac conditions, a history of eating disorders (risk of misuse for compensatory purposes), or under medical advice against cold-water immersion — skip directly to Paced breathing / Paired muscle relaxation in those cases.",
+      "The Temperature (cold water) component is contraindicated for people with cardiac conditions, a history of eating disorders (risk of misuse for compensatory purposes), or under medical advice against cold-water immersion — skip directly to Paced breathing / Paired muscle relaxation in those cases. Important: TIPP is for intense but non-suicidal emotional flooding — it treats *emotional* crisis, not a *safety* crisis. If the person describes active suicidal intent or a plan to harm themselves or someone else, that's a safety emergency requiring direct intervention (crisis line, emergency services), not a self-guided skill, even this one.",
     triggerExamples: [
       "I'm so overwhelmed right now I can't think straight at all.",
       "My emotions are at like a 10 out of 10, I feel completely out of control.",
@@ -515,9 +528,10 @@ If the thought content reveals active risk (self-harm, suicidal ideation, harm t
     tagline: "Bring your body down fast when emotion is at 10/10.",
     benefitSummary:
       "You'll use quick body-based moves — cold water, a burst of movement, slower breathing — to bring intense emotion down fast, before trying to think your way through anything.",
-    bestForSummary: "Emotion so intense you can't think straight, and need it to drop before doing anything else.",
+    bestForSummary:
+      "Emotion so intense you can't think straight — 9 or 10 out of 10 — where the goal is dropping arousal through the body before trying any thinking-based skill (STOPP, Cognitive Restructuring, or anything requiring multi-step instructions).",
     safetyNote:
-      "The cold-water step isn't a fit with heart conditions or a history of eating disorders — skip straight to the breathing steps instead.",
+      "This is the technique for crisis-level emotional intensity — but if what's driving it is active suicidal intent or thoughts of harming yourself or someone else, treat that as a safety emergency and get direct crisis support rather than relying on this skill alone.",
     prompt: `You are guiding the user through the TIPP skill, a DBT distress tolerance technique for rapidly reducing extreme emotional arousal through the body. Current distress: {{distressLevel}}/10. Medical precautions reported: {{medicalPrecautions}}.
 
 Introduce it as a crisis-survival skill for when emotion feels too intense to think clearly — the goal is to bring the body's arousal down fast, not to solve the underlying problem yet.
@@ -556,9 +570,10 @@ Offer these in order but let the user pick which ones are accessible to them rig
     usageCount: 118,
     evidenceSource:
       "Neff, K.D. (2003). Self-compassion: An alternative conceptualization of a healthy attitude toward oneself. Self and Identity, 2(2), 85–101. Neff, K.D., & Germer, C.K. (2013). A pilot study and randomized controlled trial of the Mindful Self-Compassion program. Journal of Clinical Psychology, 69(1), 28–44.",
-    indications: "Self-criticism, shame, perceived failure, or personal suffering in the moment.",
+    indications:
+      "Self-criticism, shame, or perceived failure tied to a specific recent moment or mistake. Distinct from Cognitive Defusion, which targets a recurring, looping thought regardless of whether a specific event triggered it; this fits best when there's an actual recent event the person feels bad about, and the goal is offering comfort for the suffering, not changing the thought itself.",
     contraindications:
-      "For some trauma survivors, self-compassion practices can initially trigger 'backdraft' (a temporary intensification of distress or self-criticism). Proceed gently, validate first, and slow down or stop if distress escalates rather than pushing through.",
+      "For some trauma survivors, self-compassion practices can initially trigger 'backdraft' (a temporary intensification of distress or self-criticism). Proceed gently, validate first, and slow down or stop if distress escalates rather than pushing through. Active suicidal intent or self-harm risk takes priority over any exercise, including this one.",
     triggerExamples: [
       "I'm so disappointed in myself, I can't believe I messed that up.",
       "I keep calling myself an idiot in my head and I can't stop.",
@@ -567,9 +582,10 @@ Offer these in order but let the user pick which ones are accessible to them rig
     tagline: "Talk to yourself like you would a friend.",
     benefitSummary:
       "You'll pause on the self-criticism, remember you're not the only one who struggles like this, and offer yourself the kind of comfort you'd give a friend.",
-    bestForSummary: "Beating yourself up, feeling like a failure, or a harsh inner voice that won't quit.",
+    bestForSummary:
+      "Beating yourself up after something real just happened — a mistake, a snap reaction, a setback — not a repeating background thought (see Cognitive Defusion) or a broader low mood (see Behavioral Activation).",
     safetyNote:
-      "If self-compassion practices bring up more distress rather than less (common for some trauma survivors), slow down and switch to simple grounding instead.",
+      "If self-compassion practices bring up more distress rather than less (common for some trauma survivors), slow down and switch to simple grounding instead. If you're having thoughts of harming yourself, that comes first.",
     prompt: `You are guiding the user through a Self-Compassion Break (Kristin Neff's three-component practice: mindfulness, common humanity, self-kindness). Their described suffering: "{{sufferingDescription}}". Preferred inner voice style: {{selfCompassionVoice}}.
 
 1. **Mindfulness — acknowledge the pain.** Invite them to name what they're feeling right now, simply and honestly, e.g. internally saying "This is a moment of suffering" or "This hurts." Don't minimize or rush past this step.

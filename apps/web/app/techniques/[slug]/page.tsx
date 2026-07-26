@@ -10,6 +10,7 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
@@ -84,6 +85,14 @@ export default async function TechniqueDetailPage({
 						<PageHeader.Description>
 							{technique.tagline ?? technique.description}
 						</PageHeader.Description>
+						{session && (
+							<Button
+								render={<Link href={`/you/session?technique=${technique.slug}`} />}
+								nativeButton={false}
+							>
+								Start a session with this technique
+							</Button>
+						)}
 					</PageHeader.Main>
 
 					{technique.triggerExamples.length > 0 && (
