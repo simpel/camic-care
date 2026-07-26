@@ -102,14 +102,18 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 - **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
   `/admin`.
-- **Dashboard home + chat** (`/you`, `/you/session`, `/you/sessions`) —
-  **Mixed.** Both tiers land on the same `/you`: the check-in widget first,
-  then the streak / latest mood / windowed trend tiles and the check-in graph
-  — all free, all cheap in-code reads with no LLM call. What differs is
-  interpretation: paying users get recent sessions and a "Start new session"
-  nudge into `/you/session`; free users get a locked card in that slot,
-  pitched with their own real activity counts, and an upgrade CTA instead of
-  the session link (`/you/session` paywalls them anyway).
+- **Check-in home** (`/you`) — **Mixed, and deliberately about one thing.**
+  Both tiers land here: the check-in widget first, then the streak, the last
+  score, and the user's own check-in graph on one row — all free, all cheap
+  in-code reads with no LLM call. Below that, the 90-day mood trend read out
+  of those same check-ins, which is paid (interpretation, not raw data). Free
+  users see it as a locked panel: dummy data under a gradient with one
+  message and one CTA, the same pattern every locked surface uses.
+  Session history is **not** on this page — it lives at `/you/sessions` and in
+  the header nav, and duplicating it here made the page about two things.
+- **Sessions** (`/you/session`, `/you/sessions`) — **Deep Analytics.** Start a
+  session, browse past ones. `/you/session` renders a paywall for free users,
+  so `/you`'s CTA points them at `/pricing` instead.
 - **Check-in confirm** (`/you/checkin/{promptId}`) — **Free.** Where a score
   button in the check-in email lands. Shows the score already recorded, takes
   an optional note and tags, and offers a session as an explicit choice.

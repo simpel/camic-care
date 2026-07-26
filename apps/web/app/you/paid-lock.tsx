@@ -81,20 +81,6 @@ export function PaidLock({
 	);
 }
 
-/** Fake "recent rows" placeholder — the shape of a list, no content. */
-export function DummyRows({ rows = 4 }: { rows?: number }) {
-	return (
-		<div className="flex flex-col gap-4">
-			{Array.from({ length: rows }, (_, i) => (
-				<div key={i} className="flex items-baseline justify-between gap-4">
-					<div className="h-3 w-1/2 bg-foreground/15" />
-					<div className="h-3 w-12 bg-foreground/15" />
-				</div>
-			))}
-		</div>
-	);
-}
-
 /** Fake trend readout — a big value plus a supporting line, matching the
  * shape of the real mood-trend panel it stands in for. */
 export function DummyTrend() {

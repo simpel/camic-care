@@ -20,7 +20,7 @@ import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
 import { CheckinWidget } from "./checkin-widget";
-import { DashboardGrid } from "./dashboard-grid";
+import { MoodTrendPanel } from "./mood-trend-panel";
 import { StatePanel } from "./state-panel";
 
 export default async function YouPage() {
@@ -113,7 +113,12 @@ export default async function YouPage() {
 					tags={tags}
 				/>
 				<StatePanel userId={user.id} paid={entitlements.paid} />
-				<DashboardGrid userId={user.id} paid={entitlements.paid} />
+				{/* /you is the check-in page: the widget, the streak and score, the
+				    graph, and the trend read out of those check-ins. Session
+				    history deliberately isn't here — it lives at /you/sessions and
+				    in the header nav's drawer, and duplicating it here made the
+				    page about two different things. */}
+				<MoodTrendPanel userId={user.id} paid={entitlements.paid} />
 			</div>
 		</div>
 	);
