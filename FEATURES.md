@@ -25,8 +25,8 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Emailed progress reports | — | ✔ weekly or monthly |
 | Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
 | Session invites (pattern-triggered) | — | ✔ opt-in |
-| Included LLM tokens | — | 2,000,000 / month |
-| Overage | — | Opt-in, $5 per additional 1M tokens |
+| Included AI usage | — | $5.40 of model usage / month |
+| Overage | — | Opt-in, $1.67 per additional $1 of AI usage |
 
 The dividing line is **instrumentation vs. interpretation**. Check-ins are
 the free habit loop: anyone can log a 1–10 score on `/you`, and see their own
@@ -363,34 +363,45 @@ with if they click through, so accepting still costs zero extra tokens.
   of objects per Stripe mode, sandbox and live are separate):
   - Product **With Insights**
   - Base **$9/month**
-  - Metered price on the `therapy_usage_billing` billing meter (sums payload
-    key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then
-    **$5 per 1M**.
+  - Metered price on the `therapy_usage_micro_usd` billing meter (sums payload
+    key `value`, one unit = one micro-USD of model cost) with graduated tiers:
+    the first **$5.40 of AI usage $0**, then **$1.67 per $1**.
   - All four objects come from `pnpm --filter @repo/billing setup:stripe`
     (idempotent, run once per mode); resulting price IDs go into
     `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for the matching Vercel
     environment.
-- **Metering**: every model call (chat, insights, reports) records exact
-  input+output tokens to `LlmUsage` and pushes an idempotent meter event to
-  Stripe. All tokens are reported; the $0 first tier implements the
-  allowance, so invoices are self-explanatory and the allowance resets
-  automatically each period.
-- **Cost is tracked per call, not just tokens.** Rows also record the
-  cached-input and reasoning token splits and the modeled cost of the call at
-  the rates of the model that ran it — so usage stays comparable when
-  different features run on different models. Your allowance and your bill
-  stay denominated in tokens (that's what the plan sells); the cost figures
-  are an internal margin view on `/admin/billing`.
+- **What the $9 buys: $5.40 of AI usage, at what the models cost.** 60% of the
+  fee comes back as model usage, and the rest is what runs the product. Usage
+  burns that budget at the rate of whichever model served the request — so a
+  cheap background call costs a fraction of an expensive chat turn, and the
+  same $9 stretches much further on the cheap features than a flat token
+  allowance ever let it.
+  - This replaced a flat 2,000,000-token allowance. A token isn't a unit of
+    value: the same 2M was worth 8 cents of real work on the cheapest model and
+    $7.44 on an expensive one — identical price to you, a 90x difference in
+    what was delivered. Charging for the usage itself makes the deal the same
+    deal whichever model is behind a feature.
+  - The trade-off, stated plainly: how many chat messages your budget buys
+    depends on the model in use, so upgrading the chat model to a better one
+    means each message costs a little more of the same $5.40.
+- **Metering**: every model call (chat, insights, reports) records its exact
+  token counts — including cached-input and reasoning splits — plus the cost
+  those tokens came to on that model, and pushes an idempotent meter event to
+  Stripe. All usage is reported; the $0 first tier implements the allowance, so
+  invoices are self-explanatory and the allowance resets automatically each
+  period.
 - **Overage is opt-in**: with the toggle off (default), AI features simply
-  pause when the 2M allowance is exhausted (insights serve cached results,
+  pause when the included usage is spent (insights serve cached results,
   chat/report generation declines politely) — the metered line item stays $0.
-  With it on, usage beyond 2M bills at $5/1M.
+  With it on, further usage bills at $1.67 per $1 of usage, the same 60/40
+  split as the included budget, so it can never be sold below cost.
 - **Enforcement** is entirely local (`getEntitlements`: subscription status +
-  a token sum over the current period) — no Stripe API call ever sits on a
+  a cost sum over the current period) — no Stripe API call ever sits on a
   request path.
 - **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
   must upgrade to a real account first); `/you/billing` shows status,
-  renewal, a usage bar (used/included) with a per-feature breakdown, the
+  renewal, a usage bar (spent/included, in dollars) with a per-feature
+  breakdown, the
   overage toggle, and the Stripe customer portal for cancel/payment changes.
 - **Webhooks** keep the local `Subscription` row in sync (idempotent via a
   processed-event table; re-fetches the subscription rather than trusting

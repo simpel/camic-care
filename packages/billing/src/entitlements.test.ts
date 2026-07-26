@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
+import { INCLUDED_USAGE_MICRO_USD } from "./plans";
 
 const prisma = {
   user: { findUnique: vi.fn() },
@@ -87,23 +87,32 @@ describe("getEntitlements", () => {
     expect(prisma.llmUsage.aggregate).not.toHaveBeenCalled();
   });
 
-  it("counts a subscriber's usage against the included allowance", async () => {
+  it("counts a subscriber's usage cost against the included allowance", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.llmUsage.aggregate.mockResolvedValue({ _sum: { totalTokens: 500_000 } });
+    prisma.llmUsage.aggregate.mockResolvedValue({
+      _sum: { costMicroUsd: 1_000_000, totalTokens: 500_000 },
+    });
 
     const result = await getEntitlements("user_1");
 
     expect(result.paid).toBe(true);
-    expect(result.usedTokens).toBe(500_000);
-    expect(result.remainingTokens).toBe(INCLUDED_TOKENS_PER_PERIOD - 500_000);
+    expect(result.usedUsageMicroUsd).toBe(1_000_000);
+    expect(result.remainingUsageMicroUsd).toBe(INCLUDED_USAGE_MICRO_USD - 1_000_000);
     expect(result.canUseLlm).toBe(true);
+    // Tokens still reported, but they are not what gates access.
+    expect(result.usedTokens).toBe(500_000);
   });
 
-  it("blocks a subscriber who is out of tokens and hasn't opted into overage", async () => {
+  /**
+   * The gate is denominated in cost, so a token count can't be what decides
+   * it: the same 2M tokens is worth cents on the extraction tier and dollars
+   * on a conversation-tier model.
+   */
+  it("ignores a large token count when the cost is small", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
@@ -111,13 +120,30 @@ describe("getEntitlements", () => {
     });
     prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
     prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { totalTokens: INCLUDED_TOKENS_PER_PERIOD },
+      _sum: { costMicroUsd: 80_000, totalTokens: 50_000_000 },
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.canUseLlm).toBe(true);
+    expect(result.remainingUsageMicroUsd).toBe(INCLUDED_USAGE_MICRO_USD - 80_000);
+  });
+
+  it("blocks a subscriber who is out of usage and hasn't opted into overage", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
+    prisma.llmUsage.aggregate.mockResolvedValue({
+      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD, totalTokens: 1_000 },
     });
 
     const result = await getEntitlements("user_1");
 
     expect(result.paid).toBe(true);
-    expect(result.remainingTokens).toBe(0);
+    expect(result.remainingUsageMicroUsd).toBe(0);
     expect(result.canUseLlm).toBe(false);
   });
 
@@ -129,7 +155,7 @@ describe("getEntitlements", () => {
     });
     prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: true });
     prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { totalTokens: INCLUDED_TOKENS_PER_PERIOD * 2 },
+      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD * 2, totalTokens: 1_000 },
     });
 
     const result = await getEntitlements("user_1");
@@ -139,8 +165,8 @@ describe("getEntitlements", () => {
   /**
    * The regression this exists for: a FreePaidTier grant has no Subscription
    * and therefore no billing period, so the usage aggregate was skipped
-   * entirely. `usedTokens` stayed 0 and `remainingTokens` stayed at the full
-   * allowance forever — comped accounts could spend without limit.
+   * entirely. Usage stayed 0 and the remaining allowance stayed full forever
+   * — comped accounts could spend without limit.
    */
   describe("comped (FreePaidTier) access", () => {
     beforeEach(() => {
@@ -156,24 +182,26 @@ describe("getEntitlements", () => {
     });
 
     it("gets a synthetic period so usage is actually counted", async () => {
-      prisma.llmUsage.aggregate.mockResolvedValue({ _sum: { totalTokens: 750_000 } });
+      prisma.llmUsage.aggregate.mockResolvedValue({
+        _sum: { costMicroUsd: 750_000, totalTokens: 400_000 },
+      });
 
       const result = await getEntitlements("user_1");
 
       expect(prisma.llmUsage.aggregate).toHaveBeenCalled();
       expect(result.periodStart).toBeInstanceOf(Date);
       expect(result.periodEnd).toBeInstanceOf(Date);
-      expect(result.usedTokens).toBe(750_000);
+      expect(result.usedUsageMicroUsd).toBe(750_000);
     });
 
     it("is capped at the same allowance rather than being unlimited", async () => {
       prisma.llmUsage.aggregate.mockResolvedValue({
-        _sum: { totalTokens: INCLUDED_TOKENS_PER_PERIOD + 1 },
+        _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD + 1, totalTokens: 1_000 },
       });
 
       const result = await getEntitlements("user_1");
 
-      expect(result.remainingTokens).toBe(0);
+      expect(result.remainingUsageMicroUsd).toBe(0);
       expect(result.canUseLlm).toBe(false);
     });
   });

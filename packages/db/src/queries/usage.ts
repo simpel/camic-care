@@ -1,18 +1,16 @@
 import { prisma } from "../index";
 
 /**
- * Read side of LLM usage accounting. Deliberately knows nothing about model
+ * Read side of AI usage accounting. Deliberately knows nothing about model
  * prices: every `LlmUsage` row already carries the cost it was written with
- * (`costMicroUsd`, computed by @repo/ai's `usageCostMicroUsd` at call time),
- * so summing here is just arithmetic over stored numbers. That's what keeps a
+ * (`costMicroUsd`, computed by @repo/ai's `usageCost` at call time), so
+ * summing here is just arithmetic over stored numbers. That's what keeps a
  * later price edit from retroactively changing what last month cost — and
  * what keeps @repo/db free of a dependency on @repo/ai, which depends on
  * @repo/billing, which depends on this package.
  */
 
-/** One model's usage over a window. `costMicroUsd` is null when *no* row for
- * that model carried a cost (the model isn't in the pricing table), and a
- * partial sum when only some did — `unpricedCalls` says which. */
+/** One model's usage over a window. */
 export type ModelUsageTotals = {
   model: string;
   calls: number;
@@ -21,9 +19,10 @@ export type ModelUsageTotals = {
   outputTokens: number;
   reasoningTokens: number;
   totalTokens: number;
-  costMicroUsd: number | null;
-  /** Calls whose cost couldn't be modeled, so the cost above understates. */
-  unpricedCalls: number;
+  costMicroUsd: number;
+  /** Calls priced at the fallback rate because the model has no entry in
+   * MODEL_PRICES — the cost above is an upper bound for those. */
+  estimatedCalls: number;
 };
 
 export type UsageCostSummary = {
@@ -32,9 +31,9 @@ export type UsageCostSummary = {
   calls: number;
   totalTokens: number;
   costMicroUsd: number;
-  /** Total calls with no modeled cost, across every model. */
-  unpricedCalls: number;
-  /** Per-model totals, most expensive first (unpriced models sort last). */
+  /** Total calls priced at the fallback rate, across every model. */
+  estimatedCalls: number;
+  /** Per-model totals, most expensive first. */
   byModel: ModelUsageTotals[];
 };
 
@@ -53,7 +52,7 @@ export async function getUsageCostSummary(range: {
 }): Promise<UsageCostSummary> {
   const where = { createdAt: { gte: range.from, lt: range.to } };
 
-  const [grouped, unpricedByModel] = await Promise.all([
+  const [grouped, estimatedByModel] = await Promise.all([
     prisma.llmUsage.groupBy({
       by: ["model"],
       where,
@@ -69,12 +68,12 @@ export async function getUsageCostSummary(range: {
     }),
     prisma.llmUsage.groupBy({
       by: ["model"],
-      where: { ...where, costMicroUsd: null },
+      where: { ...where, costEstimated: true },
       _count: { _all: true },
     }),
   ]);
 
-  const unpricedFor = new Map(unpricedByModel.map((row) => [row.model, row._count._all]));
+  const estimatedFor = new Map(estimatedByModel.map((row) => [row.model, row._count._all]));
 
   const byModel: ModelUsageTotals[] = grouped
     .map((row) => ({
@@ -85,20 +84,21 @@ export async function getUsageCostSummary(range: {
       outputTokens: row._sum.outputTokens ?? 0,
       reasoningTokens: row._sum.reasoningTokens ?? 0,
       totalTokens: row._sum.totalTokens ?? 0,
-      // Prisma sums a nullable column to null only when every row is null,
-      // which is exactly the "this model has no price" case.
-      costMicroUsd: row._sum.costMicroUsd,
-      unpricedCalls: unpricedFor.get(row.model) ?? 0,
+      // Null only for rows written before cost accounting existed; every call
+      // since carries a cost, falling back to a pessimistic rate rather than
+      // to nothing when a model is missing from MODEL_PRICES.
+      costMicroUsd: row._sum.costMicroUsd ?? 0,
+      estimatedCalls: estimatedFor.get(row.model) ?? 0,
     }))
-    .sort((a, b) => (b.costMicroUsd ?? -1) - (a.costMicroUsd ?? -1));
+    .sort((a, b) => b.costMicroUsd - a.costMicroUsd);
 
   return {
     from: range.from,
     to: range.to,
     calls: byModel.reduce((sum, row) => sum + row.calls, 0),
     totalTokens: byModel.reduce((sum, row) => sum + row.totalTokens, 0),
-    costMicroUsd: byModel.reduce((sum, row) => sum + (row.costMicroUsd ?? 0), 0),
-    unpricedCalls: byModel.reduce((sum, row) => sum + row.unpricedCalls, 0),
+    costMicroUsd: byModel.reduce((sum, row) => sum + row.costMicroUsd, 0),
+    estimatedCalls: byModel.reduce((sum, row) => sum + row.estimatedCalls, 0),
     byModel,
   };
 }

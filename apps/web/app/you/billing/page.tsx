@@ -26,8 +26,9 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { formatUsageUsd } from "@repo/billing/plans";
 import {
-	INCLUDED_TOKENS_LABEL,
+	INCLUDED_USAGE_LABEL,
 	OVERAGE_PRICE_LABEL,
 	PAID_FEATURES,
 	PAID_PLAN_NAME,
@@ -115,11 +116,14 @@ export default async function BillingPage({
 		isFreePaidTierUser(user.id),
 	]);
 
+	// Grouped by cost, not tokens — cost is what the allowance is spent in, so
+	// a breakdown in tokens would rank the cheap features above the expensive
+	// ones and not add up to the number in the card above it.
 	const usageByFeature =
 		entitlements.paid && entitlements.periodStart && entitlements.periodEnd
 			? await prisma.llmUsage.groupBy({
 					by: ["feature"],
-					_sum: { totalTokens: true },
+					_sum: { costMicroUsd: true, totalTokens: true },
 					where: {
 						profileId,
 						createdAt: { gte: entitlements.periodStart, lt: entitlements.periodEnd },
@@ -128,8 +132,13 @@ export default async function BillingPage({
 			: [];
 
 	const usagePercent =
-		entitlements.includedTokens > 0
-			? Math.min(100, Math.round((entitlements.usedTokens / entitlements.includedTokens) * 100))
+		entitlements.includedUsageMicroUsd > 0
+			? Math.min(
+					100,
+					Math.round(
+						(entitlements.usedUsageMicroUsd / entitlements.includedUsageMicroUsd) * 100
+					)
+				)
 			: 0;
 
 	return (
@@ -203,7 +212,7 @@ export default async function BillingPage({
 							</h2>
 							<p className="text-muted-foreground text-balance">
 								${PAID_PLAN_PRICE_USD}/month &middot; includes{" "}
-								{INCLUDED_TOKENS_LABEL} &middot; optional overage{" "}
+								{INCLUDED_USAGE_LABEL} &middot; optional overage{" "}
 								{OVERAGE_PRICE_LABEL}, off by default
 							</p>
 						</div>
@@ -224,7 +233,7 @@ export default async function BillingPage({
 									</CardHeader>
 									<CardContent className="text-sm text-muted-foreground">
 										This account has been granted free access to our paid
-										features, including the same {INCLUDED_TOKENS_LABEL} of AI
+										features, including the same {INCLUDED_USAGE_LABEL} of AI
 										usage each month.
 										{entitlements.periodEnd && (
 											<> Resets on {formatDate(entitlements.periodEnd)}.</>
@@ -260,10 +269,10 @@ export default async function BillingPage({
 							<h2 className="text-2xl font-semibold">Usage this period</h2>
 							<Card>
 								<CardHeader>
-									<CardDescription>Included tokens</CardDescription>
+									<CardDescription>Included AI usage</CardDescription>
 									<CardTitle className="text-lg font-medium tabular-nums">
-										{formatTokens(entitlements.usedTokens)} /{" "}
-										{formatTokens(entitlements.includedTokens)} tokens
+										{formatUsageUsd(entitlements.usedUsageMicroUsd)} /{" "}
+										{formatUsageUsd(entitlements.includedUsageMicroUsd)}
 									</CardTitle>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
@@ -273,13 +282,19 @@ export default async function BillingPage({
 											style={{ width: `${usagePercent}%` }}
 										/>
 									</div>
+									<p className="text-sm text-muted-foreground text-balance">
+										Your ${PAID_PLAN_PRICE_USD}/month includes{" "}
+										{formatUsageUsd(entitlements.includedUsageMicroUsd)} of AI usage,
+										charged at what the models themselves cost. A short chat exchange
+										is a fraction of a cent; a monthly report is a little more.
+									</p>
 									{usageByFeature.length > 0 && (
 										<ul className="flex flex-col gap-2 text-sm">
 											{usageByFeature
-												.filter((row) => (row._sum?.totalTokens ?? 0) > 0)
+												.filter((row) => (row._sum?.costMicroUsd ?? 0) > 0)
 												.sort(
 													(a, b) =>
-														(b._sum?.totalTokens ?? 0) - (a._sum?.totalTokens ?? 0)
+														(b._sum?.costMicroUsd ?? 0) - (a._sum?.costMicroUsd ?? 0)
 												)
 												.map((row) => (
 													<li
@@ -290,7 +305,10 @@ export default async function BillingPage({
 															{friendlyFeatureLabel(row.feature)}
 														</span>
 														<span className="tabular-nums">
-															{formatTokens(row._sum?.totalTokens ?? 0)}
+															{formatUsageUsd(row._sum?.costMicroUsd ?? 0)}
+															<span className="ml-2 text-muted-foreground">
+																{formatTokens(row._sum?.totalTokens ?? 0)} tokens
+															</span>
 														</span>
 													</li>
 												))}
@@ -310,7 +328,7 @@ export default async function BillingPage({
 								<Card>
 									<CardHeader>
 										<CardDescription className="text-balance">
-											Beyond your included {INCLUDED_TOKENS_LABEL}:{" "}
+											Beyond your included {INCLUDED_USAGE_LABEL}:{" "}
 											{OVERAGE_PRICE_LABEL}. Off = AI features pause until next
 											period. Turning it off stops further overage, but any
 											already used this period is still billed.

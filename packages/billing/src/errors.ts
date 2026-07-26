@@ -7,19 +7,22 @@ export class NotSubscribedError extends Error {
 }
 
 /**
- * Thrown when a subscribed user has exhausted their included tokens for the
+ * Thrown when a subscribed user has spent their included AI usage for the
  * current billing period and has not opted in to metered overage billing.
+ *
+ * "Usage" is a cost budget, not a token count (see `plans.ts`). This class was
+ * called `TokenLimitError` while the allowance was denominated in tokens.
  */
-export class TokenLimitError extends Error {
+export class UsageLimitError extends Error {
   /** End of the current billing period, when known — usage resets then. */
   periodEnd: Date | null;
 
   constructor(
-    message = "You've used your included tokens for this billing period.",
+    message = "You've used this period's included AI usage.",
     periodEnd: Date | null = null,
   ) {
     super(message);
-    this.name = "TokenLimitError";
+    this.name = "UsageLimitError";
     this.periodEnd = periodEnd;
   }
 }

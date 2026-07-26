@@ -3,7 +3,7 @@
 ## Purpose
 
 Stripe integration and the entitlements layer for the paid "With Insights"
-tier: subscription state, the LLM-token billing meter, and the single
+tier: subscription state, the AI-usage billing meter, and the single
 "is this user allowed to use paid AI features" gate that every surface
 (web routes, MCP tools, `@repo/ai`) calls.
 
@@ -15,7 +15,7 @@ tier: subscription state, the LLM-token billing meter, and the single
   billing failures, not coverage for its own sake — each one names the bug it
   guards against; see `docs/stripe-implementation-review.md`.
 - `pnpm --filter @repo/billing setup:stripe` — idempotent one-time setup of
-  our own catalog: the billing meter (`therapy_usage_billing`, summing
+  our own catalog: the billing meter (`therapy_usage_micro_usd`, summing
   payload key `value`), the "With Insights" product, the base monthly
   price, and the metered graduated price. Reads `STRIPE_SECRET_KEY` from
   the environment it's run in; prints the resulting price IDs to copy into
@@ -54,7 +54,7 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
 
 - `getEntitlements(userId)` / `assertLlmAllowed(userId)` in
   `src/entitlements.ts` are the only sanctioned way to answer "paid?" /
-  "has tokens left?". They are pure DB reads (User email + Subscription +
+  "has usage left?". They are pure DB reads (User email + Subscription +
   BillingAccount + a `LlmUsage` sum over the current period) — **never**
   call the Stripe API on a request hot path.
 - `ADMIN_EMAILS` (comma-separated, case-insensitive, see `.env.example`) is
@@ -74,29 +74,45 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
   fixed (the three crons previously queried `Subscription` directly and
   never saw `FreePaidTier`-granted users).
 - Included allowance and pricing knobs live in `src/plans.ts`
-  (`INCLUDED_TOKENS_PER_PERIOD`, `METER_EVENT_NAME`, env price-ID
-  accessors). Change numbers there, nowhere else.
-- Meter design: **all** tokens are reported to Stripe's meter; the metered
-  price's graduated tiers make the first `INCLUDED_TOKENS_PER_PERIOD`
-  tokens $0. "No overage unless opted in" is enforced app-side via
+  (`BASE_PRICE_USD_CENTS`, `INCLUDED_USAGE_SHARE`, `METER_EVENT_NAME`, env
+  price-ID accessors). Change numbers there, nowhere else — everything else,
+  including the Stripe price tiers and the marketing copy, derives from them.
+  It's also exported as the pure subpath `@repo/billing/plans` so the pricing
+  pages can read those numbers without pulling Prisma into a client bundle;
+  keep the file import-free.
+- Meter design: **all** usage is reported to Stripe's meter; the metered
+  price's graduated tiers make the first `INCLUDED_USAGE_MICRO_USD` of it $0.
+  "No overage unless opted in" is enforced app-side via
   `canUseLlm` (`BillingAccount.overageOptIn`) — a non-opted-in user is
   short-circuited before any model call, so their metered line item stays $0.
-- **The billable unit is a raw token, and cost is tracked separately.** One
-  `LlmUsage.totalTokens` counts the same against the allowance whichever model
-  produced it, because that's what the plan sells (a token allowance, overage
-  per 1M tokens) and what every user-facing surface says. Real cost varies by
-  ~100x across the catalogue, so each row *also* stores `costMicroUsd` priced
-  at call time (@repo/ai's `MODEL_PRICES`); `/admin/billing` sums it per model.
-  Two consequences to respect when changing models or plan numbers:
-  - A model whose *blended* rate exceeds the overage rate (currently $5/1M)
-    means overage is sold below cost. Sonnet-class ($3/$15 per Mtok) lands
-    around $3.70/1M on a chat-shaped mix and is the practical ceiling; check
-    the admin panel after any tier change.
-  - Re-denominating the allowance in cost instead of tokens would change what
-    "2M tokens included" means, so it's a pricing decision, not a refactor:
-    it needs the Stripe meter's unit, the graduated price tiers
-    (`src/stripe-catalog.ts`), and the `/pricing` + `/you/billing` copy moved
-    together.
+- **The billable unit is one micro-USD of AI usage cost**, not a token. Every
+  `LlmUsage` row carries `costMicroUsd` — what the call cost at the rates of
+  the model that served it, priced at write time by @repo/ai's `usageCost` and
+  frozen there. That single number is what the allowance is spent in, what the
+  Stripe meter counts, and what `/you/billing` and `/admin/billing` display.
+  Tokens are still recorded and still shown, but they gate nothing: the same
+  2M tokens is worth 8 cents of work on the extraction tier and $7 on a
+  conversation-tier model, so a token is not a unit of value.
+  - `INCLUDED_USAGE_SHARE` (0.6) is the only margin dial. The included
+    allowance (`INCLUDED_USAGE_MICRO_USD`) and the overage rate
+    (`OVERAGE_CENTS_PER_MICRO_USD`) are both derived from it, so overage can't
+    be sold below cost and the advertised allowance can't drift from the
+    enforced one. Change the share, not the derived numbers.
+  - A model missing from `MODEL_PRICES` is charged at @repo/ai's
+    `FALLBACK_PRICE` (Sonnet-class) rather than at zero — with a
+    cost-denominated allowance, a free model is an unlimited one. Those rows
+    set `costEstimated`, and `/admin/billing` flags them.
+  - The number of *messages* a fee buys now depends on the configured model.
+    That's the intended trade (margin is constant instead of the model choice
+    silently setting it), but it makes `TIER_MODELS` a customer-facing
+    decision: repointing the conversation tier upward shrinks what everyone's
+    $9 buys.
+- The token-denominated scheme this replaced (`INCLUDED_TOKENS_PER_PERIOD` =
+  2M, `$5`/1M overage, meter `therapy_usage_billing`) is gone from the code,
+  but its **Stripe objects still exist** in each account. The new meter and
+  price are created alongside them under new names/lookup keys, so a live
+  account needs its subscription items migrated before the new price is what
+  customers are billed on — see TODO-STRIPE.md §1.4.
 - The Stripe client pins `apiVersion` explicitly (`src/stripe.ts`). It's typed
   as the SDK's own `LatestApiVersion` literal, so bumping the `stripe`
   dependency is a **type error** until the constant is updated — deliberately,

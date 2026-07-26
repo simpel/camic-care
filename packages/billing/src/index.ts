@@ -1,10 +1,14 @@
 export {
-  INCLUDED_TOKENS_PER_PERIOD,
+  BASE_PRICE_USD_CENTS,
+  INCLUDED_USAGE_MICRO_USD,
+  INCLUDED_USAGE_SHARE,
   METER_EVENT_NAME,
+  OVERAGE_USD_PER_USD_OF_USAGE,
+  formatUsageUsd,
   getBasePriceId,
   getMeteredPriceId,
 } from "./plans";
-export { NotSubscribedError, TokenLimitError } from "./errors";
+export { NotSubscribedError, UsageLimitError } from "./errors";
 export { getStripe, resetStripeClient } from "./stripe";
 export type { StripeCatalogResult } from "./stripe-catalog";
 export { setupStripeCatalog } from "./stripe-catalog";

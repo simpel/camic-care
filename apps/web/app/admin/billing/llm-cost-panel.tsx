@@ -35,12 +35,12 @@ function monthStart(now: Date): Date {
  * What this month's LLM usage cost, by model — the read side of the per-call
  * cost recorded on every `LlmUsage` row (see packages/ai/src/model-pricing.ts).
  *
- * This exists because token totals stop being comparable the moment two models
- * are in play: an output token on a conversation-tier model lists at ~50x an
- * input token on the extraction tier, so "2M tokens" can mean anything from
- * cents to dollars. The plan still *sells* tokens (a flat allowance plus
- * overage, which is why /you/billing stays in tokens) — this panel is where
- * the two views are reconciled.
+ * This is the operator view of the same numbers subscribers see on
+ * /you/billing: the plan sells a cost budget (60% of the fee, at provider
+ * cost — see @repo/billing's plans.ts), so what a user spends and what we pay
+ * are the same figure, and the margin is the rest of the fee. Per-model rows
+ * are what token totals can't tell you: which model the spend actually went
+ * to, and whether a tier change moved it.
  */
 export async function LlmCostPanel() {
 	const now = new Date();
@@ -89,7 +89,7 @@ export async function LlmCostPanel() {
 												<span className="ml-2 text-muted-foreground">(in use)</span>
 											)}
 											{!(row.model in MODEL_PRICES) && (
-												<span className="ml-2 text-destructive">(unpriced)</span>
+												<span className="ml-2 text-destructive">(unpriced — fallback rate)</span>
 											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">{row.calls}</TableCell>
@@ -112,7 +112,7 @@ export async function LlmCostPanel() {
 											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{row.costMicroUsd === null ? "—" : formatMicroUsd(row.costMicroUsd)}
+											{formatMicroUsd(row.costMicroUsd)}
 										</TableCell>
 									</TableRow>
 								))}
@@ -121,11 +121,13 @@ export async function LlmCostPanel() {
 					</div>
 				)}
 
-				{summary.unpricedCalls > 0 && (
+				{summary.estimatedCalls > 0 && (
 					<p className="text-sm text-destructive">
-						{summary.unpricedCalls} call{summary.unpricedCalls === 1 ? "" : "s"} have no modeled
-						cost, so the total above understates. Add the model&rsquo;s rates to{" "}
-						<code>MODEL_PRICES</code> in <code>packages/ai/src/model-pricing.ts</code>.
+						{summary.estimatedCalls} call{summary.estimatedCalls === 1 ? "" : "s"} were charged at
+						the pessimistic fallback rate because their model has no entry in{" "}
+						<code>MODEL_PRICES</code> (<code>packages/ai/src/model-pricing.ts</code>) — the total
+						above is an upper bound, and those users&rsquo; allowances were debited too heavily.
+						Add the real rates.
 					</p>
 				)}
 			</CardContent>

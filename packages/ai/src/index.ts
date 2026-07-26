@@ -7,11 +7,13 @@ export {
   type ModelTier,
 } from "./models";
 export {
+  FALLBACK_PRICE,
   MODEL_PRICES,
   formatMicroUsd,
   isPricedModel,
-  usageCostMicroUsd,
+  usageCost,
   type ModelPrice,
+  type UsageCost,
 } from "./model-pricing";
 export {
   runGenerateText,

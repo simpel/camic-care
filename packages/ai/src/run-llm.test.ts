@@ -92,6 +92,7 @@ describe("usage recording", () => {
         reasoningTokens: 400,
         // 20k uncached input @ $0.25/1M + 80k cached @ $0.025/1M + 1k out @ $2/1M
         costMicroUsd: 5_000 + 2_000 + 2_000,
+        costEstimated: false,
       }),
     });
   });

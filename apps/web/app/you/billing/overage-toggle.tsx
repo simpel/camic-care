@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { OVERAGE_PRICE_LABEL } from "@/lib/pricing";
 import { setOverageOptIn } from "./actions";
 
 /**
@@ -56,8 +57,8 @@ export function OverageToggle({ initialOptIn }: { initialOptIn: boolean }) {
 			<p className="text-xs text-muted-foreground text-balance">
 				Currently {optIn ? "on" : "off"} &mdash;{" "}
 				{optIn
-					? "usage beyond your included tokens bills automatically at $5 per 1M tokens."
-					: "AI features pause once your included tokens run out, until the period resets."}
+					? `usage beyond your included AI usage bills automatically at ${OVERAGE_PRICE_LABEL.toLowerCase()}.`
+					: "AI features pause once your included AI usage runs out, until the period resets."}
 			</p>
 		</div>
 	);

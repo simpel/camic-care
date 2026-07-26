@@ -1,7 +1,7 @@
 import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
-import { NotSubscribedError, TokenLimitError } from "./errors";
+import { INCLUDED_USAGE_MICRO_USD } from "./plans";
+import { NotSubscribedError, UsageLimitError } from "./errors";
 import { isFreeFeature, type Feature } from "./features";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
@@ -49,9 +49,18 @@ export type Entitlements = {
   status: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
-  includedTokens: number;
+  /**
+   * The allowance, in micro-USD of AI usage at provider cost (see
+   * `INCLUDED_USAGE_MICRO_USD`). This is what the plan sells and what
+   * `canUseLlm` is decided on — tokens are reported alongside it for
+   * transparency, but they are not the unit of account.
+   */
+  includedUsageMicroUsd: number;
+  usedUsageMicroUsd: number;
+  remainingUsageMicroUsd: number;
+  /** Tokens spent in the period. Informational only: comparable within one
+   * model, not across them, which is why it doesn't gate anything. */
   usedTokens: number;
-  remainingTokens: number;
   overageOptIn: boolean;
   canUseLlm: boolean;
   isAdmin: boolean;
@@ -136,7 +145,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const status = subscription?.status ?? null;
   const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
   const overageOptIn = billingAccount?.overageOptIn ?? false;
-  const includedTokens = INCLUDED_TOKENS_PER_PERIOD;
+  const includedUsageMicroUsd = INCLUDED_USAGE_MICRO_USD;
 
   // A real subscription's period wins; a comped grant falls back to a
   // synthetic monthly window anchored on the grant date. Without that
@@ -153,29 +162,38 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const periodStart = subscription?.currentPeriodStart ?? comped?.start ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? comped?.end ?? null;
 
+  let usedUsageMicroUsd = 0;
   let usedTokens = 0;
   if (paid && periodStart && periodEnd) {
     const usage = await prisma.llmUsage.aggregate({
-      _sum: { totalTokens: true },
+      _sum: { costMicroUsd: true, totalTokens: true },
       where: {
         profileId,
         createdAt: { gte: periodStart, lt: periodEnd },
       },
     });
+    // Nulls sum to null (nothing recorded, or — for rows written before cost
+    // accounting existed — nothing priced). Both mean "no spend to charge for
+    // in this window": the write path has priced every call since, falling back
+    // to a deliberately pessimistic rate rather than free when a model is
+    // missing from MODEL_PRICES, so a null here can't be current usage
+    // escaping the allowance.
+    usedUsageMicroUsd = usage._sum.costMicroUsd ?? 0;
     usedTokens = usage._sum.totalTokens ?? 0;
   }
 
-  const remainingTokens = Math.max(includedTokens - usedTokens, 0);
-  const canUseLlm = paid && (remainingTokens > 0 || overageOptIn);
+  const remainingUsageMicroUsd = Math.max(includedUsageMicroUsd - usedUsageMicroUsd, 0);
+  const canUseLlm = paid && (remainingUsageMicroUsd > 0 || overageOptIn);
 
   return {
     paid,
     status,
     periodStart,
     periodEnd,
-    includedTokens,
+    includedUsageMicroUsd,
+    usedUsageMicroUsd,
+    remainingUsageMicroUsd,
     usedTokens,
-    remainingTokens,
     overageOptIn,
     canUseLlm,
     isAdmin,
@@ -201,7 +219,7 @@ export async function canAccessFeature(
 /**
  * Same as `getEntitlements`, but throws when the user isn't allowed to make
  * an LLM call — `NotSubscribedError` if they have no paid subscription,
- * `TokenLimitError` if they're subscribed but out of included tokens (and
+ * `UsageLimitError` if they're subscribed but out of included tokens (and
  * haven't opted into overage).
  */
 export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
@@ -211,7 +229,7 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
     throw new NotSubscribedError();
   }
   if (!entitlements.canUseLlm) {
-    throw new TokenLimitError(undefined, entitlements.periodEnd);
+    throw new UsageLimitError(undefined, entitlements.periodEnd);
   }
 
   return entitlements;

@@ -57,12 +57,12 @@ export function InsightEmptyState({ title, hint }: { title: string; hint: string
 
 /** Shown when getInsight returned null: the user is paid but there's no
  * cached payload yet and they currently can't trigger a recompute (most
- * likely out of included tokens for this period, with overage off). */
+ * likely out of included AI usage for this period, with overage off). */
 export function InsightUnavailable() {
 	return (
 		<InsightEmptyState
 			title="Not available right now"
-			hint="This can happen right after upgrading, or if this billing period's included tokens have run out. Check Billing, or check back shortly."
+			hint="This can happen right after upgrading, or if this billing period's included AI usage has run out. Check Billing, or check back shortly."
 		/>
 	);
 }

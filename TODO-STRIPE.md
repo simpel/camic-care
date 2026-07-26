@@ -103,6 +103,44 @@ catalog — it may well fail, which is exactly what it's for.
       the error (prices are immutable, so a genuine change means a new price
       plus migrating existing subscriptions).
 
+### 1.5 Switch the meter and metered price over to AI-usage cost
+
+The plan no longer sells tokens. It sells a budget of AI usage measured at what
+the models cost us — `INCLUDED_USAGE_SHARE` (60%) of the $9 fee, so $5.40 —
+and `LlmUsage.costMicroUsd` is what gets metered. See
+`packages/billing/src/plans.ts` for the reasoning.
+
+The code side is done and self-consistent, but **Stripe has the old objects**,
+and the app now reports values in a different unit. Until this section is
+finished, a live account meters micro-USD against a price whose free tier is
+2,000,000 *tokens* — so the allowance would be exhausted at $2.00 of usage and
+overage would bill at $5 per 1M micro-USD ($5 per $1 of usage, 3x intended).
+
+Setup creates the new objects alongside the old ones rather than mutating them
+(meter `therapy_usage_micro_usd`, price lookup key
+`deep_analytics_metered_ai_usage`); nothing is destructive, but the swap is not
+automatic.
+
+- [ ] Run `setup:stripe` against **sandbox**, then **live**. It creates the new
+      meter and metered price and prints their IDs.
+- [ ] Update `STRIPE_PRICE_METERED` to the **new** price ID in every
+      environment (Vercel: Production, Preview, Development). The base price is
+      unchanged.
+- [ ] Migrate existing subscriptions: each has a subscription *item* pointing at
+      the old metered price. For every live subscription, update that item to
+      the new price. Do this in the same window as the env var, or the app and
+      the invoice disagree about the unit.
+- [ ] Only after every subscription has moved: archive the old price
+      (`deep_analytics_metered_llm_tokens`) so nothing can attach to it again.
+      Leave the old meter — archiving it would drop the historical token
+      aggregates that back already-issued invoices.
+- [ ] Spot-check one customer's upcoming invoice: the metered line should show a
+      quantity in micro-USD (e.g. ~1,200,000 for $1.20 of usage) at
+      ~$0.0000017/unit, and $0 while under the included allowance.
+
+If there are **no live subscriptions yet**, this collapses to: run
+`setup:stripe`, update `STRIPE_PRICE_METERED`, archive the old price.
+
 ---
 
 ## 2. Should do — the fixes work, but nobody will notice when they don't

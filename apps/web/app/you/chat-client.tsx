@@ -113,14 +113,14 @@ function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; sta
 
 type ChatErrorInfo =
 	| { kind: "not_subscribed" }
-	| { kind: "token_limit" }
+	| { kind: "usage_limit" }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
 		const data = JSON.parse(error.message) as { error?: string };
 		if (data.error === "not_subscribed") return { kind: "not_subscribed" };
-		if (data.error === "token_limit") return { kind: "token_limit" };
+		if (data.error === "usage_limit") return { kind: "usage_limit" };
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -684,9 +684,9 @@ export function ChatClient({
 							.
 						</p>
 					)}
-					{errorInfo.kind === "token_limit" && (
+					{errorInfo.kind === "usage_limit" && (
 						<p>
-							You&rsquo;ve used this month&rsquo;s included tokens.{" "}
+							You&rsquo;ve used this month&rsquo;s included AI usage.{" "}
 							<Link href="/you/billing" className="underline hover:no-underline">
 								See usage &amp; options
 							</Link>

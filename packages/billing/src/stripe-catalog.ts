@@ -1,11 +1,17 @@
 import type Stripe from "stripe";
 import { getStripe } from "./stripe";
-import { INCLUDED_TOKENS_PER_PERIOD, METER_EVENT_NAME, METER_VALUE_KEY } from "./plans";
+import {
+  BASE_PRICE_USD_CENTS,
+  INCLUDED_USAGE_MICRO_USD,
+  METER_EVENT_NAME,
+  METER_VALUE_KEY,
+  OVERAGE_CENTS_PER_MICRO_USD,
+} from "./plans";
 
 /**
  * Idempotent Stripe catalog setup for the "With Insights" paid tier: a
- * Billing Meter for LLM token usage, a Product, a flat monthly base Price,
- * and a metered Price with a graduated tier on top of the meter.
+ * Billing Meter for AI usage, a Product, a flat monthly base Price, and a
+ * metered Price with a graduated tier on top of the meter.
  *
  * Shared by `scripts/stripe-setup.ts` (CLI, run against test mode first for
  * initial setup) and the admin "Sync Stripe catalog" button on
@@ -13,26 +19,39 @@ import { INCLUDED_TOKENS_PER_PERIOD, METER_EVENT_NAME, METER_VALUE_KEY } from ".
  * plan rename) — both call `setupStripeCatalog()` below and only differ in
  * how they present the returned log lines and a thrown mismatch error.
  *
- * Margin math for the overage price:
- *   - Included: 2,000,000 tokens/period at no extra charge (see
- *     INCLUDED_TOKENS_PER_PERIOD in ./plans.ts), covered by the $9/mo base
- *     price.
- *   - Overage: $0.0005/token (unit_amount_decimal is in *cents*, so
- *     0.0005 cents/token = $5.00 per 1,000,000 tokens).
- *   - Our LLM cost reference (Anthropic per-MTok, blended input+output
- *     varies by feature): Haiku ~$1 input / $5 output per MTok, Sonnet ~$3
- *     input / $15 output per MTok. At $5/MTok overage we're pricing above
- *     Haiku's blended cost and comfortably profitable on Haiku-class usage;
- *     Sonnet-heavy usage is priced closer to cost and relies on the base
- *     subscription + included-token margin to stay net positive. Revisit if
- *     the feature's model mix shifts toward Sonnet/Opus.
+ * ## What the meter counts
+ *
+ * One meter unit is **one micro-USD of provider cost** for a model call, as
+ * recorded on `LlmUsage.costMicroUsd`. Micro-USD is the smallest unit that
+ * doesn't round a single chat turn (a fraction of a cent) down to nothing,
+ * so every event stays an exact integer.
+ *
+ * The graduated price then needs no margin logic of its own — both tiers fall
+ * out of `INCLUDED_USAGE_SHARE` in ./plans.ts:
+ *   - Tier 1: the first `INCLUDED_USAGE_MICRO_USD` (60% of the $9 base, so
+ *     $5.40 of usage) is free, i.e. bundled into the base price.
+ *   - Tier 2: everything above it bills at `OVERAGE_CENTS_PER_MICRO_USD`,
+ *     which is cost ÷ 0.6 — the same split as the included budget, so a
+ *     dollar always buys 60 cents of usage and overage can never be sold
+ *     below what the provider charges us.
+ *
+ * This replaced a token-denominated meter (`therapy_usage_billing`, 2M tokens
+ * included, $5/1M overage), which priced the same $9 at anything from 8 cents
+ * to $7.44 of actual cost depending on which model happened to serve the
+ * traffic. Both the old meter and the old price are left in place — see
+ * TODO-STRIPE.md for the switchover.
  */
 
 const PRODUCT_NAME = "With Insights";
 const BASE_PRICE_LOOKUP_KEY = "deep_analytics_base_monthly";
-const METERED_PRICE_LOOKUP_KEY = "deep_analytics_metered_llm_tokens";
-const BASE_PRICE_USD_CENTS = 900; // $9.00/month
-const OVERAGE_UNIT_AMOUNT_DECIMAL = "0.0005"; // cents/token => $5.00/1M tokens
+/** Versioned alongside the meter: the previous key
+ * (`deep_analytics_metered_llm_tokens`) is a price whose tiers are denominated
+ * in tokens, and reusing it would attach cost-denominated events to a
+ * token-priced tier. */
+const METERED_PRICE_LOOKUP_KEY = "deep_analytics_metered_ai_usage";
+/** cents per micro-USD of usage, derived — see plans.ts. Stripe accepts up to
+ * 12 decimal places, and this needs them: ~0.000166666667 cents. */
+const OVERAGE_UNIT_AMOUNT_DECIMAL = OVERAGE_CENTS_PER_MICRO_USD.toFixed(12);
 const ZERO_UNIT_AMOUNT_DECIMAL = "0";
 
 /**
@@ -54,7 +73,7 @@ async function findOrCreateMeter(stripe: Stripe, log: Logger) {
   }
 
   const created = await stripe.billing.meters.create({
-    display_name: "LLM tokens",
+    display_name: "AI usage (micro-USD)",
     event_name: METER_EVENT_NAME,
     default_aggregation: { formula: "sum" },
     customer_mapping: {
@@ -145,7 +164,7 @@ async function findOrCreateBasePrice(stripe: Stripe, productId: string, log: Log
     currency: "usd",
     unit_amount: BASE_PRICE_USD_CENTS,
     lookup_key: BASE_PRICE_LOOKUP_KEY,
-    nickname: `${PRODUCT_NAME} base ($9/mo)`,
+    nickname: `${PRODUCT_NAME} base ($${(BASE_PRICE_USD_CENTS / 100).toFixed(2)}/mo)`,
     recurring: { interval: "month" },
   });
   log(`[price] created base price ${created.id} (${BASE_PRICE_LOOKUP_KEY})`);
@@ -168,12 +187,12 @@ async function findOrCreateMeteredPrice(
   const found = existing.data[0];
   if (found) {
     // The free tier's `up_to` IS the included allowance. If it drifts from
-    // INCLUDED_TOKENS_PER_PERIOD, the app and the invoice disagree about how
-    // many tokens are free — the single worst way for this to fail, because
-    // it only surfaces as an unexpected charge on a customer's bill.
+    // INCLUDED_USAGE_MICRO_USD, the app and the invoice disagree about how
+    // much usage is free — the single worst way for this to fail, because it
+    // only surfaces as an unexpected charge on a customer's bill.
     const tiers = found.tiers ?? [];
     assertMatches("metered price tier count", tiers.length, 2);
-    assertMatches("metered price included allowance (tier 1 up_to)", tiers[0]?.up_to, INCLUDED_TOKENS_PER_PERIOD);
+    assertMatches("metered price included allowance (tier 1 up_to)", tiers[0]?.up_to, INCLUDED_USAGE_MICRO_USD);
     assertMatches("metered price included rate (tier 1)", tiers[0]?.unit_amount_decimal, ZERO_UNIT_AMOUNT_DECIMAL);
     assertMatches("metered price overage rate (tier 2)", tiers[1]?.unit_amount_decimal, OVERAGE_UNIT_AMOUNT_DECIMAL);
     assertMatches("metered price meter", found.recurring?.meter, meterId);
@@ -185,13 +204,13 @@ async function findOrCreateMeteredPrice(
     product: productId,
     currency: "usd",
     lookup_key: METERED_PRICE_LOOKUP_KEY,
-    nickname: `${PRODUCT_NAME} metered LLM tokens`,
+    nickname: `${PRODUCT_NAME} metered AI usage`,
     billing_scheme: "tiered",
     tiers_mode: "graduated",
     tiers: [
-      // First INCLUDED_TOKENS_PER_PERIOD tokens are free (bundled into the
-      // base price); every token after that is billed at the overage rate.
-      { up_to: INCLUDED_TOKENS_PER_PERIOD, unit_amount_decimal: ZERO_UNIT_AMOUNT_DECIMAL },
+      // The first INCLUDED_USAGE_MICRO_USD of usage is free (bundled into
+      // the base price); everything above it bills at the overage rate.
+      { up_to: INCLUDED_USAGE_MICRO_USD, unit_amount_decimal: ZERO_UNIT_AMOUNT_DECIMAL },
       { up_to: "inf", unit_amount_decimal: OVERAGE_UNIT_AMOUNT_DECIMAL },
     ],
     recurring: {

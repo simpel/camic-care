@@ -4,7 +4,7 @@ import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool,
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
-import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
+import { NotSubscribedError, UsageLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
@@ -111,9 +111,9 @@ export async function POST(req: Request) {
     if (err instanceof NotSubscribedError) {
       return NextResponse.json({ error: "not_subscribed" }, { status: 403 });
     }
-    if (err instanceof TokenLimitError) {
+    if (err instanceof UsageLimitError) {
       return NextResponse.json(
-        { error: "token_limit", periodEnd: err.periodEnd },
+        { error: "usage_limit", periodEnd: err.periodEnd },
         { status: 402 },
       );
     }

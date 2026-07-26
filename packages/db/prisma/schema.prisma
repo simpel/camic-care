@@ -514,9 +514,16 @@ model LlmUsage {
   reasoningTokens    Int       @default(0)
   /// Modeled cost of this call in micro-USD, from the per-model rates in
   /// @repo/ai's MODEL_PRICES, frozen at write time — so re-pricing a model
-  /// later never rewrites what history cost. Null when the model wasn't in
-  /// the pricing table (unknown, deliberately not zero).
+  /// later never rewrites what history cost. This is what the plan's
+  /// allowance is denominated in (see @repo/billing's plans.ts) and what the
+  /// Stripe meter counts. Null only on rows written before cost accounting
+  /// existed.
   costMicroUsd       Int?
+  /// True when the model had no entry in MODEL_PRICES and the cost above came
+  /// from the pessimistic FALLBACK_PRICE — an upper bound, not the real cost.
+  /// Charging too much (visibly) beats charging nothing, which is what a null
+  /// cost would mean now that the allowance is cost-denominated.
+  costEstimated      Boolean   @default(false)
   reportedToStripeAt DateTime?
   /// Set when a row can never be reported to Stripe (e.g. it aged past the
   /// meter's 35-day backdating window). Terminal: the sweep skips these

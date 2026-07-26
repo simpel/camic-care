@@ -13,7 +13,7 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
-import { usageCostMicroUsd } from "./model-pricing";
+import { usageCost } from "./model-pricing";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -79,6 +79,11 @@ async function recordUsage(args: {
       );
     }
 
+    // What this call cost is what the user's allowance is denominated in (see
+    // @repo/billing's plans.ts), so it's computed on the way in rather than
+    // derived later: a rate edit must never restate what past usage cost.
+    const cost = usageCost(args.model, { inputTokens, outputTokens, cachedInputTokens });
+
     const profileId = await resolveProfileId(args.userId);
 
     const row = await prisma.llmUsage.create({
@@ -91,11 +96,8 @@ async function recordUsage(args: {
         totalTokens,
         cachedInputTokens,
         reasoningTokens,
-        costMicroUsd: usageCostMicroUsd(args.model, {
-          inputTokens,
-          outputTokens,
-          cachedInputTokens,
-        }),
+        costMicroUsd: cost.microUsd,
+        costEstimated: cost.estimated,
       },
     });
 
