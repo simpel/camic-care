@@ -1,18 +1,18 @@
 /**
- * Copy + structured feature data for the Free vs Deep Analytics comparison,
+ * Copy + structured feature data for the Free vs paid plan comparison,
  * shared between the public /pricing page and the /you/billing upsell
  * (kept here, not in the pages, so the two stay in sync automatically).
  *
  * Which column each row lands in is derived from the billing feature
  * registry (`@repo/billing/features` — imported as a pure subpath so no
  * server-only code reaches the client bundle). Flip a feature's tier in
- * `FEATURE_TIER` there and it moves between the Free and Deep Analytics
- * columns here automatically, in lockstep with the actual gate.
+ * `FEATURE_TIER` there and it moves between the Free and paid ("With
+ * Insights") columns here automatically, in lockstep with the actual gate.
  */
 import { type Feature, featureTier } from "@repo/billing/features";
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
-export const PAID_PLAN_NAME = "Deep Analytics";
+export const PAID_PLAN_NAME = "With Insights";
 export const PAID_PLAN_PRICE_USD = 9;
 
 /** Mirrors packages/billing/src/plans.ts INCLUDED_TOKENS_PER_PERIOD — kept

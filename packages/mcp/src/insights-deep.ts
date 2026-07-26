@@ -57,7 +57,7 @@ export async function getDeepInsights(
     return {
       paid: false,
       message:
-        "Deep insights are part of the paid Deep Analytics plan and aren't included on " +
+        "Deep insights are part of the paid With Insights plan and aren't included on " +
         "the Free plan. They cover three things: recurring themes with a weekly " +
         "emotional-trajectory tone score, which techniques' usage tends to line up with " +
         "a better mood in the 48 hours after (grounded in this user's own check-ins, " +

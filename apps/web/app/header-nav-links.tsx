@@ -16,6 +16,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { AccountMenu } from "./account-menu";
 
 /** Primary destinations in the drawer when logged in. */
@@ -38,6 +39,7 @@ const ADMIN_LINKS = [
 	{ href: "/admin/schools", label: "Schools" },
 	{ href: "/admin/categories", label: "Categories" },
 	{ href: "/admin/statistics", label: "Analytics" },
+	{ href: "/admin/billing", label: "Billing" },
 ] as const;
 
 /** Public links shown in the drawer when logged out. */
@@ -204,7 +206,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 										)
 									) : (
 										<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
-											Session history is part of Deep Analytics.{" "}
+											Session history is part of {PAID_PLAN_NAME}.{" "}
 											<SheetClose
 												render={<Link href="/pricing" className="underline hover:text-foreground" />}
 											>

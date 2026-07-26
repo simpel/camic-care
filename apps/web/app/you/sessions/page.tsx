@@ -26,6 +26,7 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { SessionSourceBadge } from "../session-source-badge";
 import { auth } from "@/lib/auth";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -37,7 +38,7 @@ export default async function SessionsPage() {
 	}
 	const user = session.user;
 
-	// Browsing session history is paid (Deep Analytics). A free user's
+	// Browsing session history is paid (With Insights). A free user's
 	// summaries are still saved silently — they just can't read them here
 	// until they upgrade, so they get an upgrade prompt.
 	const entitlements = await getEntitlements(user.id);
@@ -192,7 +193,7 @@ function LockedSessions() {
 						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
 						<PageHeader.Title>Your sessions</PageHeader.Title>
 						<PageHeader.Description>
-							Saved sessions are part of Deep Analytics. Upgrade to browse
+							Saved sessions are part of {PAID_PLAN_NAME}. Upgrade to browse
 							and revisit your conversations here.
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -203,11 +204,11 @@ function LockedSessions() {
 				<section className="flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 					<div className="flex items-center gap-2">
 						<Lock className="size-5 text-primary" aria-hidden />
-						<h2 className="text-2xl font-semibold">Session history is part of Deep Analytics</h2>
+						<h2 className="text-2xl font-semibold">Session history is part of {PAID_PLAN_NAME}</h2>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						Deep Analytics lets you browse and revisit your saved conversations
-						&mdash; with Claude recalling them across sessions, alongside mood
+						{PAID_PLAN_NAME} lets you browse and revisit your saved conversations
+						&mdash; Claude recalls them across sessions, alongside mood
 						tracking, AI insights, and in-app chat.
 					</p>
 					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">

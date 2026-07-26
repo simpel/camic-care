@@ -26,6 +26,7 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { auth } from "@/lib/auth";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -55,7 +56,7 @@ export default async function GoalsPage() {
 	}
 	const user = session.user;
 
-	// Reviewing goals is paid (Deep Analytics). A free user's goals are still
+	// Reviewing goals is paid (With Insights). A free user's goals are still
 	// saved silently — they just can't browse them here until they upgrade, so
 	// they get an upgrade prompt.
 	const entitlements = await getEntitlements(user.id);
@@ -205,7 +206,7 @@ function LockedGoals() {
 						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
 						<PageHeader.Title>Your goals</PageHeader.Title>
 						<PageHeader.Description>
-							Goal tracking is part of Deep Analytics. Upgrade to save and
+							Goal tracking is part of {PAID_PLAN_NAME}. Upgrade to save and
 							revisit the goals you&rsquo;re working toward here.
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -216,10 +217,10 @@ function LockedGoals() {
 				<section className="flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 					<div className="flex items-center gap-2">
 						<Lock className="size-5 text-primary" aria-hidden />
-						<h2 className="text-2xl font-semibold">Goal tracking is part of Deep Analytics</h2>
+						<h2 className="text-2xl font-semibold">Goal tracking is part of {PAID_PLAN_NAME}</h2>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						Deep Analytics lets you save the goals you&rsquo;re working toward and
+						{PAID_PLAN_NAME} lets you save the goals you&rsquo;re working toward and
 						track their progress over time &mdash; alongside mood tracking, AI
 						insights, session history, and in-app chat.
 					</p>

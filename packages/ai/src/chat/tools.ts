@@ -271,7 +271,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
         "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
         "on my goals?'. Each entry includes a `url` to the goals page on the " +
         "website — link to it when you refer back to them. Reviewing saved goals " +
-        "is a paid Deep Analytics feature: on the Free plan this returns a short " +
+        "is a paid With Insights feature: on the Free plan this returns a short " +
         "upgrade note instead of a list.",
       inputSchema: z.object({
         limit: z
@@ -287,7 +287,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           return {
             paid: false as const,
             message:
-              "Reviewing your saved goals is part of the paid Deep Analytics plan. " +
+              "Reviewing your saved goals is part of the paid With Insights plan. " +
               `Upgrade at ${pricingUrl()} to track your goals over time.`,
           };
         }

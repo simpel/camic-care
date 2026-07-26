@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
 
 type CheckoutResponse = { url?: string; error?: string; message?: string };
 
@@ -19,7 +20,7 @@ type CheckoutResponse = { url?: string; error?: string; message?: string };
  */
 export function CheckoutButton({
 	className,
-	children = "Upgrade to Deep Analytics",
+	children = `Upgrade — ${PAID_PLAN_NAME}`,
 }: {
 	className?: string;
 	children?: React.ReactNode;

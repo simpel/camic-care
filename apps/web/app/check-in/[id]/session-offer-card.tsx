@@ -40,7 +40,7 @@ export function SessionOfferCard({ paid }: { paid: boolean }) {
 					</Button>
 				) : (
 					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-						Upgrade to {PAID_PLAN_NAME} — ${PAID_PLAN_PRICE_USD}/mo
+						Upgrade — {PAID_PLAN_NAME}, ${PAID_PLAN_PRICE_USD}/mo
 					</Button>
 				)}
 			</CardContent>

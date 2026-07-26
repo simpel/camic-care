@@ -26,7 +26,7 @@ const TREND_SENTENCE: Record<"up" | "down" | "steady" | "new", string> = {
  * than only the windowed trend).
  *
  * Interpreting check-in history (as opposed to logging or reading the raw
- * points) is Deep Analytics — see FEATURE_TIER's doc comment — so free users
+ * points) is paid (With Insights) — see FEATURE_TIER's doc comment — so free users
  * get the same PaidLock pattern used everywhere else on /you, as the first
  * thing they see rather than an empty dashboard (see
  * docs/decisions/checkin-vs-session.md's closing note on why a locked

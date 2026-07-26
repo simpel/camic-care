@@ -31,7 +31,7 @@ import { PrivacyNote } from "./privacy-note";
 export const metadata: Metadata = {
 	title: "Pricing",
 	description:
-		"Free vs Deep Analytics — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
+		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
 };
 
 export default async function PricingPage() {
@@ -107,10 +107,8 @@ export default async function PricingPage() {
 					<PageHeader.Main>
 						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
 						<PageHeader.Description>
-							Looking up and working through techniques with Claude is free,
-							forever. {PAID_PLAN_NAME} unlocks everything that lasts — memory
-							across conversations, mood tracking, session history and
-							analysis, AI insights, in-app chat, and emailed reports — for $
+							Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
+							full analysis, in Claude and on the web, for $
 							{PAID_PLAN_PRICE_USD}/month.
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -126,13 +124,14 @@ export default async function PricingPage() {
 						<div className="flex flex-col gap-1">
 							<p className="text-4xl font-semibold">$0</p>
 							<p className="text-sm text-muted-foreground">
-								Forever, on every account
+								Basic access, forever. No credit card required.
 							</p>
 						</div>
 						<FeatureList features={FREE_FEATURES} />
 						<div className="mt-auto flex flex-col gap-2 pt-2">
-							<p className="text-xs text-muted-foreground">
-								Copy this link into Claude (Settings &rarr; Connectors):
+							<p className="text-xs font-medium text-foreground">
+								Get started: paste this link into Claude (Settings &rarr;
+								Connectors):
 							</p>
 							<McpUrlCopy url={mcpUrl} />
 						</div>
@@ -150,8 +149,9 @@ export default async function PricingPage() {
 								</span>
 							</p>
 							<p className="text-sm text-muted-foreground text-balance">
-								Includes {INCLUDED_TOKENS_LABEL}. Optional overage after that:{" "}
-								{OVERAGE_PRICE_LABEL}, off by default.
+								In Claude and on the web. Includes {INCLUDED_TOKENS_LABEL}.
+								Optional overage after that: {OVERAGE_PRICE_LABEL}, off by
+								default.
 							</p>
 						</div>
 						<FeatureList features={PAID_FEATURES} />

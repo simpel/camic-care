@@ -7,7 +7,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 
 ## The two tiers at a glance
 
-| | **Free** | **Deep Analytics — $9/month** |
+| | **Free** | **With Insights — $9/month** |
 |---|---|---|
 | Techniques library (`techniques_search`/`get`, via Claude or the web) | ✔ | ✔ |
 | Mood check-ins — log, streak & own history (`/you` widget, `checkins_save`) | ✔ | ✔ |
@@ -63,7 +63,7 @@ Making memory recall free again, for example, is a one-line change.
 
 Any MCP client (Claude Desktop, claude.ai, …) connects via OAuth (Better
 Auth's `mcp` plugin issues per-user tokens). The techniques tools and the
-*write* tools run for everyone; the read/access tools are Deep Analytics and
+*write* tools run for everyone; the read/access tools are With Insights and
 return a short upgrade note on the Free plan:
 
 - `techniques_search` / `techniques_get` — **Free.** The techniques library
@@ -77,21 +77,21 @@ return a short upgrade note on the Free plan:
   read it back yet. No raw transcripts are ever stored — only the title +
   summary the assistant writes with consent, and it only saves a mood rating
   the user actually gave.
-- `recall_conversation_summaries` — **Deep Analytics (memory).** Recall past
+- `recall_conversation_summaries` — **With Insights (memory).** Recall past
   summaries in a future thread. On the Free plan this returns an upgrade note
   instead of entries.
-- `sessions_list` / `sessions_get` — **Deep Analytics.** Browsing/reading
+- `sessions_list` / `sessions_get` — **With Insights.** Browsing/reading
   saved sessions.
-- `goals_save` / `goals_list` — **Write, never gated** / **Deep Analytics.**
+- `goals_save` / `goals_list` — **Write, never gated** / **With Insights.**
   Save an explicitly stated goal with a status (mentioned, progressing, or
   achieved) for tracking over time; list saved goals and their progress.
   Saves run on every plan — a free user's goals accumulate silently so their
   history is complete when they upgrade; they just can't see the list yet.
-- `sessions_analyze` — **Deep Analytics.** Technique/school breakdown with
+- `sessions_analyze` — **With Insights.** Technique/school breakdown with
   trend vs. the prior window, mood average/trend, summary counts. Pure SQL,
   no LLM — but it reads your own history, so it sits in the paid tier. Its
   output format is frozen — connected assistants parse it.
-- `insights_deep` — **Deep Analytics.** See the paid-tier section below.
+- `insights_deep` — **With Insights.** See the paid-tier section below.
 
 Every tool call is logged to `McpToolEvent` (tool name, success, duration —
 never content). Admin statistics build on this. Gating lives inside each
@@ -111,7 +111,7 @@ registration — the tool list stays stable and only behavior changes by plan.
   message and one CTA, the same pattern every locked surface uses.
   Session history is **not** on this page — it lives at `/you/sessions` and in
   the header nav, and duplicating it here made the page about two things.
-- **Sessions** (`/you/session`, `/you/sessions`) — **Deep Analytics.** Start a
+- **Sessions** (`/you/session`, `/you/sessions`) — **With Insights.** Start a
   session, browse past ones. `/you/session` renders a paywall for free users,
   so `/you`'s CTA points them at `/pricing` instead.
 - **Check-in confirm** (`/you/checkin/{promptId}`) — **Free.** Where a score
@@ -124,7 +124,7 @@ registration — the tool list stays stable and only behavior changes by plan.
 
 ---
 
-## Paid tier: Deep Analytics
+## Paid tier: With Insights
 
 ### 1. AI insights (`/you/insights` + the `insights_deep` MCP tool)
 
@@ -348,7 +348,7 @@ with if they click through, so accepting still costs zero extra tokens.
   provisions its own Stripe keys or webhook endpoints.
 - **Products/prices** (account "Therapy", `acct_1TvZX7B1XS1qfRE3` — one set
   of objects per Stripe mode, sandbox and live are separate):
-  - Product **Deep Analytics**
+  - Product **With Insights**
   - Base **$9/month**
   - Metered price on the `therapy_usage_billing` billing meter (sums payload
     key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then

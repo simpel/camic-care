@@ -32,7 +32,7 @@ const FEATURES = [
 	{
 		title: "See what's actually working",
 		description:
-			"With Deep Analytics, mood check-ins and session patterns roll up into a dashboard and AI insights — progress you can see, not just feel.",
+			`${PAID_PLAN_NAME} rolls mood check-ins and session patterns into a dashboard and AI insights — progress you can see, not just feel.`,
 	},
 ];
 
@@ -87,24 +87,23 @@ export default async function Home() {
 						id="get-started"
 						className="flex scroll-mt-8 flex-col gap-8"
 					>
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Always free in Claude. Upgrade when you want more.</SectionHeader>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Therapy</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Look up any technique and work through it with Claude, forever at no cost. No credit card required. {PAID_PLAN_NAME} unlocks everything that
-						lasts &mdash; memory across conversations, mood tracking,
-						session history and analysis, AI insights, and in-app chat.
+						Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
+						full analysis, in Claude and on the web.
 					</p>
 
 					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-								Free
+								Free &mdash; in Claude only
 							</h3>
 							<div className="flex flex-col gap-1">
 								<p className="text-3xl font-semibold">
 									$0
 								</p>
 								<p className="text-sm text-muted-foreground">
-									Forever, on every account. No credit card required.
+									Basic access, forever. No credit card required.
 								</p>
 							</div>
 							<FeatureList
@@ -113,8 +112,9 @@ export default async function Home() {
 								moreHref="/pricing"
 							/>
 							<div className="mt-auto flex flex-col gap-2 pt-2">
-								<p className="text-xs text-muted-foreground">
-									Copy this link into Claude (Settings &rarr; Connectors):
+								<p className="text-xs font-medium text-foreground">
+									Get started: paste this link into Claude (Settings &rarr;
+									Connectors):
 								</p>
 								<McpUrlCopy url={mcpUrl} />
 							</div>
@@ -130,6 +130,9 @@ export default async function Home() {
 									{" "}
 									/month
 								</span>
+							</p>
+							<p className="text-sm text-accent-foreground/70">
+								In Claude and on the web.
 							</p>
 							<FeatureList
 								features={PAID_FEATURES}

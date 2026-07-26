@@ -6,6 +6,8 @@ export {
 } from "./plans";
 export { NotSubscribedError, TokenLimitError } from "./errors";
 export { getStripe, resetStripeClient } from "./stripe";
+export type { StripeCatalogResult } from "./stripe-catalog";
+export { setupStripeCatalog } from "./stripe-catalog";
 export type { Entitlements } from "./entitlements";
 export {
   getEntitlements,

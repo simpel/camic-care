@@ -86,7 +86,7 @@ export default async function InsightsPage() {
 
 				<PageHeader.Body>
 					<PageHeader.Main>
-						<PageHeader.Eyebrow>Deep analytics</PageHeader.Eyebrow>
+						<PageHeader.Eyebrow>{PAID_PLAN_NAME}</PageHeader.Eyebrow>
 						<PageHeader.Title>Insights</PageHeader.Title>
 						<PageHeader.Description>
 							{entitlements.paid
@@ -205,7 +205,7 @@ function LockedInsights() {
 				<div className="flex flex-col gap-1">
 					<h2 className="text-2xl font-semibold">Unlock deep insights</h2>
 					<p className="max-w-2xl text-muted-foreground text-balance">
-						Upgrade to {PAID_PLAN_NAME} to see recurring themes with an emotional-trajectory
+						{PAID_PLAN_NAME} unlocks recurring themes with an emotional-trajectory
 						chart, which techniques line up with a better mood afterward, and weekday/time-of-day
 						patterns with recurring triggers and goals.
 					</p>
