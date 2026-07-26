@@ -112,10 +112,9 @@ export type AccountData = {
  * the current section active. The server half (`header-nav.tsx`) fetches
  * `account` and passes it down.
  *
- * The hamburger trigger renders as its own fixed-position element (not
- * inside `PageHeader.BreadcrumbActions`) so it stays reachable regardless
- * of scroll position — the header itself scrolls out of view like the
- * rest of the page.
+ * The hamburger trigger lives in `PageHeader.BreadcrumbActions` alongside
+ * the inline links, so it scrolls away with the rest of the header instead
+ * of floating over the page content.
  */
 export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 	const pathname = usePathname();
@@ -137,11 +136,11 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 				))}
 
 			<Sheet>
-				<div className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-50">
-					<SheetTrigger render={<Button className="shadow-lg" />}>
+				<PageHeader.BreadcrumbAction>
+					<SheetTrigger render={<Button />}>
 						<Menu /> Menu
 					</SheetTrigger>
-				</div>
+				</PageHeader.BreadcrumbAction>
 				<SheetContent className="flex flex-col gap-0 p-0">
 					{account ? (
 						<>
