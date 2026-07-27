@@ -1,9 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { setSessionInviteEnabled } from "./actions";
+
+/** Stable toast id — see the save-state UI flow in apps/web/CLAUDE.md. */
+const TOAST = "session-invite-preference";
 
 type Option = "off" | "on";
 
@@ -37,10 +41,13 @@ export function SessionInviteToggle({ initialEnabled }: { initialEnabled: boolea
 		const previous = enabled;
 		setEnabled(next);
 		startTransition(async () => {
+			toast.loading("Saving…", { id: TOAST });
 			const result = await setSessionInviteEnabled(next);
-			if (!result.ok) {
+			if (result.ok) {
+				toast.success(`Session invites: ${next ? "on" : "off"}.`, { id: TOAST });
+			} else {
 				setEnabled(previous);
-				toast.error("Couldn't update your session-invite setting. Try again.");
+				toast.error("Couldn't update your session-invite setting. Try again.", { id: TOAST });
 			}
 		});
 	}
@@ -60,6 +67,9 @@ export function SessionInviteToggle({ initialEnabled }: { initialEnabled: boolea
 						aria-pressed={selected === option}
 						onClick={() => handleChange(option)}
 					>
+						{isPending && selected === option && (
+							<Loader2 className="size-4 animate-spin" aria-hidden />
+						)}
 						{LABELS[option]}
 					</Button>
 				))}

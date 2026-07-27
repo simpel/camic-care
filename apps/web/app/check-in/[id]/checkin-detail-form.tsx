@@ -5,7 +5,13 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
+import { formatTagLabel } from "@repo/db/constants";
+import { describeSavedCheckin } from "@/lib/checkin-summary";
 import { annotateCheckin } from "../../you/checkin-actions";
+
+/** Stable id so a second save replaces the first one's toast rather than
+ * stacking (see the same idiom in app/you/checkin-widget.tsx). */
+const SAVE_TOAST = "checkin-detail-save";
 
 /**
  * Note/tags editor for the check-in this detail page is about
@@ -20,14 +26,14 @@ import { annotateCheckin } from "../../you/checkin-actions";
  * tag row isn't rendered at all. The check-in's *own* saved tags are shown
  * separately, above this form, regardless of vocabulary — see page.tsx.
  *
- * Pending handling matches CheckinWidget's "done" state
- * (apps/web/app/you/checkin-widget.tsx): a `Loader2`+`animate-spin` spinner
- * inside the Save button rather than only a disabled attribute, the "Saved"
- * confirmation set from the server's own success (never optimistically, since
- * there's nothing to show in the meantime), and `toast.error(...)` on failure.
- * The `Textarea` is deliberately never disabled while saving — disabling a
- * focused input mid-edit drops keystrokes and the caret — and toggling a tag
- * during a save is queued as ordinary state rather than dropped.
+ * Pending handling is the save-state UI flow from apps/web/CLAUDE.md, in the
+ * same shape as CheckinWidget's "done" state
+ * (apps/web/app/you/checkin-widget.tsx): a pending→success→error toast on one
+ * stable id as the only thing that says what's happening, a
+ * `Loader2`+`animate-spin` spinner inside the Save button, and the note and
+ * tag controls disabled while the call is in flight. The saved sentence is
+ * set from the server's own success, never optimistically — there's nothing
+ * to show in the meantime.
  */
 export function CheckinDetailForm({
 	checkinId,
@@ -58,27 +64,36 @@ export function CheckinDetailForm({
 	function handleSave() {
 		if (isPending) return;
 		startTransition(async () => {
+			toast.loading("Saving…", { id: SAVE_TOAST });
 			const result = await annotateCheckin(checkinId, { note, tags });
 			if (result.ok) {
 				setSaved(true);
+				toast.success("Added to your check-in.", { id: SAVE_TOAST });
 			} else {
-				toast.error("Couldn't save that. Try again.");
+				toast.error("Couldn't save that. Try again.", { id: SAVE_TOAST });
 			}
 		});
 	}
 
 	return (
 		<section className="flex flex-col gap-4 border-2 border-border p-6">
-			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-lg font-semibold">Edit note or tags</h2>
-				{saved && !isPending && <span className="text-sm text-muted-foreground">Saved</span>}
-			</div>
+			<h2 className="text-lg font-semibold">Edit note or tags</h2>
+
+			{/* The result of the save, in the same words the /you widget uses.
+			    Unlike that widget this form does *not* collapse into a saved
+			    panel with a session button: SessionOfferCard sits directly
+			    below it on this page and already carries that offer, so
+			    collapsing would put two identical CTAs on top of each other. */}
+			{saved && !isPending && (
+				<p className="text-balance">{describeSavedCheckin({ note, tags })}</p>
+			)}
 
 			<Textarea
 				value={note}
 				onChange={(e) => handleNoteChange(e.target.value)}
 				placeholder="Anything you want to add? (optional)"
 				className="min-h-20"
+				disabled={isPending}
 			/>
 
 			{tagVocabulary.length > 0 && (
@@ -92,9 +107,10 @@ export function CheckinDetailForm({
 								variant={active ? "default" : "ghost"}
 								className="rounded-none border-2 border-border"
 								aria-pressed={active}
+								disabled={isPending}
 								onClick={() => toggleTag(tag)}
 							>
-								{tag}
+								{formatTagLabel(tag)}
 							</Button>
 						);
 					})}
@@ -103,7 +119,7 @@ export function CheckinDetailForm({
 
 			<Button type="button" className="self-start" disabled={isPending} onClick={handleSave}>
 				{isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-				{isPending ? "Saving…" : "Save"}
+				Save
 			</Button>
 		</section>
 	);

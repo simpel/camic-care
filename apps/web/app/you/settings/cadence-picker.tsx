@@ -1,10 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { setReportCadence } from "./actions";
 import { REPORT_CADENCES, type ReportCadence } from "./cadence";
+
+/** Stable toast id — see the save-state UI flow in apps/web/CLAUDE.md. */
+const TOAST = "report-cadence";
 
 const LABELS: Record<ReportCadence, string> = {
 	weekly: "Weekly",
@@ -23,6 +27,10 @@ const DESCRIPTIONS: Record<ReportCadence, string> = {
  * optimistic-update-with-rollback idiom as OverageToggle
  * (apps/web/app/you/billing/overage-toggle.tsx), extended from two
  * buttons to three since cadence isn't binary.
+ *
+ * Optimistic doesn't mean unconfirmed: the flip is instant, but the toast
+ * still runs pending→success→error so the user learns the server agreed
+ * (see the save-state UI flow in apps/web/CLAUDE.md).
  */
 export function CadencePicker({ initialCadence }: { initialCadence: ReportCadence }) {
 	const [cadence, setCadence] = useState(initialCadence);
@@ -33,10 +41,13 @@ export function CadencePicker({ initialCadence }: { initialCadence: ReportCadenc
 		const previous = cadence;
 		setCadence(next);
 		startTransition(async () => {
+			toast.loading("Saving…", { id: TOAST });
 			const result = await setReportCadence(next);
-			if (!result.ok) {
+			if (result.ok) {
+				toast.success(`Progress reports: ${LABELS[next].toLowerCase()}.`, { id: TOAST });
+			} else {
 				setCadence(previous);
-				toast.error("Couldn't update your report setting. Try again.");
+				toast.error("Couldn't update your report setting. Try again.", { id: TOAST });
 			}
 		});
 	}
@@ -58,6 +69,11 @@ export function CadencePicker({ initialCadence }: { initialCadence: ReportCadenc
 						aria-pressed={cadence === option}
 						onClick={() => handleChange(option)}
 					>
+						{/* The optimistic state has already moved to the clicked
+						    option, so this is the button that did the work. */}
+						{isPending && cadence === option && (
+							<Loader2 className="size-4 animate-spin" aria-hidden />
+						)}
 						{LABELS[option]}
 					</Button>
 				))}

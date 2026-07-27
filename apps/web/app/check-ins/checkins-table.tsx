@@ -12,7 +12,7 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown } from "lucide-react";
-import { MAX_MOOD_RATING } from "@repo/db/constants";
+import { MAX_MOOD_RATING, formatTagLabel } from "@repo/db/constants";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
@@ -83,7 +83,7 @@ const columns: ColumnDef<CheckinRow>[] = [
 				<div className="flex flex-wrap gap-1">
 					{row.original.tags.map((tag) => (
 						<Badge key={tag} variant="outline">
-							{tag}
+							{formatTagLabel(tag)}
 						</Badge>
 					))}
 				</div>

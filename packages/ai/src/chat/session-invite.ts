@@ -1,4 +1,5 @@
 import { analyzeSessions, type MoodStats } from "@repo/db/queries";
+import { formatTagPhrase } from "@repo/db/constants";
 import { z } from "zod";
 import { runGenerateObject, type Defer } from "../run-llm";
 
@@ -113,7 +114,10 @@ export async function generateSessionInviteCopy(
         ? { kind: "early_warning" }
         : {
             kind: "tag_correlation",
-            tagLabel: pattern.tag,
+            // The raw tag can be slug-shaped (`sleep_troubles`); the model
+            // quotes this back into copy the user reads, so hand it the
+            // human form.
+            tagLabel: formatTagPhrase(pattern.tag),
             avgRating: pattern.avgRating,
             checkinCount: pattern.checkinCount,
           },

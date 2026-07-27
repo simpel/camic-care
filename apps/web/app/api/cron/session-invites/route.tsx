@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
 import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
+import { formatTagPhrase } from "@repo/db/constants";
 import { SessionInviteEmail } from "@/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
@@ -48,11 +49,12 @@ const RECENT_SESSION_SKIP_DAYS = 7;
  * for their own grounding stats. */
 const DETECTION_WINDOW_DAYS = 90;
 
+/** Prose expansions for the few tags whose de-slugged form still reads like
+ * a label rather than a phrase ("social" → "social connection"). Everything
+ * else — including every tag from a user's own generated vocabulary, which
+ * is most of them — falls through to `formatTagPhrase`. */
 const TAG_LABELS: Record<string, string> = {
-  sleep: "sleep",
   social: "social connection",
-  work_stress: "work stress",
-  physical_symptoms: "physical symptoms",
 };
 
 type Candidate = {
@@ -91,7 +93,7 @@ function fallbackCopyFor(pattern: DetectedPattern): SessionInviteCopy {
         "talk through what's been going on.",
     };
   }
-  const tagLabel = TAG_LABELS[pattern.tag];
+  const tagLabel = TAG_LABELS[pattern.tag] ?? formatTagPhrase(pattern.tag);
   return {
     subject: "A pattern worth a look",
     emailBody:

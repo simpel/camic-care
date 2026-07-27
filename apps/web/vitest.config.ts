@@ -10,9 +10,9 @@ export default defineConfig({
     },
   },
   test: {
-    // Route handlers only — the app's React components are covered by
-    // typechecking and the build, and pulling them in here would drag the
-    // whole Next runtime into the test environment.
-    include: ["app/api/**/*.test.ts"],
+    // Route handlers and the plain modules under lib/ — never the app's React
+    // components, which are covered by typechecking and the build and would
+    // drag the whole Next runtime into the test environment.
+    include: ["app/api/**/*.test.ts", "lib/**/*.test.ts"],
   },
 });

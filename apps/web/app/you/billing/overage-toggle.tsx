@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
 	DEFAULT_OVERAGE_CAP_CENTS,
@@ -13,6 +14,9 @@ import {
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { OVERAGE_PRICE_LABEL } from "@/lib/pricing";
 import { setOverage } from "./actions";
+
+/** Stable toast id — see the save-state UI flow in apps/web/CLAUDE.md. */
+const TOAST = "overage-preference";
 
 /**
  * The extra-usage control: off, or on with a spend limit the subscriber picks.
@@ -39,26 +43,40 @@ export function OverageToggle({
 	const [optIn, setOptIn] = useState(initialOptIn);
 	const [capCents, setCapCents] = useState(initialCapCents ?? DEFAULT_OVERAGE_CAP_CENTS);
 	const [isPending, startTransition] = useTransition();
+	/** Which of the two button groups is mid-save, so the spinner lands in the
+	 * button that was actually clicked rather than in both groups' selected
+	 * option (both change when extra usage is switched on). */
+	const [pendingGroup, setPendingGroup] = useState<"optIn" | "cap" | null>(null);
 
 	/** One save path for both controls, so flipping on and changing the limit
 	 * can't disagree about what was persisted. Optimistic, rolled back on
 	 * failure — a limit the server rejected must not keep showing as saved. */
-	function save(next: { optIn: boolean; capCents: number }) {
+	function save(group: "optIn" | "cap", next: { optIn: boolean; capCents: number }) {
 		if (isPending) return;
 		if (next.optIn === optIn && next.capCents === capCents) return;
 		const previous = { optIn, capCents };
 		setOptIn(next.optIn);
 		setCapCents(next.capCents);
+		setPendingGroup(group);
 		startTransition(async () => {
+			toast.loading("Saving…", { id: TOAST });
 			const result = await setOverage({
 				optIn: next.optIn,
 				capCents: next.optIn ? next.capCents : null,
 			});
-			if (!result.ok) {
+			if (result.ok) {
+				toast.success(
+					next.optIn
+						? `Extra usage on, up to ${formatCents(next.capCents)}.`
+						: "Extra usage off.",
+					{ id: TOAST },
+				);
+			} else {
 				setOptIn(previous.optIn);
 				setCapCents(previous.capCents);
-				toast.error("Couldn't update your extra-usage setting. Try again.");
+				toast.error("Couldn't update your extra-usage setting. Try again.", { id: TOAST });
 			}
+			setPendingGroup(null);
 		});
 	}
 
@@ -71,8 +89,11 @@ export function OverageToggle({
 					className="rounded-none"
 					disabled={isPending}
 					aria-pressed={!optIn}
-					onClick={() => save({ optIn: false, capCents })}
+					onClick={() => save("optIn", { optIn: false, capCents })}
 				>
+					{pendingGroup === "optIn" && !optIn && (
+						<Loader2 className="size-4 animate-spin" aria-hidden />
+					)}
 					Off
 				</Button>
 				<Button
@@ -81,8 +102,11 @@ export function OverageToggle({
 					className="rounded-none border-l-2 border-border"
 					disabled={isPending}
 					aria-pressed={optIn}
-					onClick={() => save({ optIn: true, capCents })}
+					onClick={() => save("optIn", { optIn: true, capCents })}
 				>
+					{pendingGroup === "optIn" && optIn && (
+						<Loader2 className="size-4 animate-spin" aria-hidden />
+					)}
 					On
 				</Button>
 			</div>
@@ -105,8 +129,11 @@ export function OverageToggle({
 								className={i === 0 ? "rounded-none" : "rounded-none border-l-2 border-border"}
 								disabled={isPending}
 								aria-pressed={choice === capCents}
-								onClick={() => save({ optIn: true, capCents: choice })}
+								onClick={() => save("cap", { optIn: true, capCents: choice })}
 							>
+								{pendingGroup === "cap" && choice === capCents && (
+									<Loader2 className="size-4 animate-spin" aria-hidden />
+								)}
 								{formatCents(choice)}
 							</Button>
 						))}

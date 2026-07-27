@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { setCheckinEmailPreference } from "./actions";
@@ -25,6 +26,9 @@ const DESCRIPTIONS: Record<Option, string> = {
 	daily: "A quick mood check-in email arrives every day you haven't logged one.",
 	weekly: "A quick mood check-in email arrives once a week if you haven't logged one.",
 };
+
+/** Stable toast id — see the save-state UI flow in apps/web/CLAUDE.md. */
+const TOAST = "checkin-email-preference";
 
 function settingToOption(setting: CheckinEmailSetting): Option {
 	return setting.enabled ? setting.cadence : "off";
@@ -53,10 +57,13 @@ export function CheckinEmailPicker({ initialSetting }: { initialSetting: Checkin
 		const next = optionToSetting(option, previous);
 		setSetting(next);
 		startTransition(async () => {
+			toast.loading("Saving…", { id: TOAST });
 			const result = await setCheckinEmailPreference(next);
-			if (!result.ok) {
+			if (result.ok) {
+				toast.success(`Check-in emails: ${LABELS[option].toLowerCase()}.`, { id: TOAST });
+			} else {
 				setSetting(previous);
-				toast.error("Couldn't update your check-in email setting. Try again.");
+				toast.error("Couldn't update your check-in email setting. Try again.", { id: TOAST });
 			}
 		});
 	}
@@ -80,6 +87,9 @@ export function CheckinEmailPicker({ initialSetting }: { initialSetting: Checkin
 						aria-pressed={selected === option}
 						onClick={() => handleChange(option)}
 					>
+						{isPending && selected === option && (
+							<Loader2 className="size-4 animate-spin" aria-hidden />
+						)}
 						{LABELS[option]}
 					</Button>
 				))}

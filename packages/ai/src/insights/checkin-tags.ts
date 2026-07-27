@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
+import { formatTagPhrase } from "@repo/db/constants";
 import { z } from "zod";
 import { buildCorpusEntry } from "../redact";
 import { getModel } from "../models";
@@ -73,12 +74,15 @@ async function fingerprint(profileId: string, windowDays: number): Promise<strin
 
 /** Normalizes model output into short, distinct, lower-case chips. The model
  * is asked for this shape, but nothing downstream should depend on it having
- * complied. */
+ * complied — models reliably reach for slug shape ("sleep_troubles") for
+ * anything that looks like a tag, and these strings are stored verbatim and
+ * shown to the person they're about, so the de-slugging happens here rather
+ * than being left to every reader. */
 function normalize(raw: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const candidate of raw) {
-    const tag = candidate.trim().toLowerCase().replace(/\s+/g, " ");
+    const tag = formatTagPhrase(candidate).toLowerCase();
     if (!tag || tag.length > MAX_TAG_LENGTH || seen.has(tag)) continue;
     seen.add(tag);
     out.push(tag);
@@ -101,7 +105,9 @@ function buildPrompt(corpusLines: string[]): string {
       `a future mood check-in with, so that tagging takes one tap instead of writing a note.`,
     "",
     "Rules:",
-    `- Each label is 1-3 words, lower case, at most ${MAX_TAG_LENGTH} characters.`,
+    `- Each label is 1-3 words, lower case, at most ${MAX_TAG_LENGTH} characters. Plain ` +
+      'words separated by spaces, never a slug ("sleep troubles", not "sleep_troubles"). ' +
+      "These are read by a person, not parsed.",
     "- Name recurring, concrete parts of THIS person's life that plausibly move their mood " +
       "(a relationship, a responsibility, a habit, a symptom). Not moods themselves — " +
       '"anxious" is a rating, not a tag.',
