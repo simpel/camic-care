@@ -1,5 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PATHNAME_HEADER } from "@/lib/redirect";
+import { getSessionCookie } from "better-auth/cookies";
+import { PATHNAME_HEADER, safeRedirectPath } from "@/lib/redirect";
+import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
+
+// proxy.ts (Next 16's renamed middleware.ts) always runs on the Node.js
+// runtime, so the gate check below and lib/site-access.ts can use
+// node:crypto directly — the same HMAC approach as the claim token in
+// packages/db/src/queries/profile.ts.
+
+// Pre-launch gate: every page route is dark until a visitor has either an
+// existing Better Auth session or has redeemed an invite code on /waitlist.
+// Deliberately no bypass for /sign-in — it lets anyone self-serve a brand-new
+// account
+// (guest mode, or a magic-link/Google signup for any email, since
+// lib/auth.ts sets no disableSignUp), so leaving it open would let a
+// visitor route around the waitlist entirely. An existing session always
+// bypasses the gate (covers admins, paid/free users, and guests), so this
+// only affects visitors who have neither a session nor the cookie.
+const GATE_BYPASS_PATHS = ["/waitlist", "/invite", "/privacy"];
+
+function bypassesGate(pathname: string): boolean {
+  return GATE_BYPASS_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
 
 // The MCP OAuth + transport endpoints must be reachable cross-origin by
 // browser-based MCP clients (claude.ai) and the OAuth discovery flow. Better
@@ -37,6 +59,18 @@ export function proxy(req: NextRequest) {
     return response;
   }
 
+  if (!bypassesGate(pathname)) {
+    const hasSession = getSessionCookie(req) !== null;
+    const hasSiteAccess = verifySiteAccessToken(req.cookies.get(SITE_ACCESS_COOKIE)?.value);
+    if (!hasSession && !hasSiteAccess) {
+      const url = req.nextUrl.clone();
+      url.pathname = "/waitlist";
+      const redirectTarget = safeRedirectPath(pathname + req.nextUrl.search);
+      url.search = redirectTarget ? `?redirect=${encodeURIComponent(redirectTarget)}` : "";
+      return NextResponse.redirect(url);
+    }
+  }
+
   // Page routes: expose the current path (+ query) so authed layouts/pages
   // can redirect an unauthenticated visitor to /sign-in and send them back
   // here after login. Server components have no other way to read it.
@@ -49,8 +83,6 @@ export const config = {
   matcher: [
     "/api/auth/mcp/:path*",
     "/api/:transport",
-    "/you/:path*",
-    "/admin/:path*",
-    "/techniques/:path*",
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)",
   ],
 };

@@ -1,0 +1,46 @@
+import { render } from "@react-email/render";
+import { Resend } from "resend";
+import { inviteWaitlistEntry } from "@repo/db/queries";
+import { InviteCodeEmail } from "@/emails/invite-code";
+import { getEmailSender } from "@/lib/email-sender";
+import { requireAdmin } from "@/lib/require-admin";
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireAdmin();
+    const { id } = await params;
+
+    const { code, email } = await inviteWaitlistEntry(id, { createdByUserId: session.user.id });
+
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
+      /\/$/,
+      "",
+    );
+    const html = await render(
+      <InviteCodeEmail
+        code={code}
+        redeemUrl={`${appBase}/invite?code=${encodeURIComponent(code)}`}
+        privacyUrl={`${appBase}/privacy`}
+      />,
+    );
+
+    const resend = new Resend(process.env.RESEND_API_KEY);
+    await resend.emails.send({
+      from: getEmailSender(),
+      to: email,
+      subject: "You're in — here's your invite code",
+      html,
+    });
+
+    return Response.json({ success: true, code, email });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Forbidden") {
+      return Response.json({ error: "Unauthorized" }, { status: 403 });
+    }
+    if (error instanceof Error && error.message.startsWith("inviteWaitlistEntry:")) {
+      return Response.json({ error: "Waitlist entry not found" }, { status: 404 });
+    }
+    console.error("Error sending invite code:", error);
+    return Response.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
