@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { prisma } from "@repo/db";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { safeRedirectPath } from "@/lib/redirect";
 import { JoinWaitlistForm } from "./join-waitlist-form";
@@ -20,6 +21,11 @@ export default async function WaitlistPage({
   const inviteHref = redirectTarget
     ? `/invite?redirect=${encodeURIComponent(redirectTarget)}`
     : "/invite";
+
+  const techniques = await prisma.technique.findMany({
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
 
   return (
     <div className="flex flex-col">
@@ -47,13 +53,24 @@ export default async function WaitlistPage({
         </div>
       </div>
 
-      <div className="mx-auto grid w-full max-w-xl grid-cols-1 gap-6 px-6 py-10 sm:grid-cols-3">
-        {WAITLIST_FEATURES.map((feature) => (
-          <div key={feature.title} className="flex flex-col gap-1.5">
-            <h2 className="text-sm font-semibold">{feature.title}</h2>
-            <p className="text-muted-foreground text-sm text-balance">{feature.description}</p>
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-12 px-6 py-14 sm:px-12">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-3">
+          {WAITLIST_FEATURES.map((feature) => (
+            <div key={feature.title} className="flex flex-col gap-2">
+              <h2 className="text-lg font-semibold">{feature.title}</h2>
+              <p className="text-muted-foreground text-base text-balance">{feature.description}</p>
+            </div>
+          ))}
+        </div>
+
+        {techniques.length > 0 && (
+          <div className="flex flex-col gap-3 border-t border-foreground/20 pt-8">
+            <h2 className="text-lg font-semibold">Available techniques</h2>
+            <p className="text-muted-foreground text-sm">
+              {techniques.map((t) => t.name).join(" · ")}
+            </p>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );
