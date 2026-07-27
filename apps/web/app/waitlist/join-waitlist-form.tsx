@@ -5,7 +5,6 @@ import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
-import { Label } from "@repo/ui/shadcn/components/ui/label";
 import { joinWaitlist } from "./actions";
 
 export function JoinWaitlistForm() {
@@ -27,26 +26,24 @@ export function JoinWaitlistForm() {
 
   if (joined) {
     return (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-accent-foreground/80 text-sm">
         You&apos;re on the list — we&apos;ll email you when it&apos;s your turn.
       </p>
     );
   }
 
   return (
-    <form className="flex w-full max-w-sm flex-col gap-4" onSubmit={handleSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input
-          id="email"
-          type="email"
-          placeholder="e.g. name@company.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          disabled={pending}
-          required
-        />
-      </div>
+    <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSubmit}>
+      <Input
+        type="email"
+        placeholder="your_email@domain.com"
+        aria-label="Email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        disabled={pending}
+        required
+        className="bg-background text-foreground sm:max-w-xs"
+      />
       <Button type="submit" disabled={pending}>
         {pending ? <Loader2 className="animate-spin" /> : <Send />}
         {pending ? "Joining…" : "Join the waiting list"}
