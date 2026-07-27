@@ -35,6 +35,7 @@ const SECONDARY_LINKS = [
 /** Admin-only links. */
 const ADMIN_LINKS = [
 	{ href: "/admin/users", label: "Users" },
+	{ href: "/admin/invite-codes", label: "Invite codes" },
 	{ href: "/admin/techniques", label: "Techniques" },
 	{ href: "/admin/schools", label: "Schools" },
 	{ href: "/admin/categories", label: "Categories" },

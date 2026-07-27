@@ -1,0 +1,67 @@
+import { Button, Heading, Text } from "@react-email/components";
+import * as React from "react";
+import { EMAIL_COLORS, EmailLayout } from "./components/layout";
+
+export type InviteCodeEmailProps = {
+  /** Unformatted code, as stored (packages/db/src/queries/invites.ts) —
+   * emailed as-is rather than reformatted with a display separator. */
+  code: string;
+  /** Absolute URL to /waitlist?code=..., prefilling the redeem form. */
+  redeemUrl: string;
+  /** Absolute URL to /privacy — stands in for the usual /you/settings
+   * footer link, since a waitlist recipient has no account yet. */
+  privacyUrl: string;
+};
+
+/**
+ * Sent when an admin hands a waitlist signup an invite code (see
+ * app/api/admin/waitlist/[id]/invite/route.tsx). One-time and not
+ * opt-out-able — same reasoning as usage-alert.tsx's transactional emails —
+ * since it's the thing that lets the recipient in, not an ongoing mailing.
+ */
+export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmailProps) {
+  return (
+    <EmailLayout
+      previewText="You're in — here's your invite code"
+      settingsUrl={privacyUrl}
+      settingsLabel="Privacy"
+      disclaimer="You're receiving this because you joined the Therapy waiting list."
+    >
+      <Heading style={{ fontSize: 20, color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
+        You&rsquo;re in
+      </Heading>
+      <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
+        A spot opened up. Use the code below to unlock Therapy.
+      </Text>
+      <Text
+        style={{
+          fontFamily: "monospace",
+          fontSize: 24,
+          fontWeight: 700,
+          letterSpacing: 4,
+          color: EMAIL_COLORS.foreground,
+          backgroundColor: EMAIL_COLORS.background,
+          border: `2px solid ${EMAIL_COLORS.border}`,
+          padding: "16px 24px",
+          textAlign: "center",
+          margin: "0 0 24px",
+        }}
+      >
+        {code}
+      </Text>
+      <Button
+        href={redeemUrl}
+        style={{
+          backgroundColor: EMAIL_COLORS.accent,
+          color: EMAIL_COLORS.accentForeground,
+          fontSize: 14,
+          fontWeight: 600,
+          padding: "12px 24px",
+          textDecoration: "none",
+        }}
+      >
+        Enter Therapy
+      </Button>
+    </EmailLayout>
+  );
+}

@@ -769,3 +769,39 @@ model ChatMessage {
   @@index([threadId, createdAt])
   @@map("chat_message")
 }
+
+/// A pre-launch signup for the invite-gated site (see proxy.ts's site-access
+/// gate). Deliberately not tied to `Profile`/`User` — joining the waitlist
+/// happens before anyone has an account. `inviteCodeId` is set once an admin
+/// hands this entry a code (via the admin "Send invite" action); it stays
+/// null for entries nobody has invited yet.
+model WaitlistEntry {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  createdAt    DateTime    @default(now())
+  invitedAt    DateTime?
+  inviteCodeId String?     @unique
+  inviteCode   InviteCode? @relation(fields: [inviteCodeId], references: [id])
+
+  @@map("waitlist_entry")
+}
+
+/// A code that unlocks the site's pre-launch gate (see proxy.ts). Stateful
+/// (unlike the stateless HMAC claim tokens in profile.ts) because it needs
+/// use-count/expiry/revocation, and isn't bound to any Profile/User —
+/// redeeming one just sets a signed cookie on the browser, before any
+/// account exists.
+model InviteCode {
+  id              String         @id @default(cuid())
+  code            String         @unique
+  label           String?
+  maxUses         Int            @default(1)
+  useCount        Int            @default(0)
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  createdByUserId String?
+  waitlistEntry   WaitlistEntry?
+
+  @@map("invite_code")
+}
