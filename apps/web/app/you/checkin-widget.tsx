@@ -44,21 +44,20 @@ const ANNOTATION_TOAST = "checkin-annotation";
  * back as a prop and the optimistic state below settles onto it — nothing
  * here depends on the user refreshing to see the truth.
  *
- * Pending states use the three house idioms rather than only disabling
- * things: a `toast.loading` resolved into a `toast.success`/`toast.error` on
- * one stable id (as in admin/users-table.tsx), `Loader2`+`animate-spin`
- * inside the control being acted on (same file), and `Shimmer` for the
- * in-progress status line (as in chat-client.tsx, which is what @repo/ui's
- * Shimmer is documented for). The toast is what carries the outcome once the
- * user has scrolled past this card — which is most of the time, since the
- * rating grid is at the top of a long page.
+ * Both saves here follow the save-state UI flow in apps/web/CLAUDE.md, and
+ * this file is that pattern's reference implementation — it happens to hit
+ * every case of it:
  *
- * Two deliberate choices about *not* blocking input while a save is in
- * flight: the note `Textarea` is never disabled (disabling a focused input
- * mid-edit drops keystrokes and the caret), and toggling a tag during a save
- * is queued as ordinary React state rather than dropped. Only the rating grid
- * locks, because a second rating would mean a second check-in rather than an
- * edit to this one.
+ * - The toast is the only thing that says what's happening: `toast.loading`
+ *   resolved into `toast.success`/`toast.error` on a stable id. That matters
+ *   more here than anywhere else, since the rating grid is at the top of a
+ *   long page and the outcome usually lands after the user has scrolled past
+ *   this card.
+ * - The note/tags save has a button, so that button holds the spinner and the
+ *   fields it saves are disabled while the call is in flight.
+ * - The rating save has no button left to hold one — tapping a rating swaps
+ *   the whole grid out for the panel below — so its result text shimmers
+ *   instead.
  */
 export function CheckinWidget({
 	todaysCheckin,
@@ -181,6 +180,10 @@ function CheckedInPanel({
 	// saved until the server round-trip completes and the real id arrives.
 	const canSave = checkin.id.length > 0;
 
+	// One string, because Shimmer takes a single text child (it sizes its
+	// sweep from the label's length).
+	const heading = `Checked in — ${checkin.rating}/${MAX_MOOD_RATING}`;
+
 	// No need to clear `saved` here or in the note field: this form only
 	// renders while `saved` is false — a successful save swaps it for
 	// SavedPanel, and the way back is that panel's Edit button.
@@ -216,22 +219,26 @@ function CheckedInPanel({
 
 	return (
 		<section className="flex flex-col gap-4 border-2 border-border p-6" aria-busy={isRating}>
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h2 className="text-xl font-semibold">
-					Checked in — {checkin.rating}/{MAX_MOOD_RATING}
-				</h2>
-				{isRating && (
-					<Shimmer as="span" className="text-sm italic" duration={1.2}>
-						Saving your check-in…
+			{/* The rating that's mid-save has no button left on screen to put a
+			    spinner in — tapping one swaps the whole grid for this panel — so
+			    the heading it produced shimmers instead. No "Saving…" text: that
+			    sentence is the toast's job. */}
+			<h2 className="text-xl font-semibold">
+				{isRating ? (
+					<Shimmer as="span" duration={1.2}>
+						{heading}
 					</Shimmer>
+				) : (
+					heading
 				)}
-			</div>
+			</h2>
 
 			<Textarea
 				value={note}
 				onChange={(e) => setNote(e.target.value)}
 				placeholder="Anything you want to add? (optional)"
 				className="min-h-20"
+				disabled={isSaving}
 			/>
 
 			{tagVocabulary.length > 0 && (
@@ -245,6 +252,7 @@ function CheckedInPanel({
 								variant={active ? "default" : "ghost"}
 								className="rounded-none border-2 border-border"
 								aria-pressed={active}
+								disabled={isSaving}
 								onClick={() => toggleTag(tag)}
 							>
 								{formatTagLabel(tag)}
@@ -256,7 +264,7 @@ function CheckedInPanel({
 
 			<Button type="button" className="self-start" disabled={!canSave || isSaving} onClick={handleSave}>
 				{isSaving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-				{isSaving ? "Saving…" : "Save"}
+				Save
 			</Button>
 		</section>
 	);

@@ -26,15 +26,14 @@ const SAVE_TOAST = "checkin-detail-save";
  * tag row isn't rendered at all. The check-in's *own* saved tags are shown
  * separately, above this form, regardless of vocabulary — see page.tsx.
  *
- * Pending handling matches CheckinWidget's "done" state
- * (apps/web/app/you/checkin-widget.tsx): a `Loader2`+`animate-spin` spinner
- * inside the Save button rather than only a disabled attribute, a
- * pending→success→error toast on one stable id, and the saved sentence set
- * from the server's own success (never optimistically, since there's nothing
- * to show in the meantime).
- * The `Textarea` is deliberately never disabled while saving — disabling a
- * focused input mid-edit drops keystrokes and the caret — and toggling a tag
- * during a save is queued as ordinary state rather than dropped.
+ * Pending handling is the save-state UI flow from apps/web/CLAUDE.md, in the
+ * same shape as CheckinWidget's "done" state
+ * (apps/web/app/you/checkin-widget.tsx): a pending→success→error toast on one
+ * stable id as the only thing that says what's happening, a
+ * `Loader2`+`animate-spin` spinner inside the Save button, and the note and
+ * tag controls disabled while the call is in flight. The saved sentence is
+ * set from the server's own success, never optimistically — there's nothing
+ * to show in the meantime.
  */
 export function CheckinDetailForm({
 	checkinId,
@@ -94,6 +93,7 @@ export function CheckinDetailForm({
 				onChange={(e) => handleNoteChange(e.target.value)}
 				placeholder="Anything you want to add? (optional)"
 				className="min-h-20"
+				disabled={isPending}
 			/>
 
 			{tagVocabulary.length > 0 && (
@@ -107,6 +107,7 @@ export function CheckinDetailForm({
 								variant={active ? "default" : "ghost"}
 								className="rounded-none border-2 border-border"
 								aria-pressed={active}
+								disabled={isPending}
 								onClick={() => toggleTag(tag)}
 							>
 								{formatTagLabel(tag)}
@@ -118,7 +119,7 @@ export function CheckinDetailForm({
 
 			<Button type="button" className="self-start" disabled={isPending} onClick={handleSave}>
 				{isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-				{isPending ? "Saving…" : "Save"}
+				Save
 			</Button>
 		</section>
 	);
