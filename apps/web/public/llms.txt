@@ -1,0 +1,27 @@
+# Therapy
+
+> A guide through evidence-based therapeutic techniques — CBT, ACT, DBT and beyond — guided through real conversation with Claude. Free to use inside Claude via an MCP connector; a paid tier adds a full web app with AI-derived insights, chat, and progress reports.
+
+Therapy is not a crisis service and does not replace a licensed therapist. It is a structured way to practice evidence-based techniques in conversation, with optional analysis of your own patterns over time.
+
+## Product
+
+- [Home](/): overview of the free and paid tiers, and a browsable grid of every technique.
+- [Techniques](/techniques): the full library of therapeutic techniques, each with its school of therapy, category, and when it's a good fit.
+- [Pricing](/pricing): what's free (in Claude, forever) versus what the paid tier adds (chat, AI insights, progress reports, on the web and in Claude).
+
+## Learn
+
+Plain-language explanations of how each dashboard insight is computed, what it reads, and what it can't tell you.
+
+- [Learn index](/learn)
+- [Themes & topics](/learn/themes-and-topics)
+- [Emotional trajectory](/learn/emotional-trajectory)
+- [Technique effectiveness](/learn/technique-effectiveness)
+- [Mood patterns](/learn/mood-patterns)
+- [Triggers & goals](/learn/triggers-and-goals)
+- [Progress reports](/learn/progress-reports)
+
+## Policies
+
+- [Privacy](/privacy): what Therapy collects, why, who it's shared with, and how to get it deleted.

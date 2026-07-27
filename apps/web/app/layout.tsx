@@ -30,10 +30,75 @@ const mrBedfort = Mr_Bedfort({
 	variable: "--font-wordmark",
 });
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+const SITE_NAME = "Therapy";
+const SITE_DESCRIPTION =
+	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
+
 export const metadata: Metadata = {
-	title: "Therapy",
-	description:
-		"A guide through evidence-based therapeutic techniques. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.",
+	metadataBase: new URL(appUrl),
+	title: {
+		default: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		template: `%s | ${SITE_NAME}`,
+	},
+	description: SITE_DESCRIPTION,
+	applicationName: SITE_NAME,
+	keywords: [
+		"therapy techniques",
+		"CBT",
+		"cognitive behavioral therapy",
+		"ACT",
+		"acceptance and commitment therapy",
+		"DBT",
+		"dialectical behavior therapy",
+		"mental health",
+		"self-guided therapy",
+		"Claude",
+		"AI therapy support",
+	],
+	authors: [{ name: "Joel Sandén", url: "mailto:me@joelsanden.se" }],
+	creator: "Joel Sandén",
+	category: "health",
+	formatDetection: { telephone: false },
+	openGraph: {
+		type: "website",
+		url: "/",
+		siteName: SITE_NAME,
+		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		description: SITE_DESCRIPTION,
+		locale: "en_US",
+	},
+	twitter: {
+		card: "summary_large_image",
+		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		description: SITE_DESCRIPTION,
+	},
+	robots: {
+		index: true,
+		follow: true,
+		googleBot: { index: true, follow: true },
+	},
+};
+
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@graph": [
+		{
+			"@type": "Organization",
+			"@id": `${appUrl}/#organization`,
+			name: SITE_NAME,
+			url: appUrl,
+			logo: `${appUrl}/icon-512.png`,
+		},
+		{
+			"@type": "WebSite",
+			"@id": `${appUrl}/#website`,
+			name: SITE_NAME,
+			url: appUrl,
+			description: SITE_DESCRIPTION,
+			publisher: { "@id": `${appUrl}/#organization` },
+		},
+	],
 };
 
 export default async function RootLayout({
@@ -58,6 +123,11 @@ export default async function RootLayout({
 			)}
 		>
 			<body className="font-sans">
+				<script
+					type="application/ld+json"
+					// Static, server-authored data — no user input reaches this.
+					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+				/>
 				{children}
 				{showStartSession && <StartSessionButton />}
 				<Toaster />

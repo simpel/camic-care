@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import {
 	Breadcrumb,
@@ -14,7 +16,38 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { publicPageMetadata } from "@/lib/metadata";
 import { HeaderNav } from "../../header-nav";
+
+// Shared between generateMetadata and the page body so a request only ever
+// does the lookup once (React dedupes calls with identical arguments within
+// a single render).
+const getTechnique = cache(async (slug: string) => {
+	return prisma.technique.findUnique({
+		where: { slug },
+		include: {
+			school: true,
+			category: true,
+			variables: { orderBy: { order: "asc" } },
+		},
+	});
+});
+
+export async function generateMetadata({
+	params,
+}: {
+	params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+	const { slug } = await params;
+	const technique = await getTechnique(slug);
+	if (!technique) return {};
+
+	return publicPageMetadata({
+		title: technique.name,
+		description: technique.tagline ?? technique.description,
+		path: `/techniques/${technique.slug}`,
+	});
+}
 
 export default async function TechniqueDetailPage({
 	params,
@@ -24,21 +57,33 @@ export default async function TechniqueDetailPage({
 	const { slug } = await params;
 	const session = await auth.api.getSession({ headers: await headers() });
 
-	const technique = await prisma.technique.findUnique({
-		where: { slug },
-		include: {
-			school: true,
-			category: true,
-			variables: { orderBy: { order: "asc" } },
-		},
-	});
+	const technique = await getTechnique(slug);
 
 	if (!technique) {
 		notFound();
 	}
 
+	const jsonLd = {
+		"@context": "https://schema.org",
+		"@type": "DefinedTerm",
+		name: technique.name,
+		description: technique.description,
+		inDefinedTermSet: {
+			"@type": "DefinedTermSet",
+			name: "Therapy techniques",
+			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/techniques`,
+		},
+	};
+
 	return (
 		<div className="flex flex-col">
+			<script
+				type="application/ld+json"
+				// Admin-authored content (see the CMS gate in lib/require-admin.ts),
+				// not public input — `<` is still escaped so a stray "</script>" in
+				// a description can't break out of the tag.
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+			/>
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>

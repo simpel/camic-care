@@ -26,13 +26,12 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { auth } from "@/lib/auth";
+import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { CheckinDetailForm } from "./checkin-detail-form";
 import { SessionOfferCard } from "./session-offer-card";
 
-export const metadata: Metadata = {
-	title: "Check-in",
-};
+export const metadata: Metadata = privatePageMetadata({ title: "Check-in" });
 
 /**
  * One check-in's detail: score, time, tags, and note, keyed directly by

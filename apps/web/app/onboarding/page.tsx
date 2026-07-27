@@ -3,11 +3,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getOnboardingState } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
+import { privatePageMetadata } from "@/lib/metadata";
 import { OnboardingForm } from "./onboarding-form";
 
-export const metadata: Metadata = {
-  title: "Welcome",
-};
+export const metadata: Metadata = privatePageMetadata({ title: "Welcome" });
 
 export default async function OnboardingPage() {
   const session = await auth.api.getSession({ headers: await headers() });

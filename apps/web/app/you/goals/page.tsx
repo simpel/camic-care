@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Lock, MessageCircle, Target } from "lucide-react";
 import { listGoals, MAX_GOALS_LIST_LIMIT, type GoalStatus } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
@@ -29,6 +30,8 @@ import { auth } from "@/lib/auth";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
+
+export const metadata: Metadata = { title: "Goals" };
 
 const STATUS_LABEL: Record<GoalStatus, string> = {
 	mentioned: "Mentioned",

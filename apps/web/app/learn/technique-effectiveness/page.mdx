@@ -1,10 +1,12 @@
 import { Disclaimer } from "../disclaimer";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata = {
+export const metadata = publicPageMetadata({
 	title: "Technique Effectiveness",
 	description:
 		"How Therapy correlates technique usage with mood in the following 48 hours, how it's computed, and an honest note on sample size.",
-};
+	path: "/learn/technique-effectiveness",
+});
 
 # Technique effectiveness
 

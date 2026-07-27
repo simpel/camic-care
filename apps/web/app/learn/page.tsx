@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ARTICLES } from "@/lib/learn";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
 	title: "Learn",
 	description:
 		"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
-};
+	path: "/learn",
+});
 
 export default function LearnIndexPage() {
 	return (

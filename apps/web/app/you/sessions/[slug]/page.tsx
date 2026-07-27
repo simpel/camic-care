@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
 import { prisma } from "@repo/db";
@@ -21,6 +22,10 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 import { ChatClient } from "../../chat-client";
 import { ChatPaywall } from "../../chat-paywall";
+
+// A generic, static title — this page renders the user's own private
+// conversation, which must never end up in a <title> or shared metadata.
+export const metadata: Metadata = { title: "Session" };
 
 function Crumb({ title }: { title: string }) {
 	return (

@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@repo/db";
 import { WordMark } from "@repo/ui/components/word-mark";
+import { publicPageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
 import { JoinWaitlistForm } from "./join-waitlist-form";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Join the waiting list",
   description:
     "Real therapeutic techniques, guided through conversation with Claude — free, forever. Join the waiting list for early access.",
-};
+  path: "/waitlist",
+});
 
 export default async function WaitlistPage({
   searchParams,

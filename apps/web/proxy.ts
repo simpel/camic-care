@@ -17,7 +17,23 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // visitor route around the waitlist entirely. An existing session always
 // bypasses the gate (covers admins, paid/free users, and guests), so this
 // only affects visitors who have neither a session nor the cookie.
-const GATE_BYPASS_PATHS = ["/waitlist", "/invite", "/privacy"];
+//
+// The dynamically-generated icon/OG/Twitter images (app/icon.tsx,
+// app/apple-icon.tsx, app/opengraph-image.tsx, app/twitter-image.tsx) are
+// also listed here: the matcher below only excludes paths containing a
+// literal dot, but Next serves these at extension-less URLs
+// (e.g. /icon?<hash>), so without this they'd 307 to /waitlist for exactly
+// the visitors who need them most — search crawlers and social-media
+// unfurl bots, which never carry a session or the site-access cookie.
+const GATE_BYPASS_PATHS = [
+  "/waitlist",
+  "/invite",
+  "/privacy",
+  "/icon",
+  "/apple-icon",
+  "/opengraph-image",
+  "/twitter-image",
+];
 
 function bypassesGate(pathname: string): boolean {
   return GATE_BYPASS_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
