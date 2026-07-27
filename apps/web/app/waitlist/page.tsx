@@ -57,10 +57,15 @@ export default async function WaitlistPage({
       </div>
 
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-12 px-6 py-14 sm:px-12">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-3">
           {WAITLIST_FEATURES.map((feature) => (
-            <div key={feature.title} className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold">{feature.title}</h2>
+            <div
+              key={feature.title}
+              className="relative border-2 border-border bg-secondary p-5 pt-7 shadow-sm"
+            >
+              <h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
+                {feature.title}
+              </h2>
               <p className="text-muted-foreground text-base text-balance">{feature.description}</p>
             </div>
           ))}
