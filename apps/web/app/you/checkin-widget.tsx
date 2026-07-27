@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { Shimmer } from "@repo/ui/components/shimmer";
-import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/constants";
+import { MAX_MOOD_RATING, MIN_MOOD_RATING, formatTagLabel } from "@repo/db/constants";
 import { annotateCheckin, submitCheckin } from "./checkin-actions";
 
 /** Today's check-in as the server sees it — `null` until one is logged. */
@@ -207,7 +207,7 @@ function CheckedInPanel({
 								aria-pressed={active}
 								onClick={() => toggleTag(tag)}
 							>
-								{tag}
+								{formatTagLabel(tag)}
 							</Button>
 						);
 					})}

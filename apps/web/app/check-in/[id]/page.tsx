@@ -3,7 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getCheckin } from "@repo/db/queries";
-import { MAX_MOOD_RATING } from "@repo/db/constants";
+import { MAX_MOOD_RATING, formatTagLabel } from "@repo/db/constants";
 import { getEntitlements } from "@repo/billing";
 import { getCheckinTagVocabulary } from "@repo/ai/insights";
 import {
@@ -142,7 +142,7 @@ export default async function CheckinDetailPage({
 							<div className="flex flex-wrap gap-2">
 								{checkin.tags.map((tag) => (
 									<Badge key={tag} variant="outline">
-										{tag}
+										{formatTagLabel(tag)}
 									</Badge>
 								))}
 							</div>

@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
+import { formatTagLabel } from "@repo/db/constants";
 import { annotateCheckin } from "../../you/checkin-actions";
 
 /**
@@ -94,7 +95,7 @@ export function CheckinDetailForm({
 								aria-pressed={active}
 								onClick={() => toggleTag(tag)}
 							>
-								{tag}
+								{formatTagLabel(tag)}
 							</Button>
 						);
 					})}
