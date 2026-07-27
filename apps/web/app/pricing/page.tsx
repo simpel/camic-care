@@ -14,6 +14,7 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
+import { publicPageMetadata } from "@/lib/metadata";
 import {
 	FREE_FEATURES,
 	INCLUDED_USAGE_LABEL,
@@ -28,11 +29,12 @@ import { HeaderNav } from "../header-nav";
 import { McpUrlCopy } from "../mcp-url-copy";
 import { PrivacyNote } from "./privacy-note";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
 	title: "Pricing",
 	description:
 		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
-};
+	path: "/pricing",
+});
 
 export default async function PricingPage() {
 	const session = await auth.api.getSession({ headers: await headers() });

@@ -1,10 +1,12 @@
 import { Disclaimer } from "../disclaimer";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata = {
+export const metadata = publicPageMetadata({
 	title: "Themes & Topics",
 	description:
 		"How Therapy finds recurring themes across your session summaries, how it's computed, and what it can and can't tell you.",
-};
+	path: "/learn/themes-and-topics",
+});
 
 # Themes & topics
 

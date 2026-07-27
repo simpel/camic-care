@@ -11,16 +11,15 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { publicPageMetadata } from "@/lib/metadata";
 import { HeaderNav } from "../header-nav";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-
-export const metadata: Metadata = {
-	metadataBase: new URL(appUrl),
-	title: "Privacy | Therapy",
+export const metadata: Metadata = publicPageMetadata({
+	title: "Privacy",
 	description:
 		"What Therapy collects, why, who it's shared with, and how to get it deleted.",
-};
+	path: "/privacy",
+});
 
 export default async function PrivacyLayout({
 	children,

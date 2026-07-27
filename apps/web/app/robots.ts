@@ -1,0 +1,31 @@
+import type { MetadataRoute } from "next";
+
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+// Everything below is either an authenticated account surface, an admin
+// surface, or a functional/utility page with no indexable content of its
+// own — kept in sync with the per-page `robots: { index: false }` metadata
+// on each of these routes (see apps/web/CLAUDE.md's page inventory).
+const DISALLOWED_PATHS = [
+	"/admin",
+	"/api",
+	"/you",
+	"/check-in",
+	"/check-ins",
+	"/claim",
+	"/invite",
+	"/onboarding",
+	"/sign-in",
+	"/techniques/*/edit",
+];
+
+export default function robots(): MetadataRoute.Robots {
+	return {
+		rules: {
+			userAgent: "*",
+			allow: "/",
+			disallow: DISALLOWED_PATHS,
+		},
+		sitemap: `${appUrl}/sitemap.xml`,
+	};
+}

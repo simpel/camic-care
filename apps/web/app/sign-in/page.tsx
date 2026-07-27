@@ -1,9 +1,13 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
+import { privatePageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
 import { SignInForm } from "./sign-in-form";
+
+export const metadata: Metadata = privatePageMetadata({ title: "Sign in" });
 
 export default async function SignInPage({
   searchParams,

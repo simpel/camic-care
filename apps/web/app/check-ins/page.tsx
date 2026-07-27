@@ -15,13 +15,12 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../header-nav";
 import { auth } from "@/lib/auth";
+import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { CheckinsChart } from "../you/checkins-chart";
 import { CheckinsTable } from "./checkins-table";
 
-export const metadata: Metadata = {
-	title: "Check-ins",
-};
+export const metadata: Metadata = privatePageMetadata({ title: "Check-ins" });
 
 /**
  * The full check-in history: a chart of the whole fetched window above a

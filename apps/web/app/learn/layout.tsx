@@ -11,20 +11,22 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { publicPageMetadata } from "@/lib/metadata";
 import { HeaderNav } from "../header-nav";
-
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 // Applies to every /learn page (the index and each article) unless a page
 // overrides a field with its own `export const metadata`.
 export const metadata: Metadata = {
-	metadataBase: new URL(appUrl),
+	...publicPageMetadata({
+		title: "Learn",
+		description:
+			"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+		path: "/learn",
+	}),
 	title: {
 		template: "%s | Therapy",
 		default: "Learn | Therapy",
 	},
-	description:
-		"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 };
 
 export default async function LearnLayout({

@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { verifyProfileClaimToken } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { privatePageMetadata } from "@/lib/metadata";
 import { ClaimForm } from "./claim-form";
 
-export const metadata: Metadata = {
-  title: "Save your account",
-};
+export const metadata: Metadata = privatePageMetadata({ title: "Save your account" });
 
 export default async function ClaimPage({
   searchParams,

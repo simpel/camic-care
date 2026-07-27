@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -12,9 +13,17 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { publicPageMetadata } from "@/lib/metadata";
 import { HeaderNav } from "../header-nav";
 import { FeaturedTechniqueCard } from "./featured-technique-card";
 import { TechniqueMiniCard } from "./technique-mini-card";
+
+export const metadata: Metadata = publicPageMetadata({
+  title: "Techniques",
+  description:
+    "Browse every therapeutic technique in Therapy's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
+  path: "/techniques",
+});
 
 const FEATURED_COUNT = 3;
 

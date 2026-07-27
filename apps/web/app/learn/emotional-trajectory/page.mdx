@@ -1,10 +1,12 @@
 import { Disclaimer } from "../disclaimer";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata = {
+export const metadata = publicPageMetadata({
 	title: "Emotional Trajectory",
 	description:
 		"How Therapy tracks tone over time alongside your mood check-ins, how it's computed, and what it can and can't tell you.",
-};
+	path: "/learn/emotional-trajectory",
+});
 
 # Emotional trajectory
 

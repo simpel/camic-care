@@ -1,7 +1,17 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { getOnboardingState } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
+import { privatePageMetadata } from "@/lib/metadata";
+
+// Applies to every /you page unless it overrides `title` with its own
+// `export const metadata` — all of them are authenticated account surfaces,
+// so none should ever be indexed.
+export const metadata: Metadata = {
+	...privatePageMetadata({ title: "Your account" }),
+	title: { template: "%s | Therapy", default: "Your account | Therapy" },
+};
 
 /**
  * Gate for the signed-in app area. A real (non-anonymous) user who hasn't

@@ -1,10 +1,14 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { auth } from "@/lib/auth";
 import { isAdminSession } from "@/lib/require-admin";
+import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { TechniqueEditForm } from "./technique-edit-form";
+
+export const metadata: Metadata = privatePageMetadata({ title: "Edit technique" });
 
 export default async function TechniqueEditPage({
   params,

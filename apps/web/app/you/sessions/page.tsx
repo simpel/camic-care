@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Lock, MessageCircle } from "lucide-react";
 import { listUnifiedSessions, MAX_UNIFIED_SESSIONS } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
@@ -29,6 +30,8 @@ import { auth } from "@/lib/auth";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
+
+export const metadata: Metadata = { title: "Sessions" };
 
 export default async function SessionsPage() {
 	const h = await headers();

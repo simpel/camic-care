@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -8,6 +9,7 @@ import { SectionHeader } from "@repo/ui/components/section-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
+import { publicPageMetadata } from "@/lib/metadata";
 import { FREE_FEATURES, PAID_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { FeatureList } from "./feature-list";
 import { LearnArticlesGrid } from "./learn-articles-grid";
@@ -15,6 +17,18 @@ import { HeaderNav } from "./header-nav";
 import { McpUrlCopy } from "./mcp-url-copy";
 import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
+
+// The homepage's title matches the root layout's default exactly, so it's
+// set as `absolute` here to skip the "%s | Therapy" template rather than
+// doubling up the site name.
+const HOME_TITLE = "Therapy — Guided therapeutic techniques, in conversation with Claude";
+const HOME_DESCRIPTION =
+	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
+
+export const metadata: Metadata = {
+	...publicPageMetadata({ title: HOME_TITLE, description: HOME_DESCRIPTION, path: "/" }),
+	title: { absolute: HOME_TITLE },
+};
 
 const PLAN_TEASER_LIMIT = 5;
 

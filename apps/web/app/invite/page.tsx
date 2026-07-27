@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { privatePageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
 import { InviteCodeForm } from "./invite-code-form";
 
-export const metadata: Metadata = {
-  title: "Enter your invite code",
-};
+export const metadata: Metadata = privatePageMetadata({ title: "Enter your invite code" });
 
 export default async function InvitePage({
   searchParams,
