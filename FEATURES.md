@@ -26,7 +26,7 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
 | Session invites (pattern-triggered) | — | ✔ opt-in |
 | Included AI usage | — | $5.40 of model usage / month |
-| Overage | — | Opt-in, $1.67 per additional $1 of AI usage |
+| Extra usage | — | Off by default; opt in with your own spend cap ($5/$10/$20), then $1.67 per additional $1 of AI usage |
 
 The dividing line is **instrumentation vs. interpretation**. Check-ins are
 the free habit loop: anyone can log a 1–10 score on `/you`, and see their own
@@ -390,11 +390,20 @@ with if they click through, so accepting still costs zero extra tokens.
   Stripe. All usage is reported; the $0 first tier implements the allowance, so
   invoices are self-explanatory and the allowance resets automatically each
   period.
-- **Overage is opt-in**: with the toggle off (default), AI features simply
-  pause when the included usage is spent (insights serve cached results,
-  chat/report generation declines politely) — the metered line item stays $0.
-  With it on, further usage bills at $1.67 per $1 of usage, the same 60/40
-  split as the included budget, so it can never be sold below cost.
+- **Extra usage is opt-in _and_ capped by you.** With it off — the default —
+  AI features simply pause when the included usage is spent (insights serve
+  cached results, chat and report generation decline politely), the metered
+  line item stays $0, and you cannot be charged more than the plan price.
+  Turning it on is one decision with two parts: yes to billing beyond the
+  allowance, *and* the most you're willing to add in a period ($5, $10 or
+  $20). Usage then bills at $1.67 per $1 — the same 60/40 split as the
+  included budget, so it's never sold below cost — and stops dead at your
+  limit, so the worst case is a number you picked rather than a surprise.
+- **You get told before either limit lands.** At 80% of your included usage —
+  and at 80% of your own cap, if extra usage is on — a short email says where
+  you are, when it resets, and what happens next. Once per threshold per
+  period, and it's transactional: no unsubscribe, because it's about the plan
+  you're paying for.
 - **Enforcement** is entirely local (`getEntitlements`: subscription status +
   a cost sum over the current period) — no Stripe API call ever sits on a
   request path.

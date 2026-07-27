@@ -113,14 +113,16 @@ function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; sta
 
 type ChatErrorInfo =
 	| { kind: "not_subscribed" }
-	| { kind: "usage_limit" }
+	| { kind: "usage_limit"; reason: "included" | "cap" }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
-		const data = JSON.parse(error.message) as { error?: string };
+		const data = JSON.parse(error.message) as { error?: string; reason?: string };
 		if (data.error === "not_subscribed") return { kind: "not_subscribed" };
-		if (data.error === "usage_limit") return { kind: "usage_limit" };
+		if (data.error === "usage_limit") {
+			return { kind: "usage_limit", reason: data.reason === "cap" ? "cap" : "included" };
+		}
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -686,7 +688,9 @@ export function ChatClient({
 					)}
 					{errorInfo.kind === "usage_limit" && (
 						<p>
-							You&rsquo;ve used this month&rsquo;s included AI usage.{" "}
+							{errorInfo.reason === "cap"
+								? "You\u2019ve reached the extra-usage limit you set for this period."
+								: "You\u2019ve used this month\u2019s included AI usage."}{" "}
 							<Link href="/you/billing" className="underline hover:no-underline">
 								See usage &amp; options
 							</Link>

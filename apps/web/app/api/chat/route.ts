@@ -112,8 +112,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "not_subscribed" }, { status: 403 });
     }
     if (err instanceof UsageLimitError) {
+      // `reason` distinguishes "included allowance spent, extra usage is
+      // available" from "the subscriber's own spend limit is reached" — two
+      // different next steps, so the client says two different things.
       return NextResponse.json(
-        { error: "usage_limit", periodEnd: err.periodEnd },
+        { error: "usage_limit", reason: err.reason, periodEnd: err.periodEnd },
         { status: 402 },
       );
     }

@@ -13,6 +13,10 @@
       "schedule": "0 5 * * *"
     },
     {
+      "path": "/api/cron/usage-alerts",
+      "schedule": "0 9 * * *"
+    },
+    {
       "path": "/api/cron/checkin-prompts",
       "schedule": "0 14 * * *"
     },

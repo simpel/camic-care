@@ -102,6 +102,21 @@ integration-provisioned `STRIPE_SECRET_KEY` is in.
     `FALLBACK_PRICE` (Sonnet-class) rather than at zero — with a
     cost-denominated allowance, a free model is an unlimited one. Those rows
     set `costEstimated`, and `/admin/billing` flags them.
+  - **Extra usage is off by default and capped by the subscriber.** Turning it
+    on requires choosing a limit in the same action (`setOverage` rejects an
+    opt-in without one of `OVERAGE_CAP_CHOICES_CENTS`), because metered billing
+    with no ceiling authorizes an unbounded charge on a $9 consumer plan. Both
+    gates are app-side in `getEntitlements` — Stripe's graduated price can't
+    express a maximum — and `Entitlements.limitReason` says which wall was hit
+    (`"included"` vs `"cap"`) so callers can offer the right next step. An
+    opted-in row with no stored limit falls back to the *smallest* choice, never
+    to unlimited.
+  - Subscribers get one warning email per threshold per period at
+    `USAGE_ALERT_THRESHOLD` (80%) of the included allowance and of their own
+    cap — `apps/web/app/api/cron/usage-alerts`, idempotent via `UsageAlert`
+    claim rows. It's transactional (no unsubscribe): it's a notice about the
+    plan they pay for, and suppressing it would mean features stopping with no
+    warning.
   - The number of *messages* a fee buys now depends on the configured model.
     That's the intended trade (margin is constant instead of the model choice
     silently setting it), but it makes `TIER_MODELS` a customer-facing

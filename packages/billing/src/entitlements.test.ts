@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { INCLUDED_USAGE_MICRO_USD } from "./plans";
+import {
+  BASE_PRICE_USD_CENTS,
+  INCLUDED_USAGE_MICRO_USD,
+  OVERAGE_CAP_CHOICES_CENTS,
+  maxPeriodChargeCents,
+  usageCapMicroUsd,
+} from "./plans";
 
 const prisma = {
   user: { findUnique: vi.fn() },
@@ -147,7 +153,58 @@ describe("getEntitlements", () => {
     expect(result.canUseLlm).toBe(false);
   });
 
-  it("lets an opted-in subscriber past the allowance", async () => {
+  it("lets an opted-in subscriber past the allowance, up to their chosen limit", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      overageOptIn: true,
+      overageCapCents: 1_000,
+    });
+    prisma.llmUsage.aggregate.mockResolvedValue({
+      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD + 1, totalTokens: 1_000 },
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.canUseLlm).toBe(true);
+    expect(result.limitReason).toBe("none");
+    expect(result.usageCapMicroUsd).toBe(usageCapMicroUsd(1_000));
+    expect(result.maxPeriodChargeCents).toBe(maxPeriodChargeCents(1_000));
+  });
+
+  /**
+   * The ceiling that makes opting in safe: metered billing with nothing to
+   * stop it would let one heavy period invoice several times the plan price,
+   * which is the wrong way round for a $9 consumer subscription.
+   */
+  it("stops an opted-in subscriber at the limit they chose", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      overageOptIn: true,
+      overageCapCents: 1_000,
+    });
+    prisma.llmUsage.aggregate.mockResolvedValue({
+      _sum: { costMicroUsd: usageCapMicroUsd(1_000), totalTokens: 1_000 },
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.canUseLlm).toBe(false);
+    // Distinguishable from running out of *included* usage: there's no
+    // "turn on extra usage" to suggest here.
+    expect(result.limitReason).toBe("cap");
+  });
+
+  /** An opted-in row with no stored limit shouldn't exist, but reading it as
+   * "no limit" would be the one unrecoverable interpretation. */
+  it("treats a missing limit as the smallest one, not as unlimited", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
@@ -155,11 +212,32 @@ describe("getEntitlements", () => {
     });
     prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: true });
     prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD * 2, totalTokens: 1_000 },
+      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD * 10, totalTokens: 1_000 },
     });
 
     const result = await getEntitlements("user_1");
-    expect(result.canUseLlm).toBe(true);
+
+    expect(result.overageCapCents).toBe(Math.min(...OVERAGE_CAP_CHOICES_CENTS));
+    expect(result.canUseLlm).toBe(false);
+  });
+
+  it("reports no cap at all while extra usage is off", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
+    prisma.llmUsage.aggregate.mockResolvedValue({
+      _sum: { costMicroUsd: 1_000, totalTokens: 1_000 },
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.overageCapCents).toBeNull();
+    expect(result.usageCapMicroUsd).toBeNull();
+    // Nothing beyond the plan price can be charged.
+    expect(result.maxPeriodChargeCents).toBe(BASE_PRICE_USD_CENTS);
   });
 
   /**

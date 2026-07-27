@@ -82,6 +82,80 @@ export const OVERAGE_CENTS_PER_MICRO_USD = 1 / (MICRO_USD_PER_CENT * INCLUDED_US
 export const OVERAGE_USD_PER_USD_OF_USAGE = 1 / INCLUDED_USAGE_SHARE;
 
 /**
+ * ## Extra usage: off by default, and capped by the subscriber
+ *
+ * Beyond the included allowance nothing happens unless the subscriber has
+ * turned extra usage on *and* chosen a limit for it. Both, deliberately:
+ *
+ * - **Off by default** (`BillingAccount.overageOptIn` is false), so the plan
+ *   price is the price. Someone who never touches the setting cannot be
+ *   charged more than `BASE_PRICE_USD_CENTS`, ever — the allowance simply runs
+ *   out and AI features pause until the period resets.
+ * - **A limit is part of turning it on**, not a separate setting to discover.
+ *   Metered billing with no ceiling means opting into an unbounded charge: one
+ *   heavy week on a $9 consumer subscription could invoice several times the
+ *   plan price. With a chosen limit, the worst case is a number the subscriber
+ *   picked and can be shown up front, and runaway usage degrades into features
+ *   pausing early rather than a bill to dispute.
+ *
+ * Enforced app-side in `getEntitlements`, the same place `overageOptIn` is —
+ * Stripe's graduated price has no concept of a maximum, so nothing in the
+ * catalog can express this.
+ */
+export const OVERAGE_CAP_CHOICES_CENTS = [500, 1_000, 2_000] as const;
+
+/** Pre-selected when someone opens the control — the middle option, so the
+ * default is neither the stingiest nor the most expensive choice. */
+export const DEFAULT_OVERAGE_CAP_CENTS = 1_000;
+
+/** The most extra spend anyone may authorize in one period. This is a product
+ * ceiling, not just the largest button: a value outside
+ * `OVERAGE_CAP_CHOICES_CENTS` is rejected server-side. */
+export const MAX_OVERAGE_CAP_CENTS = Math.max(...OVERAGE_CAP_CHOICES_CENTS);
+
+export function isValidOverageCapCents(cents: unknown): cents is number {
+  return (
+    typeof cents === "number" &&
+    Number.isInteger(cents) &&
+    (OVERAGE_CAP_CHOICES_CENTS as readonly number[]).includes(cents)
+  );
+}
+
+/**
+ * Hard stop on AI usage for a period, in micro-USD: the included allowance
+ * plus whatever the subscriber's chosen limit buys at the overage rate.
+ * Reaching it pauses model calls even with extra usage on.
+ *
+ * Derived from the same share as everything else, so "the most I'll be
+ * charged" and "the point the app stops spending" can never disagree.
+ */
+export function usageCapMicroUsd(overageCapCents: number): number {
+  return (
+    INCLUDED_USAGE_MICRO_USD +
+    Math.round(overageCapCents * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE)
+  );
+}
+
+/** The most a period can cost, given a chosen extra-usage limit: base fee plus
+ * that limit. The number to put in front of someone before they confirm. */
+export function maxPeriodChargeCents(overageCapCents: number): number {
+  return BASE_PRICE_USD_CENTS + overageCapCents;
+}
+
+/** USD cents as a plain price string, e.g. 900 -> "$9", 1_050 -> "$10.50". */
+export function formatCents(cents: number): string {
+  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+}
+
+/**
+ * Fraction of a limit at which the warning email goes out (see
+ * apps/web/app/api/cron/usage-alerts). Early enough to act on — turning extra
+ * usage on, raising the limit, or easing off — rather than a notice that
+ * arrives with the shutter already down.
+ */
+export const USAGE_ALERT_THRESHOLD = 0.8;
+
+/**
  * Stripe Billing Meter `event_name` for reporting AI usage.
  *
  * Versioned deliberately: the previous meter (`therapy_usage_billing`)

@@ -48,6 +48,7 @@ model Profile {
   subscription     Subscription?
   freePaidTier     FreePaidTier?
   llmUsages        LlmUsage[]
+  usageAlerts      UsageAlert[]
   insights         Insight[]
   narrativeReports NarrativeReport[]
   reportPreference ReportPreference?
@@ -431,11 +432,41 @@ model BillingAccount {
   profileId        String   @unique
   profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   stripeCustomerId String   @unique
+  /// Whether usage beyond the included allowance may bill. Off unless the
+  /// subscriber turned it on themselves — see @repo/billing's plans.ts.
   overageOptIn     Boolean  @default(false)
+  /// The subscriber's own limit on extra spend per period, in USD cents,
+  /// chosen as part of turning `overageOptIn` on (one of
+  /// OVERAGE_CAP_CHOICES_CENTS). Null when extra usage is off. A null while
+  /// opted in would be an unbounded authorization, so `getEntitlements`
+  /// falls back to the smallest choice rather than to no cap.
+  overageCapCents  Int?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   @@map("billing_account")
+}
+
+/// One sent usage-warning email, and the claim row that keeps it from being
+/// sent twice. The unique key is the idempotency guard the cron relies on:
+/// a profile gets at most one alert of each kind per billing period, however
+/// many times the drain runs.
+model UsageAlert {
+  id          String   @id @default(cuid())
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Start of the billing period the alert is about — the same window
+  /// `getEntitlements` sums usage over, so an alert is scoped to the
+  /// allowance it warned about rather than to a calendar month.
+  periodStart DateTime
+  /// Which threshold fired: "included" (nearing the included allowance) or
+  /// "cap" (nearing the subscriber's own extra-spend limit).
+  kind        String
+  sentAt      DateTime @default(now())
+
+  @@unique([profileId, periodStart, kind])
+  @@index([profileId, sentAt])
+  @@map("usage_alert")
 }
 
 model Subscription {

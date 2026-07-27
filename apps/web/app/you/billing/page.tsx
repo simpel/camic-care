@@ -26,7 +26,7 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { formatUsageUsd } from "@repo/billing/plans";
+import { formatCents, formatUsageUsd } from "@repo/billing/plans";
 import {
 	INCLUDED_USAGE_LABEL,
 	OVERAGE_PRICE_LABEL,
@@ -287,6 +287,14 @@ export default async function BillingPage({
 										{formatUsageUsd(entitlements.includedUsageMicroUsd)} of AI usage,
 										charged at what the models themselves cost. A short chat exchange
 										is a fraction of a cent; a monthly report is a little more.
+										{entitlements.usageCapMicroUsd !== null && (
+											<>
+												{" "}
+												Extra usage is on, so this period can run to{" "}
+												{formatUsageUsd(entitlements.usageCapMicroUsd)} of usage — a bill
+												of at most {formatCents(entitlements.maxPeriodChargeCents)}.
+											</>
+										)}
 									</p>
 									{usageByFeature.length > 0 && (
 										<ul className="flex flex-col gap-2 text-sm">
@@ -328,14 +336,20 @@ export default async function BillingPage({
 								<Card>
 									<CardHeader>
 										<CardDescription className="text-balance">
-											Beyond your included {INCLUDED_USAGE_LABEL}:{" "}
-											{OVERAGE_PRICE_LABEL}. Off = AI features pause until next
-											period. Turning it off stops further overage, but any
-											already used this period is still billed.
+											Off by default: when your included {INCLUDED_USAGE_LABEL} runs
+											out, AI features pause until the period resets and you pay
+											nothing more. Turn it on and you choose a limit for extra spend
+											— usage past the allowance bills at {OVERAGE_PRICE_LABEL}, and
+											stops at the limit you set. Turning it off later stops further
+											extra usage, but anything already used this period is still
+											billed.
 										</CardDescription>
 									</CardHeader>
 									<CardContent>
-										<OverageToggle initialOptIn={entitlements.overageOptIn} />
+										<OverageToggle
+											initialOptIn={entitlements.overageOptIn}
+											initialCapCents={entitlements.overageCapCents}
+										/>
 									</CardContent>
 								</Card>
 							</section>
