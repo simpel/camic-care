@@ -36,7 +36,7 @@ export function JoinWaitlistForm() {
     <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSubmit}>
       <Input
         type="email"
-        placeholder="your_email@domain.com"
+        placeholder="carl.jung@example.com"
         aria-label="Email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
