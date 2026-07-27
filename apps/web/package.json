@@ -29,6 +29,7 @@
     "@repo/ui": "workspace:*",
     "@tanstack/react-table": "^8.21.3",
     "@types/mdx": "^2.0.14",
+    "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.32",
     "better-auth": "^1.6.23",
     "lucide-react": "^1.23.0",
