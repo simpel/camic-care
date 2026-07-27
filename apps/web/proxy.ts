@@ -18,6 +18,11 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // bypasses the gate (covers admins, paid/free users, and guests), so this
 // only affects visitors who have neither a session nor the cookie.
 //
+// /learn is also open to logged-out visitors: it's public educational
+// content (shared by the homepage, pricing page, and report emails — see
+// lib/learn.ts) rather than product surface, so gating it behind the
+// waitlist only cost SEO/shareability for no access-control benefit.
+//
 // The dynamically-generated icon/OG/Twitter images (app/icon.tsx,
 // app/apple-icon.tsx, app/opengraph-image.tsx, app/twitter-image.tsx) are
 // also listed here: the matcher below only excludes paths containing a
@@ -29,6 +34,7 @@ const GATE_BYPASS_PATHS = [
   "/waitlist",
   "/invite",
   "/privacy",
+  "/learn",
   "/icon",
   "/apple-icon",
   "/opengraph-image",
