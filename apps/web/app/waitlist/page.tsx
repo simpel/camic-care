@@ -23,33 +23,36 @@ export default async function WaitlistPage({
     : "/invite";
 
   const techniques = await prisma.technique.findMany({
-    select: { name: true },
+    select: { name: true, description: true },
     orderBy: { name: "asc" },
   });
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-col gap-8 bg-accent px-6 py-16 text-accent-foreground sm:px-12 sm:py-24">
-        <Link href="/waitlist">
-          <WordMark className="text-accent-foreground">Therapy</WordMark>
-        </Link>
+      <div className="bg-accent px-6 py-16 text-accent-foreground sm:px-12 sm:py-24">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+          <Link href="/waitlist">
+            <WordMark className="text-accent-foreground">Therapy</WordMark>
+          </Link>
 
-        <div className="flex w-full max-w-xl flex-col gap-4">
-          <h1 className="text-3xl font-semibold text-balance">
-            Therapy techniques, guided through real conversation
-          </h1>
-          <p className="text-accent-foreground/80 text-base text-balance">
-            Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude, forever.
-          </p>
+          <div className="flex w-full max-w-xl flex-col gap-4">
+            <h1 className="text-3xl font-semibold text-balance">
+              Therapy techniques, guided through real conversation
+            </h1>
+            <p className="text-accent-foreground/80 text-base text-balance">
+              Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
+              forever.
+            </p>
 
-          <JoinWaitlistForm />
+            <JoinWaitlistForm />
 
-          <p className="text-accent-foreground/70 text-sm">
-            Already have a code?{" "}
-            <Link href={inviteHref} className="underline underline-offset-2">
-              Enter it here
-            </Link>
-          </p>
+            <p className="text-accent-foreground/70 text-sm">
+              Already have a code?{" "}
+              <Link href={inviteHref} className="underline underline-offset-2">
+                Enter it here
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -64,11 +67,18 @@ export default async function WaitlistPage({
         </div>
 
         {techniques.length > 0 && (
-          <div className="flex flex-col gap-3 border-t border-foreground/20 pt-8">
+          <div className="flex flex-col gap-6 border-t border-foreground/20 pt-8">
             <h2 className="text-lg font-semibold">Available techniques</h2>
-            <p className="text-muted-foreground text-sm">
-              {techniques.map((t) => t.name).join(" · ")}
-            </p>
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+              {techniques.map((technique) => (
+                <div key={technique.name} className="flex flex-col gap-1.5">
+                  <h3 className="text-base font-semibold">{technique.name}</h3>
+                  <p className="text-muted-foreground text-sm text-balance">
+                    {technique.description}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
