@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const html = await render(
       <InviteCodeEmail
         code={code}
-        redeemUrl={`${appBase}/waitlist?code=${encodeURIComponent(code)}`}
+        redeemUrl={`${appBase}/invite?code=${encodeURIComponent(code)}`}
         privacyUrl={`${appBase}/privacy`}
       />,
     );

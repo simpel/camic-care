@@ -17,7 +17,7 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // visitor route around the waitlist entirely. An existing session always
 // bypasses the gate (covers admins, paid/free users, and guests), so this
 // only affects visitors who have neither a session nor the cookie.
-const GATE_BYPASS_PATHS = ["/waitlist", "/privacy"];
+const GATE_BYPASS_PATHS = ["/waitlist", "/invite", "/privacy"];
 
 function bypassesGate(pathname: string): boolean {
   return GATE_BYPASS_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

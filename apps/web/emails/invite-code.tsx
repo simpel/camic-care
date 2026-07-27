@@ -6,7 +6,7 @@ export type InviteCodeEmailProps = {
   /** Unformatted code, as stored (packages/db/src/queries/invites.ts) —
    * emailed as-is rather than reformatted with a display separator. */
   code: string;
-  /** Absolute URL to /waitlist?code=..., prefilling the redeem form. */
+  /** Absolute URL to /invite?code=..., prefilling the redeem form. */
   redeemUrl: string;
   /** Absolute URL to /privacy — stands in for the usual /you/settings
    * footer link, since a waitlist recipient has no account yet. */
