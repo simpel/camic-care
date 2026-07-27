@@ -22,16 +22,16 @@ export default async function WaitlistPage({
     : "/invite";
 
   return (
-    <main className="flex min-h-screen flex-col justify-center gap-12 bg-accent px-6 py-16 text-accent-foreground sm:px-16">
+    <main className="flex min-h-dvh flex-col justify-center gap-6 overflow-y-auto bg-accent px-6 py-8 text-accent-foreground sm:px-12">
       <Link href="/waitlist">
         <WordMark className="text-accent-foreground">Therapy</WordMark>
       </Link>
 
-      <div className="flex w-full max-w-xl flex-col gap-6">
-        <h1 className="text-4xl font-semibold text-balance sm:text-5xl">
+      <div className="flex w-full max-w-xl flex-col gap-4">
+        <h1 className="text-3xl font-semibold text-balance">
           Therapy techniques, guided through real conversation
         </h1>
-        <p className="text-accent-foreground/80 text-lg text-balance">
+        <p className="text-accent-foreground/80 text-base text-balance">
           Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude, forever.
         </p>
 
