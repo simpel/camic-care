@@ -30,7 +30,7 @@ export default async function WaitlistPage({
   return (
     <div className="flex flex-col">
       <div className="bg-accent text-accent-foreground">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
           <Link href="/waitlist">
             <WordMark className="text-accent-foreground">Therapy</WordMark>
           </Link>
@@ -56,7 +56,7 @@ export default async function WaitlistPage({
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-12 px-6 py-14 sm:px-12">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-6 py-14 sm:px-12">
         <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-3">
           {WAITLIST_FEATURES.map((feature) => (
             <div
@@ -74,7 +74,7 @@ export default async function WaitlistPage({
         {techniques.length > 0 && (
           <div className="flex flex-col gap-6 border-t border-foreground/20 pt-8">
             <h2 className="text-lg font-semibold">Available techniques</h2>
-            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
               {techniques.map((technique) => (
                 <div key={technique.name} className="flex flex-col gap-1.5">
                   <h3 className="text-base font-semibold">{technique.name}</h3>
@@ -93,7 +93,7 @@ export default async function WaitlistPage({
 
 const WAITLIST_FEATURES = [
   {
-    title: "A technique for every moment",
+    title: "Proven techniques",
     description: "A full library of guided exercises, matched to what you're actually working through.",
   },
   {
