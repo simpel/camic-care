@@ -1,0 +1,59 @@
+name: Cleanup stale Neon preview branches
+
+# Prevents the "Create Neon Branch" 422 flake at its source. Two systems create
+# per-PR Neon branches: this repo's neon_workflow.yml (named
+# `preview/pr-<n>-<branch>`, given a 14-day expires_at that Neon auto-reaps) and
+# Vercel's own Neon integration (named `preview/<branch>`, created with NO
+# expiry). The Vercel ones are only deleted when a PR is closed, so on long-open
+# PRs — or if that close cleanup is ever missed — they accumulate until the
+# project hits its branch limit and new branch creation starts returning 422.
+#
+# This scheduled sweep backstops all of that: it deletes any `preview/*` branch
+# older than the same 14-day window, regardless of who created it. Anything an
+# active PR still needs is simply recreated on its next push.
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # daily, 03:00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  cleanup:
+    name: Delete stale preview branches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prune preview/* branches older than 14 days
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}/branches"
+          cutoff=$(date -u --date '14 days ago' +%s)
+
+          branches=$(curl -sS --fail \
+            -H "Authorization: Bearer ${NEON_API_KEY}" \
+            -H "Accept: application/json" "$api")
+
+          # Never touch the default/protected (production) branch, and only
+          # consider ephemeral preview/* branches.
+          echo "$branches" \
+            | jq -c '.branches[]
+                | select((.default // false) == false)
+                | select((.protected // false) == false)
+                | select(.name | startswith("preview/"))
+                | {id, name, created_at}' \
+          | while read -r row; do
+              id=$(echo "$row" | jq -r '.id')
+              name=$(echo "$row" | jq -r '.name')
+              created=$(echo "$row" | jq -r '.created_at')
+              created_epoch=$(date -u --date "$created" +%s)
+              if [ "$created_epoch" -lt "$cutoff" ]; then
+                echo "Deleting stale branch $name ($id), created $created"
+                curl -sS -X DELETE \
+                  -H "Authorization: Bearer ${NEON_API_KEY}" \
+                  "$api/$id" -o /dev/null -w "  -> HTTP %{http_code}\n" || true
+              else
+                echo "Keeping $name ($id), created $created"
+              fi
+            done
