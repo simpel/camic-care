@@ -23,15 +23,31 @@ generation.
   the model call with `MAX_OUTPUT_TOKENS[feature]`, an `LlmUsage` row, and
   a deferred `reportUsageToStripe`. Usage-recording failures never fail the
   user-facing call.
-- Model selection lives in `src/models.ts` only, one model per `Feature`
-  (`DEFAULT_MODELS`), not a shared tier — swap a single feature without
-  touching the others. `getModel(feature)` checks an `AI_MODEL_<FEATURE>`
-  env var first (e.g. `AI_MODEL_CHAT`) before falling back to the default,
-  so a model can be changed per environment without a code deploy. Plain
-  `"provider/model"` strings route through the AI Gateway automatically
-  when `AI_GATEWAY_API_KEY` is set. Current defaults are chosen for lowest
-  cost, not quality — see the comment in `src/models.ts` before changing
-  them.
+- Model selection lives in `src/models.ts` only, and goes through a **tier**:
+  each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
+  `extraction` for schema-pinned background calls, `conversation` for in-app
+  chat) and each tier names one model (`TIER_MODELS`). `getModel(feature)`
+  resolves `AI_MODEL_<FEATURE>` → `AI_MODEL_TIER_<TIER>` → the tier default,
+  so either a single feature or a whole tier can be repointed per
+  environment without a code deploy. Plain `"provider/model"` strings route
+  through the AI Gateway automatically when `AI_GATEWAY_API_KEY` is set.
+  Add a feature to an existing tier by default; add a *new* tier only when
+  its work genuinely differs from both (the split is about what the model
+  has to decide, not about price).
+- `src/model-pricing.ts` (`MODEL_PRICES`) is the per-model rate table —
+  input, cached input, output, in USD per 1M tokens. **Adding a model to a
+  tier or an `AI_MODEL_*` override means adding its rates here too**: an
+  unpriced model still records exact token counts, but `costMicroUsd` comes
+  out null (never zero) and `/admin/billing` flags the gap. Cost is computed
+  once, at write time, and frozen on the `LlmUsage` row — every reader sums
+  the stored number, so editing a rate never rewrites what history cost.
+  Rates are hand-entered list prices and drift; re-check the provider page
+  before making a margin call on them.
+- `getProviderOptions(feature)` carries per-provider request options for the
+  resolved model, keyed by provider name (`{ openai: {...} }`) so a
+  cross-provider override ignores them instead of erroring. Chat's GPT-5
+  entries (`reasoningEffort`/`textVerbosity` low) are the model-level half of
+  the short-reply contract — keep prompt rules and these in sync.
 - Privacy rules for prompts: only redacted free text and coarse
   (day-granularity) dates go to the model — never user ids, names, or
   emails. Use `src/redact.ts` (`redactPii`, `buildCorpusEntry`) when
@@ -56,3 +72,19 @@ generation.
 - Anything user-visible must stay non-clinical: reflection language, no
   diagnosis, early-warning copy phrased as "consider reaching out for
   support".
+- The in-app chat is **short replies + buttons**, and `src/chat/` is where
+  that is enforced: `system-prompt.ts` caps a turn at a few sentences and
+  bans multi-section plans, and `present_choices` / `request_mood_rating` in
+  `tools.ts` exist only so the model can hand the UI something to render as
+  buttons (they fetch nothing, and have no MCP counterpart — see
+  `apps/web/app/you/chat-client.tsx` for how each is drawn). When adding
+  chat behaviour, prefer a tool the UI can render over another paragraph of
+  prompt telling the model to describe something. Reply-shape rules are
+  app-specific and deliberately *not* mirrored into `@repo/mcp`'s
+  instructions — an external MCP client has no buttons.
+- `MAX_OUTPUT_TOKENS.chat` covers reasoning tokens as well as the answer on a
+  reasoning model, which is why it's loose (and why chat sets
+  `reasoningEffort`/`textVerbosity` low via `getProviderOptions`). A reply
+  that stops mid-sentence means `finishReason: "length"`, not a bug in the
+  stream — the chat route flags it on the message metadata and the client
+  offers to continue.

@@ -12,7 +12,8 @@ import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
-import { MAX_OUTPUT_TOKENS, getModel, type Feature } from "./models";
+import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
+import { usageCost } from "./model-pricing";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -41,6 +42,13 @@ export type RunOpts = {
  * reporting for it. Never throws: a failure to record usage or to report it
  * to Stripe must not fail the user-facing LLM call, so every failure is
  * caught and logged instead.
+ *
+ * The row carries both halves of the accounting: exact token counts (what the
+ * provider reported, including the cached-input and reasoning breakdown) and
+ * the modeled cost those tokens came to on *this* model, computed here and
+ * frozen on the row. Tokens alone aren't comparable between models — see
+ * model-pricing.ts — and re-deriving cost at read time would mean a later
+ * price edit silently rewriting what past usage cost.
  */
 async function recordUsage(args: {
   userId: string;
@@ -53,6 +61,29 @@ async function recordUsage(args: {
     const inputTokens = args.usage?.inputTokens ?? 0;
     const outputTokens = args.usage?.outputTokens ?? 0;
     const totalTokens = args.usage?.totalTokens ?? inputTokens + outputTokens;
+    // Both live in the detail objects rather than at the top level of
+    // LanguageModelUsage: `cacheReadTokens` is the discounted-rate slice of
+    // `inputTokens`, and `reasoningTokens` is a slice of `outputTokens` (not
+    // an addition to it). Providers that report neither leave them undefined.
+    const cachedInputTokens = args.usage?.inputTokenDetails?.cacheReadTokens ?? 0;
+    const reasoningTokens = args.usage?.outputTokenDetails?.reasoningTokens ?? 0;
+
+    // A completed call that reports no tokens is never real: it means the
+    // provider (or gateway) sent usage we couldn't read, and the row about to
+    // be written will under-count this user's spend and under-report the
+    // meter. Nothing here can reconstruct it, so make it visible instead of
+    // letting it pass as a free call.
+    if (totalTokens === 0) {
+      console.error(
+        `[ai] ${args.feature} call on ${args.model} reported no token usage — recording a zero-token row, which under-counts spend`,
+      );
+    }
+
+    // What this call cost is what the user's allowance is denominated in (see
+    // @repo/billing's plans.ts), so it's computed on the way in rather than
+    // derived later: a rate edit must never restate what past usage cost.
+    const cost = usageCost(args.model, { inputTokens, outputTokens, cachedInputTokens });
+
     const profileId = await resolveProfileId(args.userId);
 
     const row = await prisma.llmUsage.create({
@@ -63,6 +94,10 @@ async function recordUsage(args: {
         inputTokens,
         outputTokens,
         totalTokens,
+        cachedInputTokens,
+        reasoningTokens,
+        costMicroUsd: cost.microUsd,
+        costEstimated: cost.estimated,
       },
     });
 
@@ -103,6 +138,7 @@ export async function runGenerateText(
     system: opts.system,
     prompt: opts.prompt,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
   });
 
   await recordUsage({
@@ -128,6 +164,7 @@ export async function runGenerateObject<T>(
     prompt: opts.prompt,
     schema: opts.schema,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
   });
 
   await recordUsage({
@@ -177,6 +214,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     tools: opts.tools,
     stopWhen: opts.stopWhen,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+    providerOptions: getProviderOptions(opts.feature),
     onFinish: async (event) => {
       await opts.onFinish?.(event);
       await recordUsage({

@@ -85,6 +85,11 @@ function pricingUrl(): string {
  * with the MCP connector. Deliberately a subset of the MCP surface —
  * sessions_analyze isn't exposed here.
  *
+ * The exceptions are `present_choices` and `request_mood_rating`, which have
+ * no MCP counterpart and never will: they fetch nothing, and exist purely so
+ * the model can hand the app's chat UI something to render as buttons (see
+ * chat-client.tsx). An external MCP client has no button row to put them in.
+ *
  * Unlike the MCP handler (stateless, userId threaded through
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
  * that already knows the caller, so `userId` is just a closure variable.
@@ -336,13 +341,16 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
 
     present_choices: tool({
       description:
-        "After asking a question that has a small set of concrete, mutually exclusive " +
-        "next steps (e.g. which technique, topic, or plan to focus on), call this once " +
-        "with 2-4 short option labels so the UI renders them as clickable buttons under " +
-        "your reply — don't restate the question here, it's already in your reply text. " +
-        "Only use this for genuinely distinct named choices, not open-ended or " +
-        "numeric-scale questions (e.g. a 1-10 mood rating). Call it at most once, as the " +
-        "last thing in your reply.",
+        "Offer the user 2-4 concrete next steps as clickable buttons under your reply. " +
+        "This is the main way to end a turn: whenever the next move is the user picking " +
+        "from a small set of named things (a technique to try, a topic to pick up, what " +
+        "to do about what they just described), put those things here instead of listing " +
+        "them in prose — a reply that describes three options in text and calls no tool " +
+        "is a worse version of this. Labels are short and concrete, phrased as the thing " +
+        "that will happen ('Draft a message to Anna', 'Try box breathing', 'Look at last " +
+        "week'), and are never repeated in your reply text. Not for open-ended questions, " +
+        "and not for a 1-10 mood rating — use request_mood_rating for that. Call it at " +
+        "most once, as the last thing in your reply.",
       inputSchema: z.object({
         options: z
           .array(z.string().min(1).max(40))
@@ -351,6 +359,36 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
       }),
       execute: async ({ options }) => ({ options }),
+    }),
+
+    request_mood_rating: tool({
+      description:
+        "Ask how the user is feeling right now by rendering the 1-10 scale as buttons " +
+        "(1 = very low/distressed, 5-6 = okay/neutral, 10 = very good). Use this instead " +
+        "of typing the question out yourself whenever a check-in fits the moment — the " +
+        "user taps a number rather than composing a message, and their answer arrives as " +
+        "their next turn, which you then save with checkins_save. `question` is the one " +
+        "short line shown above the buttons; keep the rest of your reply free of the same " +
+        "question. Call it at most once, as the last thing in your reply, and only when " +
+        "you actually want a rating — not as a reflex on every turn.",
+      inputSchema: z.object({
+        question: z
+          .string()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe(
+            "Optional one-line prompt shown above the buttons, in your own voice (e.g. 'Where are you at right now?'). Defaults to a neutral prompt.",
+          ),
+      }),
+      // Nothing to fetch — the tool exists so the UI can render the scale.
+      // Echoing the input back is what puts it in the persisted message parts
+      // (and so on the rendered turn) rather than only in the model's context.
+      execute: async ({ question }) => ({
+        question: question ?? null,
+        min: MIN_MOOD_RATING,
+        max: MAX_MOOD_RATING,
+      }),
     }),
 
     recall_conversation_summaries: tool({

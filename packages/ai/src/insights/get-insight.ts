@@ -31,7 +31,7 @@ export type GetInsightResult<K extends InsightKind> = {
   computedAt: Date;
   /** True when this is a cached-but-outdated (or inputs changed) payload
    * served because the user currently can't trigger a recompute (e.g. out
-   * of included tokens) — never true for a value just freshly computed. */
+   * of included AI usage) — never true for a value just freshly computed. */
   stale: boolean;
 };
 
@@ -102,7 +102,7 @@ async function fingerprint(profileId: string, windowDays: number): Promise<strin
  *   `CACHE_TTL_MS`.
  * - Otherwise, if the user can't currently make LLM calls
  *   (`getEntitlements(userId).canUseLlm` is false — free plan, or out of
- *   included tokens with overage off), the stale cached row is returned
+ *   included AI usage with overage off), the stale cached row is returned
  *   with `stale: true`, or `null` if there's no cached row at all.
  * - Otherwise the relevant compute function runs, the result is upserted
  *   into the Insight table, and it's returned fresh.

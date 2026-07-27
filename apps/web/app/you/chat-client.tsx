@@ -18,11 +18,21 @@ import {
 	ListChecks,
 	Loader2,
 	NotebookPen,
+	Scissors,
 	Search,
+	Target,
 	type LucideIcon,
 } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetFooter,
+	SheetHeader,
+	SheetTitle,
+} from "@repo/ui/shadcn/components/ui/sheet";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
@@ -38,6 +48,8 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	recall_conversation_summaries: "Recalled past conversations",
 	checkins_save: "Saved a mood check-in",
 	save_conversation_summary: "Saved a summary of this conversation",
+	goals_save: "Saved a goal",
+	goals_list: "Checked your goals",
 };
 
 // Short, comma-joinable forms of the same tools, used when several calls
@@ -50,6 +62,8 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 	recall_conversation_summaries: "conversation recall",
 	checkins_save: "mood check-in",
 	save_conversation_summary: "conversation summary",
+	goals_save: "goal saved",
+	goals_list: "goal check",
 };
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -60,6 +74,8 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 	recall_conversation_summaries: Brain,
 	checkins_save: ClipboardCheck,
 	save_conversation_summary: NotebookPen,
+	goals_save: Target,
+	goals_list: Target,
 };
 
 function toolStatusLabel(toolName: string): string {
@@ -97,14 +113,16 @@ function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; sta
 
 type ChatErrorInfo =
 	| { kind: "not_subscribed" }
-	| { kind: "token_limit" }
+	| { kind: "usage_limit"; reason: "included" | "cap" }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
-		const data = JSON.parse(error.message) as { error?: string };
+		const data = JSON.parse(error.message) as { error?: string; reason?: string };
 		if (data.error === "not_subscribed") return { kind: "not_subscribed" };
-		if (data.error === "token_limit") return { kind: "token_limit" };
+		if (data.error === "usage_limit") {
+			return { kind: "usage_limit", reason: data.reason === "cap" ? "cap" : "included" };
+		}
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -211,6 +229,166 @@ function ChoiceButtons({
 	);
 }
 
+/** A present_choices call the UI can act on: its id (so an answered or
+ * dismissed set is never re-offered) and the labels to show. */
+type Choice = { toolCallId: string; options: string[] };
+
+/** The choice set a message ends on, if any — the model is told to call
+ * present_choices at most once and last, so the final one is the live offer.
+ * Returns null for a pending or empty call, which has nothing to act on. */
+function choiceFrom(message: UIMessage | undefined): Choice | null {
+	if (!message || message.role !== "assistant") return null;
+	for (const part of [...message.parts].reverse()) {
+		if (part.type !== "tool-present_choices") continue;
+		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
+		if (toolPart.state !== "output-available") return null;
+		const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
+		if (options.length === 0 || !toolPart.toolCallId) return null;
+		return { toolCallId: toolPart.toolCallId, options };
+	}
+	return null;
+}
+
+/** Every present_choices id already in a message list — used to hold the
+ * sheet back for choices that were on screen when the page loaded. */
+function choiceIdsIn(messages: UIMessage[]): string[] {
+	return messages
+		.map((message) => choiceFrom(message)?.toolCallId)
+		.filter((id): id is string => id !== undefined);
+}
+
+// The foreground half of present_choices: when the assistant finishes a turn
+// by offering next steps, they come up as a bottom sheet, so picking one is a
+// thumb-reachable tap instead of a hunt back up the transcript. The inline
+// ChoiceButtons row stays as the record of what was offered — dismissing the
+// sheet (to type something else instead) leaves the same options sitting in
+// the thread, still clickable.
+function ChoiceSheet({
+	choice,
+	onSelect,
+	onDismiss,
+}: {
+	choice: Choice;
+	onSelect: (option: string) => void;
+	onDismiss: () => void;
+}) {
+	return (
+		<Sheet
+			open
+			onOpenChange={(open) => {
+				if (!open) onDismiss();
+			}}
+		>
+			<SheetContent side="bottom" className="mx-auto max-w-3xl gap-0 pb-2">
+				<SheetHeader>
+					<SheetTitle>Where do you want to go next?</SheetTitle>
+					<SheetDescription>Pick one, or close this and write your own reply.</SheetDescription>
+				</SheetHeader>
+				<SheetFooter>
+					{choice.options.map((option) => (
+						<Button
+							key={option}
+							type="button"
+							variant="outline"
+							className="w-full justify-start"
+							onClick={() => onSelect(option)}
+						>
+							{option}
+						</Button>
+					))}
+				</SheetFooter>
+			</SheetContent>
+		</Sheet>
+	);
+}
+
+// Renders the request_mood_rating tool's output as the 1-10 scale, so a
+// check-in is one tap instead of a typed number. The tapped value is sent as
+// the user's next message (see selectOption), which is what the model reads
+// before calling checkins_save — the buttons are a faster way to say "7",
+// not a separate write path, so nothing is stored until the model saves it.
+function MoodScaleButtons({
+	part,
+	interactive,
+	onSelect,
+}: {
+	part: UIMessage["parts"][number];
+	interactive: boolean;
+	onSelect: (value: string) => void;
+}) {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		state?: string;
+		output?: unknown;
+	};
+	if (toolPart.state === "output-error") return null;
+
+	const output = toolPart.output as { question?: string | null; min?: number; max?: number } | undefined;
+	const isPending = toolPart.state !== "output-available";
+	const min = output?.min ?? 1;
+	const max = output?.max ?? 10;
+	const ratings = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+
+	if (isPending) {
+		return (
+			<div className="py-1">
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Preparing a check-in…
+				</Shimmer>
+			</div>
+		);
+	}
+
+	return (
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300">
+			<p className="text-sm text-muted-foreground">
+				{output?.question || "How are you feeling right now?"}
+			</p>
+			<div className="flex flex-wrap gap-1.5">
+				{ratings.map((rating) => (
+					<Button
+						key={rating}
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-9 tabular-nums"
+						disabled={!interactive}
+						onClick={() => onSelect(String(rating))}
+					>
+						{rating}
+					</Button>
+				))}
+			</div>
+			<p className="text-xs text-muted-foreground/70">
+				{min} = very low · {max} = very good
+			</p>
+		</div>
+	);
+}
+
+// The assistant's reply stopped because it ran out of output budget, not
+// because it was done (finishReason "length" — see /api/chat's
+// messageMetadata). The partial text is already persisted, so the honest fix
+// is to say so and offer to keep going rather than leave a sentence hanging
+// mid-word with no explanation.
+function TruncatedNotice({ onContinue, disabled }: { onContinue: () => void; disabled: boolean }) {
+	return (
+		<div className="flex animate-in fade-in-0 items-center gap-2 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
+			<Scissors className="size-3.5 shrink-0" aria-hidden />
+			<span className="italic">That reply got cut off.</span>
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				className="h-auto p-0 text-xs"
+				disabled={disabled}
+				onClick={onContinue}
+			>
+				Continue
+			</Button>
+		</div>
+	);
+}
+
 function MarkdownLink({ ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
 	return <a {...props} target="_blank" rel="noopener noreferrer" />;
 }
@@ -247,7 +425,16 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 type MessageGroup =
 	| { type: "text"; text: string }
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
-	| { type: "choice"; part: UIMessage["parts"][number] };
+	| { type: "choice"; part: UIMessage["parts"][number] }
+	| { type: "mood-scale"; part: UIMessage["parts"][number] };
+
+// The two UI-only tools (packages/ai/src/chat/tools.ts): they fetch nothing,
+// and render as their own interactive row rather than as a "used a tool"
+// status line, so they're never folded into one.
+const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale"> = {
+	"tool-present_choices": "choice",
+	"tool-request_mood_rating": "mood-scale",
+};
 
 function ChatMessageRow({
 	message,
@@ -266,9 +453,9 @@ function ChatMessageRow({
 	// how the exchange actually unfolded rather than lumping all status
 	// lines above or below the message text. Runs of consecutive plain tool
 	// calls are then folded into a single group so they render as one
-	// combined status line instead of one per call — present_choices is
-	// never folded in, since it renders as its own button row rather than a
-	// status line.
+	// combined status line instead of one per call — the UI-only tools
+	// (see UI_TOOL_GROUPS) are never folded in, since they render as their
+	// own button row rather than a status line.
 	const renderableParts = message.parts.filter(
 		(p) => (p.type === "text" && p.text.trim().length > 0) || isToolPart(p)
 	);
@@ -288,8 +475,9 @@ function ChatMessageRow({
 			groups.push({ type: "text", text: part.text });
 			continue;
 		}
-		if (part.type === "tool-present_choices") {
-			groups.push({ type: "choice", part });
+		const uiToolGroup = UI_TOOL_GROUPS[part.type];
+		if (uiToolGroup) {
+			groups.push({ type: uiToolGroup, part });
 			continue;
 		}
 		const last = groups.at(-1);
@@ -305,6 +493,10 @@ function ChatMessageRow({
 			{groups.map((group, i) => {
 				if (group.type === "text") return <MessageBubble key={i} isUser={isUser} text={group.text} />;
 				if (group.type === "tools") return <ToolStatusLine key={i} parts={group.parts} />;
+				if (group.type === "mood-scale")
+					return (
+						<MoodScaleButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />
+					);
 				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
 			})}
 		</div>
@@ -350,6 +542,15 @@ export function ChatClient({
 	const currentThreadId = useRef(threadId);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+	// Choice sets that must not open as a sheet: ones already answered or
+	// dismissed here, plus everything that was on screen at mount. The sheet
+	// is a reaction to a turn that just landed — a thread resumed at a
+	// question, or the greeting's own quick starts, shouldn't greet you with
+	// a modal on arrival. Both stay available as the inline button row.
+	const [handledChoiceIds, setHandledChoiceIds] = useState<string[]>(() =>
+		choiceIdsIn(initialMessages)
+	);
 
 	const [transport] = useState(
 		() =>
@@ -407,10 +608,18 @@ export function ChatClient({
 		sendMessage({ text });
 	}
 
-	// Sends a present_choices button's label as if the user had typed it.
+	// Sends a button's label (a present_choices option, or a mood rating from
+	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
 		if (isBusy) return;
+		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		sendMessage({ text: option });
+	}
+
+	function markChoiceHandled(toolCallId: string) {
+		setHandledChoiceIds((handled) =>
+			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
+		);
 	}
 
 	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -421,6 +630,27 @@ export function ChatClient({
 	}
 
 	const errorInfo = error ? parseError(error) : null;
+
+	// Whether the newest assistant turn stopped for lack of output budget
+	// rather than because it was finished (`/api/chat` flags it on the
+	// message's metadata). Only ever true for a turn streamed in this
+	// session: metadata isn't persisted, so a reload shows the partial reply
+	// without the notice — fine, since the offer to continue is only useful
+	// while the thread is still in front of you.
+	const lastMessage = messages.at(-1);
+	const lastWasTruncated =
+		!isBusy &&
+		lastMessage?.role === "assistant" &&
+		(lastMessage.metadata as { truncated?: boolean } | undefined)?.truncated === true;
+
+	// The offer to raise as a sheet: the newest turn's choices, once that turn
+	// has finished streaming (mid-stream the model may still be writing, and a
+	// sheet sliding up over a half-written reply reads as an interruption).
+	const newestChoice = choiceFrom(lastMessage);
+	const activeChoice =
+		!isBusy && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
+			? newestChoice
+			: null;
 
 	return (
 		<div className="flex min-h-[70vh] flex-col">
@@ -438,6 +668,9 @@ export function ChatClient({
 						onSelectOption={selectOption}
 					/>
 				))}
+				{lastWasTruncated && (
+					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />
+				)}
 				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
 			</div>
@@ -453,9 +686,11 @@ export function ChatClient({
 							.
 						</p>
 					)}
-					{errorInfo.kind === "token_limit" && (
+					{errorInfo.kind === "usage_limit" && (
 						<p>
-							You&rsquo;ve used this month&rsquo;s included tokens.{" "}
+							{errorInfo.reason === "cap"
+								? "You\u2019ve reached the extra-usage limit you set for this period."
+								: "You\u2019ve used this month\u2019s included AI usage."}{" "}
 							<Link href="/you/billing" className="underline hover:no-underline">
 								See usage &amp; options
 							</Link>
@@ -479,6 +714,14 @@ export function ChatClient({
 						</>
 					)}
 				</div>
+			)}
+
+			{activeChoice && (
+				<ChoiceSheet
+					choice={activeChoice}
+					onSelect={selectOption}
+					onDismiss={() => markChoiceHandled(activeChoice.toolCallId)}
+				/>
 			)}
 
 			<div className="flex items-end gap-2 border-2 border-border bg-secondary p-2">

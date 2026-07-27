@@ -1,7 +1,12 @@
 import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { INCLUDED_TOKENS_PER_PERIOD } from "./plans";
-import { NotSubscribedError, TokenLimitError } from "./errors";
+import {
+  INCLUDED_USAGE_MICRO_USD,
+  OVERAGE_CAP_CHOICES_CENTS,
+  maxPeriodChargeCents,
+  usageCapMicroUsd,
+} from "./plans";
+import { NotSubscribedError, UsageLimitError } from "./errors";
 import { isFreeFeature, type Feature } from "./features";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
@@ -49,11 +54,38 @@ export type Entitlements = {
   status: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
-  includedTokens: number;
+  /**
+   * The allowance, in micro-USD of AI usage at provider cost (see
+   * `INCLUDED_USAGE_MICRO_USD`). This is what the plan sells and what
+   * `canUseLlm` is decided on — tokens are reported alongside it for
+   * transparency, but they are not the unit of account.
+   */
+  includedUsageMicroUsd: number;
+  usedUsageMicroUsd: number;
+  remainingUsageMicroUsd: number;
+  /** Tokens spent in the period. Informational only: comparable within one
+   * model, not across them, which is why it doesn't gate anything. */
   usedTokens: number;
-  remainingTokens: number;
+  /** Whether the subscriber has turned extra (billable) usage on. Off by
+   * default — see plans.ts. */
   overageOptIn: boolean;
+  /** Their chosen limit on extra spend per period, in USD cents; null when
+   * extra usage is off. */
+  overageCapCents: number | null;
+  /** The point usage stops even with extra usage on (included allowance +
+   * what their limit buys), in micro-USD. Null when extra usage is off, where
+   * the included allowance is itself the stop. */
+  usageCapMicroUsd: number | null;
+  /** The most this period can be charged, in USD cents: the base fee, plus
+   * their limit when extra usage is on. */
+  maxPeriodChargeCents: number;
   canUseLlm: boolean;
+  /**
+   * Why `canUseLlm` is false, when it's a spend limit rather than a missing
+   * subscription — so callers can say which wall was hit instead of one
+   * generic "out of usage". `"none"` whenever usage is still allowed.
+   */
+  limitReason: "none" | "included" | "cap";
   isAdmin: boolean;
   /** True when `paid` comes from a `FreePaidTier` grant rather than Stripe. */
   compedAccess: boolean;
@@ -136,7 +168,14 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const status = subscription?.status ?? null;
   const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
   const overageOptIn = billingAccount?.overageOptIn ?? false;
-  const includedTokens = INCLUDED_TOKENS_PER_PERIOD;
+  // A row opted in with no chosen limit shouldn't exist (the action requires
+  // one), but if it does, the smallest choice is the safe reading of an
+  // ambiguous authorization — never "no limit".
+  const overageCapCents = overageOptIn
+    ? (billingAccount?.overageCapCents ?? Math.min(...OVERAGE_CAP_CHOICES_CENTS))
+    : null;
+  const includedUsageMicroUsd = INCLUDED_USAGE_MICRO_USD;
+  const capMicroUsd = overageCapCents === null ? null : usageCapMicroUsd(overageCapCents);
 
   // A real subscription's period wins; a comped grant falls back to a
   // synthetic monthly window anchored on the grant date. Without that
@@ -153,31 +192,55 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const periodStart = subscription?.currentPeriodStart ?? comped?.start ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? comped?.end ?? null;
 
+  let usedUsageMicroUsd = 0;
   let usedTokens = 0;
   if (paid && periodStart && periodEnd) {
     const usage = await prisma.llmUsage.aggregate({
-      _sum: { totalTokens: true },
+      _sum: { costMicroUsd: true, totalTokens: true },
       where: {
         profileId,
         createdAt: { gte: periodStart, lt: periodEnd },
       },
     });
+    // Nulls sum to null (nothing recorded, or — for rows written before cost
+    // accounting existed — nothing priced). Both mean "no spend to charge for
+    // in this window": the write path has priced every call since, falling back
+    // to a deliberately pessimistic rate rather than free when a model is
+    // missing from MODEL_PRICES, so a null here can't be current usage
+    // escaping the allowance.
+    usedUsageMicroUsd = usage._sum.costMicroUsd ?? 0;
     usedTokens = usage._sum.totalTokens ?? 0;
   }
 
-  const remainingTokens = Math.max(includedTokens - usedTokens, 0);
-  const canUseLlm = paid && (remainingTokens > 0 || overageOptIn);
+  const remainingUsageMicroUsd = Math.max(includedUsageMicroUsd - usedUsageMicroUsd, 0);
+
+  // Three gates in order: subscribed, then the included allowance, then —
+  // only for someone who turned extra usage on — their own spend limit. The
+  // limit is what makes "on" safe: without it, opting in authorized an
+  // unbounded charge.
+  const withinCap = capMicroUsd !== null && usedUsageMicroUsd < capMicroUsd;
+  const canUseLlm = paid && (remainingUsageMicroUsd > 0 || withinCap);
+  const limitReason: Entitlements["limitReason"] = canUseLlm
+    ? "none"
+    : overageOptIn
+      ? "cap"
+      : "included";
 
   return {
     paid,
     status,
     periodStart,
     periodEnd,
-    includedTokens,
+    includedUsageMicroUsd,
+    usedUsageMicroUsd,
+    remainingUsageMicroUsd,
     usedTokens,
-    remainingTokens,
     overageOptIn,
+    overageCapCents,
+    usageCapMicroUsd: capMicroUsd,
+    maxPeriodChargeCents: maxPeriodChargeCents(overageCapCents ?? 0),
     canUseLlm,
+    limitReason,
     isAdmin,
     compedAccess: hasFreePaidTier,
   };
@@ -201,7 +264,7 @@ export async function canAccessFeature(
 /**
  * Same as `getEntitlements`, but throws when the user isn't allowed to make
  * an LLM call — `NotSubscribedError` if they have no paid subscription,
- * `TokenLimitError` if they're subscribed but out of included tokens (and
+ * `UsageLimitError` if they're subscribed but out of included tokens (and
  * haven't opted into overage).
  */
 export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
@@ -211,7 +274,17 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
     throw new NotSubscribedError();
   }
   if (!entitlements.canUseLlm) {
-    throw new TokenLimitError(undefined, entitlements.periodEnd);
+    // Which wall was hit matters to the caller's copy: "your included usage
+    // ran out, extra usage is available" is a different message from "you've
+    // reached the extra-spend limit you set".
+    // `limitReason` is never "none" here — canUseLlm being false with a paid
+    // subscription means one of the two spend walls — but the type allows it,
+    // so narrow rather than assert.
+    throw new UsageLimitError(
+      undefined,
+      entitlements.periodEnd,
+      entitlements.limitReason === "cap" ? "cap" : "included",
+    );
   }
 
   return entitlements;

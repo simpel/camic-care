@@ -11,7 +11,7 @@ import { resolveProfileId } from "@repo/db/queries";
  * click route (apps/web/app/api/session-invites/click/route.ts) applies,
  * repeated here since the ?invite= query param survives the redirect and
  * is just as attacker-controlled as it was there. `PaidChat` falls back to
- * `getOpeningInsightsLines(userId)` whenever this returns `null`, so a
+ * `getOpening(userId)` whenever this returns `null`, so a
  * bad/foreign id degrades to the normal greeting rather than an error.
  */
 export async function resolveInviteOpener(userId: string, inviteId: string): Promise<string | null> {

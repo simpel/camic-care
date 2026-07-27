@@ -1,4 +1,4 @@
-import { DEFAULT_MODELS, getModel, type Feature } from "@repo/ai";
+import { FEATURE_TIERS, getModel, type Feature } from "@repo/ai";
 
 /**
  * Human-readable label per Feature, matching the phrasing used on
@@ -19,14 +19,15 @@ const FEATURE_LABELS: Record<Feature, string> = {
 /**
  * Renders whichever models are actually configured for each paid AI
  * feature right now — reads live from @repo/ai's getModel(), which
- * checks the AI_MODEL_<FEATURE> env var before DEFAULT_MODELS. This is
- * the only place on /privacy that names a model/provider, specifically
- * so changing packages/ai/src/models.ts (or an env var) keeps this page
- * accurate without a matching content edit.
+ * resolves the AI_MODEL_<FEATURE> and AI_MODEL_TIER_<TIER> env vars
+ * before the feature's tier default. This is the only place on /privacy
+ * that names a model/provider, specifically so changing
+ * packages/ai/src/models.ts (or an env var) keeps this page accurate
+ * without a matching content edit.
  */
 export function ModelsUsed() {
 	const byModel = new Map<string, string[]>();
-	for (const feature of Object.keys(DEFAULT_MODELS) as Feature[]) {
+	for (const feature of Object.keys(FEATURE_TIERS) as Feature[]) {
 		const model = getModel(feature);
 		byModel.set(model, [...(byModel.get(model) ?? []), FEATURE_LABELS[feature]]);
 	}

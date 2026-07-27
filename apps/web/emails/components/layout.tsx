@@ -30,8 +30,15 @@ export type EmailLayoutProps = {
   previewText: string;
   /** Absolute URL to /you/settings (email preferences). */
   settingsUrl: string;
-  /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
-  unsubscribeUrl: string;
+  /**
+   * Absolute, HMAC-signed one-click unsubscribe URL for this recipient.
+   * Omit for a **transactional** email that isn't opt-out-able — a billing or
+   * usage notice about the plan someone is paying for isn't a mailing they can
+   * leave, and offering "unsubscribe" on one would either be a lie or would
+   * suppress account-critical mail. Every *marketing-adjacent* email (reports,
+   * check-in prompts, session invites) must pass one.
+   */
+  unsubscribeUrl?: string;
   /** Absolute URL to an explainer article (e.g. /learn/progress-reports).
    * Omit to drop the "How this works" footer link — not every email type
    * has a dedicated article to point at. */
@@ -127,10 +134,14 @@ export function EmailLayout({
                   </Link>
                 </>
               )}
-              {" · "}
-              <Link href={unsubscribeUrl} style={{ color: EMAIL_COLORS.accent }}>
-                Unsubscribe
-              </Link>
+              {unsubscribeUrl && (
+                <>
+                  {" · "}
+                  <Link href={unsubscribeUrl} style={{ color: EMAIL_COLORS.accent }}>
+                    Unsubscribe
+                  </Link>
+                </>
+              )}
             </Text>
           </Section>
         </Container>

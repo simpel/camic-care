@@ -517,7 +517,7 @@ export const mcpHandler = createMcpHandler(
           "Each part can come back empty if there isn't enough saved history yet — that's " +
           "normal for a newer user, not an error. Results are cached for a while and only " +
           "recomputed periodically, so a `stale` flag on a part means it's showing an " +
-          "older snapshot (e.g. this billing period's included tokens ran out). This is a " +
+          "older snapshot (e.g. this billing period's included AI usage ran out). This is a " +
           "With Insights paid-plan feature: for a free-plan user, this returns an upsell " +
           "message pointing to /pricing instead of insight data, with no charge and " +
           "nothing computed — so it's safe to call this proactively (e.g. if the user " +

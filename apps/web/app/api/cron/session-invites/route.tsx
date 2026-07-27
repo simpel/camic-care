@@ -2,7 +2,7 @@ import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
-import { paidProfileWhere, TokenLimitError } from "@repo/billing";
+import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { SessionInviteEmail } from "@/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
@@ -258,7 +258,7 @@ async function mintMagicLinkToken(email: string): Promise<string> {
  *
  * Failure handling then splits on *why* the LLM call failed, not just
  * that it failed:
- * - `TokenLimitError` (the user is paid but out of included tokens, and
+ * - `UsageLimitError` (the user is paid but out of included tokens, and
  *   hasn't opted into overage) releases the claim and skips entirely —
  *   inviting someone into a session they cannot actually have would be a
  *   worse dead end than the one this whole feature exists to fix (an
@@ -296,9 +296,9 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
   try {
     copy = await generateSessionInviteCopy(candidate.userId, candidate.pattern);
   } catch (err) {
-    if (err instanceof TokenLimitError) {
+    if (err instanceof UsageLimitError) {
       await prisma.sessionInvite.delete({ where: { id: claim.id } }).catch((deleteErr) => {
-        console.error(`[cron/session-invites] failed to release claim ${claim.id} after TokenLimitError`, deleteErr);
+        console.error(`[cron/session-invites] failed to release claim ${claim.id} after UsageLimitError`, deleteErr);
       });
       return "skipped";
     }
@@ -392,11 +392,11 @@ export async function GET(request: Request) {
   // Drain the full due backlog in this one daily invocation: each pass
   // re-queries "due" (claim rows from processed users drop out of the
   // result), so the loop ends when a pass comes back empty. Anyone who
-  // didn't result in "sent" this pass — released (TokenLimitError),
+  // didn't result in "sent" this pass — released (UsageLimitError),
   // P2002-skipped, or failed — is guarded against immediate re-selection
   // in the same invocation via excludedUsers; a released claim in
   // particular would otherwise reappear in the very next pass and hot-loop
-  // on the same TokenLimitError. Deferred to the next daily run instead.
+  // on the same UsageLimitError. Deferred to the next daily run instead.
   const excludedUsers = new Set<string>();
   while (Date.now() - started < TIME_BUDGET_MS) {
     const candidates = (await loadDueCandidates(new Date())).filter(

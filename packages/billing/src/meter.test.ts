@@ -26,6 +26,8 @@ function usageRow(overrides: Partial<Record<string, unknown>> = {}) {
     id: "usage_1",
     profileId: "prof_1",
     totalTokens: 1234,
+    // What the meter counts is the modeled cost of the call, not its tokens.
+    costMicroUsd: 4321,
     reportedToStripeAt: null,
     unreportableAt: null,
     reportAttempts: 0,
@@ -50,9 +52,24 @@ describe("reportUsageToStripe", () => {
     expect(meterEventsCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         identifier: "usage_1",
-        payload: expect.objectContaining({ stripe_customer_id: "cus_1", value: "1234" }),
+        payload: expect.objectContaining({ stripe_customer_id: "cus_1", value: "4321" }),
       }),
     );
+  });
+
+  /** Rows written before cost accounting existed have nothing to bill and no
+   * way to reconstruct it — they're marked handled instead of failing on every
+   * sweep forever. */
+  it("skips (and retires) a row with no modeled cost", async () => {
+    prisma.llmUsage.findUnique.mockResolvedValue(usageRow({ costMicroUsd: null }));
+
+    await expect(reportUsageToStripe("usage_1")).resolves.toBe("skipped");
+
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+    expect(prisma.llmUsage.update).toHaveBeenCalledWith({
+      where: { id: "usage_1" },
+      data: { reportedToStripeAt: expect.any(Date) },
+    });
   });
 
   it("is a no-op for a row already reported", async () => {

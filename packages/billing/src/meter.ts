@@ -36,7 +36,7 @@ async function retire(rowId: string, reason: string): Promise<void> {
 }
 
 /**
- * Report one LlmUsage row's token count to Stripe as a billing meter event,
+ * Report one LlmUsage row's AI usage cost to Stripe as a billing meter event,
  * then mark it reported. Safe to call more than once for the same row:
  * Stripe dedupes meter events by `identifier` (we pass the row id), and this
  * returns early if the row is already marked reported.
@@ -76,6 +76,18 @@ export async function reportUsageToStripe(usageRowId: string): Promise<ReportOut
     return "unreportable";
   }
 
+  // What the plan bills for is AI usage cost, in micro-USD — not tokens (see
+  // plans.ts). A row with no cost is one written before cost accounting
+  // existed; there's nothing to bill and no way to reconstruct it, so it's
+  // marked handled rather than left to fail on every sweep.
+  if (row.costMicroUsd === null) {
+    await prisma.llmUsage.update({
+      where: { id: row.id },
+      data: { reportedToStripeAt: new Date() },
+    });
+    return "skipped";
+  }
+
   try {
     const stripe = getStripe();
     await stripe.billing.meterEvents.create({
@@ -83,7 +95,7 @@ export async function reportUsageToStripe(usageRowId: string): Promise<ReportOut
       identifier: row.id,
       payload: {
         stripe_customer_id: billingAccount.stripeCustomerId,
-        [METER_VALUE_KEY]: String(row.totalTokens),
+        [METER_VALUE_KEY]: String(row.costMicroUsd),
       },
       timestamp: Math.floor(row.createdAt.getTime() / 1000),
     });

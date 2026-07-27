@@ -10,15 +10,29 @@
  * Insights") columns here automatically, in lockstep with the actual gate.
  */
 import { type Feature, featureTier } from "@repo/billing/features";
+import {
+	INCLUDED_USAGE_MICRO_USD,
+	OVERAGE_USD_PER_USD_OF_USAGE,
+	formatUsageUsd,
+} from "@repo/billing/plans";
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
 export const PAID_PLAN_NAME = "With Insights";
 export const PAID_PLAN_PRICE_USD = 9;
 
-/** Mirrors packages/billing/src/plans.ts INCLUDED_TOKENS_PER_PERIOD — kept
- * as a display string here since the page only needs it for copy. */
-export const INCLUDED_TOKENS_LABEL = "2,000,000 LLM tokens/month";
-export const OVERAGE_PRICE_LABEL = "$5 per additional 1M tokens";
+/**
+ * What the plan includes, and what more costs — both derived from
+ * @repo/billing's plan constants rather than written out, so the copy can't
+ * claim an allowance the gate doesn't enforce.
+ *
+ * The allowance is a budget of AI usage measured at what the models cost us,
+ * not a token count: usage burns it at the rate of whichever model served the
+ * request. Tokens were the old unit and made a worse promise — the same "2M
+ * tokens" bought 90x more real work on a cheap model than an expensive one,
+ * with no way for anyone to tell which they were getting.
+ */
+export const INCLUDED_USAGE_LABEL = `${formatUsageUsd(INCLUDED_USAGE_MICRO_USD)} of AI usage/month`;
+export const OVERAGE_PRICE_LABEL = `$${OVERAGE_USD_PER_USD_OF_USAGE.toFixed(2)} per additional $1 of AI usage`;
 
 export type PricingFeature = {
 	label: string;

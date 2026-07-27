@@ -25,8 +25,8 @@ does, how it works under the hood, and how the free and paid tiers differ.
 | Emailed progress reports | — | ✔ weekly or monthly |
 | Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
 | Session invites (pattern-triggered) | — | ✔ opt-in |
-| Included LLM tokens | — | 2,000,000 / month |
-| Overage | — | Opt-in, $5 per additional 1M tokens |
+| Included AI usage | — | $5.40 of model usage / month |
+| Extra usage | — | Off by default; opt in with your own spend cap ($5/$10/$20), then $1.67 per additional $1 of AI usage |
 
 The dividing line is **instrumentation vs. interpretation**. Check-ins are
 the free habit loop: anyone can log a 1–10 score on `/you`, and see their own
@@ -174,7 +174,11 @@ connected assistant. Free users get a friendly explanation + `/pricing` link
 ### 2. In-app AI chat (`/you`, the chat-first home)
 
 A full chat interface for subscribers who don't use Claude — powered by the
-Vercel AI SDK + AI Gateway (Sonnet-class model).
+Vercel AI SDK + AI Gateway. Chat runs on the `conversation` model tier —
+the one place where the model's own judgement (what to say, which tool to
+reach for, when to stop) is the product, so it's deliberately not the cheap
+tier the background extraction calls use; `/privacy` always names the exact
+models in use.
 
 - Same capabilities as the MCP surface: the chat model has tools to search
   and read techniques, list/read your sessions, save summaries, recall past
@@ -182,7 +186,16 @@ Vercel AI SDK + AI Gateway (Sonnet-class model).
   invents a rating).
 - The chat greeting may reference your most recent saved session ("last time
   we talked about X") when that session was within the past week, adding
-  continuity without requiring you to scroll back.
+  continuity without requiring you to scroll back. It also opens with up to
+  three quick-start buttons ("Pick up from last time", "Log how I'm feeling",
+  "Try &lt;technique&gt;"), so a session can start with a tap.
+- **Replies are short, and offers are buttons.** The companion answers in a
+  few sentences rather than a written plan, and when there are several ways
+  forward it offers them as choices instead of listing them in prose — they
+  slide up as a sheet from the bottom of the screen, one tap picks one, and
+  closing it leaves the same options in the thread if you'd rather type.
+  Asking how you're feeling renders the 1–10 scale as buttons too, so a
+  check-in is a tap and not a typed number.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
 - **Crisis-safety detection** — the chat scans your message text for language
@@ -350,28 +363,54 @@ with if they click through, so accepting still costs zero extra tokens.
   of objects per Stripe mode, sandbox and live are separate):
   - Product **With Insights**
   - Base **$9/month**
-  - Metered price on the `therapy_usage_billing` billing meter (sums payload
-    key `value`) with graduated tiers: first 2,000,000 tokens **$0**, then
-    **$5 per 1M**.
+  - Metered price on the `therapy_usage_micro_usd` billing meter (sums payload
+    key `value`, one unit = one micro-USD of model cost) with graduated tiers:
+    the first **$5.40 of AI usage $0**, then **$1.67 per $1**.
   - All four objects come from `pnpm --filter @repo/billing setup:stripe`
     (idempotent, run once per mode); resulting price IDs go into
     `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for the matching Vercel
     environment.
-- **Metering**: every model call (chat, insights, reports) records exact
-  input+output tokens to `LlmUsage` and pushes an idempotent meter event to
-  Stripe. All tokens are reported; the $0 first tier implements the
-  allowance, so invoices are self-explanatory and the allowance resets
-  automatically each period.
-- **Overage is opt-in**: with the toggle off (default), AI features simply
-  pause when the 2M allowance is exhausted (insights serve cached results,
-  chat/report generation declines politely) — the metered line item stays $0.
-  With it on, usage beyond 2M bills at $5/1M.
+- **What the $9 buys: $5.40 of AI usage, at what the models cost.** 60% of the
+  fee comes back as model usage, and the rest is what runs the product. Usage
+  burns that budget at the rate of whichever model served the request — so a
+  cheap background call costs a fraction of an expensive chat turn, and the
+  same $9 stretches much further on the cheap features than a flat token
+  allowance ever let it.
+  - This replaced a flat 2,000,000-token allowance. A token isn't a unit of
+    value: the same 2M was worth 8 cents of real work on the cheapest model and
+    $7.44 on an expensive one — identical price to you, a 90x difference in
+    what was delivered. Charging for the usage itself makes the deal the same
+    deal whichever model is behind a feature.
+  - The trade-off, stated plainly: how many chat messages your budget buys
+    depends on the model in use, so upgrading the chat model to a better one
+    means each message costs a little more of the same $5.40.
+- **Metering**: every model call (chat, insights, reports) records its exact
+  token counts — including cached-input and reasoning splits — plus the cost
+  those tokens came to on that model, and pushes an idempotent meter event to
+  Stripe. All usage is reported; the $0 first tier implements the allowance, so
+  invoices are self-explanatory and the allowance resets automatically each
+  period.
+- **Extra usage is opt-in _and_ capped by you.** With it off — the default —
+  AI features simply pause when the included usage is spent (insights serve
+  cached results, chat and report generation decline politely), the metered
+  line item stays $0, and you cannot be charged more than the plan price.
+  Turning it on is one decision with two parts: yes to billing beyond the
+  allowance, *and* the most you're willing to add in a period ($5, $10 or
+  $20). Usage then bills at $1.67 per $1 — the same 60/40 split as the
+  included budget, so it's never sold below cost — and stops dead at your
+  limit, so the worst case is a number you picked rather than a surprise.
+- **You get told before either limit lands.** At 80% of your included usage —
+  and at 80% of your own cap, if extra usage is on — a short email says where
+  you are, when it resets, and what happens next. Once per threshold per
+  period, and it's transactional: no unsubscribe, because it's about the plan
+  you're paying for.
 - **Enforcement** is entirely local (`getEntitlements`: subscription status +
-  a token sum over the current period) — no Stripe API call ever sits on a
+  a cost sum over the current period) — no Stripe API call ever sits on a
   request path.
 - **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
   must upgrade to a real account first); `/you/billing` shows status,
-  renewal, a usage bar (used/included) with a per-feature breakdown, the
+  renewal, a usage bar (spent/included, in dollars) with a per-feature
+  breakdown, the
   overage toggle, and the Stripe customer portal for cancel/payment changes.
 - **Webhooks** keep the local `Subscription` row in sync (idempotent via a
   processed-event table; re-fetches the subscription rather than trusting

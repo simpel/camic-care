@@ -16,7 +16,7 @@ import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
 import {
 	FREE_FEATURES,
-	INCLUDED_TOKENS_LABEL,
+	INCLUDED_USAGE_LABEL,
 	OVERAGE_PRICE_LABEL,
 	PAID_FEATURES,
 	PAID_PLAN_NAME,
@@ -149,7 +149,7 @@ export default async function PricingPage() {
 								</span>
 							</p>
 							<p className="text-sm text-muted-foreground text-balance">
-								In Claude and on the web. Includes {INCLUDED_TOKENS_LABEL}.
+								In Claude and on the web. Includes {INCLUDED_USAGE_LABEL}.
 								Optional overage after that: {OVERAGE_PRICE_LABEL}, off by
 								default.
 							</p>

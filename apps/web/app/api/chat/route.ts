@@ -4,7 +4,7 @@ import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool,
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
-import { NotSubscribedError, TokenLimitError, assertLlmAllowed } from "@repo/billing";
+import { NotSubscribedError, UsageLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
@@ -111,9 +111,12 @@ export async function POST(req: Request) {
     if (err instanceof NotSubscribedError) {
       return NextResponse.json({ error: "not_subscribed" }, { status: 403 });
     }
-    if (err instanceof TokenLimitError) {
+    if (err instanceof UsageLimitError) {
+      // `reason` distinguishes "included allowance spent, extra usage is
+      // available" from "the subscriber's own spend limit is reached" — two
+      // different next steps, so the client says two different things.
       return NextResponse.json(
-        { error: "token_limit", periodEnd: err.periodEnd },
+        { error: "usage_limit", reason: err.reason, periodEnd: err.periodEnd },
         { status: 402 },
       );
     }
@@ -287,6 +290,18 @@ export async function POST(req: Request) {
   // `messageMetadata`), which useChat does expose.
   return result.toUIMessageStreamResponse({
     headers: { "x-thread-id": activeThread.id },
-    messageMetadata: () => ({ threadId: activeThread.id, slug: activeThread.slug }),
+    // Called on both the `start` and `finish` parts, and the client merges
+    // what each one returns — so the thread identity goes out immediately
+    // (the client needs it to learn the permalink slug), and `truncated` is
+    // added at the end only when the model stopped for lack of output budget
+    // (`finishReason: "length"`) rather than because it was done. Without
+    // that flag a reply cut mid-sentence is indistinguishable from a reply
+    // that simply ended there; chat-client uses it to say so and offer to
+    // continue.
+    messageMetadata: ({ part }) => ({
+      threadId: activeThread.id,
+      slug: activeThread.slug,
+      ...(part.type === "finish" && part.finishReason === "length" ? { truncated: true } : {}),
+    }),
   });
 }
