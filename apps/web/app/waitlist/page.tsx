@@ -29,7 +29,7 @@ export default async function WaitlistPage({
 
   return (
     <div className="flex flex-col">
-      <div className="flex min-h-dvh flex-col justify-center gap-6 bg-accent px-6 py-8 text-accent-foreground sm:px-12">
+      <div className="flex flex-col gap-8 bg-accent px-6 py-16 text-accent-foreground sm:px-12 sm:py-24">
         <Link href="/waitlist">
           <WordMark className="text-accent-foreground">Therapy</WordMark>
         </Link>
