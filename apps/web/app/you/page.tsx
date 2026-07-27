@@ -121,6 +121,7 @@ export default async function YouPage() {
 							: null
 					}
 					tags={tags}
+					paid={entitlements.paid}
 				/>
 
 				<SessionLeadIn userId={user.id} paid={entitlements.paid} />
