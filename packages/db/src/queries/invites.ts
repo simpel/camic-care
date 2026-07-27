@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { prisma } from "../index";
+import { Prisma, prisma } from "../index";
 
 // Excludes 0/O and 1/I so a code read aloud or typed by hand isn't ambiguous.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -21,14 +21,22 @@ function normalizeCode(rawCode: string): string {
   return rawCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-/** Add or no-op re-add an email to the pre-launch waitlist. Idempotent so a
- * repeat submission (double-click, already joined) isn't an error. */
-export async function joinWaitlist(email: string): Promise<void> {
-  await prisma.waitlistEntry.upsert({
-    where: { email },
-    create: { email },
-    update: {},
-  });
+export type JoinWaitlistOutcome = "created" | "already-joined";
+
+/** Add an email to the pre-launch waitlist. Idempotent — a repeat submission
+ * (double-click, already joined) isn't an error, but is distinguished in the
+ * return value so a caller only sends a confirmation email once, on the
+ * first join. */
+export async function joinWaitlist(email: string): Promise<JoinWaitlistOutcome> {
+  try {
+    await prisma.waitlistEntry.create({ data: { email } });
+    return "created";
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return "already-joined";
+    }
+    throw error;
+  }
 }
 
 export async function listWaitlistEntries() {
