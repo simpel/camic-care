@@ -25,7 +25,7 @@ export default async function WaitlistPage({
     : "/invite";
 
   const techniques = await prisma.technique.findMany({
-    select: { name: true, description: true },
+    select: { name: true, description: true, slug: true },
     orderBy: { name: "asc" },
   });
 
@@ -78,12 +78,16 @@ export default async function WaitlistPage({
             <h2 className="text-lg font-semibold">Available techniques</h2>
             <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
               {techniques.map((technique) => (
-                <div key={technique.name} className="flex flex-col gap-1.5">
-                  <h3 className="text-base font-semibold">{technique.name}</h3>
+                <Link
+                  key={technique.name}
+                  href={`/techniques/${technique.slug}`}
+                  className="group flex flex-col gap-1.5"
+                >
+                  <h3 className="text-base font-semibold group-hover:underline">{technique.name}</h3>
                   <p className="text-muted-foreground text-sm text-balance">
                     {technique.description}
                   </p>
-                </div>
+                </Link>
               ))}
             </div>
           </div>
