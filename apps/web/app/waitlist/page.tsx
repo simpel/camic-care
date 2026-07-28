@@ -81,9 +81,9 @@ export default async function WaitlistPage({
                 <Link
                   key={technique.name}
                   href={`/techniques/${technique.slug}`}
-                  className="group flex flex-col gap-1.5 hover:opacity-75 transition-opacity"
+                  className="group flex flex-col gap-1.5"
                 >
-                  <h3 className="text-base font-semibold">{technique.name}</h3>
+                  <h3 className="text-base font-semibold group-hover:underline">{technique.name}</h3>
                   <p className="text-muted-foreground text-sm text-balance">
                     {technique.description}
                   </p>
