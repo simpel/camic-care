@@ -34,12 +34,12 @@ export default async function WaitlistPage({
       <div className="bg-accent text-accent-foreground">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
           <Link href="/waitlist">
-            <WordMark className="text-accent-foreground">Therapy</WordMark>
+            <WordMark className="text-accent-foreground">Atarasia</WordMark>
           </Link>
 
           <div className="flex w-full max-w-xl flex-col gap-4">
             <h1 className="text-3xl font-semibold text-balance">
-              Therapy techniques, guided through real conversation
+              Atarasia techniques, guided through real conversation
             </h1>
             <p className="text-accent-foreground/80 text-base text-balance">
               Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,

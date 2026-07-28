@@ -1,5 +1,5 @@
 {
-  "name": "therapy",
+  "name": "atarasia",
   "private": true,
   "scripts": {
     "build": "turbo run build",

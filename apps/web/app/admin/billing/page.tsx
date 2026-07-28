@@ -25,7 +25,7 @@ export default function AdminBillingPage() {
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
 						<Link href="/admin">
-							<WordMark>Therapy</WordMark>
+							<WordMark>Atarasia</WordMark>
 						</Link>
 					</PageHeader.Brand>
 					<Breadcrumb>

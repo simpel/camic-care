@@ -21,7 +21,7 @@ import { TechniqueMiniCard } from "./technique-mini-card";
 export const metadata: Metadata = publicPageMetadata({
   title: "Techniques",
   description:
-    "Browse every therapeutic technique in Therapy's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
+    "Browse every therapeutic technique in Atarasia's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
   path: "/techniques",
 });
 
@@ -45,7 +45,7 @@ export default async function TechniquesPage() {
       <PageHeader>
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
-            <Link href="/"><WordMark>Therapy</WordMark></Link>
+            <Link href="/"><WordMark>Atarasia</WordMark></Link>
           </PageHeader.Brand>
           <Breadcrumb>
             <BreadcrumbList>

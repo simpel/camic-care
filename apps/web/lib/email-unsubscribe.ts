@@ -83,7 +83,7 @@ function verifyUnsubscribeToken(userId: string, token: string): boolean {
 const FONT_STACK = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
 /** Standalone confirmation page shown after an unsubscribe click, shared by
- * both unsubscribe routes so their look (and the Therapy wordmark/palette)
+ * both unsubscribe routes so their look (and the Atarasia wordmark/palette)
  * stays identical. Pure string — each route wraps it in its own
  * NextResponse with the right status. */
 function unsubscribeConfirmationPage(opts: {
@@ -97,11 +97,11 @@ function unsubscribeConfirmationPage(opts: {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${opts.title} &mdash; Therapy</title>
+<title>${opts.title} &mdash; Atarasia</title>
 </head>
 <body style="margin:0;padding:32px 16px;background-color:#6FB8D9;font-family:${FONT_STACK};">
 <div style="max-width:480px;margin:0 auto;background-color:#FDF8EC;border:2px solid #B7DCEA;padding:32px;">
-<p style="margin:0 0 8px;font-size:20px;font-weight:700;color:#16323D;">Therapy</p>
+<p style="margin:0 0 8px;font-size:20px;font-weight:700;color:#16323D;">Atarasia</p>
 <h1 style="margin:24px 0 12px;font-size:20px;color:#16323D;">${opts.title}</h1>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#16323D;">${opts.message}</p>
 <a href="${opts.linkHref}" style="display:inline-block;font-size:14px;color:#E8622C;">${opts.linkLabel}</a>

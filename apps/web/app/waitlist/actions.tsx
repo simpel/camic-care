@@ -38,7 +38,7 @@ async function sendConfirmationEmail(email: string): Promise<void> {
   await resend.emails.send({
     from: getEmailSender(),
     to: email,
-    subject: "You're on the Therapy waiting list",
+    subject: "You're on the Atarasia waiting list",
     html,
   });
 }

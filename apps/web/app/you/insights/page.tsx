@@ -52,7 +52,7 @@ export default async function InsightsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>

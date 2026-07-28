@@ -20,12 +20,12 @@ export const metadata: Metadata = {
 	...publicPageMetadata({
 		title: "Learn",
 		description:
-			"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+			"How Atarasia's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 		path: "/learn",
 	}),
 	title: {
-		template: "%s | Therapy",
-		default: "Learn | Therapy",
+		template: "%s | Atarasia",
+		default: "Learn | Atarasia",
 	},
 };
 
@@ -40,7 +40,7 @@ export default async function LearnLayout({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>

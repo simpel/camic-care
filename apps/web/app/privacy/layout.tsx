@@ -17,7 +17,7 @@ import { HeaderNav } from "../header-nav";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Privacy",
 	description:
-		"What Therapy collects, why, who it's shared with, and how to get it deleted.",
+		"What Atarasia collects, why, who it's shared with, and how to get it deleted.",
 	path: "/privacy",
 });
 
@@ -32,7 +32,7 @@ export default async function PrivacyLayout({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>

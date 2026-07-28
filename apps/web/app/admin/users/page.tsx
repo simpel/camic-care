@@ -51,7 +51,7 @@ export default async function AdminUsersPage() {
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
             <Link href="/admin">
-              <WordMark>Therapy</WordMark>
+              <WordMark>Atarasia</WordMark>
             </Link>
           </PageHeader.Brand>
           <Breadcrumb>

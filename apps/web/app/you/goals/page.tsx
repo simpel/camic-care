@@ -79,7 +79,7 @@ export default async function GoalsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -181,7 +181,7 @@ function LockedGoals() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>

@@ -103,7 +103,7 @@ export function EmailLayout({
                 margin: 0,
               }}
             >
-              Therapy
+              Atarasia
             </Text>
           </Section>
 

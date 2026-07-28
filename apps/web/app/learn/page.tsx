@@ -6,7 +6,7 @@ import { publicPageMetadata } from "@/lib/metadata";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Learn",
 	description:
-		"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+		"How Atarasia's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 	path: "/learn",
 });
 
@@ -15,7 +15,7 @@ export default function LearnIndexPage() {
 		<div className="flex flex-col gap-10">
 			<div className="flex flex-col gap-4">
 				<h1 className="text-4xl font-semibold text-balance sm:text-5xl">
-					Learn how Therapy&rsquo;s insights work
+					Learn how Atarasia&rsquo;s insights work
 				</h1>
 				<p className="max-w-xl text-lg text-muted-foreground text-balance">
 					Every insight in your dashboard is built from something you already

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
 	return {
-		name: "Therapy",
-		short_name: "Therapy",
+		name: "Atarasia",
+		short_name: "Atarasia",
 		description:
 			"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond, guided through real conversation with Claude.",
 		start_url: "/",

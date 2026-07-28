@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 // output that every page would otherwise inherit from the root layout. Every
 // override below re-points at the same site-wide wordmark image explicitly
 // so a page-specific title/description doesn't cost it the share image.
-const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Therapy" };
+const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Atarasia" };
 const TWITTER_IMAGE_URL = "/twitter-image";
 
 /**

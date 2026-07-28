@@ -148,7 +148,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 							<SheetHeader>
 								<SheetTitle>
 									<SheetClose render={<Link href="/you" />}>
-										<WordMark>Therapy</WordMark>
+										<WordMark>Atarasia</WordMark>
 									</SheetClose>
 								</SheetTitle>
 							</SheetHeader>
@@ -231,7 +231,7 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 							<SheetHeader>
 								<SheetTitle>
 									<SheetClose render={<Link href="/" />}>
-										<WordMark>Therapy</WordMark>
+										<WordMark>Atarasia</WordMark>
 									</SheetClose>
 								</SheetTitle>
 							</SheetHeader>

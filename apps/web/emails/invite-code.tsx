@@ -25,13 +25,13 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmail
       previewText="You're in — here's your invite code"
       settingsUrl={privacyUrl}
       settingsLabel="Privacy"
-      disclaimer="You're receiving this because you joined the Therapy waiting list."
+      disclaimer="You're receiving this because you joined the Atarasia waiting list."
     >
       <Heading style={{ fontSize: 20, color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
         You&rsquo;re in
       </Heading>
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-        A spot opened up. Use the code below to unlock Therapy.
+        A spot opened up. Use the code below to unlock Atarasia.
       </Text>
       <Text
         style={{
@@ -60,7 +60,7 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmail
           textDecoration: "none",
         }}
       >
-        Enter Therapy
+        Enter Atarasia
       </Button>
     </EmailLayout>
   );

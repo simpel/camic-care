@@ -32,7 +32,7 @@ const mrBedfort = Mr_Bedfort({
 });
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-const SITE_NAME = "Therapy";
+const SITE_NAME = "Atarasia";
 const SITE_DESCRIPTION =
 	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
 

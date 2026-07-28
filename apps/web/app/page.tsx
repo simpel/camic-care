@@ -19,9 +19,9 @@ import { TechniqueGridCard } from "./technique-grid-card";
 import styles from "./techniques-grid.module.css";
 
 // The homepage's title matches the root layout's default exactly, so it's
-// set as `absolute` here to skip the "%s | Therapy" template rather than
+// set as `absolute` here to skip the "%s | Atarasia" template rather than
 // doubling up the site name.
-const HOME_TITLE = "Therapy — Guided therapeutic techniques, in conversation with Claude";
+const HOME_TITLE = "Atarasia — Guided therapeutic techniques, in conversation with Claude";
 const HOME_DESCRIPTION =
 	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
 
@@ -78,7 +78,7 @@ export default async function Home() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>Atarasia</WordMark></Link>
 					</PageHeader.Brand>
 					<PageHeader.BreadcrumbActions>
 						<HeaderNav loggedIn={!!session} />
@@ -87,7 +87,7 @@ export default async function Home() {
 
 				<PageHeader.Body>
 					<PageHeader.Main>
-						<PageHeader.Title>Therapy techniques, guided through real conversation</PageHeader.Title>
+						<PageHeader.Title>Atarasia techniques, guided through real conversation</PageHeader.Title>
 						<PageHeader.Description>
 							Evidence-based methods from CBT, ACT, DBT and beyond &mdash;
 							each one adapts to what you&apos;re actually working through.
@@ -101,7 +101,7 @@ export default async function Home() {
 						id="get-started"
 						className="flex scroll-mt-8 flex-col gap-8"
 					>
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Therapy</SectionHeader>
+					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Atarasia</SectionHeader>
 					<p className="max-w-lg text-base text-muted-foreground text-balance">
 						Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
 						full analysis, in Claude and on the web.
