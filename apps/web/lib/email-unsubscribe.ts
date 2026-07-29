@@ -99,12 +99,12 @@ function unsubscribeConfirmationPage(opts: {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${opts.title} &mdash; Therapy</title>
 </head>
-<body style="margin:0;padding:32px 16px;background-color:#6FB8D9;font-family:${FONT_STACK};">
-<div style="max-width:480px;margin:0 auto;background-color:#FDF8EC;border:2px solid #B7DCEA;padding:32px;">
-<p style="margin:0 0 8px;font-size:20px;font-weight:700;color:#16323D;">Therapy</p>
-<h1 style="margin:24px 0 12px;font-size:20px;color:#16323D;">${opts.title}</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#16323D;">${opts.message}</p>
-<a href="${opts.linkHref}" style="display:inline-block;font-size:14px;color:#E8622C;">${opts.linkLabel}</a>
+<body style="margin:0;padding:32px 16px;background-color:#F59E0B;font-family:${FONT_STACK};">
+<div style="max-width:480px;margin:0 auto;background-color:#FDF8EC;border:2px solid #E9DAB6;padding:32px;">
+<p style="margin:0 0 8px;font-size:20px;font-weight:700;color:#2B2016;">Therapy</p>
+<h1 style="margin:24px 0 12px;font-size:20px;color:#2B2016;">${opts.title}</h1>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#2B2016;">${opts.message}</p>
+<a href="${opts.linkHref}" style="display:inline-block;font-size:14px;color:#F59E0B;">${opts.linkLabel}</a>
 </div>
 </body>
 </html>`;

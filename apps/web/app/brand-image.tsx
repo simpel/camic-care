@@ -6,7 +6,7 @@ import { join } from "node:path";
 // they intentionally always render on the light "normal" background rather
 // than trying to track the visitor's color scheme.
 export const BRAND_BACKGROUND = "#fdf8ec";
-export const BRAND_FOREGROUND = "#16323d";
+export const BRAND_FOREGROUND = "#2b2016";
 
 let wordmarkFontData: Buffer | undefined;
 

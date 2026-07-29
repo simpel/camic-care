@@ -16,13 +16,13 @@ export const EMAIL_FONT_STACK =
   '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
 export const EMAIL_COLORS = {
-  background: "#6FB8D9",
+  background: "#F59E0B",
   surface: "#FDF8EC",
-  foreground: "#16323D",
-  mutedForeground: "#3B5A66",
-  border: "#B7DCEA",
-  accent: "#E8622C",
-  accentForeground: "#FFFFFF",
+  foreground: "#2B2016",
+  mutedForeground: "#6B5B4B",
+  border: "#E9DAB6",
+  accent: "#F59E0B",
+  accentForeground: "#201400",
 } as const;
 
 export type EmailLayoutProps = {
