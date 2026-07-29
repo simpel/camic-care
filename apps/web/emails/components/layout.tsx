@@ -9,7 +9,7 @@ import * as React from "react";
  * Colors are lifted straight from .design-system.md's light-mode tokens
  * (email has no dark-mode media query support worth relying on, so this
  * always renders the light palette). Font stack is a system/web-safe
- * sans-serif — the site's Poppins/Fraunces webfonts can't be loaded inside
+ * sans-serif — the site's Poppins/Bitter webfonts can't be loaded inside
  * an email client, so this deliberately does not try.
  */
 export const EMAIL_FONT_STACK =

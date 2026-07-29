@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
-import { Fraunces, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
+import { Bitter, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { getEntitlements } from "@repo/billing";
@@ -20,7 +20,7 @@ const robotoMono = Roboto_Mono({
 	weight: ["400", "500"],
 	variable: "--font-mono",
 });
-const fraunces = Fraunces({
+const bitter = Bitter({
 	subsets: ["latin"],
 	weight: ["400", "500"],
 	variable: "--font-heading",
@@ -119,7 +119,7 @@ export default async function RootLayout({
 			className={cn(
 				poppins.variable,
 				robotoMono.variable,
-				fraunces.variable,
+				bitter.variable,
 				mrBedfort.variable
 			)}
 		>
