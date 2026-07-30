@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -15,18 +16,19 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
+import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
-import { McpUrlCopy } from "../../mcp-url-copy";
-import { CadencePicker } from "./cadence-picker";
-import type { ReportCadence } from "./cadence";
-import { CheckinEmailPicker } from "./checkin-email-picker";
-import { DEFAULT_CHECKIN_EMAIL_SETTING, type CheckinEmailSetting } from "./checkin-email";
-import { SessionInviteToggle } from "./session-invite-toggle";
+import { McpUrlCopy } from "../../../src/components/mcp-url-copy";
+import { CadencePicker } from "../../../src/features/you/settings/cadence-picker";
+import type { ReportCadence } from "../../../src/features/you/settings/cadence";
+import { CheckinEmailPicker } from "../../../src/features/you/settings/checkin-email-picker";
+import { DEFAULT_CHECKIN_EMAIL_SETTING, type CheckinEmailSetting } from "../../../src/features/you/settings/checkin-email";
+import { SessionInviteToggle } from "../../../src/features/you/settings/session-invite-toggle";
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -71,7 +73,7 @@ export default async function SettingsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -113,9 +115,9 @@ export default async function SettingsPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
 				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Progress reports</h2>
+					<Heading>Progress reports</Heading>
 					{!entitlements.paid && (
 						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
 							<p className="text-balance">
@@ -141,7 +143,7 @@ export default async function SettingsPage() {
 				</section>
 
 				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Check-in emails</h2>
+					<Heading>Check-in emails</Heading>
 					{!entitlements.paid && (
 						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
 							<p className="text-balance">
@@ -166,7 +168,7 @@ export default async function SettingsPage() {
 				</section>
 
 				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Session invites</h2>
+					<Heading>Session invites</Heading>
 					<p className="text-sm text-muted-foreground text-balance">
 						Occasionally, a real pattern in your check-ins &mdash; not a schedule &mdash; may
 						earn an email inviting you to start a session. Off by default.
@@ -194,7 +196,7 @@ export default async function SettingsPage() {
 				</section>
 
 				<section className="flex flex-col gap-4">
-					<h2 className="text-2xl font-semibold">Connect to Claude</h2>
+					<Heading>Connect to Claude</Heading>
 					<p className="text-sm text-muted-foreground text-balance">
 						Copy this link into Claude (Settings &rarr; Connectors) to talk
 						through techniques with Claude &mdash; free, forever.

@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 
 const prisma = {
   subscription: { findUnique: vi.fn(), upsert: vi.fn() },
-  billingAccount: { findUnique: vi.fn() },
+  billingAccount: { findUnique: vi.fn(), upsert: vi.fn() },
 };
 const subscriptionsRetrieve = vi.fn();
 const checkoutSessionsRetrieve = vi.fn();
@@ -22,7 +22,7 @@ const { syncSubscriptionRecord, syncSubscriptionById, reconcileCheckoutSession }
 const JAN = Math.floor(Date.parse("2026-01-01T00:00:00Z") / 1000);
 const JUN = Math.floor(Date.parse("2026-06-01T00:00:00Z") / 1000);
 
-/** A Stripe subscription with a flat base item and a metered item. */
+/** A Stripe subscription for the single flat Payment Link price. */
 function stripeSubscription(overrides: Record<string, unknown> = {}): Stripe.Subscription {
   return {
     id: "sub_B",
@@ -33,11 +33,6 @@ function stripeSubscription(overrides: Record<string, unknown> = {}): Stripe.Sub
     metadata: { profileId: "prof_1" },
     items: {
       data: [
-        {
-          price: { id: "price_metered", recurring: { usage_type: "metered" } },
-          current_period_start: JUN,
-          current_period_end: JUN + 2_592_000,
-        },
         {
           price: { id: "price_base", recurring: { usage_type: "licensed" } },
           current_period_start: JUN,
@@ -54,10 +49,11 @@ beforeEach(() => {
   prisma.subscription.findUnique.mockResolvedValue(null);
   prisma.subscription.upsert.mockResolvedValue({});
   prisma.billingAccount.findUnique.mockResolvedValue(null);
+  prisma.billingAccount.upsert.mockResolvedValue({});
 });
 
 describe("syncSubscriptionRecord", () => {
-  it("writes the non-metered item's price and period", async () => {
+  it("writes the plan item's price and period", async () => {
     await expect(syncSubscriptionRecord(stripeSubscription())).resolves.toBe("synced");
 
     expect(prisma.subscription.upsert).toHaveBeenCalledWith(
@@ -66,7 +62,6 @@ describe("syncSubscriptionRecord", () => {
         update: expect.objectContaining({
           id: "sub_B",
           status: "active",
-          // The metered item must never be mistaken for the plan item.
           priceId: "price_base",
           stripeCreatedAt: new Date(JUN * 1000),
         }),
@@ -155,13 +150,70 @@ describe("syncSubscriptionById", () => {
 describe("reconcileCheckoutSession", () => {
   it("syncs the subscription expanded off a completed session", async () => {
     checkoutSessionsRetrieve.mockResolvedValue({
+      id: "cs_1",
       status: "complete",
       client_reference_id: "prof_1",
+      customer: "cus_1",
       subscription: stripeSubscription(),
     });
 
-    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toBe("synced");
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "synced",
+    });
     expect(prisma.subscription.upsert).toHaveBeenCalled();
+  });
+
+  it("unpacks the return path encoded in client_reference_id", async () => {
+    checkoutSessionsRetrieve.mockResolvedValue({
+      id: "cs_1",
+      status: "complete",
+      client_reference_id: "prof_1::/pricing",
+      customer: "cus_1",
+      subscription: stripeSubscription(),
+    });
+
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "synced",
+      returnPath: "/pricing",
+    });
+  });
+
+  it("falls back to /you/billing for an unrecognized return path", async () => {
+    checkoutSessionsRetrieve.mockResolvedValue({
+      id: "cs_1",
+      status: "complete",
+      client_reference_id: "prof_1::/evil.com",
+      customer: "cus_1",
+      subscription: stripeSubscription(),
+    });
+
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "synced",
+      returnPath: "/you/billing",
+    });
+  });
+
+  /**
+   * A Payment Link checkout is the backend's first contact with this
+   * customer — there's no prior backend-created Checkout Session to have
+   * already created the BillingAccount row.
+   */
+  it("ensures the BillingAccount exists before syncing", async () => {
+    checkoutSessionsRetrieve.mockResolvedValue({
+      id: "cs_1",
+      status: "complete",
+      client_reference_id: "prof_1",
+      customer: "cus_1",
+      subscription: stripeSubscription(),
+    });
+
+    await reconcileCheckoutSession("cs_1", "prof_1");
+
+    expect(prisma.billingAccount.upsert).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      create: { profileId: "prof_1", stripeCustomerId: "cus_1" },
+      update: { stripeCustomerId: "cus_1" },
+    });
   });
 
   it("refuses a session belonging to a different profile", async () => {
@@ -171,7 +223,9 @@ describe("reconcileCheckoutSession", () => {
       subscription: stripeSubscription(),
     });
 
-    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toBe("mismatch");
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "mismatch",
+    });
     expect(prisma.subscription.upsert).not.toHaveBeenCalled();
   });
 
@@ -182,7 +236,9 @@ describe("reconcileCheckoutSession", () => {
       subscription: stripeSubscription(),
     });
 
-    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toBe("not_ready");
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "not_ready",
+    });
   });
 
   it("reports not_ready when the subscription isn't expanded yet", async () => {
@@ -192,6 +248,8 @@ describe("reconcileCheckoutSession", () => {
       subscription: null,
     });
 
-    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toBe("not_ready");
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "not_ready",
+    });
   });
 });

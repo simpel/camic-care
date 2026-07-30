@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { verifyProfileClaimToken } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Heading } from "@repo/ui/components/heading";
 import { privatePageMetadata } from "@/lib/metadata";
-import { ClaimForm } from "./claim-form";
+import { ClaimForm } from "../../src/features/claim/claim-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Save your account" });
 
@@ -21,7 +22,7 @@ export default async function ClaimPage({
         {valid && token ? (
           <>
             <div className="flex flex-col gap-2">
-              <h1 className="text-2xl font-semibold">Save your account</h1>
+              <Heading as="h1">Save your account</Heading>
               <p className="text-muted-foreground text-sm">
                 Add an email or Google login and everything from your guest session stays with
                 you — on any device.
@@ -32,7 +33,7 @@ export default async function ClaimPage({
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <h1 className="text-2xl font-semibold">This link has expired</h1>
+              <Heading as="h1">This link has expired</Heading>
               <p className="text-muted-foreground text-sm">
                 Claim links are valid for a short time. Ask in your assistant to save your
                 account again to get a fresh link.

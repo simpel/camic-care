@@ -1,7 +1,5 @@
 import { prisma } from "@repo/db";
 
-export const STATS_WINDOW_DAYS = 90;
-
 export type ToolCallCount = { toolName: string; count: number };
 
 export type McpSession = { start: Date; end: Date; count: number };
@@ -49,10 +47,9 @@ export function deriveSessions(timestamps: Date[], idleMs: number): McpSession[]
   return sessions;
 }
 
-export async function getMcpToolStats(): Promise<McpToolStats> {
-  const since = new Date(Date.now() - STATS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+export async function getMcpToolStats(range: { from: Date; to: Date }): Promise<McpToolStats> {
   const events = await prisma.mcpToolEvent.findMany({
-    where: { createdAt: { gte: since } },
+    where: { createdAt: { gte: range.from, lt: range.to } },
     select: { profileId: true, toolName: true, success: true, createdAt: true },
   });
 

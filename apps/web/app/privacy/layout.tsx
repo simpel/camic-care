@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -12,12 +13,12 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../header-nav";
+import { HeaderNav } from "../../src/components/header-nav";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Privacy",
 	description:
-		"What Atarasia collects, why, who it's shared with, and how to get it deleted.",
+		"What Sinne collects, why, who it's shared with, and how to get it deleted.",
 	path: "/privacy",
 });
 
@@ -32,7 +33,7 @@ export default async function PrivacyLayout({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Atarasia</WordMark></Link>
+						<Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -61,7 +62,7 @@ export default async function PrivacyLayout({
 				</PageHeader.Breadcrumb>
 			</PageHeader>
 
-			<main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-16">
+			<main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-16">
 				{children}
 			</main>
 		</div>

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -15,18 +16,19 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
+import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { relativeTime } from "@/lib/relative-time";
-import { EffectivenessCard } from "./effectiveness-card";
-import { LockedInsightCard } from "./locked-insight-card";
-import { PatternsCard } from "./patterns-card";
-import { ThemesCard } from "./themes-card";
-import { UsageChart } from "../usage-chart";
+import { EffectivenessCard } from "../../../src/features/you/insights/effectiveness-card";
+import { LockedInsightCard } from "../../../src/features/you/insights/locked-insight-card";
+import { PatternsCard } from "../../../src/features/you/insights/patterns-card";
+import { ThemesCard } from "../../../src/features/you/insights/themes-card";
+import { UsageChart } from "../../../src/features/you/usage-chart";
 
 const RECENT_COUNT = 5;
 const CHART_DAYS = 30;
@@ -52,7 +54,7 @@ export default async function InsightsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -97,7 +99,7 @@ export default async function InsightsPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-16">
 				{entitlements.paid ? (
 					<PaidInsights userId={user.id} />
 				) : (
@@ -164,12 +166,12 @@ async function ActivitySection({ userId }: { userId: string }) {
 	return (
 		<div className="flex flex-col gap-16">
 			<section className="flex flex-col gap-6">
-				<h2 className="text-2xl font-semibold">Technique usage</h2>
+				<Heading>Technique usage</Heading>
 				<UsageChart data={chartData} />
 			</section>
 
 			<section className="flex flex-col gap-6">
-				<h2 className="text-2xl font-semibold">Recent techniques</h2>
+				<Heading>Recent techniques</Heading>
 				<div className="flex flex-col gap-5">
 					{recent.map((usage) => (
 						<Link
@@ -203,7 +205,7 @@ function LockedInsights() {
 		<>
 			<section className="flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 				<div className="flex flex-col gap-1">
-					<h2 className="text-2xl font-semibold">Unlock deep insights</h2>
+					<Heading>Unlock deep insights</Heading>
 					<p className="max-w-2xl text-muted-foreground text-balance">
 						{PAID_PLAN_NAME} unlocks recurring themes with an emotional-trajectory
 						chart, which techniques line up with a better mood afterward, and weekday/time-of-day

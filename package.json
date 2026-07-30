@@ -1,9 +1,9 @@
 {
-  "name": "atarasia",
+  "name": "sinne",
   "private": true,
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev dev:stripe",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
@@ -12,7 +12,11 @@
     "db:deploy": "turbo run db:deploy",
     "db:studio": "turbo run db:studio",
     "db:seed": "turbo run db:seed",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "env:pull": "node scripts/pull-env.mjs development",
+    "env:pull:development": "node scripts/pull-env.mjs development",
+    "env:pull:preview": "node scripts/pull-env.mjs preview",
+    "env:pull:production": "node scripts/pull-env.mjs production"
   },
   "devDependencies": {
     "prettier": "^3.7.4",

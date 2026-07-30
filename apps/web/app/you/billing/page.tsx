@@ -1,11 +1,11 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { CheckCircle2 } from "lucide-react";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getEntitlements, isFreePaidTierUser, reconcileCheckoutSession } from "@repo/billing";
+import { getEntitlements, isFreePaidTierUser } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -21,23 +21,25 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/ui/shadcn/components/ui/card";
+import { AlertTriangle } from "lucide-react";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
+import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
+import { checkoutUrl } from "@/lib/checkout-url";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { formatCents, formatUsageUsd } from "@repo/billing/plans";
+import { formatUsageUsd } from "@repo/billing/plans";
 import {
 	INCLUDED_USAGE_LABEL,
-	OVERAGE_PRICE_LABEL,
 	PAID_FEATURES,
 	PAID_PLAN_NAME,
 	PAID_PLAN_PRICE_USD,
 } from "@/lib/pricing";
-import { CheckoutButton } from "../../checkout-button";
-import { FeatureList } from "../../feature-list";
-import { ManageSubscriptionButton } from "./manage-subscription-button";
-import { OverageToggle } from "./overage-toggle";
+import { CheckoutButton } from "../../../src/components/checkout-button";
+import { CheckoutUpgradeToast } from "../../../src/components/checkout-upgrade-toast";
+import { FeatureList } from "../../../src/components/feature-list";
+import { ManageSubscriptionButton } from "../../../src/features/you/billing/manage-subscription-button";
 
 export const metadata: Metadata = {
 	title: "Billing",
@@ -81,34 +83,14 @@ function formatDate(date: Date): string {
 	});
 }
 
-export default async function BillingPage({
-	searchParams,
-}: {
-	searchParams: Promise<{ checkout?: string; session_id?: string }>;
-}) {
+export default async function BillingPage() {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
 	if (!session) {
 		redirect(signInUrl(h.get(PATHNAME_HEADER)));
 	}
 	const user = session.user;
-	const { checkout, session_id: checkoutSessionId } = await searchParams;
-
 	const profileId = await resolveProfileId(user.id);
-
-	// Returning from Checkout: sync straight from the Checkout Session rather
-	// than waiting on the webhook. Usually the webhook has already landed and
-	// this is a no-op that just confirms it — but it's the only recovery path
-	// if that webhook was dropped, which otherwise leaves someone staring at a
-	// Free plan they've just paid for. Best-effort: a failure here must not
-	// break the page, since the webhook remains the primary mechanism.
-	if (checkout === "success" && checkoutSessionId) {
-		try {
-			await reconcileCheckoutSession(checkoutSessionId, profileId);
-		} catch (err) {
-			console.error("[billing] failed to reconcile checkout session", err);
-		}
-	}
 
 	const [entitlements, subscription, hasFreePaidTier] = await Promise.all([
 		getEntitlements(user.id),
@@ -143,10 +125,11 @@ export default async function BillingPage({
 
 	return (
 		<div className="flex flex-col">
+			<CheckoutUpgradeToast />
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Atarasia</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -185,45 +168,54 @@ export default async function BillingPage({
 						<PageHeader.Title>Billing</PageHeader.Title>
 						<PageHeader.Description>
 							{entitlements.paid
-								? `Your subscription (${PAID_PLAN_NAME}), usage this period, and overage settings.`
+								? `Your subscription (${PAID_PLAN_NAME}) and usage this period.`
 								: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:py-16">
-				{checkout === "success" && (
-					<div className="flex items-start gap-3 border-2 border-success bg-success/10 p-4 text-sm text-foreground">
-						<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-						<p className="text-balance">
-							{entitlements.paid
-								? "Thanks for subscribing \u2014 your subscription is active and everything below is up to date."
-								: "Thanks for subscribing. Your subscription can take a few seconds to activate while we hear back from Stripe \u2014 if the status or usage below still looks like the Free plan, refresh in a moment."}
-						</p>
-					</div>
-				)}
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
 
 				{!entitlements.paid ? (
 					<section className="flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 						<div className="flex flex-col gap-1">
-							<h2 className="text-2xl font-semibold">
+							<Heading>
 								Upgrade — {PAID_PLAN_NAME}
-							</h2>
+							</Heading>
 							<p className="text-muted-foreground text-balance">
-								${PAID_PLAN_PRICE_USD}/month &middot; includes{" "}
-								{INCLUDED_USAGE_LABEL} &middot; optional overage{" "}
-								{OVERAGE_PRICE_LABEL}, off by default
+								${PAID_PLAN_PRICE_USD}/month &middot; includes {INCLUDED_USAGE_LABEL}
 							</p>
 						</div>
 						<FeatureList features={PAID_FEATURES} />
-						<CheckoutButton />
+						{user.isAnonymous ? (
+							<p className="text-sm text-muted-foreground text-balance">
+								You&rsquo;re using a guest session right now &mdash; create a full
+								account first, then subscribe.
+							</p>
+						) : (
+							<CheckoutButton href={checkoutUrl(profileId, user.email, "/you/billing")} />
+						)}
 					</section>
 				) : (
 					<>
+						{entitlements.status === "past_due" && (
+							<div className="flex items-start gap-3 border-2 border-destructive bg-destructive/10 p-4 text-sm text-foreground">
+								<AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
+								<div className="flex flex-col gap-2">
+									<p className="text-balance">
+										Your last payment failed. Update your payment method to keep{" "}
+										{PAID_PLAN_NAME} — access continues for now, but will pause if
+										this isn&rsquo;t resolved soon.
+									</p>
+									<ManageSubscriptionButton className="self-start" />
+								</div>
+							</div>
+						)}
+
 						{hasFreePaidTier && (
 							<section className="flex flex-col gap-4">
-								<h2 className="text-2xl font-semibold">Access</h2>
+								<Heading>Access</Heading>
 								<Card>
 									<CardHeader>
 										<CardDescription>Status</CardDescription>
@@ -245,7 +237,7 @@ export default async function BillingPage({
 
 						{subscription && (
 							<section className="flex flex-col gap-4">
-								<h2 className="text-2xl font-semibold">Subscription</h2>
+								<Heading>Subscription</Heading>
 								<Card>
 									<CardHeader>
 										<CardDescription>Status</CardDescription>
@@ -266,7 +258,7 @@ export default async function BillingPage({
 						)}
 
 						<section className="flex flex-col gap-4">
-							<h2 className="text-2xl font-semibold">Usage this period</h2>
+							<Heading>Usage this period</Heading>
 							<Card>
 								<CardHeader>
 									<CardDescription>Included AI usage</CardDescription>
@@ -287,14 +279,6 @@ export default async function BillingPage({
 										{formatUsageUsd(entitlements.includedUsageMicroUsd)} of AI usage,
 										charged at what the models themselves cost. A short chat exchange
 										is a fraction of a cent; a monthly report is a little more.
-										{entitlements.usageCapMicroUsd !== null && (
-											<>
-												{" "}
-												Extra usage is on, so this period can run to{" "}
-												{formatUsageUsd(entitlements.usageCapMicroUsd)} of usage — a bill
-												of at most {formatCents(entitlements.maxPeriodChargeCents)}.
-											</>
-										)}
 									</p>
 									{usageByFeature.length > 0 && (
 										<ul className="flex flex-col gap-2 text-sm">
@@ -325,35 +309,6 @@ export default async function BillingPage({
 								</CardContent>
 							</Card>
 						</section>
-
-						{/* Overage is a Stripe-billed concept, so it only applies to a
-						    real subscription. A comped account has no BillingAccount for
-						    the toggle to write to — it's simply capped at the included
-						    allowance. */}
-						{subscription && (
-							<section className="flex flex-col gap-4">
-								<h2 className="text-2xl font-semibold">Overage</h2>
-								<Card>
-									<CardHeader>
-										<CardDescription className="text-balance">
-											Off by default: when your included {INCLUDED_USAGE_LABEL} runs
-											out, AI features pause until the period resets and you pay
-											nothing more. Turn it on and you choose a limit for extra spend
-											— usage past the allowance bills at {OVERAGE_PRICE_LABEL}, and
-											stops at the limit you set. Turning it off later stops further
-											extra usage, but anything already used this period is still
-											billed.
-										</CardDescription>
-									</CardHeader>
-									<CardContent>
-										<OverageToggle
-											initialOptIn={entitlements.overageOptIn}
-											initialCapCents={entitlements.overageCapCents}
-										/>
-									</CardContent>
-								</Card>
-							</section>
-						)}
 					</>
 				)}
 			</div>

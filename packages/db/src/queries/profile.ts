@@ -25,6 +25,17 @@ export async function resolveProfileId(userId: string): Promise<string> {
   return user.profileId;
 }
 
+/** Emails of every `User` with `role === "admin"` — the CMS admin set (see
+ * `apps/web/lib/require-admin.ts`), reused as the recipient list for internal
+ * admin-notification emails (e.g. new waitlist signups). */
+export async function getAdminEmails(): Promise<string[]> {
+  const admins = await prisma.user.findMany({
+    where: { role: "admin" },
+    select: { email: true },
+  });
+  return admins.map((admin) => admin.email);
+}
+
 export type OnboardingState = {
   /** True once the two-step on-site onboarding has been completed. */
   onboarded: boolean;

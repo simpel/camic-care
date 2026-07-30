@@ -37,6 +37,14 @@ export type UsageCostSummary = {
   byModel: ModelUsageTotals[];
 };
 
+/** One profile's usage totals over a window. */
+export type ProfileUsageTotals = {
+  profileId: string;
+  calls: number;
+  totalTokens: number;
+  costMicroUsd: number;
+};
+
 /**
  * Aggregate every profile's LLM usage in a window, grouped by model — the
  * numbers behind "what did this month's AI actually cost us", which raw token
@@ -101,4 +109,35 @@ export async function getUsageCostSummary(range: {
     estimatedCalls: byModel.reduce((sum, row) => sum + row.estimatedCalls, 0),
     byModel,
   };
+}
+
+/**
+ * Aggregate every profile's LLM usage in a window, grouped by profile —
+ * the per-user sibling of `getUsageCostSummary`'s per-model view. The plan is
+ * flat-rate now (see @repo/billing's plans.ts), so a heavy profile's cost can
+ * exceed what they pay; this is what `/admin/users/[userId]` and the
+ * "Cost this month" column on `/admin/users` compare against
+ * `PAID_PLAN_PRICE_USD`.
+ *
+ * Sorted most-expensive-first.
+ */
+export async function getUsageCostByProfile(range: {
+  from: Date;
+  to: Date;
+}): Promise<ProfileUsageTotals[]> {
+  const grouped = await prisma.llmUsage.groupBy({
+    by: ["profileId"],
+    where: { createdAt: { gte: range.from, lt: range.to } },
+    _count: { _all: true },
+    _sum: { totalTokens: true, costMicroUsd: true },
+  });
+
+  return grouped
+    .map((row) => ({
+      profileId: row.profileId,
+      calls: row._count._all,
+      totalTokens: row._sum.totalTokens ?? 0,
+      costMicroUsd: row._sum.costMicroUsd ?? 0,
+    }))
+    .sort((a, b) => b.costMicroUsd - a.costMicroUsd);
 }

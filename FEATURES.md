@@ -359,62 +359,49 @@ with if they click through, so accepting still costs zero extra tokens.
   Preview/Development, live on Production) — see
   `packages/billing/CLAUDE.md` for the ownership split. This app never
   provisions its own Stripe keys or webhook endpoints.
-- **Products/prices** (account "Therapy", `acct_1TvZX7B1XS1qfRE3` — one set
-  of objects per Stripe mode, sandbox and live are separate):
-  - Product **With Insights**
-  - Base **$9/month**
-  - Metered price on the `therapy_usage_micro_usd` billing meter (sums payload
-    key `value`, one unit = one micro-USD of model cost) with graduated tiers:
-    the first **$5.40 of AI usage $0**, then **$1.67 per $1**.
-  - All four objects come from `pnpm --filter @repo/billing setup:stripe`
-    (idempotent, run once per mode); resulting price IDs go into
-    `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for the matching Vercel
-    environment.
-- **What the $9 buys: $5.40 of AI usage, at what the models cost.** 60% of the
-  fee comes back as model usage, and the rest is what runs the product. Usage
-  burns that budget at the rate of whichever model served the request — so a
-  cheap background call costs a fraction of an expensive chat turn, and the
-  same $9 stretches much further on the cheap features than a flat token
-  allowance ever let it.
-  - This replaced a flat 2,000,000-token allowance. A token isn't a unit of
-    value: the same 2M was worth 8 cents of real work on the cheapest model and
-    $7.44 on an expensive one — identical price to you, a 90x difference in
-    what was delivered. Charging for the usage itself makes the deal the same
-    deal whichever model is behind a feature.
-  - The trade-off, stated plainly: how many chat messages your budget buys
-    depends on the model in use, so upgrading the chat model to a better one
-    means each message costs a little more of the same $5.40.
+- **What we sell**: a single flat-rate **Stripe Payment Link** — With
+  Insights, **$1.99/month**, 30-day free trial. Created by hand in the
+  Stripe Dashboard, one per mode (sandbox and live), set as
+  `STRIPE_PAYMENT_LINK_URL` per Vercel environment. There is no backend-created
+  Checkout Session and no usage-based pricing — the whole checkout flow is a
+  Stripe-hosted page.
+- **Attribution**: `/pricing` and `/you/billing` link out to the Payment Link
+  with `client_reference_id` (the profile id) and `prefilled_email` appended as
+  query params, which Stripe carries onto the resulting Checkout Session. The
+  webhook's `checkout.session.completed` handler reads
+  `client_reference_id` to create the local `BillingAccount` row (a Payment
+  Link checkout is the backend's first contact with that customer) before
+  syncing the subscription.
+- **Included AI usage is an internal, unbilled soft cap — not a spend limit.**
+  60% of the plan price ($1.19) is tracked as an allowance, measured at what
+  the models cost us; usage burns it at the rate of whichever model served the
+  call. It exists so a single heavy user's cost doesn't run away unnoticed, not
+  to protect the subscriber's wallet — the plan price is always the plan
+  price, and there is no billed overage to opt into.
 - **Metering**: every model call (chat, insights, reports) records its exact
   token counts — including cached-input and reasoning splits — plus the cost
-  those tokens came to on that model, and pushes an idempotent meter event to
-  Stripe. All usage is reported; the $0 first tier implements the allowance, so
-  invoices are self-explanatory and the allowance resets automatically each
-  period.
-- **Extra usage is opt-in _and_ capped by you.** With it off — the default —
-  AI features simply pause when the included usage is spent (insights serve
-  cached results, chat and report generation decline politely), the metered
-  line item stays $0, and you cannot be charged more than the plan price.
-  Turning it on is one decision with two parts: yes to billing beyond the
-  allowance, *and* the most you're willing to add in a period ($5, $10 or
-  $20). Usage then bills at $1.67 per $1 — the same 60/40 split as the
-  included budget, so it's never sold below cost — and stops dead at your
-  limit, so the worst case is a number you picked rather than a surprise.
-- **You get told before either limit lands.** At 80% of your included usage —
-  and at 80% of your own cap, if extra usage is on — a short email says where
-  you are, when it resets, and what happens next. Once per threshold per
+  those tokens came to on that model, into the local `LlmUsage` table. Nothing
+  is reported to Stripe; this is the only record of what a call cost, read by
+  the admin cost/margin views below.
+- **You get told before the soft cap lands.** At 80% of the included
+  allowance, a short email says where you are and when it resets. Once per
   period, and it's transactional: no unsubscribe, because it's about the plan
   you're paying for.
 - **Enforcement** is entirely local (`getEntitlements`: subscription status +
   a cost sum over the current period) — no Stripe API call ever sits on a
   request path.
-- **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
-  must upgrade to a real account first); `/you/billing` shows status,
-  renewal, a usage bar (spent/included, in dollars) with a per-feature
-  breakdown, the
-  overage toggle, and the Stripe customer portal for cancel/payment changes.
+- **Checkout & management**: `/pricing` → the Payment Link (anonymous accounts
+  must upgrade to a real account first); `/you/billing` shows status, renewal,
+  a usage bar (spent/included, in dollars) with a per-feature breakdown, and
+  the Stripe customer portal for cancel/payment changes.
 - **Webhooks** keep the local `Subscription` row in sync (idempotent via a
   processed-event table; re-fetches the subscription rather than trusting
   event order).
+- **Admin cost/margin visibility**: `/admin/billing` shows this month's total
+  AI cost (all accounts, by model) plus a margin summary — paid-subscriber
+  count × $1.99 vs. total cost, flagged if negative. `/admin/users/[userId]`
+  shows one user's monthly cost trend against the $1.99 they pay, flagged when
+  a paid user is a net loss.
 
 ### 6. Support articles (`/learn`)
 
@@ -456,11 +443,11 @@ disclaimer.
 
 | Thing | Where |
 |---|---|
-| Plan constants (allowance, meter name) | `packages/billing/src/plans.ts` |
+| Plan constants (allowance, price) | `packages/billing/src/plans.ts` |
 | Model choice per feature | `packages/ai/src/models.ts` |
 | Insight cache TTL / thresholds | `packages/ai/src/insights/` |
 | Report cron schedule | `vercel.json` (daily 06:00 UTC) |
-| Stripe object setup | `pnpm --filter @repo/billing setup:stripe` |
+| Stripe Payment Link setup | Stripe Dashboard (by hand, one per mode) |
 | Required env vars | root `.env.example` |
 | Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |
 
@@ -468,8 +455,7 @@ disclaimer.
 environment through the Stripe native integration's own settings (Vercel
 project → Settings → Integrations → Stripe) — it owns `STRIPE_SECRET_KEY`/
 `STRIPE_WEBHOOK_SECRET`/webhook registration per environment, don't hand-set
-those. Then run `pnpm --filter @repo/billing setup:stripe` once in live
-mode to create the live product/meter/prices, and set the resulting
-`STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` on the Production environment.
+those. Then create the live-mode Payment Link in the Stripe Dashboard and set
+it as `STRIPE_PAYMENT_LINK_URL` on the Production environment.
 `CRON_SECRET`/`REPORT_UNSUBSCRIBE_SECRET` are unrelated to Stripe and are
 already required in every environment.

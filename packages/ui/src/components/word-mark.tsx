@@ -5,7 +5,7 @@ function WordMark({ className, ...props }: React.ComponentProps<"span">) {
 	return (
 		<span
 			data-slot="word-mark"
-			className={cn("font-wordmark text-2xl", className)}
+			className={cn("font-wordmark uppercase tracking-[0.75em] text-xl", className)}
 			{...props}
 		/>
 	);

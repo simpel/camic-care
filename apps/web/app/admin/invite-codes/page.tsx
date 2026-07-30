@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { listInviteCodes, listWaitlistEntries } from "@repo/db/queries";
@@ -11,9 +12,9 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
-import { InviteCodesTable } from "./invite-codes-table";
-import { WaitlistTable } from "./waitlist-table";
+import { HeaderNav } from "../../../src/components/header-nav";
+import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
+import { WaitlistTable } from "../../../src/features/admin/invite-codes/waitlist-table";
 
 export const metadata: Metadata = {
   title: "Admin: Invite codes",
@@ -31,7 +32,7 @@ export default async function AdminInviteCodesPage() {
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
             <Link href="/admin">
-              <WordMark>Atarasia</WordMark>
+              <WordMark>{APP_NAME}</WordMark>
             </Link>
           </PageHeader.Brand>
           <Breadcrumb>
@@ -75,7 +76,7 @@ export default async function AdminInviteCodesPage() {
         </PageHeader.Body>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
         <InviteCodesTable initialCodes={inviteCodes} />
         <WaitlistTable initialEntries={waitlistEntries} />
       </div>

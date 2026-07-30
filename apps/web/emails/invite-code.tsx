@@ -1,5 +1,6 @@
 import { Button, Heading, Text } from "@react-email/components";
 import * as React from "react";
+import { APP_NAME } from "@/lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type InviteCodeEmailProps = {
@@ -25,13 +26,13 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmail
       previewText="You're in — here's your invite code"
       settingsUrl={privacyUrl}
       settingsLabel="Privacy"
-      disclaimer="You're receiving this because you joined the Atarasia waiting list."
+      disclaimer={`You're receiving this because you joined the ${APP_NAME} waiting list.`}
     >
       <Heading style={{ fontSize: 20, color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
         You&rsquo;re in
       </Heading>
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-        A spot opened up. Use the code below to unlock Atarasia.
+        A spot opened up. Use the code below to unlock {APP_NAME}.
       </Text>
       <Text
         style={{
@@ -60,7 +61,7 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmail
           textDecoration: "none",
         }}
       >
-        Enter Atarasia
+        Enter {APP_NAME}
       </Button>
     </EmailLayout>
   );

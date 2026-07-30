@@ -7,9 +7,9 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 
 /**
  * Legacy destination for check-in-email score buttons sent before
- * /check-in/{id} existed (see app/check-in/[id]/page.tsx, which replaced
+ * /you/check-in/{id} existed (see app/you/check-in/[id]/page.tsx, which replaced
  * this prompt-keyed route). app/api/checkin-prompts/click/route.ts now
- * redirects straight to /check-in/{checkinId} for new clicks; this shim
+ * redirects straight to /you/check-in/{checkinId} for new clicks; this shim
  * only still matters for already-sent emails carrying the old
  * /you/checkin/{promptId} link shape, and forwards them to the same place.
  */
@@ -33,5 +33,5 @@ export default async function LegacyCheckinPromptRedirect({
 		notFound();
 	}
 
-	redirect(prompt.checkinId ? `/check-in/${prompt.checkinId}` : "/you");
+	redirect(prompt.checkinId ? `/you/check-in/${prompt.checkinId}` : "/you");
 }

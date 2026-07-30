@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getOnboardingState } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
-import { OnboardingForm } from "./onboarding-form";
+import { OnboardingForm } from "../../src/features/onboarding/onboarding-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Welcome" });
 

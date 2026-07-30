@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
@@ -16,12 +17,12 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../header-nav";
+import { HeaderNav } from "../../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
-import { ChatClient } from "../../chat-client";
-import { ChatPaywall } from "../../chat-paywall";
+import { ChatClient } from "../../../../src/features/you/chat-client";
+import { ChatPaywall } from "../../../../src/features/you/chat-paywall";
 
 // A generic, static title — this page renders the user's own private
 // conversation, which must never end up in a <title> or shared metadata.
@@ -31,7 +32,7 @@ function Crumb({ title }: { title: string }) {
 	return (
 		<PageHeader.Breadcrumb>
 			<PageHeader.Brand>
-				<Link href="/you"><WordMark>Atarasia</WordMark></Link>
+				<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 			</PageHeader.Brand>
 			<Breadcrumb>
 				<BreadcrumbList>
@@ -126,7 +127,7 @@ export default async function SessionDetailPage({
 					</PageHeader.Body>
 				</PageHeader>
 
-				<div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4">
+				<div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4">
 					<ChatClient threadId={thread.id} initialMessages={initialMessages} />
 				</div>
 			</div>
@@ -153,7 +154,7 @@ export default async function SessionDetailPage({
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				<section className="flex flex-col gap-4">
 					<p className="text-lg leading-relaxed text-muted-foreground text-balance">
 						{summary.summary}

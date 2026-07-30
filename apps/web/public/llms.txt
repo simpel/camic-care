@@ -1,8 +1,8 @@
-# Therapy
+# Sinne
 
 > A guide through evidence-based therapeutic techniques — CBT, ACT, DBT and beyond — guided through real conversation with Claude. Free to use inside Claude via an MCP connector; a paid tier adds a full web app with AI-derived insights, chat, and progress reports.
 
-Therapy is not a crisis service and does not replace a licensed therapist. It is a structured way to practice evidence-based techniques in conversation, with optional analysis of your own patterns over time.
+Sinne is not a crisis service and does not replace a licensed therapist. It is a structured way to practice evidence-based techniques in conversation, with optional analysis of your own patterns over time.
 
 ## Product
 
@@ -24,4 +24,4 @@ Plain-language explanations of how each dashboard insight is computed, what it r
 
 ## Policies
 
-- [Privacy](/privacy): what Therapy collects, why, who it's shared with, and how to get it deleted.
+- [Privacy](/privacy): what Sinne collects, why, who it's shared with, and how to get it deleted.

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { APP_NAME } from "@/lib/app-name";
 
 // Setting a page-level `openGraph`/`twitter` object fully replaces the
 // parent's (Next.js doesn't deep-merge those fields down the tree), which
@@ -6,7 +7,7 @@ import type { Metadata } from "next";
 // output that every page would otherwise inherit from the root layout. Every
 // override below re-points at the same site-wide wordmark image explicitly
 // so a page-specific title/description doesn't cost it the share image.
-const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Atarasia" };
+const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: APP_NAME };
 const TWITTER_IMAGE_URL = "/twitter-image";
 
 /**

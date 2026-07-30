@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { Heading } from "@repo/ui/components/heading";
 import { ARTICLES } from "@/lib/learn";
 import { publicPageMetadata } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Learn",
 	description:
-		"How Atarasia's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+		"How Sinne's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 	path: "/learn",
 });
 
@@ -14,9 +15,9 @@ export default function LearnIndexPage() {
 	return (
 		<div className="flex flex-col gap-10">
 			<div className="flex flex-col gap-4">
-				<h1 className="text-4xl font-semibold text-balance sm:text-5xl">
-					Learn how Atarasia&rsquo;s insights work
-				</h1>
+				<Heading as="h1" size="h1">
+					Learn how Sinne&rsquo;s insights work
+				</Heading>
 				<p className="max-w-xl text-lg text-muted-foreground text-balance">
 					Every insight in your dashboard is built from something you already
 					shared &mdash; a session summary, a mood check-in. Here&rsquo;s what

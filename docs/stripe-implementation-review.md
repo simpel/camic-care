@@ -1,9 +1,12 @@
 # Stripe implementation review
 
-> **Status: all findings below have been addressed.** This document is kept as
-> the rationale for those changes — each fix has a regression test naming the
-> finding it guards against, so read this before "simplifying" the sweep loop,
-> the webhook idempotency flow, or the comped-account period.
+> **Status: historical.** This review covers the old backend-created
+> Checkout Session + Stripe usage-metering flow, which was replaced by a flat
+> $1.99/month Stripe Payment Link (see `packages/billing/CLAUDE.md`) — the
+> metering sections (the sweep loop, `meter-errors`, the overage cap) and the
+> Checkout Session findings no longer apply to the current code. The webhook
+> idempotency flow and the comped-account period logic they fixed are still in
+> place and still worth reading before touching either.
 >
 > One correction to the original review, marked inline below: **C2 was
 > narrower than first reported.** The `defer` path was already correct; only

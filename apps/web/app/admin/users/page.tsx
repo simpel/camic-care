@@ -1,7 +1,11 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
+import { getUsageCostByProfile } from "@repo/db/queries";
+import { formatUsageUsd } from "@repo/billing/plans";
+import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,15 +17,21 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
-import { HeaderNav } from "../../header-nav";
-import { UsersTable } from "./users-table";
+import { HeaderNav } from "../../../src/components/header-nav";
+import { UsersTable } from "../../../src/features/admin/users/users-table";
 
 export const metadata: Metadata = {
   title: "Admin: Users",
 };
 
+/** Start of the current calendar month, UTC — same window `LlmCostPanel` uses. */
+function monthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
 export default async function AdminUsersPage() {
-  const [session, users] = await Promise.all([
+  const now = new Date();
+  const [session, users, costByProfile] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
     prisma.user.findMany({
       // techniqueUsages and freePaidTier live on the user's Profile now, so
@@ -30,20 +40,33 @@ export default async function AdminUsersPage() {
       include: {
         profile: {
           select: {
+            id: true,
             _count: { select: { techniqueUsages: true } },
             freePaidTier: { select: { id: true } },
+            subscription: { select: { id: true } },
           },
         },
       },
       orderBy: { createdAt: "desc" },
     }),
+    getUsageCostByProfile({ from: monthStart(now), to: now }),
   ]);
 
-  const usersWithFreePaidTier = users.map((user) => ({
-    ...user,
-    _count: { techniqueUsages: user.profile._count.techniqueUsages },
-    freePaidTier: !!user.profile.freePaidTier,
-  }));
+  const costByProfileId = new Map(costByProfile.map((row) => [row.profileId, row.costMicroUsd]));
+  const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
+
+  const usersWithFreePaidTier = users.map((user) => {
+    const isPaid = !!user.profile.freePaidTier || !!user.profile.subscription;
+    const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
+    return {
+      ...user,
+      _count: { techniqueUsages: user.profile._count.techniqueUsages },
+      freePaidTier: !!user.profile.freePaidTier,
+      isPaid,
+      costLabel: formatUsageUsd(costMicroUsd),
+      losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
+    };
+  });
 
   return (
     <div className="flex flex-col">
@@ -51,7 +74,7 @@ export default async function AdminUsersPage() {
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
             <Link href="/admin">
-              <WordMark>Atarasia</WordMark>
+              <WordMark>{APP_NAME}</WordMark>
             </Link>
           </PageHeader.Brand>
           <Breadcrumb>
@@ -89,13 +112,13 @@ export default async function AdminUsersPage() {
             <PageHeader.Eyebrow>Admin</PageHeader.Eyebrow>
             <PageHeader.Title>Users</PageHeader.Title>
             <PageHeader.Description>
-              Right-click on a row to manage free paid tier access.
+              Right-click on a row to manage free paid tier access or view AI usage.
             </PageHeader.Description>
           </PageHeader.Main>
         </PageHeader.Body>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-16">
         <UsersTable
           initialUsers={usersWithFreePaidTier}
           currentUserId={session!.user.id}

@@ -36,7 +36,7 @@ pnpm run check-types
 
 See `.env.example` at the root, `apps/web/.env.example`, and
 `packages/db/.env.example`. The paid tier additionally needs `STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASE`, `STRIPE_PRICE_METERED`,
+`STRIPE_WEBHOOK_SECRET`, `STRIPE_PAYMENT_LINK_URL`,
 `AI_GATEWAY_API_KEY`, `CRON_SECRET`, and `REPORT_UNSUBSCRIBE_SECRET`.
 
 ## Stripe setup
@@ -50,9 +50,7 @@ Two separate concerns, owned by two separate things — see
   integration (Vercel project → Settings → Integrations → Stripe), scoped
   per Vercel environment (sandbox → Preview/Development, live →
   Production). Configure the mode split there — don't hand-set these vars.
-- **Our product catalog** (the billing meter, product, base price, metered
-  graduated price): one-time per Stripe mode, run from a machine with
-  network access to `api.stripe.com` — `pnpm --filter @repo/billing
-  setup:stripe` (idempotent; prints `STRIPE_PRICE_BASE`/
-  `STRIPE_PRICE_METERED` to set per environment, matching that
-  environment's mode).
+- **What we sell**: a single flat-rate Payment Link ($1.99/month, 30-day
+  trial), created by hand in the Stripe Dashboard for each mode (sandbox and
+  live each need their own). Set the resulting URL as `STRIPE_PAYMENT_LINK_URL`
+  per Vercel environment, matching that environment's mode.

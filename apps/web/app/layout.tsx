@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
-import { Fraunces, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
+import { Fraunces, Instrument_Serif, Mr_Bedfort, Poppins, Roboto_Mono, Zalando_Sans_Expanded } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
-import { DevUserSwitcher } from "./dev-user-switcher";
-import { StartSessionButton } from "./start-session-button";
+import { APP_NAME } from "@/lib/app-name";
+import { DevUserSwitcher } from "../src/components/dev-user-switcher";
+import { StartSessionButton } from "../src/components/start-session-button";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -20,30 +21,29 @@ const robotoMono = Roboto_Mono({
 	weight: ["400", "500"],
 	variable: "--font-mono",
 });
-const fraunces = Fraunces({
-	subsets: ["latin"],
-	weight: ["400", "500"],
-	variable: "--font-heading",
-});
-const mrBedfort = Mr_Bedfort({
+const instrumentSerif = Instrument_Serif({
 	subsets: ["latin"],
 	weight: ["400"],
+	variable: "--font-heading",
+});
+const zalandoSans = Zalando_Sans_Expanded({
+	subsets: ["latin"],
+	weight: ["200"],
 	variable: "--font-wordmark",
 });
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-const SITE_NAME = "Atarasia";
 const SITE_DESCRIPTION =
 	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
 
 export const metadata: Metadata = {
 	metadataBase: new URL(appUrl),
 	title: {
-		default: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
-		template: `%s | ${SITE_NAME}`,
+		default: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		template: `%s | ${APP_NAME}`,
 	},
 	description: SITE_DESCRIPTION,
-	applicationName: SITE_NAME,
+	applicationName: APP_NAME,
 	keywords: [
 		"therapy techniques",
 		"CBT",
@@ -64,14 +64,14 @@ export const metadata: Metadata = {
 	openGraph: {
 		type: "website",
 		url: "/",
-		siteName: SITE_NAME,
-		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		siteName: APP_NAME,
+		title: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
 		description: SITE_DESCRIPTION,
 		locale: "en_US",
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		title: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
 		description: SITE_DESCRIPTION,
 	},
 	robots: {
@@ -87,14 +87,14 @@ const jsonLd = {
 		{
 			"@type": "Organization",
 			"@id": `${appUrl}/#organization`,
-			name: SITE_NAME,
+			name: APP_NAME,
 			url: appUrl,
 			logo: `${appUrl}/icon-512.png`,
 		},
 		{
 			"@type": "WebSite",
 			"@id": `${appUrl}/#website`,
-			name: SITE_NAME,
+			name: APP_NAME,
 			url: appUrl,
 			description: SITE_DESCRIPTION,
 			publisher: { "@id": `${appUrl}/#organization` },
@@ -119,8 +119,8 @@ export default async function RootLayout({
 			className={cn(
 				poppins.variable,
 				robotoMono.variable,
-				fraunces.variable,
-				mrBedfort.variable
+				instrumentSerif.variable,
+				zalandoSans.variable
 			)}
 		>
 			<body className="font-sans">

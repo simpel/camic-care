@@ -1,16 +1,23 @@
 import * as React from "react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Heading } from "@repo/ui/components/heading";
+import { GradientBlob } from "@repo/ui/components/gradient-blob";
 
-function PageHeader({ className, ...props }: React.ComponentProps<"header">) {
+function PageHeader({ className, children, ...props }: React.ComponentProps<"header">) {
 	return (
 		<header
 			data-slot="page-header"
 			className={cn(
-				"flex flex-col border-accent-foreground/20 bg-accent text-accent-foreground",
+				"relative flex flex-col overflow-hidden border-accent-foreground/20 border-b bg-accent text-accent-foreground",
 				className
 			)}
 			{...props}
-		/>
+		>
+			<GradientBlob />
+			<div data-slot="page-header-content-wrapper" className="relative flex flex-col">
+				{children}
+			</div>
+		</header>
 	);
 }
 
@@ -40,7 +47,7 @@ function PageHeaderBreadcrumb({
 		<div
 			data-slot="page-header-breadcrumb"
 			className={cn(
-				"mx-auto flex w-full max-w-5xl items-stretch justify-between",
+				"mx-auto flex w-full max-w-7xl items-stretch justify-between",
 				className
 			)}
 			{...props}
@@ -116,7 +123,7 @@ function PageHeaderBody({ className, ...props }: React.ComponentProps<"div">) {
 			<div
 				data-slot="page-header-content"
 				className={cn(
-					"mx-auto grid w-full max-w-5xl grid-cols-1 gap-y-4 has-[[data-slot=page-header-aside]]:sm:grid-cols-2"
+					"mx-auto grid w-full max-w-7xl grid-cols-1 gap-y-4 has-[[data-slot=page-header-aside]]:sm:grid-cols-2"
 				)}
 			>
 				{props.children}
@@ -181,14 +188,18 @@ function PageHeaderEyebrow({ className, ...props }: React.ComponentProps<"p">) {
 	);
 }
 
-function PageHeaderTitle({ className, ...props }: React.ComponentProps<"h1">) {
+function PageHeaderTitle({
+	as = "h1",
+	size = "h2",
+	className,
+	...props
+}: React.ComponentProps<typeof Heading>) {
 	return (
-		<h1
+		<Heading
+			as={as}
+			size={size}
 			data-slot="page-header-title"
-			className={cn(
-				"text-5xl font-semibold text-balance sm:text-6xl lg:text-7xl",
-				className
-			)}
+			className={className}
 			{...props}
 		/>
 	);

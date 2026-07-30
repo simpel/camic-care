@@ -1,5 +1,7 @@
+import { APP_NAME } from "@/lib/app-name";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { prisma } from "@repo/db";
 import {
   Breadcrumb,
@@ -9,10 +11,20 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
+import { StatTile } from "@repo/ui/components/stat-tile";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
-import { getMcpToolStats, STATS_WINDOW_DAYS } from "@/lib/mcp-analytics";
+import { HeaderNav } from "../../../src/components/header-nav";
+import { StatsPeriodSelector } from "../../../src/components/stats-period-selector";
+import { getMcpToolStats } from "@/lib/mcp-analytics";
+import {
+  computeTrend,
+  getStatsPeriodRange,
+  parseStatsPeriod,
+  STATS_PERIOD_COOKIE,
+  STATS_PERIOD_LABELS,
+} from "@/lib/stats-period";
 
 export const metadata: Metadata = {
   title: "Admin: Statistics",
@@ -31,42 +43,91 @@ function formatPercent(fraction: number): string {
 }
 
 export default async function AdminStatisticsPage() {
+  const cookieStore = await cookies();
+  const period = parseStatsPeriod(cookieStore.get(STATS_PERIOD_COOKIE)?.value);
+  const { from, to, prevFrom, prevTo } = getStatsPeriodRange(period);
+
   const [
     userCount,
+    prevUserCount,
     techniqueCount,
+    prevTechniqueCount,
     schoolCount,
+    prevSchoolCount,
     categoryCount,
+    prevCategoryCount,
     usageCount,
+    prevUsageCount,
     mostUsed,
     mcpToolStats,
+    prevMcpToolStats,
   ] = await Promise.all([
     prisma.user.count(),
+    prisma.user.count({ where: { createdAt: { lt: from } } }),
     prisma.technique.count(),
+    prisma.technique.count({ where: { createdAt: { lt: from } } }),
     prisma.school.count(),
+    prisma.school.count({ where: { createdAt: { lt: from } } }),
     prisma.category.count(),
+    prisma.category.count({ where: { createdAt: { lt: from } } }),
     prisma.techniqueUsage.count(),
+    prisma.techniqueUsage.count({ where: { createdAt: { lt: from } } }),
     prisma.technique.findMany({
       orderBy: { usageCount: "desc" },
       take: 5,
       include: { category: true },
     }),
-    getMcpToolStats(),
+    getMcpToolStats({ from, to }),
+    getMcpToolStats({ from: prevFrom, to: prevTo }),
   ]);
 
   const stats = [
-    { label: "Users", value: userCount },
-    { label: "Techniques", value: techniqueCount },
-    { label: "Schools", value: schoolCount },
-    { label: "Categories", value: categoryCount },
-    { label: "Sessions logged", value: usageCount },
+    { label: "Users", value: userCount, trend: computeTrend(userCount, prevUserCount) },
+    {
+      label: "Techniques",
+      value: techniqueCount,
+      trend: computeTrend(techniqueCount, prevTechniqueCount),
+    },
+    { label: "Schools", value: schoolCount, trend: computeTrend(schoolCount, prevSchoolCount) },
+    {
+      label: "Categories",
+      value: categoryCount,
+      trend: computeTrend(categoryCount, prevCategoryCount),
+    },
+    {
+      label: "Sessions logged",
+      value: usageCount,
+      trend: computeTrend(usageCount, prevUsageCount),
+    },
   ];
 
   const toolActivityStats = [
-    { label: "Tool calls", value: mcpToolStats.totalCalls },
-    { label: "Active users", value: mcpToolStats.activeUsers },
-    { label: "Sessions", value: mcpToolStats.sessionCount },
-    { label: "Avg session length", value: formatDuration(mcpToolStats.avgSessionDurationMs) },
-    { label: "Error rate", value: formatPercent(mcpToolStats.errorRate) },
+    {
+      label: "Tool calls",
+      value: mcpToolStats.totalCalls,
+      trend: computeTrend(mcpToolStats.totalCalls, prevMcpToolStats.totalCalls),
+    },
+    {
+      label: "Active users",
+      value: mcpToolStats.activeUsers,
+      trend: computeTrend(mcpToolStats.activeUsers, prevMcpToolStats.activeUsers),
+    },
+    {
+      label: "Sessions",
+      value: mcpToolStats.sessionCount,
+      trend: computeTrend(mcpToolStats.sessionCount, prevMcpToolStats.sessionCount),
+    },
+    {
+      label: "Avg session length",
+      value: formatDuration(mcpToolStats.avgSessionDurationMs),
+      trend: computeTrend(mcpToolStats.avgSessionDurationMs, prevMcpToolStats.avgSessionDurationMs),
+    },
+    {
+      label: "Error rate",
+      value: formatPercent(mcpToolStats.errorRate),
+      // Lower is better for error rate — invert the up/down read so a drop shows as a "good" down-trend.
+      trend: computeTrend(prevMcpToolStats.errorRate, mcpToolStats.errorRate),
+    },
   ];
 
   return (
@@ -75,7 +136,7 @@ export default async function AdminStatisticsPage() {
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
             <Link href="/admin">
-              <WordMark>Atarasia</WordMark>
+              <WordMark>{APP_NAME}</WordMark>
             </Link>
           </PageHeader.Brand>
           <Breadcrumb>
@@ -116,21 +177,25 @@ export default async function AdminStatisticsPage() {
         </PageHeader.Body>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">
+            Trends compare against the prior {STATS_PERIOD_LABELS[period]} period.
+          </p>
+          <StatsPeriodSelector value={period} />
+        </div>
+
         <section className="flex flex-col gap-6">
-          <h2 className="text-2xl font-semibold">Overview</h2>
+          <Heading>Overview</Heading>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
             {stats.map((stat) => (
-              <div key={stat.label} className="flex flex-col gap-1">
-                <span className="text-3xl font-semibold tabular-nums">{stat.value}</span>
-                <span className="text-sm text-muted-foreground">{stat.label}</span>
-              </div>
+              <StatTile key={stat.label} label={stat.label} value={stat.value} trend={stat.trend} />
             ))}
           </div>
         </section>
 
         <section className="flex flex-col gap-6">
-          <h2 className="text-2xl font-semibold">Most used techniques</h2>
+          <Heading>Most used techniques</Heading>
           <div className="flex flex-col gap-5">
             {mostUsed.map((technique) => (
               <Link
@@ -156,19 +221,16 @@ export default async function AdminStatisticsPage() {
 
         <section className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
-            <h2 className="text-2xl font-semibold">Tool activity</h2>
+            <Heading>Tool activity</Heading>
             <p className="text-sm text-muted-foreground">
-              Last {STATS_WINDOW_DAYS} days. Sessions are derived from tool-call
+              Last {STATS_PERIOD_LABELS[period]}. Sessions are derived from tool-call
               gaps ({process.env.MCP_SESSION_IDLE_MINUTES ?? "30"} min idle
               timeout) — a proxy for engaged time, not an exact measurement.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
             {toolActivityStats.map((stat) => (
-              <div key={stat.label} className="flex flex-col gap-1">
-                <span className="text-3xl font-semibold tabular-nums">{stat.value}</span>
-                <span className="text-sm text-muted-foreground">{stat.label}</span>
-              </div>
+              <StatTile key={stat.label} label={stat.label} value={stat.value} trend={stat.trend} />
             ))}
           </div>
 

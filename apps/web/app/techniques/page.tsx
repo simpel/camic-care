@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import Link from "next/link";
@@ -10,18 +11,19 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../header-nav";
-import { FeaturedTechniqueCard } from "./featured-technique-card";
-import { TechniqueMiniCard } from "./technique-mini-card";
+import { HeaderNav } from "../../src/components/header-nav";
+import { FeaturedTechniqueCard } from "../../src/features/techniques/featured-technique-card";
+import { TechniqueMiniCard } from "../../src/features/techniques/technique-mini-card";
 
 export const metadata: Metadata = publicPageMetadata({
   title: "Techniques",
   description:
-    "Browse every therapeutic technique in Atarasia's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
+    "Browse every therapeutic technique in Sinne's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
   path: "/techniques",
 });
 
@@ -45,7 +47,7 @@ export default async function TechniquesPage() {
       <PageHeader>
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
-            <Link href="/"><WordMark>Atarasia</WordMark></Link>
+            <Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
           </PageHeader.Brand>
           <Breadcrumb>
             <BreadcrumbList>
@@ -82,10 +84,10 @@ export default async function TechniquesPage() {
         </PageHeader.Body>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
         {featured.length > 0 && (
           <section className="flex flex-col gap-6">
-            <h2 className="text-2xl font-semibold">Most used</h2>
+            <Heading>Most used</Heading>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {featured.map((technique) => (
                 <FeaturedTechniqueCard
@@ -99,7 +101,7 @@ export default async function TechniquesPage() {
 
         {rest.length > 0 && (
           <section className="flex flex-col gap-6">
-            <h2 className="text-2xl font-semibold">All techniques</h2>
+            <Heading>All techniques</Heading>
             <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
               {rest.map((technique) => (
                 <TechniqueMiniCard key={technique.id} technique={technique} />

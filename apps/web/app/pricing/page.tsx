@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -13,26 +14,28 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { getEntitlements } from "@repo/billing";
+import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
+import { checkoutUrl } from "@/lib/checkout-url";
 import { publicPageMetadata } from "@/lib/metadata";
 import {
 	FREE_FEATURES,
 	INCLUDED_USAGE_LABEL,
-	OVERAGE_PRICE_LABEL,
 	PAID_FEATURES,
 	PAID_PLAN_NAME,
 	PAID_PLAN_PRICE_USD,
 } from "@/lib/pricing";
-import { CheckoutButton } from "../checkout-button";
-import { FeatureList } from "../feature-list";
-import { HeaderNav } from "../header-nav";
-import { McpUrlCopy } from "../mcp-url-copy";
-import { PrivacyNote } from "./privacy-note";
+import { CheckoutButton } from "../../src/components/checkout-button";
+import { CheckoutUpgradeToast } from "../../src/components/checkout-upgrade-toast";
+import { FeatureList } from "../../src/components/feature-list";
+import { HeaderNav } from "../../src/components/header-nav";
+import { McpUrlCopy } from "../../src/components/mcp-url-copy";
+import { PrivacyNote } from "../../src/features/pricing/privacy-note";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Pricing",
 	description:
-		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $9/month.",
+		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $1.99/month.",
 	path: "/pricing",
 });
 
@@ -41,7 +44,7 @@ export default async function PricingPage() {
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	// CTA logic:
-	//  - signed out            -> link to /sign-in
+	//  - signed out            -> sign in (/sign-in)
 	//  - signed in, anonymous  -> prompt to create a full account (also /sign-in)
 	//  - signed in, free       -> "Upgrade" button that starts Stripe Checkout
 	//  - signed in, subscribed -> link to /you/billing to manage it
@@ -49,7 +52,7 @@ export default async function PricingPage() {
 	if (!session) {
 		cta = (
 			<Button render={<Link href="/sign-in" />} nativeButton={false}>
-				Sign up
+				Sign in
 			</Button>
 		);
 	} else if (session.user.isAnonymous) {
@@ -65,22 +68,26 @@ export default async function PricingPage() {
 			</div>
 		);
 	} else {
-		const entitlements = await getEntitlements(session.user.id);
+		const [entitlements, profileId] = await Promise.all([
+			getEntitlements(session.user.id),
+			resolveProfileId(session.user.id),
+		]);
 		cta = entitlements.paid ? (
 			<Button variant="outline" render={<Link href="/you/billing" />} nativeButton={false}>
 				Manage subscription
 			</Button>
 		) : (
-			<CheckoutButton />
+			<CheckoutButton href={checkoutUrl(profileId, session.user.email, "/pricing")} />
 		);
 	}
 
 	return (
 		<div className="flex flex-col">
+			<CheckoutUpgradeToast />
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Atarasia</WordMark></Link>
+						<Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -117,7 +124,7 @@ export default async function PricingPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 py-12 sm:py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-4 py-12 sm:py-16">
 				<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
 					<div className="relative flex flex-col gap-6 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
 						<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
@@ -152,8 +159,6 @@ export default async function PricingPage() {
 							</p>
 							<p className="text-sm text-muted-foreground text-balance">
 								In Claude and on the web. Includes {INCLUDED_USAGE_LABEL}.
-								Optional overage after that: {OVERAGE_PRICE_LABEL}, off by
-								default.
 							</p>
 						</div>
 						<FeatureList features={PAID_FEATURES} />

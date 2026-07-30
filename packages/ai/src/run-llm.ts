@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { assertLlmAllowed, reportUsageToStripe } from "@repo/billing";
+import { assertLlmAllowed } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 import { usageCost } from "./model-pricing";
 
@@ -38,9 +38,8 @@ export type RunOpts = {
 };
 
 /**
- * Creates the LlmUsage row for a completed call and kicks off Stripe meter
- * reporting for it. Never throws: a failure to record usage or to report it
- * to Stripe must not fail the user-facing LLM call, so every failure is
+ * Creates the LlmUsage row for a completed call. Never throws: a failure to
+ * record usage must not fail the user-facing LLM call, so every failure is
  * caught and logged instead.
  *
  * The row carries both halves of the accounting: exact token counts (what the
@@ -48,7 +47,10 @@ export type RunOpts = {
  * the modeled cost those tokens came to on *this* model, computed here and
  * frozen on the row. Tokens alone aren't comparable between models — see
  * model-pricing.ts — and re-deriving cost at read time would mean a later
- * price edit silently rewriting what past usage cost.
+ * price edit silently rewriting what past usage cost. This cost is read by
+ * the admin cost/margin views (`/admin/billing`, `/admin/users/[userId]`) —
+ * there's no Stripe usage meter anymore, so this row is the only record of
+ * what a call cost.
  */
 async function recordUsage(args: {
   userId: string;
@@ -86,7 +88,7 @@ async function recordUsage(args: {
 
     const profileId = await resolveProfileId(args.userId);
 
-    const row = await prisma.llmUsage.create({
+    await prisma.llmUsage.create({
       data: {
         profileId,
         feature: args.feature,
@@ -100,28 +102,6 @@ async function recordUsage(args: {
         costEstimated: cost.estimated,
       },
     });
-
-    // Both paths must end up awaiting the Stripe call.
-    //
-    // The `defer` path hands the task to the runtime (Next.js `after()`),
-    // which keeps the instance alive until it settles. The inline path has no
-    // such help: leaving the promise unawaited meant the meter event was
-    // merely *started* before the caller returned, and on serverless the
-    // instance can be frozen before it completes — silently dropping usage.
-    // The reports cron is the caller that hits this path.
-    const report = async (): Promise<void> => {
-      try {
-        await reportUsageToStripe(row.id);
-      } catch (err) {
-        console.error(`Failed to report usage row ${row.id} to Stripe`, err);
-      }
-    };
-
-    if (args.defer) {
-      args.defer(report);
-    } else {
-      await report();
-    }
   } catch (err) {
     console.error("Failed to record LLM usage", err);
   }

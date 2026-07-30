@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
-import { SignInForm } from "./sign-in-form";
+import { SignInForm } from "../../src/features/sign-in/sign-in-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Sign in" });
 

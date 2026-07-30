@@ -15,9 +15,10 @@ function isAdminRole(role: string | null | undefined): boolean {
 /**
  * Whether a session belongs to an admin (`User.role === "admin"`) — the
  * single predicate every `/admin` surface and admin-only action should call,
- * so "what counts as admin" can't drift between call sites. Unrelated to
- * `@repo/billing`'s `isAdminEmail`/`ADMIN_EMAILS`, which gates paid AI
- * features, not the content-management CMS this predicate protects.
+ * so "what counts as admin" can't drift between call sites. `@repo/billing`'s
+ * `getEntitlements().isAdmin` reads the same `role` field but stays a
+ * separate informational flag — being an admin grants no paid AI features by
+ * itself, unrelated to the content-management CMS this predicate protects.
  */
 export function isAdminSession(session: SessionWithRole): boolean {
   return isAdminRole(session?.user.role);

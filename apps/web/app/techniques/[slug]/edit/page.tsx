@@ -6,7 +6,8 @@ import { auth } from "@/lib/auth";
 import { isAdminSession } from "@/lib/require-admin";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { TechniqueEditForm } from "./technique-edit-form";
+import { Heading } from "@repo/ui/components/heading";
+import { TechniqueEditForm } from "../../../../src/features/techniques/slug/edit/technique-edit-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Edit technique" });
 
@@ -36,7 +37,7 @@ export default async function TechniqueEditPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Edit {technique.name}</h1>
+      <Heading as="h1" size="h3">Edit {technique.name}</Heading>
       <TechniqueEditForm technique={technique} />
     </div>
   );
