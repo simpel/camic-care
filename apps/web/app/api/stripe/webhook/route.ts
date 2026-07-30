@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
-import { getStripe, syncSubscriptionById } from "@repo/billing";
+import { ensureBillingAccountFromCheckoutSession, getStripe, syncSubscriptionById } from "@repo/billing";
 
 // Event types that carry (directly or indirectly) a subscription we need to
 // resync locally. We always re-fetch the subscription from Stripe rather
@@ -138,6 +138,18 @@ export async function POST(request: Request) {
     }
 
     try {
+      // A Payment Link checkout is the backend's first contact with this
+      // customer — ensure the BillingAccount row exists before syncing the
+      // subscription, or `resolveProfileId`'s customer-id fallback has
+      // nothing to find and the sync below comes back "unattributable". The
+      // completed event's payload *is* the Checkout Session, so no extra
+      // Stripe fetch is needed.
+      if (event.type === "checkout.session.completed") {
+        await ensureBillingAccountFromCheckoutSession(
+          event.data.object as Stripe.Checkout.Session,
+        );
+      }
+
       const outcome = await syncSubscriptionById(subscriptionId);
       // Both non-"synced" outcomes are terminal, not retryable: an
       // unattributable subscription stays unattributable, and an event about

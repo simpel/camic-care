@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -22,10 +23,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../header-nav";
-import { SessionSourceBadge } from "../session-source-badge";
+import { HeaderNav } from "../../../src/components/header-nav";
+import { SessionSourceBadge } from "../../../src/features/you/session-source-badge";
 import { auth } from "@/lib/auth";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -61,7 +63,7 @@ export default async function SessionsPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -104,10 +106,10 @@ export default async function SessionsPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				{sessions.length === 0 ? (
 					<section className="flex flex-col items-start gap-4">
-						<h2 className="text-2xl font-semibold">Nothing here yet</h2>
+						<Heading>Nothing here yet</Heading>
 						<p className="max-w-md text-lg text-muted-foreground text-balance">
 							When you talk to Claude it can save a summary of the conversation,
 							and any chats you have in the app show up here too.
@@ -168,7 +170,7 @@ function LockedSessions() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -203,11 +205,11 @@ function LockedSessions() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				<section className="flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
 					<div className="flex items-center gap-2">
 						<Lock className="size-5 text-primary" aria-hidden />
-						<h2 className="text-2xl font-semibold">Session history is part of {PAID_PLAN_NAME}</h2>
+						<Heading>Session history is part of {PAID_PLAN_NAME}</Heading>
 					</div>
 					<p className="max-w-2xl text-muted-foreground text-balance">
 						{PAID_PLAN_NAME} lets you browse and revisit your saved conversations

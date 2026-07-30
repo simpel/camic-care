@@ -19,10 +19,12 @@ generation.
   (`runGenerateText` / `runGenerateObject` / `runStreamText`). Never import
   `generateText`/`generateObject`/`streamText` from `ai` anywhere else.
   The wrappers do, in order: `assertLlmAllowed(userId)` (the enforcement
-  short-circuit — free or out-of-tokens users never reach the provider),
-  the model call with `MAX_OUTPUT_TOKENS[feature]`, an `LlmUsage` row, and
-  a deferred `reportUsageToStripe`. Usage-recording failures never fail the
-  user-facing call.
+  short-circuit — free or out-of-allowance users never reach the provider),
+  the model call with `MAX_OUTPUT_TOKENS[feature]`, and an `LlmUsage` row
+  carrying the call's modeled cost. Usage-recording failures never fail the
+  user-facing call. There's no Stripe usage meter to report to anymore (see
+  packages/billing/CLAUDE.md) — the `LlmUsage` row is the only record of
+  what a call cost, read by the admin cost/margin views.
 - Model selection lives in `src/models.ts` only, and goes through a **tier**:
   each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
   `extraction` for schema-pinned background calls, `conversation` for in-app

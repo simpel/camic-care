@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -12,7 +13,7 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../header-nav";
+import { HeaderNav } from "../../src/components/header-nav";
 
 // Applies to every /learn page (the index and each article) unless a page
 // overrides a field with its own `export const metadata`.
@@ -20,12 +21,12 @@ export const metadata: Metadata = {
 	...publicPageMetadata({
 		title: "Learn",
 		description:
-			"How Therapy's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+			"How Sinne's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 		path: "/learn",
 	}),
 	title: {
-		template: "%s | Therapy",
-		default: "Learn | Therapy",
+		template: "%s | Sinne",
+		default: "Learn | Sinne",
 	},
 };
 
@@ -40,7 +41,7 @@ export default async function LearnLayout({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -69,7 +70,7 @@ export default async function LearnLayout({
 				</PageHeader.Breadcrumb>
 			</PageHeader>
 
-			<main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-16">
+			<main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-16">
 				{children}
 			</main>
 		</div>

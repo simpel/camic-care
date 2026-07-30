@@ -224,12 +224,6 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       candidate.cadence,
       candidate.periodStart,
       candidate.periodEnd,
-      // No `defer`: this is already a cron invocation with no request/
-      // response to send before finishing background work, so the LLM
-      // usage-reporting call inside runGenerateObject is awaited inline.
-      // Anything that still doesn't make it to Stripe is picked up by the
-      // usage-sweep cron (/api/cron/usage-sweep), which runs hourly on its
-      // own schedule rather than riding on the end of this route.
     );
 
     if (!content) {

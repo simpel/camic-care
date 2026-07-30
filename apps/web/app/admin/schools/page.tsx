@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
@@ -19,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
-import { HeaderNav } from "../../header-nav";
+import { HeaderNav } from "../../../src/components/header-nav";
 
 export const metadata: Metadata = {
   title: "Admin: Schools",
@@ -37,7 +38,7 @@ export default async function AdminSchoolsPage() {
         <PageHeader.Breadcrumb>
           <PageHeader.Brand>
             <Link href="/admin">
-              <WordMark>Therapy</WordMark>
+              <WordMark>{APP_NAME}</WordMark>
             </Link>
           </PageHeader.Brand>
           <Breadcrumb>
@@ -78,7 +79,7 @@ export default async function AdminSchoolsPage() {
         </PageHeader.Body>
       </PageHeader>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-16">
         <Table>
           <TableHeader>
             <TableRow>

@@ -4,9 +4,10 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
 /**
  * Section heading with an optional right-aligned actions slot (e.g. an
  * "All sessions →" link). The actions cell carries a left border, stretches
- * to the title's height, and top-aligns its content. Pass full-bleed
- * margins (e.g. `-mx-6 px-6 sm:mx-0 sm:px-0`) via `className` when the
- * divider should run to the container edges.
+ * to the title's height, and top-aligns its content. The border-b runs the
+ * full width of whatever box this renders in (border and padding live on
+ * the same elements, so a parent needs no extra margin/padding tricks to
+ * keep the divider flush with its edges).
  */
 function SectionHeader({
 	children,
@@ -25,13 +26,13 @@ function SectionHeader({
 				className
 			)}
 		>
-			<h2 className="border-r border-foreground/20 py-6 pr-6 text-3xl font-semibold text-balance sm:py-12 sm:pr-12">
+			<h2 className="border-r border-foreground/20 py-6 pr-6 pl-6 text-3xl font-semibold text-balance sm:py-12">
 				{children}
 			</h2>
 			{actions ? (
 				<div
 					data-slot="section-header-actions"
-					className="flex items-start border-l border-foreground/20 py-6 pl-6 sm:py-12 sm:pl-12"
+					className="flex items-center border-l border-foreground/20 pr-6 pl-6"
 				>
 					{actions}
 				</div>

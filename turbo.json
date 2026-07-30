@@ -19,16 +19,12 @@
 		"NODE_ENV",
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
-		"STRIPE_METER_WEBHOOK_SECRET",
-		"STRIPE_AUTOMATIC_TAX",
-		"STRIPE_PRICE_BASE",
-		"STRIPE_PRICE_METERED",
+		"STRIPE_PAYMENT_LINK_URL",
 		"STRIPE_PUBLISHABLE_KEY",
 		"AI_GATEWAY",
 		"AI_GATEWAY_API_KEY",
 		"CRON_SECRET",
-		"REPORT_UNSUBSCRIBE_SECRET",
-		"ADMIN_EMAILS"
+		"REPORT_UNSUBSCRIBE_SECRET"
 	],
 	"tasks": {
 		"build": {
@@ -60,6 +56,10 @@
 			"dependsOn": []
 		},
 		"dev": {
+			"cache": false,
+			"persistent": true
+		},
+		"dev:stripe": {
 			"cache": false,
 			"persistent": true
 		},

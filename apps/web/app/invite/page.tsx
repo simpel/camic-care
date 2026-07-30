@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { privatePageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
-import { InviteCodeForm } from "./invite-code-form";
+import { Heading } from "@repo/ui/components/heading";
+import { InviteCodeForm } from "../../src/features/invite/invite-code-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Enter your invite code" });
 
@@ -20,7 +21,7 @@ export default async function InvitePage({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-12">
       <div className="flex w-full max-w-sm flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Enter your invite code</h1>
+        <Heading as="h1">Enter your invite code</Heading>
         <p className="text-muted-foreground text-sm">
           Paste the code from your email and you&apos;re in.
         </p>

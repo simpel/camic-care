@@ -800,8 +800,35 @@ model InviteCode {
   expiresAt       DateTime?
   revokedAt       DateTime?
   createdAt       DateTime       @default(now())
+  /// Bumped on every update, including `redeemInviteCode`'s useCount
+  /// increment — the admin digest cron (app/api/cron/admin-digest) uses this
+  /// as a proxy for "activated in this window" without a dedicated
+  /// redemption-event table. Also touched by revoke, so it's an approximation,
+  /// not an exact redemption timestamp.
+  updatedAt       DateTime       @updatedAt
   createdByUserId String?
   waitlistEntry   WaitlistEntry?
 
   @@map("invite_code")
+}
+
+/// One row per admin-digest cron run — both the idempotency cursor (the next
+/// run's window starts where this one's ended) and the baseline the next
+/// run diffs cumulative metrics (MRR, total users, active subscriptions)
+/// against, so the email can report "changed since last time" instead of
+/// resending the same totals every day. `emailSentAt` is null when a run had
+/// nothing new to report, so the digest email only goes out on days with an
+/// actual change (see the cron for what counts).
+model AdminDigestLog {
+  id                  String    @id @default(cuid())
+  windowStart         DateTime
+  windowEnd           DateTime
+  createdAt           DateTime  @default(now())
+  emailSentAt         DateTime?
+  totalUsers          Int
+  activeSubscriptions Int
+  mrrCents            Int
+
+  @@index([windowEnd])
+  @@map("admin_digest_log")
 }

@@ -11,17 +11,18 @@ import { auth } from "@/lib/auth";
 import { ARTICLES } from "@/lib/learn";
 import { publicPageMetadata } from "@/lib/metadata";
 import { FREE_FEATURES, PAID_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
-import { FeatureList } from "./feature-list";
-import { LearnArticlesGrid } from "./learn-articles-grid";
-import { HeaderNav } from "./header-nav";
-import { McpUrlCopy } from "./mcp-url-copy";
-import { TechniqueGridCard } from "./technique-grid-card";
-import styles from "./techniques-grid.module.css";
+import { FeatureList } from "../src/components/feature-list";
+import { LearnArticlesGrid } from "../src/components/learn-articles-grid";
+import { HeaderNav } from "../src/components/header-nav";
+import { McpUrlCopy } from "../src/components/mcp-url-copy";
+import { TechniqueGridCard } from "../src/components/technique-grid-card";
+import styles from "../src/components/techniques-grid.module.css";
+import { APP_NAME } from "@/lib/app-name";
 
 // The homepage's title matches the root layout's default exactly, so it's
-// set as `absolute` here to skip the "%s | Therapy" template rather than
+// set as `absolute` here to skip the "%s | {APP_NAME}" template rather than
 // doubling up the site name.
-const HOME_TITLE = "Therapy — Guided therapeutic techniques, in conversation with Claude";
+const HOME_TITLE = `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`;
 const HOME_DESCRIPTION =
 	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
 
@@ -78,7 +79,7 @@ export default async function Home() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<PageHeader.BreadcrumbActions>
 						<HeaderNav loggedIn={!!session} />
@@ -96,18 +97,16 @@ export default async function Home() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col px-6">
+			<div className="mx-auto flex w-full max-w-7xl flex-col">
 				<section
-						id="get-started"
-						className="flex scroll-mt-8 flex-col gap-8"
-					>
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Two ways to use Therapy</SectionHeader>
-					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
-						full analysis, in Claude and on the web.
-					</p>
+					id="get-started"
+					className="flex scroll-mt-8 flex-col"
+				>
+					<SectionHeader actions={<>	Basic access is free in Claude, forever.<br /> {PAID_PLAN_NAME} adds
+						full analysis, in Claude and on the web.</>}>Two ways to use {APP_NAME}</SectionHeader>
 
-					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+
+					<div className="grid grid-cols-1 divide-y divide-foreground/20 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
 						<div className="flex flex-col gap-5 p-6">
 							<h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
 								Free &mdash; in Claude only
@@ -155,7 +154,7 @@ export default async function Home() {
 							/>
 							<div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row">
 								<Button render={<Link href="/sign-in" />} nativeButton={false}>
-									Sign up
+									Sign in
 								</Button>
 								<Button variant="ghost" render={<Link href="/pricing" />} nativeButton={false}>
 									See what&rsquo;s included
@@ -165,9 +164,9 @@ export default async function Home() {
 					</div>
 				</section>
 
-				<section className="-mx-6 flex flex-col gap-8 border-t border-foreground/20 px-6 sm:mx-0 sm:px-0">
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Why it works</SectionHeader>
-					<div className="-mx-6 grid grid-cols-1 divide-y divide-foreground/20 sm:mx-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+				<section className="flex flex-col border-t border-foreground/20">
+					<SectionHeader>Why it works</SectionHeader>
+					<div className="grid grid-cols-1 divide-y divide-foreground/20 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 						{FEATURES.map((feature) => (
 							<div key={feature.title} className="flex flex-col gap-2 p-6">
 								<h3 className="text-base font-semibold">{feature.title}</h3>
@@ -180,9 +179,8 @@ export default async function Home() {
 				</section>
 
 				{techniques.length > 0 && (
-					<section className="-mx-6 flex flex-col border-t border-foreground/20 px-6 sm:mx-0 sm:px-0">
+					<section className="flex flex-col border-t border-foreground/20">
 						<SectionHeader
-							className="-mx-6 px-6 sm:mx-0 sm:px-0"
 							actions={
 								<Button
 									variant="ghost"
@@ -195,7 +193,7 @@ export default async function Home() {
 						>
 							A technique for every moment
 						</SectionHeader>
-						<div className={`${styles.wrap} -mx-6 sm:mx-0`}>
+						<div className={styles.wrap}>
 							<div className={styles.grid}>
 								{techniques.map((technique) => (
 									<TechniqueGridCard
@@ -209,17 +207,19 @@ export default async function Home() {
 					</section>
 				)}
 
-				<section className="-mx-6 flex flex-col gap-4 border-t border-foreground/20 px-6 pb-12 sm:mx-0 sm:px-0 sm:pb-16">
-					<SectionHeader className="-mx-6 px-6 sm:mx-0 sm:px-0">Learn how the insights work</SectionHeader>
-					<p className="max-w-lg text-base text-muted-foreground text-balance">
-						Every insight on your dashboard is built from something you
-						already shared &mdash; a session summary, a mood check-in.
-						Here&rsquo;s how each one actually works.
-					</p>
-					<LearnArticlesGrid articles={ARTICLES} />
+				<section className="flex flex-col border-t border-foreground/20">
+					<SectionHeader>Learn how the insights work</SectionHeader>
+					<div className="flex flex-col gap-4 p-6 pb-12 sm:pb-16">
+						<p className="max-w-lg text-base text-muted-foreground text-balance">
+							Every insight on your dashboard is built from something you
+							already shared &mdash; a session summary, a mood check-in.
+							Here&rsquo;s how each one actually works.
+						</p>
+						<LearnArticlesGrid articles={ARTICLES} />
+					</div>
 				</section>
 
-				<footer className="relative left-1/2 w-screen -translate-x-1/2 border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
+				<footer className="border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
 					<Link href="/pricing" className="underline">
 						Pricing
 					</Link>

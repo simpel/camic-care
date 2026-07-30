@@ -1,5 +1,6 @@
 import { Body, Container, Head, Hr, Html, Link, Preview, Section, Text } from "@react-email/components";
 import * as React from "react";
+import { APP_NAME } from "@/lib/app-name";
 
 /**
  * Shared shell for every transactional email in this app. Inline styles
@@ -103,7 +104,7 @@ export function EmailLayout({
                 margin: 0,
               }}
             >
-              Therapy
+              {APP_NAME}
             </Text>
           </Section>
 

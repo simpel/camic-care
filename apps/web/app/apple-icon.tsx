@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { loadWordmarkFont, wordmarkImageStyle } from "./brand-image";
+import { loadWordmarkFont, wordmarkImageStyle } from "../src/components/brand-image";
 
 export const runtime = "nodejs";
 export const size = { width: 180, height: 180 };

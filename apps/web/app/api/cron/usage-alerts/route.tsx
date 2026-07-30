@@ -2,11 +2,11 @@ import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { getEntitlements, paidProfileWhere } from "@repo/billing";
-import { formatCents, formatUsageUsd } from "@repo/billing/plans";
+import { formatUsageUsd } from "@repo/billing/plans";
 import { Prisma, prisma } from "@repo/db";
 import { UsageAlertEmail } from "@/emails/usage-alert";
 import { getEmailSender } from "@/lib/email-sender";
-import { pendingAlertKinds, type AlertKind } from "./thresholds";
+import { pendingAlertKinds, type AlertKind } from "../../../../src/features/api/cron/usage-alerts/thresholds";
 
 // No model call and no magic link — one entitlements read plus at most one
 // Resend send per due profile, so this is the cheapest of the crons.
@@ -35,10 +35,10 @@ function formatDate(date: Date): string {
  * Loads paid profiles and asks `getEntitlements` what each has spent.
  *
  * Deliberately one entitlements call per profile rather than a bulk aggregate:
- * the period window, the comped-grant fallback, the chosen spend limit and the
- * usage sum all already live there, and a second implementation of that logic
- * is exactly how an alert starts disagreeing with the gate it's warning about.
- * The cost is a handful of indexed reads per subscriber, once a day.
+ * the period window, the comped-grant fallback, and the usage sum all already
+ * live there, and a second implementation of that logic is exactly how an
+ * alert starts disagreeing with the gate it's warning about. The cost is a
+ * handful of indexed reads per subscriber, once a day.
  */
 async function loadDueProfiles(): Promise<
   {
@@ -50,10 +50,6 @@ async function loadDueProfiles(): Promise<
     kinds: AlertKind[];
     usedMicroUsd: number;
     includedMicroUsd: number;
-    usageCapMicroUsd: number | null;
-    overageCapCents: number | null;
-    maxPeriodChargeCents: number;
-    canEnableExtraUsage: boolean;
   }[]
 > {
   const profiles = await prisma.profile.findMany({
@@ -64,7 +60,6 @@ async function loadDueProfiles(): Promise<
     },
     select: {
       id: true,
-      subscription: { select: { id: true } },
       users: {
         where: { email: { not: "" } },
         orderBy: { createdAt: "asc" },
@@ -91,7 +86,6 @@ async function loadDueProfiles(): Promise<
     const kinds = pendingAlertKinds({
       usedMicroUsd: entitlements.usedUsageMicroUsd,
       includedMicroUsd: entitlements.includedUsageMicroUsd,
-      capMicroUsd: entitlements.usageCapMicroUsd,
       alreadySent: alreadySent.map((row) => row.kind as AlertKind),
     });
     if (kinds.length === 0) continue;
@@ -105,12 +99,6 @@ async function loadDueProfiles(): Promise<
       kinds,
       usedMicroUsd: entitlements.usedUsageMicroUsd,
       includedMicroUsd: entitlements.includedUsageMicroUsd,
-      usageCapMicroUsd: entitlements.usageCapMicroUsd,
-      overageCapCents: entitlements.overageCapCents,
-      maxPeriodChargeCents: entitlements.maxPeriodChargeCents,
-      // A comped grant has no subscription to bill against, so "turn on extra
-      // usage" is advice it can't follow.
-      canEnableExtraUsage: profile.subscription !== null,
     });
     if (due.length >= BATCH_SIZE) break;
   }
@@ -121,34 +109,26 @@ async function loadDueProfiles(): Promise<
 /**
  * Claims and sends one profile's alert.
  *
- * The claim rows go in first, all of them: the kind being sent *and* any lower
- * threshold that's also due (see `pendingAlertKinds`), so an overtaken warning
- * never surfaces days later. A P2002 on [profileId, periodStart, kind] means a
- * concurrent invocation already claimed it, and this call backs off rather
- * than double-sending. A send failure deletes the claims so the next daily
- * tick retries — same convention as the other crons, since a crash mid-send is
- * indistinguishable from one that never started.
+ * The claim row goes in first, so a P2002 on [profileId, periodStart, kind]
+ * means a concurrent invocation already claimed it, and this call backs off
+ * rather than double-sending. A send failure deletes the claim so the next
+ * daily tick retries — same convention as the other crons, since a crash
+ * mid-send is indistinguishable from one that never started.
  */
 async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles>>[number]): Promise<Outcome> {
-  const [kind, ...alsoHandled] = profile.kinds;
+  const [kind] = profile.kinds;
   if (!kind) return "skipped";
 
-  const claimIds: string[] = [];
+  let claimId: string;
   try {
-    for (const claimKind of [kind, ...alsoHandled]) {
-      const claim = await prisma.usageAlert.create({
-        data: { profileId: profile.profileId, periodStart: profile.periodStart, kind: claimKind },
-        select: { id: true },
-      });
-      claimIds.push(claim.id);
-    }
+    const claim = await prisma.usageAlert.create({
+      data: { profileId: profile.profileId, periodStart: profile.periodStart, kind },
+      select: { id: true },
+    });
+    claimId = claim.id;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      // Another pass got here first. Release only what this call created, so
-      // the winner's claims stay intact.
-      await prisma.usageAlert
-        .deleteMany({ where: { id: { in: claimIds } } })
-        .catch(() => {});
+      // Another pass got here first.
       return "skipped";
     }
     throw err;
@@ -159,20 +139,9 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
 
     const html = await render(
       <UsageAlertEmail
-        kind={kind}
         usedLabel={formatUsageUsd(profile.usedMicroUsd)}
         includedLabel={formatUsageUsd(profile.includedMicroUsd)}
-        usageCapLabel={
-          profile.usageCapMicroUsd === null ? undefined : formatUsageUsd(profile.usageCapMicroUsd)
-        }
-        capChoiceLabel={
-          profile.overageCapCents === null ? undefined : formatCents(profile.overageCapCents)
-        }
-        maxChargeLabel={
-          profile.usageCapMicroUsd === null ? undefined : formatCents(profile.maxPeriodChargeCents)
-        }
         periodEndLabel={formatDate(profile.periodEnd)}
-        canEnableExtraUsage={profile.canEnableExtraUsage}
         billingUrl={`${appBase}/you/billing`}
         settingsUrl={`${appBase}/you/settings`}
       />,
@@ -182,10 +151,7 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
     await resend.emails.send({
       from: getEmailSender(),
       to: profile.email,
-      subject:
-        kind === "cap"
-          ? "You're near your extra-usage limit"
-          : "You're near this period's AI usage",
+      subject: "You're near this period's AI usage",
       html,
     });
 
@@ -195,8 +161,8 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
       `[cron/usage-alerts] failed for user ${profile.userId} (${kind}, ${profile.periodStart.toISOString()})`,
       err,
     );
-    await prisma.usageAlert.deleteMany({ where: { id: { in: claimIds } } }).catch((deleteErr) => {
-      console.error(`[cron/usage-alerts] failed to release claims for retry`, deleteErr);
+    await prisma.usageAlert.delete({ where: { id: claimId } }).catch((deleteErr) => {
+      console.error(`[cron/usage-alerts] failed to release claim for retry`, deleteErr);
     });
     return "failed";
   }

@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  BASE_PRICE_USD_CENTS,
-  INCLUDED_USAGE_MICRO_USD,
-  OVERAGE_CAP_CHOICES_CENTS,
-  maxPeriodChargeCents,
-  usageCapMicroUsd,
-} from "./plans";
+import { INCLUDED_USAGE_MICRO_USD } from "./plans";
 
 const prisma = {
   user: { findUnique: vi.fn() },
   subscription: { findUnique: vi.fn() },
-  billingAccount: { findUnique: vi.fn() },
   freePaidTier: { findUnique: vi.fn() },
   llmUsage: { aggregate: vi.fn() },
 };
@@ -22,9 +15,8 @@ const { getEntitlements, compedPeriod } = await import("./entitlements");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  prisma.user.findUnique.mockResolvedValue({ email: "someone@example.com" });
+  prisma.user.findUnique.mockResolvedValue({ role: "user" });
   prisma.subscription.findUnique.mockResolvedValue(null);
-  prisma.billingAccount.findUnique.mockResolvedValue(null);
   prisma.freePaidTier.findUnique.mockResolvedValue(null);
   prisma.llmUsage.aggregate.mockResolvedValue({ _sum: { totalTokens: 0 } });
 });
@@ -124,7 +116,6 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
     prisma.llmUsage.aggregate.mockResolvedValue({
       _sum: { costMicroUsd: 80_000, totalTokens: 50_000_000 },
     });
@@ -135,13 +126,12 @@ describe("getEntitlements", () => {
     expect(result.remainingUsageMicroUsd).toBe(INCLUDED_USAGE_MICRO_USD - 80_000);
   });
 
-  it("blocks a subscriber who is out of usage and hasn't opted into overage", async () => {
+  it("blocks a subscriber who is out of included usage — there's no billed overage to fall back to", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
     prisma.llmUsage.aggregate.mockResolvedValue({
       _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD, totalTokens: 1_000 },
     });
@@ -151,93 +141,7 @@ describe("getEntitlements", () => {
     expect(result.paid).toBe(true);
     expect(result.remainingUsageMicroUsd).toBe(0);
     expect(result.canUseLlm).toBe(false);
-  });
-
-  it("lets an opted-in subscriber past the allowance, up to their chosen limit", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      status: "active",
-      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
-    });
-    prisma.billingAccount.findUnique.mockResolvedValue({
-      overageOptIn: true,
-      overageCapCents: 1_000,
-    });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD + 1, totalTokens: 1_000 },
-    });
-
-    const result = await getEntitlements("user_1");
-
-    expect(result.canUseLlm).toBe(true);
-    expect(result.limitReason).toBe("none");
-    expect(result.usageCapMicroUsd).toBe(usageCapMicroUsd(1_000));
-    expect(result.maxPeriodChargeCents).toBe(maxPeriodChargeCents(1_000));
-  });
-
-  /**
-   * The ceiling that makes opting in safe: metered billing with nothing to
-   * stop it would let one heavy period invoice several times the plan price,
-   * which is the wrong way round for a $9 consumer subscription.
-   */
-  it("stops an opted-in subscriber at the limit they chose", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      status: "active",
-      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
-    });
-    prisma.billingAccount.findUnique.mockResolvedValue({
-      overageOptIn: true,
-      overageCapCents: 1_000,
-    });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: usageCapMicroUsd(1_000), totalTokens: 1_000 },
-    });
-
-    const result = await getEntitlements("user_1");
-
-    expect(result.canUseLlm).toBe(false);
-    // Distinguishable from running out of *included* usage: there's no
-    // "turn on extra usage" to suggest here.
-    expect(result.limitReason).toBe("cap");
-  });
-
-  /** An opted-in row with no stored limit shouldn't exist, but reading it as
-   * "no limit" would be the one unrecoverable interpretation. */
-  it("treats a missing limit as the smallest one, not as unlimited", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      status: "active",
-      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
-    });
-    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: true });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD * 10, totalTokens: 1_000 },
-    });
-
-    const result = await getEntitlements("user_1");
-
-    expect(result.overageCapCents).toBe(Math.min(...OVERAGE_CAP_CHOICES_CENTS));
-    expect(result.canUseLlm).toBe(false);
-  });
-
-  it("reports no cap at all while extra usage is off", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      status: "active",
-      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
-    });
-    prisma.billingAccount.findUnique.mockResolvedValue({ overageOptIn: false });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: 1_000, totalTokens: 1_000 },
-    });
-
-    const result = await getEntitlements("user_1");
-
-    expect(result.overageCapCents).toBeNull();
-    expect(result.usageCapMicroUsd).toBeNull();
-    // Nothing beyond the plan price can be charged.
-    expect(result.maxPeriodChargeCents).toBe(BASE_PRICE_USD_CENTS);
+    expect(result.limitReason).toBe("included");
   });
 
   /**
@@ -284,15 +188,12 @@ describe("getEntitlements", () => {
     });
   });
 
-  it("treats an admin email as informational only, never as paid access", async () => {
-    process.env.ADMIN_EMAILS = "someone@example.com";
-    vi.resetModules();
-    const { getEntitlements: fresh } = await import("./entitlements");
+  it("treats the admin role as informational only, never as paid access", async () => {
+    prisma.user.findUnique.mockResolvedValue({ role: "admin" });
 
-    const result = await fresh("user_1");
+    const result = await getEntitlements("user_1");
 
     expect(result.isAdmin).toBe(true);
     expect(result.paid).toBe(false);
-    delete process.env.ADMIN_EMAILS;
   });
 });

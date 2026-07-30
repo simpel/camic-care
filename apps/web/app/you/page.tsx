@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -15,14 +16,14 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../header-nav";
+import { HeaderNav } from "../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { greetingForHour } from "@/lib/greeting";
-import { CheckinWidget } from "./checkin-widget";
-import { CheckinsLeadIn } from "./checkins-lead-in";
-import { MoodNowPanel } from "./mood-now-panel";
-import { SessionLeadIn } from "./session-lead-in";
+import { CheckinWidget } from "../../src/features/you/checkin-widget";
+import { CheckinsLeadIn } from "../../src/features/you/checkins-lead-in";
+import { MoodNowPanel } from "../../src/features/you/mood-now-panel";
+import { SessionLeadIn } from "../../src/features/you/session-lead-in";
 
 export default async function YouPage() {
 	const h = await headers();
@@ -68,7 +69,7 @@ export default async function YouPage() {
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/you"><WordMark>Therapy</WordMark></Link>
+						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -99,7 +100,7 @@ export default async function YouPage() {
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				{/* /you is the entry point into the two paid-driving surfaces —
 				    sessions and check-ins — not a page about either one in full:
 				    that's what /you/sessions and /check-ins are for. Paid users

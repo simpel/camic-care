@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/app-name";
 import { cache } from "react";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -13,11 +14,12 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../../header-nav";
+import { HeaderNav } from "../../../src/components/header-nav";
 
 // Shared between generateMetadata and the page body so a request only ever
 // does the lookup once (React dedupes calls with identical arguments within
@@ -70,7 +72,7 @@ export default async function TechniqueDetailPage({
 		description: technique.description,
 		inDefinedTermSet: {
 			"@type": "DefinedTermSet",
-			name: "Therapy techniques",
+			name: `${APP_NAME} techniques`,
 			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/techniques`,
 		},
 	};
@@ -87,7 +89,7 @@ export default async function TechniqueDetailPage({
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
+						<Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
 					</PageHeader.Brand>
 					<Breadcrumb>
 						<BreadcrumbList>
@@ -157,10 +159,10 @@ export default async function TechniqueDetailPage({
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				{technique.indications && (
 					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">When it helps most</h2>
+						<Heading>When it helps most</Heading>
 						<p className="text-lg leading-relaxed text-muted-foreground">
 							{technique.indications}
 						</p>
@@ -169,10 +171,10 @@ export default async function TechniqueDetailPage({
 			</div>
 
 			{(technique.benefitSummary || technique.variables.length > 0) && (
-				<div className="relative mx-auto max-w-4xl bg-accent/20 px-4 py-16 md:pl-32">
+				<div className="mx-auto flex max-w-7xl flex-col gap-8 bg-accent/20 px-4 py-16 md:flex-row md:gap-16">
 					{technique.benefitSummary && (
-						<section className="my-8 flex flex-col gap-4 md:mr-52">
-							<h2 className="text-2xl font-semibold">Why it works</h2>
+						<section className="flex flex-1 flex-col gap-4">
+							<Heading>Why it works</Heading>
 							<p className="text-lg leading-relaxed text-muted-foreground">
 								{technique.benefitSummary}
 							</p>
@@ -180,8 +182,8 @@ export default async function TechniqueDetailPage({
 					)}
 
 					{technique.variables.length > 0 && (
-						<div className="mt-8 w-full shrink-0 self-start border-2 border-border bg-secondary p-6 pt-10 shadow-sm md:absolute md:right-0 md:top-1/2 md:mt-0 md:w-96 md:translate-x-1/2 md:-translate-y-1/2">
-							<h2 className="absolute top-0 left-6 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm">
+						<div className="w-full shrink-0 self-start border-2 border-border bg-secondary p-6 pt-10 shadow-sm md:w-96">
+							<h2 className="-mt-10 -ml-2 mb-4 inline-block border-2 border-primary-foreground/30 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm">
 								What you&rsquo;ll bring
 							</h2>
 							<ol>
@@ -202,10 +204,10 @@ export default async function TechniqueDetailPage({
 				</div>
 			)}
 
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
 				{technique.bestForSummary && (
 					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">Good for</h2>
+						<Heading>Good for</Heading>
 						<p className="text-lg leading-relaxed text-muted-foreground">
 							{technique.bestForSummary}
 						</p>
@@ -214,9 +216,9 @@ export default async function TechniqueDetailPage({
 
 				{technique.safetyNote && (
 					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">
+						<Heading>
 							Not the right fit if&hellip;
-						</h2>
+						</Heading>
 						<p className="text-lg leading-relaxed text-muted-foreground">
 							{technique.safetyNote}
 						</p>
@@ -230,7 +232,7 @@ export default async function TechniqueDetailPage({
 
 				{technique.evidenceSource && (
 					<section className="flex flex-col gap-3 border-t-2 border-border pt-8">
-						<h2 className="text-2xl font-semibold">Sources</h2>
+						<Heading>Sources</Heading>
 						<p className="font-mono text-sm leading-relaxed text-muted-foreground">
 							{technique.evidenceSource}
 						</p>

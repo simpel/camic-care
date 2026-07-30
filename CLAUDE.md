@@ -1,6 +1,7 @@
 # Repo-wide instructions
 
-## Git / PRs
+## Branch strategy
 
-- **Pull requests target `preview`, not `main`.** When creating a PR (`gh pr create`) or checking/changing an existing PR's base branch, use `--base preview`. `main` is not the integration branch here.
-- When creating a new feature/work branch, branch off `preview` (not `main`) unless told otherwise.
+- **`main` is production.** Deployed live; never target it directly with a feature PR.
+- **`preview` is the default/integration branch.** It's the GitHub repo's default branch, and where all new work lands first.
+- New branches fork from `preview`. Pull requests target `preview` (`gh pr create --base preview` — though `preview` being the repo default means this is now the default target anyway). `main` only receives merges from `preview` (a release/promotion step), never a feature branch directly.
