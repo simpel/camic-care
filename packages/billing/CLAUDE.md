@@ -102,11 +102,22 @@ still matches subscriptions created before this migration.
   `paidProfileWhere()` rather than re-deriving the check from `Subscription`
   alone, or it'll silently miss `FreePaidTier` grants.
 - Included allowance and pricing knobs live in `src/plans.ts`
-  (`BASE_PRICE_USD_CENTS`, `INCLUDED_USAGE_SHARE`). Change numbers there,
-  nowhere else — everything else, including the marketing copy, derives from
-  them. It's also exported as the pure subpath `@repo/billing/plans` so the
-  pricing pages can read those numbers without pulling Prisma into a client
-  bundle; keep the file import-free.
+  (`BASE_PRICE_USD_CENTS`, `INCLUDED_USAGE_SHARE`) — everything else,
+  including the marketing copy, derives from them. It's also exported as the
+  pure subpath `@repo/billing/plans` so the pricing pages can read those
+  numbers without pulling Prisma into a client bundle; the only import it
+  carries is the generated price JSON below, which is pure data and doesn't
+  pull either Prisma or the Stripe SDK in.
+- `BASE_PRICE_USD_CENTS` is **not** a literal — it's read from
+  `src/generated/price.json`, written by `scripts/fetch-price.mjs`
+  (`pnpm --filter @repo/billing fetch-price`), which fetches `STRIPE_PRICE_ID`
+  via the Stripe API. This runs at **build time**, not on the request hot
+  path — it's wired as its own turbo task (`fetch-price`) that `apps/web`'s
+  `build` task depends on, so a price change made in the Stripe Dashboard
+  reaches the site on the next deploy with no code change. `price.json` is
+  committed with a fallback value so the package still builds without Stripe
+  creds (the script warns and leaves it alone rather than failing); never
+  hand-edit it or `BASE_PRICE_USD_CENTS` — change the price in Stripe.
 - **Included usage is an internal, unbilled soft cap — not a spend limit.**
   There is no Stripe usage meter and no billed overage: the plan price is
   always the plan price. `INCLUDED_USAGE_MICRO_USD` (60% of the plan price,

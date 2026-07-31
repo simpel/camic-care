@@ -4,7 +4,8 @@
  * Exported as its own pure subpath (`@repo/billing/plans`) as well as via the
  * barrel: the pricing pages need these numbers for copy, and importing them
  * through the barrel would drag Prisma and the Stripe SDK into a client
- * bundle. Keep this file free of imports so that stays true.
+ * bundle. The only import this file carries is the generated price JSON
+ * below — pure data, so it doesn't pull either of those in.
  *
  * ## What the plan sells
  *
@@ -27,8 +28,20 @@
  * which model served it.
  */
 
-/** Flat monthly subscription price, in USD cents. */
-export const BASE_PRICE_USD_CENTS = 199;
+import generatedPrice from "./generated/price.json";
+
+/**
+ * Flat monthly subscription price, in USD cents.
+ *
+ * The actual number comes from Stripe, not a literal here — see
+ * `scripts/fetch-price.mjs`, which runs at build time (turbo.json's
+ * "fetch-price" task) and writes `generated/price.json` from
+ * `STRIPE_PRICE_ID`. That file is committed with a fallback value so the
+ * package still builds without Stripe creds; a real build overwrites it with
+ * the live price. Don't hand-edit `generated/price.json` — change the price
+ * in Stripe instead.
+ */
+export const BASE_PRICE_USD_CENTS = generatedPrice.unitAmountCents;
 
 /**
  * Share of the plan price treated as the "included" AI usage budget, measured
