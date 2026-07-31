@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
-import { ensureBillingAccountFromCheckoutSession, getStripe, syncSubscriptionById } from "@repo/billing";
+import {
+  CATALOG_SYNC_EVENTS,
+  ensureBillingAccountFromCheckoutSession,
+  getStripe,
+  handleCatalogEvent,
+  syncSubscriptionById,
+} from "@repo/billing";
 
 // Event types that carry (directly or indirectly) a subscription we need to
 // resync locally. We always re-fetch the subscription from Stripe rather
@@ -172,6 +178,21 @@ export async function POST(request: Request) {
         err,
       );
       return NextResponse.json({ error: "sync_failed" }, { status: 500 });
+    }
+  }
+
+  if (CATALOG_SYNC_EVENTS.has(event.type)) {
+    try {
+      await handleCatalogEvent(event);
+    } catch (err) {
+      // Same retry discipline as the subscription-sync path above: leave the
+      // claim incomplete and let Stripe redeliver rather than silently
+      // dropping a catalog change.
+      console.error(
+        `[stripe-webhook] failed to sync catalog for ${event.type} (${event.id})`,
+        err,
+      );
+      return NextResponse.json({ error: "catalog_sync_failed" }, { status: 500 });
     }
   }
 

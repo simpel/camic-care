@@ -11,6 +11,7 @@
   "scripts": {
     "check-types": "tsc --noEmit",
     "fetch-price": "node scripts/fetch-price.mjs",
+    "bootstrap-price-tiers": "tsx scripts/bootstrap-price-tiers.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "tsx": "^4.23.0",
     "typescript": "7.0.2",
     "vitest": "^4.1.10"
   }
