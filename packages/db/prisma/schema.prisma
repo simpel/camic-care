@@ -44,16 +44,16 @@ model Profile {
   moodCheckins          MoodCheckin[]
   crisisSignalEvents    CrisisSignalEvent[]
 
-  billingAccount   BillingAccount?
-  subscription     Subscription?
-  freePaidTier     FreePaidTier?
-  llmUsages        LlmUsage[]
-  usageAlerts      UsageAlert[]
-  insights         Insight[]
-  narrativeReports NarrativeReport[]
-  reportPreference ReportPreference?
-  chatThreads      ChatThread[]
-  goals            Goal[]
+  billingAccount     BillingAccount?
+  subscription       Subscription?
+  creditTransactions CreditTransaction[]
+  llmUsages          LlmUsage[]
+  usageAlerts        UsageAlert[]
+  insights           Insight[]
+  narrativeReports   NarrativeReport[]
+  reportPreference   ReportPreference?
+  chatThreads        ChatThread[]
+  goals              Goal[]
 
   checkinEmailPreference CheckinEmailPreference?
   checkinPrompts         CheckinPrompt[]
@@ -427,22 +427,34 @@ model CrisisSignalEvent {
   @@map("crisis_signal_event")
 }
 
+model PriceTier {
+  id              String   @id @default(cuid())
+  stripePriceId   String   @unique
+  stripeProductId String
+  name            String
+  description     String?
+  unitAmountCents Int
+  currency        String
+  credits         Int
+  active          Boolean  @default(true)
+  lastSyncedAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("price_tier")
+}
+
 model BillingAccount {
   id               String   @id @default(cuid())
   profileId        String   @unique
   profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   stripeCustomerId String   @unique
-  /// Whether usage beyond the included allowance may bill. Off unless the
-  /// subscriber turned it on themselves — see @repo/billing's plans.ts.
-  overageOptIn     Boolean  @default(false)
-  /// The subscriber's own limit on extra spend per period, in USD cents,
-  /// chosen as part of turning `overageOptIn` on (one of
-  /// OVERAGE_CAP_CHOICES_CENTS). Null when extra usage is off. A null while
-  /// opted in would be an unbounded authorization, so `getEntitlements`
-  /// falls back to the smallest choice rather than to no cap.
-  overageCapCents  Int?
+  creditsBalance   Int      @default(0)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  // overageOptIn / overageCapCents removed (soft-cap model retired)
 
   @@map("billing_account")
 }
@@ -474,7 +486,8 @@ model Subscription {
   profileId          String    @unique
   profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   status             String
-  priceId            String
+  tierId             String
+  tier               PriceTier @relation(fields: [tierId], references: [id])
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
   cancelAtPeriodEnd  Boolean   @default(false)
@@ -490,16 +503,22 @@ model Subscription {
   updatedAt          DateTime  @updatedAt
 
   @@index([status])
+  @@index([tierId])
   @@map("subscription")
 }
 
-model FreePaidTier {
-  id        String   @id @default(cuid())
-  profileId String   @unique
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+model CreditTransaction {
+  id           String   @id @default(cuid())
+  profileId    String
+  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type         String // "grant" | "renewal_topup" | "upgrade_grant" | "debit" | "adjustment"
+  amount       Int // signed: positive = credit, negative = debit
+  balanceAfter Int // BillingAccount.creditsBalance snapshot right after this row
+  note         String? // e.g. Stripe event id, admin reason
+  createdAt    DateTime @default(now())
 
-  @@map("free_paid_tier")
+  @@index([profileId, createdAt])
+  @@map("credit_transaction")
 }
 
 /// One row per Stripe event id, used as the webhook's idempotency ledger.
