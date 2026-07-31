@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
-import { Fraunces, Instrument_Serif, Mr_Bedfort, Poppins, Roboto_Mono, Zalando_Sans_Expanded } from "next/font/google";
+import { Instrument_Serif, Poppins, Roboto_Mono, Zalando_Sans_Expanded } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { getEntitlements } from "@repo/billing";

@@ -11,7 +11,9 @@ const meta = {
 } satisfies Meta<typeof Form>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+// Untyped StoryObj: every story here supplies its own `render` and no args,
+// so there are no required `component` props to satisfy.
+type Story = StoryObj;
 
 function FormDemo() {
 	const form = useForm({ defaultValues: { name: "" } });

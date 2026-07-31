@@ -46,7 +46,7 @@ export function UsageAlertEmail({
 			}
 		>
 			<Heading as="h1" style={{ fontSize: 22, color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
-				You're near this period's AI usage
+				You&rsquo;re near this period&rsquo;s AI usage
 			</Heading>
 
 			<Text style={{ fontSize: 16, lineHeight: "1.6", color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
