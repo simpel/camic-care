@@ -3,9 +3,10 @@ import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
 import {
   CATALOG_SYNC_EVENTS,
-  ensureBillingAccountFromCheckoutSession,
   getStripe,
   handleCatalogEvent,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
   syncSubscriptionById,
 } from "@repo/billing";
 
@@ -144,19 +145,25 @@ export async function POST(request: Request) {
     }
 
     try {
-      // A Payment Link checkout is the backend's first contact with this
-      // customer — ensure the BillingAccount row exists before syncing the
-      // subscription, or `resolveProfileId`'s customer-id fallback has
-      // nothing to find and the sync below comes back "unattributable". The
-      // completed event's payload *is* the Checkout Session, so no extra
-      // Stripe fetch is needed.
+      // Three event types have their own credits-aware handlers (see
+      // docs/plans/credits-billing-migration.md, "Webhook handler design");
+      // everything else in SUBSCRIPTION_SYNC_EVENTS only ever moves
+      // status/period fields and goes through the plain sync with no credits
+      // side effect.
+      let outcome: Awaited<ReturnType<typeof syncSubscriptionById>>;
       if (event.type === "checkout.session.completed") {
-        await ensureBillingAccountFromCheckoutSession(
+        // The completed event's payload *is* the Checkout Session, so no
+        // extra Stripe fetch is needed to get to it.
+        outcome = await handleCheckoutSessionCompleted(
           event.data.object as Stripe.Checkout.Session,
         );
+      } else if (event.type === "customer.subscription.updated") {
+        outcome = await handleSubscriptionUpdated(subscriptionId);
+      } else {
+        // Includes customer.subscription.deleted: cancellation only syncs
+        // `status`, leaving creditsBalance untouched on purpose.
+        outcome = await syncSubscriptionById(subscriptionId);
       }
-
-      const outcome = await syncSubscriptionById(subscriptionId);
       // Both non-"synced" outcomes are terminal, not retryable: an
       // unattributable subscription stays unattributable, and an event about
       // a superseded subscription must never be applied. Log and complete.

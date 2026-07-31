@@ -3,18 +3,26 @@ import { Prisma, prisma } from "@repo/db";
 import { getStripe } from "./stripe";
 
 /**
- * Pulling Stripe subscription state into our local mirror.
+ * Pulling Stripe subscription state into our local mirror, and the credits
+ * ledger that rides along with it.
  *
- * This is the one place that writes the `Subscription` table. Two callers
- * need it — the webhook (the normal path) and the post-checkout return page
- * (a webhook-independent recovery path) — and they must agree exactly, or
- * the recovery path becomes its own source of drift.
+ * This is the one place that writes the `Subscription` and `CreditTransaction`
+ * tables. Multiple callers need the subscription-only half — the webhook (the
+ * normal path) and the post-checkout return page (a webhook-independent
+ * recovery path) — and they must agree exactly, or the recovery path becomes
+ * its own source of drift. Credits are only ever granted from the webhook
+ * (see `handleCheckoutSessionCompleted` / `handleSubscriptionUpdated`) — see
+ * docs/plans/credits-billing-migration.md, "Webhook handler design".
  */
 
 export type SyncOutcome =
   | "synced"
   | "unattributable" // no profile owns this subscription
   | "superseded"; // event concerns a subscription this profile has replaced
+
+/** `CreditTransaction.type` values this module writes. `"debit"` and
+ * `"adjustment"` are written elsewhere (usage debits, admin actions). */
+type GrantTransactionType = "grant" | "upgrade_grant" | "renewal_topup";
 
 /**
  * Any in-app path a checkout is allowed to return to — wherever the
@@ -31,6 +39,15 @@ const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/you/billing";
  * one opaque string Stripe's Payment Link carries through as
  * `client_reference_id` (see `apps/web/lib/checkout-url.ts`) — a Payment Link
  * has no per-checkout custom fields, so this is the only channel back.
+ *
+ * DEPRECATED (docs/plans/credits-billing-migration.md, "Backend endpoints" #1):
+ * the new backend-created Checkout Session stamps `metadata.profileId`
+ * directly, which `resolveCheckoutProfileId` below now checks first — this
+ * whole base64url `client_reference_id` scheme only existed to work around a
+ * Payment Link having no server-side session-creation call to stamp anything
+ * onto. Kept as a fallback (not removed) because `apps/web/app/checkout/return`
+ * still decodes a `returnPath` out of it; that route is Phase 6
+ * ("upgrade entry points + return-to-origin flow") work, out of scope here.
  *
  * Stripe only allows alphanumeric characters, dashes, and underscores in the
  * `client_reference_id` URL parameter on a Payment Link — anything else
@@ -81,41 +98,51 @@ function parseClientReferenceId(raw: string | null | undefined): {
   return { profileId: profileId || null, returnPath };
 }
 
+/** `metadata.profileId` (the real, backend-stamped attribution) wins over the
+ * legacy base64url `client_reference_id` scheme — see the deprecation note
+ * above `DELIMITER`. */
+function resolveCheckoutProfileId(session: Stripe.Checkout.Session): {
+  profileId: string | null;
+  returnPath: CheckoutReturnPath;
+} {
+  const metadataProfileId = session.metadata?.profileId;
+  if (metadataProfileId) {
+    const { returnPath } = parseClientReferenceId(session.client_reference_id);
+    return { profileId: metadataProfileId, returnPath };
+  }
+  return parseClientReferenceId(session.client_reference_id);
+}
+
 /** The subscription's plan item — carries the price + billing period. Only
- * ever one item now (a Payment Link sells a single flat price, no metered
- * add-on), but takes the first defensively rather than assuming length 1. */
+ * ever one item (a tier is a single flat price, no metered add-on), but
+ * takes the first defensively rather than assuming length 1. */
 function pickBaseItem(subscription: Stripe.Subscription): Stripe.SubscriptionItem {
   return subscription.items.data[0]!;
 }
 
 /**
  * Ensure a `BillingAccount` row exists for the profile that completed a
- * Payment Link checkout, keyed off `client_reference_id`.
+ * checkout, keyed off `metadata.profileId` (primary) or the legacy
+ * `client_reference_id` (fallback — see the deprecation note above).
  *
- * A Payment Link checkout is the backend's *first* contact with this
- * customer — there's no more server-created Checkout Session (and its
- * `findOrCreateBillingAccount` step) to have created this row already.
- * `client_reference_id`/`prefilled_email` are appended as query params on the
- * outbound Payment Link URL (see checkout-button.tsx) and Stripe carries them
- * onto the resulting Checkout Session, which is what this reads.
- *
- * A session with no `client_reference_id` (e.g. the bare Payment Link opened
- * outside the app) is logged and left alone — `resolveProfileId`'s customer-id
- * fallback then has nothing to find, and the subscription sync reports
- * "unattributable", the same terminal outcome as today.
+ * For a brand-new subscriber this is the backend's first contact with this
+ * Stripe customer — there's no earlier step that would have created this row.
+ * A session with no resolvable profile id is logged and left alone —
+ * `resolveProfileId`'s customer-id fallback then has nothing to find, and the
+ * subscription sync reports "unattributable".
  */
 export async function ensureBillingAccountFromCheckoutSession(
   session: Stripe.Checkout.Session,
 ): Promise<void> {
-  const { profileId } = parseClientReferenceId(session.client_reference_id);
+  const { profileId } = resolveCheckoutProfileId(session);
   const customerId =
     typeof session.customer === "string" ? session.customer : (session.customer?.id ?? null);
   console.log(
-    `[stripe] session ${session.id}: raw client_reference_id=${JSON.stringify(session.client_reference_id)}, parsed profileId=${profileId}, customer=${customerId}`,
+    `[stripe] session ${session.id}: resolved profileId=${profileId}, customer=${customerId}`,
   );
   if (!profileId || !customerId) {
     console.error(
-      `[stripe] checkout.session.completed with no client_reference_id/customer (session ${session.id})`,
+      `[stripe] checkout.session.completed with no resolvable profileId/customer (session ${session.id})`,
     );
     return;
   }
@@ -136,15 +163,18 @@ export async function ensureBillingAccountFromCheckoutSession(
 }
 
 async function resolveProfileId(subscription: Stripe.Subscription): Promise<string | null> {
-  // A Payment Link can't stamp subscription metadata the way a
-  // backend-created Checkout Session used to, so this branch only ever
-  // matches a subscription created before the Payment Link migration.
+  // Real attribution: `subscription_data.metadata.profileId`, stamped by the
+  // backend-created Checkout Session (see docs/plans/credits-billing-migration.md,
+  // "Backend endpoints" #1) — the primary path for every subscription created
+  // going forward.
   const metadataProfileId = subscription.metadata.profileId;
   if (metadataProfileId) return metadataProfileId;
 
-  // The normal path now: look up by the Stripe customer, which
+  // Fallback: look up by the Stripe customer, which
   // `ensureBillingAccountFromCheckoutSession` has already attached to a
-  // `BillingAccount` by the time this runs.
+  // `BillingAccount` by the time this runs. This is the only path for
+  // subscriptions created before the migration (Payment Link checkouts,
+  // which had no server-side session-creation call to stamp metadata onto).
   const customerId =
     typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
   const billingAccount = await prisma.billingAccount.findUnique({
@@ -153,19 +183,37 @@ async function resolveProfileId(subscription: Stripe.Subscription): Promise<stri
   return billingAccount?.profileId ?? null;
 }
 
+type PriceTierRow = Awaited<ReturnType<typeof prisma.priceTier.findUnique>>;
+
+type CoreSyncResult =
+  | { outcome: "unattributable" | "superseded" }
+  | {
+      outcome: "synced";
+      profileId: string;
+      tier: NonNullable<PriceTierRow>;
+      currentPeriodStart: Date;
+      /** The subscription row as it stood *before* this write — same
+       * subscription id only. `null` when there was nothing on file yet, or
+       * when the row on file was for a *different* subscription (a
+       * resubscribe after cancellation) — in both cases there's no prior
+       * state on this subject to diff against. */
+      previous: { tierId: string; currentPeriodStart: Date } | null;
+    };
+
 /**
- * Write a Stripe subscription into the local mirror.
+ * Resolve the profile, apply the stale-subject guard, resolve the tier, and
+ * upsert the `Subscription` row. Shared by every subscription-sync entry
+ * point below so the guard/upsert logic lives in exactly one place.
  *
  * Takes an already-fetched subscription so the caller controls the read (the
  * webhook re-fetches by id; the checkout return page expands it off the
- * session). Throws only on failures worth retrying — an unattributable or
- * superseded subscription is a normal, terminal outcome, not an error.
+ * session).
  */
-export async function syncSubscriptionRecord(
+async function resolveAndUpsertSubscription(
   subscription: Stripe.Subscription,
-): Promise<SyncOutcome> {
+): Promise<CoreSyncResult> {
   const profileId = await resolveProfileId(subscription);
-  if (!profileId) return "unattributable";
+  if (!profileId) return { outcome: "unattributable" };
 
   // Guard against a *stale subject*. Re-fetching from the API protects
   // against stale payloads, but not against a late or redelivered event about
@@ -181,15 +229,27 @@ export async function syncSubscriptionRecord(
     existing.stripeCreatedAt &&
     incomingCreatedAt <= existing.stripeCreatedAt
   ) {
-    return "superseded";
+    return { outcome: "superseded" };
   }
 
   const baseItem = pickBaseItem(subscription);
+  const tier = await prisma.priceTier.findUnique({ where: { stripePriceId: baseItem.price.id } });
+  if (!tier) {
+    // Not a normal "log and leave alone" case: `tierId` is a required FK, so
+    // there is nothing safe to upsert. Most likely the catalog sync for this
+    // price hasn't landed yet — throw so the webhook returns 5xx and Stripe
+    // redelivers, rather than silently dropping the subscription.
+    throw new Error(
+      `No PriceTier found for Stripe price ${baseItem.price.id} (subscription ${subscription.id}) — has the price.* catalog sync run for it yet?`,
+    );
+  }
+
+  const currentPeriodStart = new Date(baseItem.current_period_start * 1000);
   const fields = {
     id: subscription.id,
     status: subscription.status,
-    priceId: baseItem.price.id,
-    currentPeriodStart: new Date(baseItem.current_period_start * 1000),
+    tierId: tier.id,
+    currentPeriodStart,
     currentPeriodEnd: new Date(baseItem.current_period_end * 1000),
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
     stripeCreatedAt: incomingCreatedAt,
@@ -201,21 +261,149 @@ export async function syncSubscriptionRecord(
     update: fields,
   });
 
-  return "synced";
+  const previous =
+    existing && existing.id === subscription.id
+      ? { tierId: existing.tierId, currentPeriodStart: existing.currentPeriodStart }
+      : null;
+
+  return { outcome: "synced", profileId, tier, currentPeriodStart, previous };
 }
 
-/** Fetch a subscription by id and sync it. The webhook's path. */
+/**
+ * Set `BillingAccount.creditsBalance` to exactly `tierCredits` and log the
+ * `CreditTransaction` — always a *set*, never additive (see "Monthly renewal
+ * semantics" in the plan: renewal is a top-up, not a rollover, and clobbers
+ * any mid-cycle admin/goodwill adjustment on purpose).
+ *
+ * `amount` on the transaction is the actual signed delta (`tierCredits` minus
+ * whatever was on the books before), not `tierCredits` itself — a downgrade
+ * activating at renewal can *reduce* the balance, and the transaction log
+ * should reflect that rather than always reading as a credit.
+ *
+ * Runs in a transaction so `balanceAfter` is always an accurate snapshot even
+ * under concurrent writes (e.g. a redelivery racing the original delivery).
+ */
+async function setCreditsBalance(
+  profileId: string,
+  tierCredits: number,
+  type: GrantTransactionType,
+  note: string,
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const before = await tx.billingAccount.findUniqueOrThrow({ where: { profileId } });
+    const updated = await tx.billingAccount.update({
+      where: { profileId },
+      data: { creditsBalance: tierCredits },
+    });
+    await tx.creditTransaction.create({
+      data: {
+        profileId,
+        type,
+        amount: tierCredits - before.creditsBalance,
+        balanceAfter: updated.creditsBalance,
+        note,
+      },
+    });
+  });
+}
+
+/**
+ * Write a Stripe subscription into the local mirror, with no credits side
+ * effect. Used for event types that only ever move `status`/period fields
+ * without a credits-relevant transition of their own — `customer.subscription.
+ * {created,paused,resumed,trial_will_end}`, `invoice.*`, and
+ * `customer.subscription.deleted` (see "Webhook handler design": cancellation
+ * leaves `creditsBalance` untouched on purpose) — plus the post-checkout
+ * return page's recovery sync.
+ *
+ * Throws only on failures worth retrying — an unattributable or superseded
+ * subscription is a normal, terminal outcome, not an error.
+ */
+export async function syncSubscriptionRecord(
+  subscription: Stripe.Subscription,
+): Promise<SyncOutcome> {
+  const result = await resolveAndUpsertSubscription(subscription);
+  return result.outcome;
+}
+
+/** Fetch a subscription by id and sync it (no credits side effect — see
+ * `syncSubscriptionRecord`). The webhook's path for every subscription event
+ * except `checkout.session.completed` and `customer.subscription.updated`,
+ * which have their own credits-aware handlers below. */
 export async function syncSubscriptionById(subscriptionId: string): Promise<SyncOutcome> {
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
   return syncSubscriptionRecord(subscription);
 }
 
+/**
+ * `checkout.session.completed` — signup. Re-fetches the subscription,
+ * resolves its tier, upserts `Subscription`, and grants the tier's initial
+ * credits unconditionally (`CreditTransaction.type: "grant"`).
+ *
+ * Idempotent redelivery is handled one layer up: the webhook route's
+ * `StripeWebhookEvent` claim/complete ledger dedupes on the Stripe event id
+ * before this ever runs a second time for the same event.
+ */
+export async function handleCheckoutSessionCompleted(
+  session: Stripe.Checkout.Session,
+): Promise<SyncOutcome> {
+  await ensureBillingAccountFromCheckoutSession(session);
+
+  const subscriptionId =
+    typeof session.subscription === "string" ? session.subscription : (session.subscription?.id ?? null);
+  if (!subscriptionId) {
+    console.error(`[stripe] checkout.session.completed with no subscription (session ${session.id})`);
+    return "unattributable";
+  }
+
+  const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+  const result = await resolveAndUpsertSubscription(subscription);
+  if (result.outcome !== "synced") return result.outcome;
+
+  await setCreditsBalance(result.profileId, result.tier.credits, "grant", `stripe:${session.id}`);
+
+  return "synced";
+}
+
+/**
+ * `customer.subscription.updated` — the workhorse. Fires on tier switches,
+ * period rollover, reactivation, and status transitions alike; diffs against
+ * what's on file *before* overwriting to derive what happened.
+ *
+ * Unified credits rule (see "Webhook handler design" in the plan): if
+ * *either* the tier changed *or* the period rolled over, set
+ * `creditsBalance` to the new active tier's credits — always a set, never
+ * additive. `"renewal_topup"` wins the label whenever the period rolled
+ * (regardless of whether the tier also changed); `"upgrade_grant"` is only
+ * for a tier change with no period roll. Neither changing → no credit write.
+ * Because it's a set keyed off the diff against what's already on file, this
+ * is naturally idempotent: replaying the same subscription snapshot a second
+ * time finds nothing changed and writes nothing.
+ */
+export async function handleSubscriptionUpdated(subscriptionId: string): Promise<SyncOutcome> {
+  const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+  const result = await resolveAndUpsertSubscription(subscription);
+  if (result.outcome !== "synced") return result.outcome;
+
+  const { profileId, tier, currentPeriodStart, previous } = result;
+  const tierChanged = !previous || previous.tierId !== tier.id;
+  const periodRolled = !previous || previous.currentPeriodStart.getTime() !== currentPeriodStart.getTime();
+
+  if (!tierChanged && !periodRolled) {
+    return "synced";
+  }
+
+  const type: GrantTransactionType = periodRolled ? "renewal_topup" : "upgrade_grant";
+  await setCreditsBalance(profileId, tier.credits, type, `stripe:${subscription.id}`);
+
+  return "synced";
+}
+
 export type ReconcileResult = {
   outcome: SyncOutcome | "not_ready" | "mismatch";
-  /** Where the checkout was started from — `/checkout/return` (the Payment
-   * Link's fixed redirect target) sends the browser on here, since Stripe has
-   * no per-checkout custom redirect URL of its own. Always one of
-   * validated in-app path, regardless of outcome. */
+  /** Where the checkout was started from — `/checkout/return` (the fixed
+   * redirect target) sends the browser on here. Always a validated in-app
+   * path, regardless of outcome. */
   returnPath: CheckoutReturnPath;
 };
 
@@ -226,8 +414,17 @@ export type ReconcileResult = {
  * Stripe's webhook is the primary mechanism and is usually faster than the
  * redirect, so this is normally a no-op that simply confirms what's already
  * there. It matters in the case that has no other recovery: the webhook was
- * dropped or is failing, and without this the customer sits looking at a Free
- * plan they've just paid for.
+ * dropped or is failing, and without this the customer sits looking at their
+ * old plan they've just paid to upgrade from.
+ *
+ * NOTE: unlike the webhook's `handleCheckoutSessionCompleted`, this does not
+ * grant credits — it only syncs `Subscription` (`syncSubscriptionRecord`,
+ * no credits side effect). If the webhook is the only path that ever runs,
+ * this is fine; if the webhook is dropped *and* this recovery path is the
+ * only thing that ever touches this checkout, a new subscriber lands with a
+ * correct `Subscription` row but a zero `creditsBalance` until some later
+ * event fires. Not addressed here — this route is reused as-is per the plan
+ * ("Upgrade entry points" is Phase 6), flagged as a gap for that phase.
  *
  * `expectedProfileId` must come from the caller's own session, never the
  * query string — a session id in a URL is guessable enough that it should
@@ -241,25 +438,25 @@ export async function reconcileCheckoutSession(
   const session = await stripe.checkout.sessions.retrieve(checkoutSessionId, {
     expand: ["subscription"],
   });
-  const { profileId, returnPath } = parseClientReferenceId(session.client_reference_id);
+  const { profileId, returnPath } = resolveCheckoutProfileId(session);
 
   if (profileId && profileId !== expectedProfileId) {
     return { outcome: "mismatch", returnPath: DEFAULT_RETURN_PATH };
   }
 
-  // No prior backend-created Checkout Session means no BillingAccount exists
-  // yet for a first-time subscriber landing on the return page ahead of the
-  // webhook — ensure it before syncing the subscription below.
+  // First contact for a brand-new subscriber landing on the return page
+  // ahead of the webhook — ensure the BillingAccount exists before syncing
+  // the subscription below.
   await ensureBillingAccountFromCheckoutSession(session);
 
   const subscription = session.subscription;
   if (!subscription || typeof subscription === "string") return { outcome: "not_ready", returnPath };
   if (session.status !== "complete") return { outcome: "not_ready", returnPath };
 
-  // Note the write itself is still keyed by the subscription's own
-  // `profileId` metadata, not by the caller — so even a guessed session id
-  // can only cause somebody else's subscription to be synced *correctly*,
-  // never redirected onto the caller's profile.
+  // Note the write itself is still keyed by the subscription's own resolved
+  // profile, not by the caller — so even a guessed session id can only cause
+  // somebody else's subscription to be synced *correctly*, never redirected
+  // onto the caller's profile.
   const outcome = await syncSubscriptionRecord(subscription);
   return { outcome, returnPath };
 }

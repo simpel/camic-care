@@ -9,18 +9,22 @@ export const PAID_STATUSES: readonly string[] = ["active", "trialing", "past_due
 
 /**
  * Prisma `Profile` where-clause matching anyone who counts as "paid": a
- * real subscription in a paid status, or an explicit `FreePaidTier` grant.
- * Deliberately excludes `role === "admin"` — shared so every batch job
- * (the report/reminder/prompt crons) uses the exact same
- * definition of "paid" as `getEntitlements`, instead of each re-deriving
- * it from `Subscription` alone.
+ * real subscription in a paid status. Deliberately excludes
+ * `role === "admin"` — shared so every batch job (the report/reminder/prompt
+ * crons) uses the exact same definition of "paid" as `getEntitlements`,
+ * instead of each re-deriving it from `Subscription` alone.
+ *
+ * TODO(entitlements-rewrite, docs/plans/credits-billing-migration.md): this
+ * used to also match an explicit `FreePaidTier` grant. That model was removed
+ * in the credits-billing migration — comps are now meant to flow through a
+ * real Stripe subscription with a 100%-off coupon, the same machinery as any
+ * other subscriber — but the credits-aware gating rule ("paid status AND
+ * creditsBalance > 0") hasn't landed yet. Minimal compile-fix only; not a
+ * decision that comps are gone.
  */
 export function paidProfileWhere(): Prisma.ProfileWhereInput {
   return {
-    OR: [
-      { subscription: { status: { in: [...PAID_STATUSES] } } },
-      { freePaidTier: { isNot: null } },
-    ],
+    subscription: { status: { in: [...PAID_STATUSES] } },
   };
 }
 
@@ -115,36 +119,36 @@ function addMonthsClamped(date: Date, months: number): Date {
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const profileId = await resolveProfileId(userId);
-  const [user, subscription, freePaidTier] = await Promise.all([
+  const [user, subscription] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.subscription.findUnique({ where: { profileId } }),
-    prisma.freePaidTier.findUnique({ where: { profileId } }),
   ]);
 
-  // Informational only — does not affect `paid`/`canUseLlm`. An admin gets
-  // paid features only via the same `FreePaidTier` grant anyone else would
-  // need, kept separate on purpose so "can manage content" and "gets paid AI
-  // features for free" can't drift into meaning the same thing by accident.
+  // Informational only — does not affect `paid`/`canUseLlm`. This reads the
+  // same `role` field that gates the content-management `/admin` CMS area,
+  // kept as a separate predicate on purpose so "can manage content" and
+  // "gets paid AI features for free" can't drift into meaning the same thing
+  // by accident.
   const isAdmin = user?.role === "admin";
-  const hasFreePaidTier = !!freePaidTier;
+  // TODO(entitlements-rewrite, docs/plans/credits-billing-migration.md):
+  // `FreePaidTier` was removed from the schema in the credits-billing
+  // migration; comped access no longer has a data source here. This is a
+  // minimal compile-fix, not a decision that comps are gone — they're meant
+  // to come back as a real Stripe subscription with a 100%-off coupon,
+  // flowing through this same `subscription` branch with no special case.
+  const hasFreePaidTier = false;
   const status = subscription?.status ?? null;
   const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
   const includedUsageMicroUsd = INCLUDED_USAGE_MICRO_USD;
 
-  // A real subscription's period wins; a comped grant falls back to a
-  // synthetic monthly window anchored on the grant date. Without that
-  // fallback a grant has no period at all, the usage aggregate below is
-  // skipped, and the account can spend without limit.
-  //
   // NOTE: the subscription period is the *base* item's (see `pickBaseItem`
   // in the webhook), while Stripe resets the metered price's free tier on
   // the *metered* item's period. Those coincide today because both items are
   // created together on one monthly cycle; if that ever stops being true,
   // this window and Stripe's free-tier window drift apart and the two
   // disagree about how many tokens are included.
-  const comped = !subscription && freePaidTier ? compedPeriod(freePaidTier.createdAt) : null;
-  const periodStart = subscription?.currentPeriodStart ?? comped?.start ?? null;
-  const periodEnd = subscription?.currentPeriodEnd ?? comped?.end ?? null;
+  const periodStart = subscription?.currentPeriodStart ?? null;
+  const periodEnd = subscription?.currentPeriodEnd ?? null;
 
   let usedUsageMicroUsd = 0;
   let usedTokens = 0;
@@ -224,11 +228,13 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
 
 /**
  * Whether a user has been granted free paid tier access by an admin.
+ *
+ * TODO(entitlements-rewrite, docs/plans/credits-billing-migration.md):
+ * `FreePaidTier` was removed from the schema in the credits-billing
+ * migration, so this always reports `false` for now — minimal compile-fix,
+ * not a decision that comps are gone. Callers (`apps/web/app/you/billing`,
+ * the admin free-paid-tier route) are unchanged and out of scope here.
  */
-export async function isFreePaidTierUser(userId: string): Promise<boolean> {
-  const profileId = await resolveProfileId(userId);
-  const freePaidTier = await prisma.freePaidTier.findUnique({
-    where: { profileId },
-  });
-  return !!freePaidTier;
+export async function isFreePaidTierUser(_userId: string): Promise<boolean> {
+  return false;
 }

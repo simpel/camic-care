@@ -24,6 +24,8 @@ export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {
   encodeClientReferenceId,
   ensureBillingAccountFromCheckoutSession,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
   reconcileCheckoutSession,
   syncSubscriptionById,
   syncSubscriptionRecord,

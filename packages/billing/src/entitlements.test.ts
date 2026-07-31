@@ -4,7 +4,6 @@ import { INCLUDED_USAGE_MICRO_USD } from "./plans";
 const prisma = {
   user: { findUnique: vi.fn() },
   subscription: { findUnique: vi.fn() },
-  freePaidTier: { findUnique: vi.fn() },
   llmUsage: { aggregate: vi.fn() },
 };
 
@@ -17,7 +16,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   prisma.user.findUnique.mockResolvedValue({ role: "user" });
   prisma.subscription.findUnique.mockResolvedValue(null);
-  prisma.freePaidTier.findUnique.mockResolvedValue(null);
   prisma.llmUsage.aggregate.mockResolvedValue({ _sum: { totalTokens: 0 } });
 });
 
@@ -144,49 +142,13 @@ describe("getEntitlements", () => {
     expect(result.limitReason).toBe("included");
   });
 
-  /**
-   * The regression this exists for: a FreePaidTier grant has no Subscription
-   * and therefore no billing period, so the usage aggregate was skipped
-   * entirely. Usage stayed 0 and the remaining allowance stayed full forever
-   * — comped accounts could spend without limit.
-   */
-  describe("comped (FreePaidTier) access", () => {
-    beforeEach(() => {
-      prisma.freePaidTier.findUnique.mockResolvedValue({
-        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
-      });
-    });
-
-    it("is paid, and marked as comped", async () => {
-      const result = await getEntitlements("user_1");
-      expect(result.paid).toBe(true);
-      expect(result.compedAccess).toBe(true);
-    });
-
-    it("gets a synthetic period so usage is actually counted", async () => {
-      prisma.llmUsage.aggregate.mockResolvedValue({
-        _sum: { costMicroUsd: 750_000, totalTokens: 400_000 },
-      });
-
-      const result = await getEntitlements("user_1");
-
-      expect(prisma.llmUsage.aggregate).toHaveBeenCalled();
-      expect(result.periodStart).toBeInstanceOf(Date);
-      expect(result.periodEnd).toBeInstanceOf(Date);
-      expect(result.usedUsageMicroUsd).toBe(750_000);
-    });
-
-    it("is capped at the same allowance rather than being unlimited", async () => {
-      prisma.llmUsage.aggregate.mockResolvedValue({
-        _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD + 1, totalTokens: 1_000 },
-      });
-
-      const result = await getEntitlements("user_1");
-
-      expect(result.remainingUsageMicroUsd).toBe(0);
-      expect(result.canUseLlm).toBe(false);
-    });
-  });
+  // `FreePaidTier` (comped access) was removed from the schema in the
+  // credits-billing migration (docs/plans/credits-billing-migration.md) —
+  // comps are meant to come back as a real Stripe subscription with a
+  // 100%-off coupon, flowing through the same `subscription` branch tested
+  // above, with no special case. `getEntitlements` currently has no comp
+  // data source at all (see the TODO in entitlements.ts); that's tracked by
+  // the entitlements-rewrite phase, not re-tested here.
 
   it("treats the admin role as informational only, never as paid access", async () => {
     prisma.user.findUnique.mockResolvedValue({ role: "admin" });
