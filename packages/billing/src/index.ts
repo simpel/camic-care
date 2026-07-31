@@ -21,7 +21,6 @@ export { FEATURE_TIER, featureTier, isFreeFeature, hasFeature } from "./features
 export { pruneWebhookEventLog } from "./meter";
 export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {
-  CHECKOUT_RETURN_PATHS,
   encodeClientReferenceId,
   ensureBillingAccountFromCheckoutSession,
   reconcileCheckoutSession,

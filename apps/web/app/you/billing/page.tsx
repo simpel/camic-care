@@ -27,7 +27,6 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
-import { checkoutUrl } from "@/lib/checkout-url";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { formatUsageUsd } from "@repo/billing/plans";
 import {
@@ -36,8 +35,8 @@ import {
 	PAID_PLAN_NAME,
 	PAID_PLAN_PRICE_USD,
 } from "@/lib/pricing";
-import { CheckoutButton } from "../../../src/components/checkout-button";
 import { CheckoutUpgradeToast } from "../../../src/components/checkout-upgrade-toast";
+import { UpgradeButton } from "../../../src/components/upgrade-button";
 import { FeatureList } from "../../../src/components/feature-list";
 import { ManageSubscriptionButton } from "../../../src/features/you/billing/manage-subscription-button";
 
@@ -194,7 +193,7 @@ export default async function BillingPage() {
 								account first, then subscribe.
 							</p>
 						) : (
-							<CheckoutButton href={checkoutUrl(profileId, user.email, "/you/billing")} />
+							<UpgradeButton returnPath="/you/billing" />
 						)}
 					</section>
 				) : (

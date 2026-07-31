@@ -95,7 +95,7 @@ export default async function SessionDetailPage({
 						</PageHeader.Main>
 					</PageHeader.Body>
 				</PageHeader>
-				<ChatPaywall />
+				<ChatPaywall returnPath={`/you/sessions/${slug}`} />
 			</div>
 		);
 	}

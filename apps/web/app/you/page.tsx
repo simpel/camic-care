@@ -24,6 +24,7 @@ import { CheckinWidget } from "../../src/features/you/checkin-widget";
 import { CheckinsLeadIn } from "../../src/features/you/checkins-lead-in";
 import { MoodNowPanel } from "../../src/features/you/mood-now-panel";
 import { SessionLeadIn } from "../../src/features/you/session-lead-in";
+import { UpgradeButton } from "../../src/components/upgrade-button";
 
 export default async function YouPage() {
 	const h = await headers();
@@ -123,6 +124,7 @@ export default async function YouPage() {
 					}
 					tags={tags}
 					paid={entitlements.paid}
+					upgradeButton={<UpgradeButton returnPath="/you" className="self-start" />}
 				/>
 
 				<SessionLeadIn userId={user.id} paid={entitlements.paid} />

@@ -11,6 +11,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/card";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { relativeTime } from "@/lib/relative-time";
+import { UpgradeButton } from "../../components/upgrade-button";
 
 const RECENT_PREVIEW = 2;
 
@@ -35,9 +36,7 @@ export async function SessionLeadIn({ userId, paid }: { userId: string; paid: bo
 					<p className="text-sm text-muted-foreground text-balance">
 						Sessions — real, open-ended conversations with Claude — are part of {PAID_PLAN_NAME}.
 					</p>
-					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-						Upgrade — {PAID_PLAN_NAME}
-					</Button>
+					<UpgradeButton returnPath="/you" className="self-start" />
 				</CardContent>
 			</Card>
 		);

@@ -10,7 +10,7 @@ import { privatePageMetadata } from "@/lib/metadata";
 // so none should ever be indexed.
 export const metadata: Metadata = {
 	...privatePageMetadata({ title: "Your account" }),
-	title: { template: "%s | Sinne", default: "Your account | Sinne" },
+	title: { template: "%s | Camic Health", default: "Your account | Camic Health" },
 };
 
 /**

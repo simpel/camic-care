@@ -27,7 +27,7 @@ export const Default: Story = {
 	render: () => (
 		<SidebarProvider className="min-h-96">
 			<Sidebar collapsible="none">
-				<SidebarHeader className="p-3 text-sm font-medium">Sinne</SidebarHeader>
+				<SidebarHeader className="p-3 text-sm font-medium">Camic Health</SidebarHeader>
 				<SidebarContent>
 					<SidebarGroup>
 						<SidebarGroupLabel>Navigate</SidebarGroupLabel>

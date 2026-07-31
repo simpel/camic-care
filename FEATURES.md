@@ -1,6 +1,6 @@
 # Features
 
-This document describes every feature of the therapy app in detail: what it
+This document describes every feature of the Camic Health app in detail: what it
 does, how it works under the hood, and how the free and paid tiers differ.
 
 ---

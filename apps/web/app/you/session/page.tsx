@@ -105,7 +105,7 @@ export default async function NewSessionPage({
 			{entitlements.paid ? (
 				<PaidChat userId={user.id} inviteId={inviteId} techniqueSlug={techniqueSlug} />
 			) : (
-				<ChatPaywall />
+				<ChatPaywall returnPath="/you/session" />
 			)}
 		</div>
 	);

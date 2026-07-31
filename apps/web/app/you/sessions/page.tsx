@@ -28,6 +28,7 @@ import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../src/components/header-nav";
 import { SessionSourceBadge } from "../../../src/features/you/session-source-badge";
+import { UpgradeButton } from "../../../src/components/upgrade-button";
 import { auth } from "@/lib/auth";
 import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -216,9 +217,7 @@ function LockedSessions() {
 						&mdash; Claude recalls them across sessions, alongside mood
 						tracking, AI insights, and in-app chat.
 					</p>
-					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-						See plans
-					</Button>
+					<UpgradeButton returnPath="/you/sessions" className="self-start" />
 				</section>
 			</div>
 		</div>

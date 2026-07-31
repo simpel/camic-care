@@ -64,6 +64,7 @@ export function CheckinWidget({
 	todaysCheckin,
 	tags: tagVocabulary,
 	paid,
+	upgradeButton,
 }: {
 	todaysCheckin: TodaysCheckin | null;
 	/** This user's generated tag vocabulary. Empty for free users, and for
@@ -73,6 +74,10 @@ export function CheckinWidget({
 	/** Only decides which offer the saved state closes on (a session, or the
 	 * upgrade that unlocks them) — every part of checking in is free. */
 	paid: boolean;
+	/** The shared `UpgradeButton` (a server component), rendered by the
+	 * caller and passed down as a node — this file is a client component and
+	 * can't import/call a server component directly. Unused when `paid`. */
+	upgradeButton: React.ReactNode;
 }) {
 	// Optimistic rating: applied the instant a number is tapped, then dropped
 	// automatically once the revalidated `todaysCheckin` prop arrives.
@@ -144,6 +149,7 @@ export function CheckinWidget({
 			tags={tagVocabulary}
 			isRating={isRating}
 			paid={paid}
+			upgradeButton={upgradeButton}
 		/>
 	);
 }
@@ -163,6 +169,7 @@ function CheckedInPanel({
 	tags: tagVocabulary,
 	isRating,
 	paid,
+	upgradeButton,
 }: {
 	checkin: TodaysCheckin;
 	/** This user's generated tag vocabulary. Empty for free users, and for
@@ -171,6 +178,7 @@ function CheckedInPanel({
 	tags: string[];
 	isRating: boolean;
 	paid: boolean;
+	upgradeButton: React.ReactNode;
 }) {
 	const [note, setNote] = useState(checkin.note);
 	const [tags, setTags] = useState<string[]>(checkin.tags);
@@ -213,6 +221,7 @@ function CheckedInPanel({
 				note={note}
 				tags={tags}
 				paid={paid}
+				upgradeButton={upgradeButton}
 				onEdit={() => setSaved(false)}
 			/>
 		);
@@ -292,12 +301,14 @@ function SavedPanel({
 	note,
 	tags,
 	paid,
+	upgradeButton,
 	onEdit,
 }: {
 	rating: number;
 	note: string;
 	tags: string[];
 	paid: boolean;
+	upgradeButton: React.ReactNode;
 	onEdit: () => void;
 }) {
 	return (
@@ -324,9 +335,7 @@ function SavedPanel({
 					<MessageCircle /> Start a session
 				</Button>
 			) : (
-				<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-					Upgrade — {PAID_PLAN_NAME}
-				</Button>
+				upgradeButton
 			)}
 		</section>
 	);

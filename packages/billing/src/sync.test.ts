@@ -16,7 +16,7 @@ vi.mock("./stripe", () => ({
   }),
 }));
 
-const { syncSubscriptionRecord, syncSubscriptionById, reconcileCheckoutSession } =
+const { syncSubscriptionRecord, syncSubscriptionById, reconcileCheckoutSession, encodeClientReferenceId } =
   await import("./sync");
 
 const JAN = Math.floor(Date.parse("2026-01-01T00:00:00Z") / 1000);
@@ -167,22 +167,37 @@ describe("reconcileCheckoutSession", () => {
     checkoutSessionsRetrieve.mockResolvedValue({
       id: "cs_1",
       status: "complete",
-      client_reference_id: "prof_1::/pricing",
+      client_reference_id: encodeClientReferenceId("prof_1", "/you/sessions/some-slug"),
       customer: "cus_1",
       subscription: stripeSubscription(),
     });
 
     await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
       outcome: "synced",
-      returnPath: "/pricing",
+      returnPath: "/you/sessions/some-slug",
     });
   });
 
-  it("falls back to /you/billing for an unrecognized return path", async () => {
+  it("falls back to /you/billing for a malformed return path", async () => {
     checkoutSessionsRetrieve.mockResolvedValue({
       id: "cs_1",
       status: "complete",
-      client_reference_id: "prof_1::/evil.com",
+      client_reference_id: "prof_1__not-valid-base64url-path",
+      customer: "cus_1",
+      subscription: stripeSubscription(),
+    });
+
+    await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
+      outcome: "synced",
+      returnPath: "/you/billing",
+    });
+  });
+
+  it("falls back to /you/billing rather than following an off-site return path", async () => {
+    checkoutSessionsRetrieve.mockResolvedValue({
+      id: "cs_1",
+      status: "complete",
+      client_reference_id: encodeClientReferenceId("prof_1", "https://evil.example/phish"),
       customer: "cus_1",
       subscription: stripeSubscription(),
     });

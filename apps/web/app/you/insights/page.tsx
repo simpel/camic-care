@@ -15,7 +15,6 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
@@ -26,6 +25,7 @@ import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { relativeTime } from "@/lib/relative-time";
 import { EffectivenessCard } from "../../../src/features/you/insights/effectiveness-card";
 import { LockedInsightCard } from "../../../src/features/you/insights/locked-insight-card";
+import { UpgradeButton } from "../../../src/components/upgrade-button";
 import { PatternsCard } from "../../../src/features/you/insights/patterns-card";
 import { ThemesCard } from "../../../src/features/you/insights/themes-card";
 import { UsageChart } from "../../../src/features/you/usage-chart";
@@ -212,9 +212,7 @@ function LockedInsights() {
 						patterns with recurring triggers and goals.
 					</p>
 				</div>
-				<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-					See plans
-				</Button>
+				<UpgradeButton returnPath="/you/insights" className="self-start" />
 			</section>
 
 			<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -222,16 +220,19 @@ function LockedInsights() {
 					title="Themes & emotional trajectory"
 					description="Recurring themes from your sessions, plotted against a weekly tone score."
 					preview={<LockedThemesPreview />}
+					returnPath="/you/insights"
 				/>
 				<LockedInsightCard
 					title="Technique effectiveness"
 					description="Which techniques line up with a better mood in the 48 hours after."
 					preview={<LockedEffectivenessPreview />}
+					returnPath="/you/insights"
 				/>
 				<LockedInsightCard
 					title="Patterns, triggers & goals"
 					description="Weekday/time-of-day mood patterns, plus recurring triggers and goals."
 					preview={<LockedPatternsPreview />}
+					returnPath="/you/insights"
 				/>
 			</div>
 		</>

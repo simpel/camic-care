@@ -84,7 +84,7 @@ function verifyUnsubscribeToken(userId: string, token: string): boolean {
 const FONT_STACK = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
 /** Standalone confirmation page shown after an unsubscribe click, shared by
- * both unsubscribe routes so their look (and the Sinne wordmark/palette)
+ * both unsubscribe routes so their look (and the Camic Health wordmark/palette)
  * stays identical. Pure string — each route wraps it in its own
  * NextResponse with the right status. */
 function unsubscribeConfirmationPage(opts: {

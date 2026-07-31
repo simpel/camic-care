@@ -16,7 +16,7 @@ export const Default: Story = {
 		<PageHeader>
 			<PageHeader.Breadcrumb>
 				<PageHeader.Brand>
-					<WordMark className="text-accent-foreground">Sinne</WordMark>
+					<WordMark className="text-accent-foreground">Camic Health</WordMark>
 				</PageHeader.Brand>
 			</PageHeader.Breadcrumb>
 			<PageHeader.Body>

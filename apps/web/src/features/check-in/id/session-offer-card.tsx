@@ -7,7 +7,8 @@ import {
 	CardTitle,
 } from "@repo/ui/shadcn/components/ui/card";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { PAID_PLAN_NAME } from "@/lib/pricing";
+import { UpgradeButton } from "../../../components/upgrade-button";
 
 /**
  * The only route from a check-in to a session — see
@@ -19,7 +20,7 @@ import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
  * same upgrade pitch used by the dashboard's PaidLock panels, reusing
  * PAID_PLAN_NAME/PAID_PLAN_PRICE_USD from @/lib/pricing.
  */
-export function SessionOfferCard({ paid }: { paid: boolean }) {
+export function SessionOfferCard({ paid, returnPath }: { paid: boolean; returnPath: string }) {
 	return (
 		<Card>
 			<CardHeader>
@@ -39,9 +40,7 @@ export function SessionOfferCard({ paid }: { paid: boolean }) {
 						Start a session
 					</Button>
 				) : (
-					<Button render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-						Upgrade — {PAID_PLAN_NAME}, ${PAID_PLAN_PRICE_USD}/mo
-					</Button>
+					<UpgradeButton returnPath={returnPath} className="self-start" />
 				)}
 			</CardContent>
 		</Card>

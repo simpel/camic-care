@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { Lock } from "lucide-react";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	Card,
 	CardContent,
@@ -8,7 +6,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/ui/shadcn/components/ui/card";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
+import { UpgradeButton } from "../../components/upgrade-button";
 
 /**
  * THE single presentation of a paid-only surface for a free user: plausible
@@ -37,14 +35,16 @@ export function PaidLock({
 	title,
 	message,
 	preview,
-	ctaLabel = `Upgrade — ${PAID_PLAN_NAME}`,
+	returnPath,
 }: {
 	eyebrow: string;
 	title: string;
 	message: string;
 	/** Invented placeholder content — never real user data. */
 	preview: React.ReactNode;
-	ctaLabel?: string;
+	/** The page this panel is rendered on — passed through to `UpgradeButton`
+	 * so checkout returns here, not a fixed page. */
+	returnPath: string;
 }) {
 	return (
 		<Card>
@@ -72,9 +72,7 @@ export function PaidLock({
 				<div className="relative -mt-10 flex flex-col items-center gap-3 text-center">
 					<Lock className="size-5 text-muted-foreground" aria-hidden />
 					<p className="max-w-xs text-sm text-balance">{message}</p>
-					<Button size="sm" render={<Link href="/pricing" />} nativeButton={false}>
-						{ctaLabel}
-					</Button>
+					<UpgradeButton returnPath={returnPath} />
 				</div>
 			</CardContent>
 		</Card>

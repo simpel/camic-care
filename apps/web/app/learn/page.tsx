@@ -7,7 +7,7 @@ import { publicPageMetadata } from "@/lib/metadata";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Learn",
 	description:
-		"How Sinne's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+		"How Camic Health's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 	path: "/learn",
 });
 
@@ -16,7 +16,7 @@ export default function LearnIndexPage() {
 		<div className="flex flex-col gap-10">
 			<div className="flex flex-col gap-4">
 				<Heading as="h1" size="h1">
-					Learn how Sinne&rsquo;s insights work
+					Learn how Camic Health&rsquo;s insights work
 				</Heading>
 				<p className="max-w-xl text-lg text-muted-foreground text-balance">
 					Every insight in your dashboard is built from something you already

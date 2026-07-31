@@ -15,10 +15,12 @@ export function LockedInsightCard({
 	title,
 	description,
 	preview,
+	returnPath,
 }: {
 	title: string;
 	description: string;
 	preview: React.ReactNode;
+	returnPath: string;
 }) {
 	return (
 		<PaidLock
@@ -26,7 +28,7 @@ export function LockedInsightCard({
 			title={title}
 			message={description}
 			preview={preview}
-			ctaLabel="Upgrade to unlock"
+			returnPath={returnPath}
 		/>
 	);
 }

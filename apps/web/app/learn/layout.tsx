@@ -21,12 +21,12 @@ export const metadata: Metadata = {
 	...publicPageMetadata({
 		title: "Learn",
 		description:
-			"How Sinne's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+			"How Camic Health's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
 		path: "/learn",
 	}),
 	title: {
-		template: "%s | Sinne",
-		default: "Learn | Sinne",
+		template: "%s | Camic Health",
+		default: "Learn | Camic Health",
 	},
 };
 

@@ -17,25 +17,55 @@ export type SyncOutcome =
   | "superseded"; // event concerns a subscription this profile has replaced
 
 /**
- * Pages that render `CheckoutButton` — the only paths a Payment Link checkout
- * is allowed to return to. `parseClientReferenceId` falls back to
- * `DEFAULT_RETURN_PATH` for anything else, so a malformed/tampered
- * `client_reference_id` can only ever redirect the browser somewhere already
- * inside the app, never off-site.
+ * Any in-app path a checkout is allowed to return to — wherever the
+ * `UpgradeButton` that started it was rendered. `parseClientReferenceId`
+ * falls back to `DEFAULT_RETURN_PATH` for anything that doesn't decode to a
+ * same-app path, so a malformed/tampered `client_reference_id` can only ever
+ * redirect the browser somewhere already inside the app, never off-site.
  */
-export const CHECKOUT_RETURN_PATHS = ["/pricing", "/you/billing"] as const;
-export type CheckoutReturnPath = (typeof CHECKOUT_RETURN_PATHS)[number];
+export type CheckoutReturnPath = string;
 const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/you/billing";
 
 /**
  * Packs the profile id and the page the checkout was started from into the
  * one opaque string Stripe's Payment Link carries through as
  * `client_reference_id` (see `apps/web/lib/checkout-url.ts`) — a Payment Link
- * has no per-checkout custom fields, so this is the only channel back. `::`
- * is safe as a delimiter: profile ids are cuids (alphanumeric only).
+ * has no per-checkout custom fields, so this is the only channel back.
+ *
+ * Stripe only allows alphanumeric characters, dashes, and underscores in the
+ * `client_reference_id` URL parameter on a Payment Link — anything else
+ * (e.g. a `::` delimiter or a `/`-containing path) is silently dropped, and
+ * the session comes back with `client_reference_id: null`. Base64url's
+ * alphabet (`A-Z a-z 0-9 - _`) is exactly that allowed set, so the return
+ * path — which can be any in-app path, including dynamic routes like
+ * `/you/sessions/{slug}` — is base64url-encoded before joining, with `__`
+ * (profile ids are cuids and don't contain a double underscore, so splitting
+ * on the last `__` reliably separates the two even if a single `_` shows up
+ * in an id).
  */
+const DELIMITER = "__";
+
+function base64UrlEncode(value: string): string {
+  return Buffer.from(value, "utf8").toString("base64url");
+}
+
+function base64UrlDecode(value: string): string | null {
+  try {
+    return Buffer.from(value, "base64url").toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Only a same-app relative path is a valid return target — never an
+ * absolute URL or a protocol-relative one (`//evil.com`), which a browser
+ * redirect would otherwise follow off-site. */
+function isSafeReturnPath(path: string): boolean {
+  return path.startsWith("/") && !path.startsWith("//") && !path.includes("://");
+}
+
 export function encodeClientReferenceId(profileId: string, returnPath: CheckoutReturnPath): string {
-  return `${profileId}::${returnPath}`;
+  return `${profileId}${DELIMITER}${base64UrlEncode(returnPath)}`;
 }
 
 function parseClientReferenceId(raw: string | null | undefined): {
@@ -43,11 +73,12 @@ function parseClientReferenceId(raw: string | null | undefined): {
   returnPath: CheckoutReturnPath;
 } {
   if (!raw) return { profileId: null, returnPath: DEFAULT_RETURN_PATH };
-  const [profileId, returnPath] = raw.split("::");
-  const safeReturnPath = (CHECKOUT_RETURN_PATHS as readonly string[]).includes(returnPath ?? "")
-    ? (returnPath as CheckoutReturnPath)
-    : DEFAULT_RETURN_PATH;
-  return { profileId: profileId || null, returnPath: safeReturnPath };
+  const separatorIndex = raw.lastIndexOf(DELIMITER);
+  if (separatorIndex === -1) return { profileId: raw || null, returnPath: DEFAULT_RETURN_PATH };
+  const profileId = raw.slice(0, separatorIndex);
+  const decoded = base64UrlDecode(raw.slice(separatorIndex + DELIMITER.length));
+  const returnPath = decoded && isSafeReturnPath(decoded) ? decoded : DEFAULT_RETURN_PATH;
+  return { profileId: profileId || null, returnPath };
 }
 
 /** The subscription's plan item — carries the price + billing period. Only
@@ -79,6 +110,9 @@ export async function ensureBillingAccountFromCheckoutSession(
   const { profileId } = parseClientReferenceId(session.client_reference_id);
   const customerId =
     typeof session.customer === "string" ? session.customer : (session.customer?.id ?? null);
+  console.log(
+    `[stripe] session ${session.id}: raw client_reference_id=${JSON.stringify(session.client_reference_id)}, parsed profileId=${profileId}, customer=${customerId}`,
+  );
   if (!profileId || !customerId) {
     console.error(
       `[stripe] checkout.session.completed with no client_reference_id/customer (session ${session.id})`,
@@ -181,7 +215,7 @@ export type ReconcileResult = {
   /** Where the checkout was started from — `/checkout/return` (the Payment
    * Link's fixed redirect target) sends the browser on here, since Stripe has
    * no per-checkout custom redirect URL of its own. Always one of
-   * `CHECKOUT_RETURN_PATHS`, regardless of outcome. */
+   * validated in-app path, regardless of outcome. */
   returnPath: CheckoutReturnPath;
 };
 

@@ -30,6 +30,7 @@ const zalandoSans = Zalando_Sans_Expanded({
 	subsets: ["latin"],
 	weight: ["200"],
 	variable: "--font-wordmark",
+	adjustFontFallback: false,
 });
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";

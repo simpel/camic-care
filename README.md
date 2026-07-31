@@ -1,6 +1,6 @@
-# therapy
+# camic-health
 
-Turborepo monorepo for a therapy-support app: talk through techniques with
+Turborepo monorepo for Camic Health, a therapy-support app: talk through techniques with
 Claude for free via a bundled MCP server, or subscribe to the paid "Deep
 Analytics" tier for in-app chat (no Claude needed), LLM insights, and emailed
 progress reports.

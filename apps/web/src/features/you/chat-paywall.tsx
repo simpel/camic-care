@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { Lock } from "lucide-react";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Heading } from "@repo/ui/components/heading";
 import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { UpgradeButton } from "../../components/upgrade-button";
 
 const CHAT_FEATURES = [
 	"Talk through what's on your mind, with your session history and techniques as context",
@@ -17,7 +16,7 @@ const CHAT_FEATURES = [
  * @/lib/pricing PAID_FEATURES), so this mirrors the upsell framing used on
  * /you/billing rather than redirecting away.
  */
-export function ChatPaywall() {
+export function ChatPaywall({ returnPath }: { returnPath: string }) {
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col items-start gap-6 px-4 py-16">
 			<div className="flex size-12 items-center justify-center border-2 border-primary bg-primary/10 text-primary">
@@ -40,9 +39,7 @@ export function ChatPaywall() {
 					</li>
 				))}
 			</ul>
-			<Button render={<Link href="/pricing" />} nativeButton={false}>
-				Upgrade — {PAID_PLAN_NAME}
-			</Button>
+			<UpgradeButton returnPath={returnPath} />
 		</div>
 	);
 }

@@ -43,6 +43,7 @@ export async function MoodNowPanel({ userId, paid }: { userId: string; paid: boo
 				title="This is how you're doing"
 				message="See your current state and which way it's heading, built from your own check-ins and sessions."
 				preview={<DummyTrend />}
+				returnPath="/you"
 			/>
 		);
 	}

@@ -23,7 +23,7 @@ import { TechniqueMiniCard } from "../../src/features/techniques/technique-mini-
 export const metadata: Metadata = publicPageMetadata({
   title: "Techniques",
   description:
-    "Browse every therapeutic technique in Sinne's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
+    "Browse every therapeutic technique in Camic Health's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
   path: "/techniques",
 });
 

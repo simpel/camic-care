@@ -158,7 +158,7 @@ export default async function CheckinDetailPage({
 					tagVocabulary={tagVocabulary}
 				/>
 
-				<SessionOfferCard paid={entitlements.paid} />
+				<SessionOfferCard paid={entitlements.paid} returnPath={`/you/check-in/${id}`} />
 			</div>
 		</div>
 	);

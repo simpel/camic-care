@@ -14,9 +14,7 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { getEntitlements } from "@repo/billing";
-import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
-import { checkoutUrl } from "@/lib/checkout-url";
 import { publicPageMetadata } from "@/lib/metadata";
 import {
 	FREE_FEATURES,
@@ -25,8 +23,8 @@ import {
 	PAID_PLAN_NAME,
 	PAID_PLAN_PRICE_USD,
 } from "@/lib/pricing";
-import { CheckoutButton } from "../../src/components/checkout-button";
 import { CheckoutUpgradeToast } from "../../src/components/checkout-upgrade-toast";
+import { UpgradeButton } from "../../src/components/upgrade-button";
 import { FeatureList } from "../../src/components/feature-list";
 import { HeaderNav } from "../../src/components/header-nav";
 import { McpUrlCopy } from "../../src/components/mcp-url-copy";
@@ -68,16 +66,13 @@ export default async function PricingPage() {
 			</div>
 		);
 	} else {
-		const [entitlements, profileId] = await Promise.all([
-			getEntitlements(session.user.id),
-			resolveProfileId(session.user.id),
-		]);
+		const entitlements = await getEntitlements(session.user.id);
 		cta = entitlements.paid ? (
 			<Button variant="outline" render={<Link href="/you/billing" />} nativeButton={false}>
 				Manage subscription
 			</Button>
 		) : (
-			<CheckoutButton href={checkoutUrl(profileId, session.user.email, "/pricing")} />
+			<UpgradeButton returnPath="/pricing" />
 		);
 	}
 

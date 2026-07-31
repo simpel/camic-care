@@ -12,12 +12,16 @@ import { encodeClientReferenceId, type CheckoutReturnPath } from "@repo/billing"
  * or `/you/billing`) the customer actually clicked "Upgrade" on.
  * `STRIPE_PAYMENT_LINK_URL` is server-only, so this can only run
  * server-side — the caller passes the built URL down to the client
- * `CheckoutButton`.
+ * `CheckoutButton`. Normally called only from `UpgradeButton`
+ * (`apps/web/src/components/upgrade-button.tsx`), the one shared entry point
+ * for every "Upgrade" CTA in the app.
  */
 export function checkoutUrl(profileId: string, email: string, returnPath: CheckoutReturnPath): string {
 	const url = new URL(requirePaymentLinkUrl());
-	url.searchParams.set("client_reference_id", encodeClientReferenceId(profileId, returnPath));
+	const clientReferenceId = encodeClientReferenceId(profileId, returnPath);
+	url.searchParams.set("client_reference_id", clientReferenceId);
 	url.searchParams.set("prefilled_email", email);
+	console.log(`[checkout-url] built ${url.toString()} (client_reference_id=${clientReferenceId})`);
 	return url.toString();
 }
 

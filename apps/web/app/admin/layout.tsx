@@ -9,7 +9,7 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 // Applies to every /admin page — internal CMS, never indexed.
 export const metadata: Metadata = {
 	...privatePageMetadata({ title: "Admin" }),
-	title: { template: "%s | Sinne", default: "Admin | Sinne" },
+	title: { template: "%s | Camic Health", default: "Admin | Camic Health" },
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

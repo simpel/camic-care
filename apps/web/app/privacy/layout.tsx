@@ -18,7 +18,7 @@ import { HeaderNav } from "../../src/components/header-nav";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Privacy",
 	description:
-		"What Sinne collects, why, who it's shared with, and how to get it deleted.",
+		"What Camic Health collects, why, who it's shared with, and how to get it deleted.",
 	path: "/privacy",
 });
 

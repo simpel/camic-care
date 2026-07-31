@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+
+gsap.registerPlugin(useGSAP);
 
 type Body = {
 	el: HTMLDivElement;
@@ -56,7 +59,7 @@ function BlobGroup({ blobCount, primaryAccent }: { blobCount: number; primaryAcc
 	const groupRef = React.useRef<HTMLDivElement>(null);
 	const blobRefs = React.useRef<(HTMLDivElement | null)[]>([]);
 
-	React.useEffect(() => {
+	useGSAP(() => {
 		const container = containerRef.current;
 		const group = groupRef.current;
 		if (!container || !group) return;
@@ -204,7 +207,7 @@ function BlobGroup({ blobCount, primaryAccent }: { blobCount: number; primaryAcc
 			gsap.ticker.remove(orbitTick);
 			for (const tween of tweens) tween.kill();
 		};
-	}, [blobCount, primaryAccent]);
+	}, { scope: containerRef, dependencies: [blobCount, primaryAccent] });
 
 	blobRefs.current = [];
 
@@ -253,20 +256,36 @@ function GradientBlob({
 	minBlobsPerGroup?: number;
 	maxBlobsPerGroup?: number;
 }) {
-	// Randomized once per mount/config-change, not on every render.
-	const blobCounts = React.useMemo(
-		() =>
-			Array.from({ length: groupCount }, () =>
+	// Randomization must happen client-side only (post-mount) — doing it during
+	// render via useMemo picks different values on the server vs. the client
+	// hydration pass and causes a hydration mismatch.
+	const [randomized, setRandomized] = React.useState<{
+		blobCounts: number[];
+		primaryAccents: boolean[];
+	} | null>(null);
+
+	React.useEffect(() => {
+		setRandomized({
+			blobCounts: Array.from({ length: groupCount }, () =>
 				Math.floor(gsap.utils.random(minBlobsPerGroup, maxBlobsPerGroup + 1))
 			),
-		[groupCount, minBlobsPerGroup, maxBlobsPerGroup]
-	);
-	// Only some groups' smallest blob carries the primary brand color — not
-	// all of them, so it reads as an accent rather than the norm.
-	const primaryAccents = React.useMemo(
-		() => Array.from({ length: groupCount }, () => Math.random() < 0.5),
-		[groupCount]
-	);
+			// Only some groups' smallest blob carries the primary brand color —
+			// not all of them, so it reads as an accent rather than the norm.
+			primaryAccents: Array.from({ length: groupCount }, () => Math.random() < 0.5),
+		});
+	}, [groupCount, minBlobsPerGroup, maxBlobsPerGroup]);
+
+	if (!randomized) {
+		return (
+			<div
+				data-slot="gradient-blob"
+				aria-hidden="true"
+				className={cn("absolute inset-0 overflow-hidden bg-transparent", className)}
+			/>
+		);
+	}
+
+	const { blobCounts, primaryAccents } = randomized;
 
 	return (
 		<div
