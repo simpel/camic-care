@@ -117,7 +117,6 @@ export async function isProfileEmpty(profileId: string): Promise<boolean> {
       onboardedAt: true,
       subscription: { select: { id: true } },
       billingAccount: { select: { id: true } },
-      freePaidTier: { select: { id: true } },
       _count: {
         select: {
           chatThreads: true,
@@ -133,7 +132,7 @@ export async function isProfileEmpty(profileId: string): Promise<boolean> {
   });
   if (!p) return false;
   if (p.onboardedAt) return false;
-  if (p.subscription || p.billingAccount || p.freePaidTier) return false;
+  if (p.subscription || p.billingAccount) return false;
   const c = p._count;
   return (
     c.chatThreads +
