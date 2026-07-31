@@ -1,5 +1,6 @@
 export {
   BASE_PRICE_USD_CENTS,
+  CREDIT_COST_MICRO_USD,
   INCLUDED_USAGE_MICRO_USD,
   INCLUDED_USAGE_SHARE,
   formatUsageUsd,
@@ -11,8 +12,8 @@ export {
   getEntitlements,
   assertLlmAllowed,
   canAccessFeature,
-  compedPeriod,
-  isFreePaidTierUser,
+  creditsForCostMicroUsd,
+  debitCredits,
   PAID_STATUSES,
   paidProfileWhere,
 } from "./entitlements";

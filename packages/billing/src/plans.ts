@@ -65,6 +65,25 @@ export const INCLUDED_USAGE_MICRO_USD = Math.round(
   BASE_PRICE_USD_CENTS * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE,
 );
 
+/**
+ * Micro-USD of provider cost that **one credit** is worth — the global
+ * conversion rate used to translate an `LlmUsage.costMicroUsd` write into a
+ * `BillingAccount.creditsBalance` debit (see `entitlements.ts`'s
+ * `creditsForCostMicroUsd`/`debitCredits`, and "Entitlements rewrite" in
+ * docs/plans/credits-billing-migration.md).
+ *
+ * Deliberately **not** derived from what any tier charges per credit (see
+ * the five-tier price table in the plan doc) — this is a cost-side constant,
+ * not a pricing-side one, so provider cost and what a subscriber pays can
+ * move independently.
+ *
+ * TODO(credits-billing-migration): placeholder. The plan doc doesn't specify
+ * a concrete number — this needs a real figure from product/finance (a
+ * target gross margin against the $1.99–$21.49 tier prices) before the
+ * credits system gates any real traffic. Do not treat 5_000 as final.
+ */
+export const CREDIT_COST_MICRO_USD = 5_000;
+
 /** USD cents as a plain price string, e.g. 199 -> "$1.99", 900 -> "$9". */
 export function formatCents(cents: number): string {
   return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
