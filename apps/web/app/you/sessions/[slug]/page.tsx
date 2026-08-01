@@ -79,12 +79,13 @@ export default async function SessionDetailPage({
 	}
 	const user = session.user;
 
-	// Session history (both surfaces) is a paid feature — check entitlement
-	// before doing any lookup so a downgraded user's old links fall back to
-	// the paywall without needing to know whether the slug is a thread or a
-	// summary, and without spending a query finding out.
+	// Session history itself is available to every user (no free/paid split,
+	// see #113); a *new* chat turn still needs credits, so an out-of-credits
+	// account sees the paywall instead of the chat UI when landing directly
+	// on a thread. (Reading an already-saved summary below doesn't need
+	// credits at all — only the ChatClient path does.)
 	const entitlements = await getEntitlements(user.id);
-	if (!entitlements.paid) {
+	if (!entitlements.canUseLlm) {
 		return (
 			<div className="flex flex-col">
 				<PageHeader>

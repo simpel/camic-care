@@ -1,44 +1,33 @@
-import { Lock } from "lucide-react";
+import { Zap } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
-import { PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { UpgradeButton } from "../../components/upgrade-button";
 
-const CHAT_FEATURES = [
-	"Talk through what's on your mind, with your session history and techniques as context",
-	"Recalls your past sessions and mood check-ins so you don't have to repeat yourself",
-	"Can log a mood check-in or save a summary right from the conversation",
-	"Suggests techniques from the library when they fit what you're describing",
-];
-
 /**
- * Shown in place of the chat UI for free/anonymous users on a specific
- * /you/sessions/{slug} thread. Chat is a paid-tier feature (see
- * @/lib/pricing PAID_FEATURES), so this mirrors the upsell framing used on
- * /you/billing rather than redirecting away.
+ * Shown in place of the chat UI when this account is out of AI credits for
+ * the current period. Chat is available to every user now (no free/paid
+ * feature split, see #113) — the only thing that can block it is running out
+ * of credits, since each turn spends an LLM call.
+ *
+ * This is a minimal placeholder for the "out of credits" experience: the
+ * fuller design for that state is not yet specified (tracked on the
+ * gated-feature-removal map), so this keeps the previous paywall's shape
+ * (icon, heading, copy, upgrade CTA) with out-of-credits framing rather than
+ * plan-upsell framing.
  */
 export function ChatPaywall({ returnPath }: { returnPath: string }) {
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col items-start gap-6 px-4 py-16">
 			<div className="flex size-12 items-center justify-center border-2 border-primary bg-primary/10 text-primary">
-				<Lock className="size-5" aria-hidden />
+				<Zap className="size-5" aria-hidden />
 			</div>
 			<div className="flex flex-col gap-2">
-				<Heading>Chat is part of {PAID_PLAN_NAME}</Heading>
+				<Heading>Out of AI credits</Heading>
 				<p className="text-lg text-muted-foreground text-balance">
-					Talk things through right here &mdash; it remembers your
-					sessions, techniques, and check-ins, and can log a mood rating or save a
-					summary as you go. Included in {PAID_PLAN_NAME}, ${PAID_PLAN_PRICE_USD}
-					/month.
+					This account is out of AI credits for the current billing period, so
+					chat can&rsquo;t reply right now. Upgrade for more credits, or wait for
+					the next period to reset.
 				</p>
 			</div>
-			<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
-				{CHAT_FEATURES.map((feature) => (
-					<li key={feature} className="flex items-start gap-2">
-						<span className="mt-2 size-1.5 shrink-0 bg-primary" aria-hidden />
-						<span className="text-balance">{feature}</span>
-					</li>
-				))}
-			</ul>
 			<UpgradeButton returnPath={returnPath} />
 		</div>
 	);

@@ -45,17 +45,17 @@ export default async function YouPage() {
 		getCheckinTagVocabulary(user.id),
 	]);
 
-	// Tag chips come from this user's own generated vocabulary; free users get
-	// none rather than a generic list (checkinTags is paid — see FEATURE_TIER).
-	const tags = entitlements.paid ? (tagVocabulary?.tags ?? []) : [];
+	// Tag chips come from this user's own generated vocabulary — every user
+	// gets them now, there's no free/paid split (see #113).
+	const tags = tagVocabulary?.tags ?? [];
 
 	// Regenerate off the render path: this page never waits on a model to draw
 	// its chips. Whatever is cached renders now, a refresh runs after the
 	// response, and the next visit picks it up. Gated on canUseLlm so an
-	// out-of-tokens user doesn't queue a call that can only throw, and errors
+	// out-of-credits user doesn't queue a call that can only throw, and errors
 	// are swallowed — a missing vocabulary degrades to "no chips", never a
 	// failed page render.
-	if (entitlements.paid && entitlements.canUseLlm) {
+	if (entitlements.canUseLlm) {
 		after(async () => {
 			try {
 				await refreshCheckinTagVocabulary(user.id);
@@ -102,14 +102,15 @@ export default async function YouPage() {
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
-				{/* /you is the entry point into the two paid-driving surfaces —
-				    sessions and check-ins — not a page about either one in full:
-				    that's what /you/sessions and /check-ins are for. Paid users
-				    see the insights read-out first ("this is how you feel at the
-				    moment"); everyone gets a lead-in to start a session and a
-				    lead-in to their check-in history, with an upgrade trigger on
-				    every paid-only block. */}
-				<MoodNowPanel userId={user.id} paid={entitlements.paid} />
+				{/* /you is the entry point into the two main surfaces — sessions and
+				    check-ins — not a page about either one in full: that's what
+				    /you/sessions and /check-ins are for. Every user sees the same
+				    content now (no free/paid split, see #113); `paid` props below
+				    are hardcoded true rather than threaded through each child
+				    component's teaser/full-content branching, which stays as
+				    unreachable dead code pending a cleanup pass — tracked on the
+				    gated-feature-removal map. */}
+				<MoodNowPanel userId={user.id} paid={true} />
 
 				<CheckinWidget
 					todaysCheckin={
@@ -123,11 +124,11 @@ export default async function YouPage() {
 							: null
 					}
 					tags={tags}
-					paid={entitlements.paid}
+					paid={true}
 					upgradeButton={<UpgradeButton returnPath="/you" className="self-start" />}
 				/>
 
-				<SessionLeadIn userId={user.id} paid={entitlements.paid} />
+				<SessionLeadIn userId={user.id} paid={true} />
 
 				<CheckinsLeadIn userId={user.id} />
 			</div>

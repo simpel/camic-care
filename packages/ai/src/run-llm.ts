@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { assertLlmAllowed } from "@repo/billing";
+import { assertLlmAllowed, creditsForCostMicroUsd, debitCredits } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 import { usageCost } from "./model-pricing";
 
@@ -102,6 +102,16 @@ async function recordUsage(args: {
         costEstimated: cost.estimated,
       },
     });
+
+    // Post-call exact debit: credits are charged for what the call actually
+    // cost, not an upfront estimate. Same log-and-swallow posture as the rest
+    // of this function — a debit failure must never surface as a user-facing
+    // error, since the model call itself already succeeded.
+    try {
+      await debitCredits(profileId, creditsForCostMicroUsd(cost.microUsd));
+    } catch (err) {
+      console.error("Failed to debit credits for LLM usage", err);
+    }
   } catch (err) {
     console.error("Failed to record LLM usage", err);
   }

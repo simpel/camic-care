@@ -3,8 +3,6 @@ import {
   MAX_SESSIONS_LIST_LIMIT,
   listSessions as listSessionsQuery,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrlFor } from "./site-url";
 
@@ -17,9 +15,7 @@ export type SessionListItem = {
   url: string;
 };
 
-export type ListSessionsResult =
-  | { paid: false; message: string }
-  | { paid: true; sessions: SessionListItem[] };
+export type ListSessionsResult = { paid: true; sessions: SessionListItem[] };
 
 /**
  * Lightweight index of a user's saved sessions (title + date only, no
@@ -31,10 +27,6 @@ export async function listSessions(
 ): Promise<ListSessionsResult | null> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
-
-  if (!(await canAccessFeature(userId, "sessionHistory"))) {
-    return { paid: false, message: paidUpsellMessage("Browsing your saved sessions") };
-  }
 
   const sessions = await listSessionsQuery(userId, limit);
 

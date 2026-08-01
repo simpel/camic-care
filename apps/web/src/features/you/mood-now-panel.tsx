@@ -19,21 +19,19 @@ const TREND_SENTENCE: Record<"up" | "down" | "steady" | "new", string> = {
 };
 
 /**
- * The lead block on /you: the paid dashboard "starts with an insights block"
+ * The lead block on /you: the dashboard "starts with an insights block"
  * answering "this is how you feel at the moment" — the latest check-in plus
  * the {MOOD_NOW_WINDOW_DAYS}-day trend read out of it (replaces the old
  * MoodTrendPanel, moved here and reframed around the *current* state rather
  * than only the windowed trend).
  *
- * Interpreting check-in history (as opposed to logging or reading the raw
- * points) is paid (With Insights) — see FEATURE_TIER's doc comment — so free users
- * get the same PaidLock pattern used everywhere else on /you, as the first
- * thing they see rather than an empty dashboard (see
- * docs/decisions/checkin-vs-session.md's closing note on why a locked
- * teaser beats a blank one).
+ * Every user gets this now — there's no free/paid feature split (#113). The
+ * `paid` prop and the `PaidLock` fallback branch below are kept as dead code
+ * for now (every call site passes `paid={true}`) rather than removed in this
+ * pass; see the call sites (`app/you/page.tsx`) for why.
  *
- * `analyzeSessions` is pure SQL with no LLM call, so the gate is about
- * which tier the interpretation belongs to, not about cost.
+ * `analyzeSessions` is pure SQL with no LLM call, so this has never needed a
+ * credits check either.
  */
 export async function MoodNowPanel({ userId, paid }: { userId: string; paid: boolean }) {
 	if (!paid) {

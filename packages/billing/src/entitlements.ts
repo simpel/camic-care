@@ -1,23 +1,22 @@
 import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { CREDIT_COST_MICRO_USD } from "./plans";
-import { NotSubscribedError, UsageLimitError } from "./errors";
-import { isFreeFeature, type Feature } from "./features";
+import { UsageLimitError } from "./errors";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
 export const PAID_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
 
 /**
- * Prisma `Profile` where-clause matching anyone who counts as "paid": a
- * real subscription in a paid status. Shared so every batch job (the
- * report/reminder/prompt crons) uses the exact same definition of "paid" as
- * `getEntitlements`, instead of each re-deriving it from `Subscription` alone.
+ * Prisma `Profile` where-clause matching anyone with a real Subscription
+ * row. Shared so every batch job (the report/reminder/prompt/usage-alert
+ * crons) uses the exact same definition as `getEntitlements`, instead of
+ * each re-deriving it from `Subscription` alone.
  *
- * Note this only reflects subscription *status* — not `creditsBalance`. A
- * canceled-but-not-yet-renewed edge case aside, batch jobs that page/email
- * users don't need the credits check `canUseLlm` applies; callers that
- * specifically gate an LLM call must use `getEntitlements`/`assertLlmAllowed`
- * instead, which also require `creditsBalance > 0` (see below).
+ * There's no free/paid split anymore — every signed-up user has a real
+ * Stripe-backed `Subscription` (free-tier signups are enrolled on a $0
+ * tier), so this now matches effectively all users. `status`/`periodStart`/
+ * `periodEnd` stay informational; the only thing that actually gates an LLM
+ * call is `creditsBalance` (see `canUseLlm`/`assertLlmAllowed` below).
  *
  * `FreePaidTier` (the old admin comp mechanism) no longer exists — comps are
  * a real Stripe subscription with a 100%-off coupon, flowing through this
@@ -26,12 +25,11 @@ export const PAID_STATUSES: readonly string[] = ["active", "trialing", "past_due
  */
 export function paidProfileWhere(): Prisma.ProfileWhereInput {
   return {
-    subscription: { status: { in: [...PAID_STATUSES] } },
+    subscription: { isNot: null },
   };
 }
 
 export type Entitlements = {
-  paid: boolean;
   status: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
@@ -41,11 +39,10 @@ export type Entitlements = {
   creditsBalance: number;
   canUseLlm: boolean;
   /**
-   * Why `canUseLlm` is false. `"not_paid"` when there's no subscription in a
-   * paid status; `"no_credits"` when the subscription is paid but the
-   * balance has hit zero. `"none"` whenever usage is still allowed.
+   * Why `canUseLlm` is false. `"no_credits"` when the balance has hit zero;
+   * `"none"` whenever usage is still allowed.
    */
-  limitReason: "none" | "not_paid" | "no_credits";
+  limitReason: "none" | "no_credits";
   isAdmin: boolean;
 };
 
@@ -59,6 +56,11 @@ export type Entitlements = {
  * visibility (see `getUsageCostSummary`/`getUsageCostByProfile` in
  * `@repo/db`'s `queries/usage.ts`, and `/admin/billing`); they just no longer
  * feed this gate.
+ *
+ * There's no free/paid feature split: every user can use every feature.
+ * `canUseLlm` is the **only** gate left, and it's purely a credits check —
+ * see `debitCredits`/`creditsForCostMicroUsd` below for how the balance is
+ * spent.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const profileId = await resolveProfileId(userId);
@@ -68,33 +70,20 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     prisma.billingAccount.findUnique({ where: { profileId } }),
   ]);
 
-  // Informational only — does not affect `paid`/`canUseLlm`. This reads the
-  // same `role` field that gates the content-management `/admin` CMS area,
-  // kept as a separate predicate on purpose so "can manage content" and
-  // "gets paid AI features for free" can't drift into meaning the same thing
-  // by accident.
+  // Informational only — does not affect `canUseLlm`. This reads the same
+  // `role` field that gates the content-management `/admin` CMS area, kept
+  // as a separate predicate on purpose so "can manage content" and "gets AI
+  // features for free" can't drift into meaning the same thing by accident.
   const isAdmin = user?.role === "admin";
   const status = subscription?.status ?? null;
-  const paid = status !== null && PAID_STATUSES.includes(status);
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
   const creditsBalance = billingAccount?.creditsBalance ?? 0;
 
-  // The gate requires BOTH a paid subscription status AND a positive credits
-  // balance. Balance alone is not sufficient: `customer.subscription.deleted`
-  // deliberately leaves `creditsBalance` untouched on cancellation (see
-  // "Webhook handler design" in docs/plans/credits-billing-migration.md), so
-  // a canceled subscriber can still be sitting on leftover credits and must
-  // not get access from that balance alone.
-  const canUseLlm = paid && creditsBalance > 0;
-  const limitReason: Entitlements["limitReason"] = canUseLlm
-    ? "none"
-    : !paid
-      ? "not_paid"
-      : "no_credits";
+  const canUseLlm = creditsBalance > 0;
+  const limitReason: Entitlements["limitReason"] = canUseLlm ? "none" : "no_credits";
 
   return {
-    paid,
     status,
     periodStart,
     periodEnd,
@@ -106,31 +95,13 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
 }
 
 /**
- * Whether a user has tier access to `feature`. Short-circuits with no DB
- * read for free features; otherwise loads entitlements once. This is the
- * DB-backed companion to the pure registry in `features.ts` — use it for
- * per-request gating (MCP tools, dashboard routes).
- */
-export async function canAccessFeature(
-  userId: string,
-  feature: Feature,
-): Promise<boolean> {
-  if (isFreeFeature(feature)) return true;
-  const entitlements = await getEntitlements(userId);
-  return entitlements.paid;
-}
-
-/**
- * Same as `getEntitlements`, but throws when the user isn't allowed to make
- * an LLM call — `NotSubscribedError` if they have no paid subscription,
- * `UsageLimitError` if they're subscribed but out of credits.
+ * Same as `getEntitlements`, but throws `UsageLimitError` when the user is
+ * out of credits. Every user can reach this far — access isn't gated, only
+ * further LLM spend is.
  */
 export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
   const entitlements = await getEntitlements(userId);
 
-  if (!entitlements.paid) {
-    throw new NotSubscribedError();
-  }
   if (!entitlements.canUseLlm) {
     throw new UsageLimitError(undefined, entitlements.periodEnd);
   }
@@ -169,9 +140,10 @@ export function creditsForCostMicroUsd(costMicroUsd: number): number {
  * throws the existing `UsageLimitError` — same mechanism the zero-balance
  * hard block already uses, not a new error type.
  *
- * Not yet wired into any call site (that's a later phase — see
- * `packages/ai/src/run-llm.ts`, which still gates purely on
- * `assertLlmAllowed` without debiting).
+ * Wired into `packages/ai/src/run-llm.ts`: called right after `recordUsage()`
+ * succeeds, as a post-call exact debit against the same call's computed
+ * cost. Log-and-swallow there, same posture as `recordUsage` — a debit
+ * failure never surfaces as a user-facing error.
  */
 export async function debitCredits(profileId: string, credits: number): Promise<void> {
   if (credits <= 0) return;

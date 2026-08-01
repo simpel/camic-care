@@ -4,7 +4,6 @@ import { Analytics } from "@vercel/analytics/next";
 import { Instrument_Serif, Poppins, Roboto_Mono, Zalando_Sans_Expanded } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
-import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
 import { DevUserSwitcher } from "../src/components/dev-user-switcher";
@@ -110,8 +109,8 @@ export default async function RootLayout({
 }>) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
-	const entitlements = session ? await getEntitlements(session.user.id) : null;
-	const showStartSession = !!entitlements?.paid;
+	// Every signed-in user can start a session now — no free/paid split (#113).
+	const showStartSession = !!session;
 
 	return (
 		<html

@@ -5,28 +5,22 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
 import { resolveProfileId, saveMoodCheckin } from "@repo/db/queries";
 import { MAX_MOOD_RATING, MIN_MOOD_RATING } from "@repo/db/constants";
-import { canAccessFeature } from "@repo/billing";
 import { getCheckinTagVocabulary } from "@repo/ai/insights";
 import { auth } from "@/lib/auth";
 
 /**
  * Tags are validated against *this user's own* generated vocabulary rather
- * than a global list — there is no global list any more. Two things fall out
- * of that, both deliberate:
- *
- * - Tagging is a paid capability (`checkinTags` in @repo/billing), so a free
- *   user submitting tags is rejected rather than silently ignored. They are
- *   offered no chips in the first place; this is the server-side half.
- * - A tag outside the vocabulary is rejected too, so the column can't fill up
- *   with arbitrary strings from a hand-crafted request and quietly break the
- *   tag-correlation grouping the session-invite detector reads.
+ * than a global list — there is no global list any more. Every user can tag
+ * check-ins (no free/paid split); a tag outside the vocabulary is still
+ * rejected, so the column can't fill up with arbitrary strings from a
+ * hand-crafted request and quietly break the tag-correlation grouping the
+ * session-invite detector reads.
  */
 async function assertTagsAllowed(
 	userId: string,
 	tags: string[] | undefined,
 ): Promise<string | null> {
 	if (!tags || tags.length === 0) return null;
-	if (!(await canAccessFeature(userId, "checkinTags"))) return "tags_not_available";
 	const vocabulary = await getCheckinTagVocabulary(userId);
 	const allowed = new Set(vocabulary?.tags ?? []);
 	return tags.every((tag) => allowed.has(tag)) ? null : "invalid_tag";
@@ -41,11 +35,9 @@ export type SubmitCheckinInput = {
 export type SubmitCheckinResult = { ok: true; id: string } | { ok: false; error: string };
 
 /**
- * Records a new mood check-in for the signed-in user. Deliberately has no
- * paid-plan check: `checkins` is a *free* feature (see the `FEATURE_TIER`
- * doc comment in packages/billing/src/features.ts) — check-ins are the
- * product's free habit loop, so both tiers can write and read their own
- * recent history. Only insights/sessions/chat stay paid.
+ * Records a new mood check-in for the signed-in user. No feature-tier check
+ * here — there's no free/paid feature split (see #113), every user can
+ * write and read their own check-in history.
  */
 export async function submitCheckin({ rating, note, tags }: SubmitCheckinInput): Promise<SubmitCheckinResult> {
 	const session = await auth.api.getSession({ headers: await headers() });
@@ -89,7 +81,7 @@ export type AnnotateCheckinResult = { ok: true } | { ok: false; error: string };
  * caller's own Profile via a `where: { id, profileId }` update: a checkinId
  * belonging to another profile matches zero rows and comes back as a
  * "not_found" error rather than ever writing to it. Like submitCheckin, no
- * paid-plan check — check-ins are free.
+ * feature-tier check — every user can annotate their own check-ins.
  */
 export async function annotateCheckin(
 	checkinId: string,

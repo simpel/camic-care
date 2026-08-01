@@ -93,11 +93,19 @@ export default async function BillingPage() {
 		}),
 	]);
 
+	// Has a real Stripe subscription (vs. e.g. a signup that hasn't been
+	// enrolled yet) — this page is specifically about subscription/billing
+	// state, so it derives its own check from the already-fetched
+	// `subscription` row rather than the removed `Entitlements.paid` (which
+	// used to conflate "has a subscription" with "can use paid features" —
+	// there's no such feature gate anymore, see #113).
+	const hasSubscription = !!subscription;
+
 	// Grouped by cost, not tokens — cost is what usage is billed against in
 	// provider terms, so a breakdown in tokens would rank the cheap features
 	// above the expensive ones and not add up to what the credits card shows.
 	const usageByFeature =
-		entitlements.paid && entitlements.periodStart && entitlements.periodEnd
+		hasSubscription && entitlements.periodStart && entitlements.periodEnd
 			? await prisma.llmUsage.groupBy({
 					by: ["feature"],
 					_sum: { costMicroUsd: true, totalTokens: true },
@@ -156,7 +164,7 @@ export default async function BillingPage() {
 					<PageHeader.Main>
 						<PageHeader.Title>Billing</PageHeader.Title>
 						<PageHeader.Description>
-							{entitlements.paid
+							{hasSubscription
 								? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
 								: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
 						</PageHeader.Description>
@@ -166,7 +174,7 @@ export default async function BillingPage() {
 
 			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
 
-				{!entitlements.paid ? (
+				{!hasSubscription ? (
 					<section className="mx-auto flex w-full max-w-md flex-col gap-6">
 						<UpgradeCard tiers={tiers} currentTierId={null} returnPath="/you/billing" />
 					</section>

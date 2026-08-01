@@ -102,7 +102,7 @@ export default async function NewSessionPage({
 				</PageHeader.Body>
 			</PageHeader>
 
-			{entitlements.paid ? (
+			{entitlements.canUseLlm ? (
 				<PaidChat userId={user.id} inviteId={inviteId} techniqueSlug={techniqueSlug} />
 			) : (
 				<ChatPaywall returnPath="/you/session" />

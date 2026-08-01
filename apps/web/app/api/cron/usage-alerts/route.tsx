@@ -78,7 +78,7 @@ async function loadDueProfiles(): Promise<
     if (!user || tierCredits === undefined) continue;
 
     const entitlements = await getEntitlements(user.id);
-    if (!entitlements.paid || !entitlements.periodStart || !entitlements.periodEnd) continue;
+    if (!entitlements.periodStart || !entitlements.periodEnd) continue;
 
     const alreadySent = await prisma.usageAlert.findMany({
       where: { profileId: profile.id, periodStart: entitlements.periodStart },

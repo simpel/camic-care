@@ -1,25 +1,22 @@
-/** Thrown when an LLM-gated action is attempted by a user without an active/trialing/past_due subscription. */
-export class NotSubscribedError extends Error {
-  constructor(message = "This feature requires an active subscription.") {
-    super(message);
-    this.name = "NotSubscribedError";
-  }
-}
-
 /**
- * Thrown when a subscribed user has spent their included AI usage for the
- * current billing period. There's no billed overage to opt into — the plan is
- * flat-rate — so the only way forward is waiting for the period to reset.
+ * Thrown when a user is out of AI credits — `BillingAccount.creditsBalance`
+ * has hit zero, either from the zero-balance hard block in
+ * `assertLlmAllowed` or from `debitCredits`'s conditional decrement finding
+ * an insufficient balance. There's no free/paid access split anymore: every
+ * user can use every feature, and credits are the only thing this error
+ * represents running out of.
  *
- * "Usage" is a cost budget, not a token count (see `plans.ts`). This class was
- * called `TokenLimitError` while the allowance was denominated in tokens.
+ * This class was called `TokenLimitError` while the allowance was
+ * denominated in tokens, before that in provider-cost usage against a
+ * period, and is now purely a credits check.
  */
 export class UsageLimitError extends Error {
-  /** End of the current billing period, when known — usage resets then. */
+  /** End of the current billing period, when known — informational only;
+   * credits don't reset on a period boundary the way usage once did. */
   periodEnd: Date | null;
 
   constructor(
-    message = "You've used this period's included AI usage.",
+    message = "You're out of AI credits.",
     periodEnd: Date | null = null,
   ) {
     super(message);

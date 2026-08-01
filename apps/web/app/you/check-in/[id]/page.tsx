@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { getCheckin } from "@repo/db/queries";
 import { MAX_MOOD_RATING, formatTagLabel } from "@repo/db/constants";
-import { getEntitlements } from "@repo/billing";
 import { getCheckinTagVocabulary } from "@repo/ai/insights";
 import {
 	Breadcrumb,
@@ -64,12 +63,9 @@ export default async function CheckinDetailPage({
 		notFound();
 	}
 
-	const [entitlements, vocabulary] = await Promise.all([
-		getEntitlements(user.id),
-		getCheckinTagVocabulary(user.id),
-	]);
 	// Read-only here: the vocabulary is refreshed on /you, not on this page.
-	const tagVocabulary = entitlements.paid ? (vocabulary?.tags ?? []) : [];
+	const vocabulary = await getCheckinTagVocabulary(user.id);
+	const tagVocabulary = vocabulary?.tags ?? [];
 
 	const dateLabel = checkin.createdAt.toLocaleString(undefined, {
 		month: "long",
@@ -158,7 +154,7 @@ export default async function CheckinDetailPage({
 					tagVocabulary={tagVocabulary}
 				/>
 
-				<SessionOfferCard paid={entitlements.paid} returnPath={`/you/check-in/${id}`} />
+				<SessionOfferCard paid={true} returnPath={`/you/check-in/${id}`} />
 			</div>
 		</div>
 	);

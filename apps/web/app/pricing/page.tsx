@@ -16,13 +16,7 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import {
-	FREE_FEATURES,
-	INCLUDED_USAGE_LABEL,
-	PAID_FEATURES,
-	PAID_PLAN_NAME,
-	PAID_PLAN_PRICE_USD,
-} from "@/lib/pricing";
+import { ALL_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import { CheckoutUpgradeToast } from "../../src/components/checkout-upgrade-toast";
 import { UpgradeButton } from "../../src/components/upgrade-button";
 import { FeatureList } from "../../src/components/feature-list";
@@ -43,8 +37,11 @@ export default async function PricingPage() {
 
 	// CTA logic:
 	//  - signed out            -> sign in (/sign-in)
-	//  - signed in, free       -> "Upgrade" button that starts Stripe Checkout
+	//  - signed in, no subscription yet -> "Upgrade" button that starts checkout
 	//  - signed in, subscribed -> link to /you/billing to manage it
+	// This is a subscription-existence question, not a feature-access one
+	// (every user gets every feature — see #113), so it reads `status`
+	// rather than the removed `Entitlements.paid`.
 	let cta: React.ReactNode;
 	if (!session) {
 		cta = (
@@ -54,7 +51,7 @@ export default async function PricingPage() {
 		);
 	} else {
 		const entitlements = await getEntitlements(session.user.id);
-		cta = entitlements.paid ? (
+		cta = entitlements.status !== null ? (
 			<Button variant="outline" render={<Link href="/you/billing" />} nativeButton={false}>
 				Manage subscription
 			</Button>
@@ -118,7 +115,7 @@ export default async function PricingPage() {
 								Basic access, forever. No credit card required.
 							</p>
 						</div>
-						<FeatureList features={FREE_FEATURES} />
+						<FeatureList features={ALL_FEATURES} />
 						<div className="mt-auto flex flex-col gap-2 pt-2">
 							<p className="text-xs font-medium text-foreground">
 								Get started: paste this link into Claude (Settings &rarr;
@@ -140,10 +137,12 @@ export default async function PricingPage() {
 								</span>
 							</p>
 							<p className="text-sm text-muted-foreground text-balance">
-								In Claude and on the web. Includes {INCLUDED_USAGE_LABEL}.
+								In Claude and on the web. Higher tiers include more AI credits/month —
+								see <Link href="/you/billing" className="underline">plan options</Link> once
+								signed in.
 							</p>
 						</div>
-						<FeatureList features={PAID_FEATURES} />
+						<FeatureList features={ALL_FEATURES} />
 						<div className="mt-auto pt-2">{cta}</div>
 					</div>
 				</div>

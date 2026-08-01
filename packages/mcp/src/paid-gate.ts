@@ -1,21 +1,20 @@
 import { pricingUrl } from "./site-url";
 
 /**
- * Shared upsell copy for the read/access tools gated to the paid With
- * Insights plan (recall, session browsing/reading, analysis).
+ * Shared out-of-credits copy for the read/access tools gated to LLM usage
+ * (currently just `insights_deep` — see `insights-deep.ts`).
  *
- * The Free plan is one-shot help only — looking up and working through
- * techniques. Everything that accumulates is paid to *access*, but the
- * write tools (save_conversation_summary, checkins_save) are NOT gated: a
- * free user's data still records silently in the background. This message
- * therefore just upsells access, without claiming nothing is stored.
+ * There is no free/paid feature split anymore: every user can use every
+ * tool. The only remaining gate is AI credits — an LLM-costing call debits
+ * `BillingAccount.creditsBalance`, and a zero balance blocks further LLM use
+ * until the next period (or an upgrade). This message therefore frames the
+ * block as "out of credits", not "not on your plan".
  */
-export function paidUpsellMessage(capability: string): string {
+export function outOfCreditsMessage(capability: string): string {
   return (
-    `${capability} is part of the paid With Insights plan and isn't included on ` +
-    "the Free plan, which covers looking up and working through techniques. " +
-    `Upgrade at ${pricingUrl()} to unlock memory across conversations, mood ` +
-    "check-ins, session history and analysis, AI insights, and in-app chat. " +
-    "techniques_search and techniques_get stay available on the Free plan either way."
+    `${capability} needs AI credits, and this account is out for the current period. ` +
+    `Upgrade at ${pricingUrl()} for more credits, or wait for the next billing period ` +
+    "to reset. Everything else here — techniques, memory, mood check-ins, session " +
+    "history and analysis, and goal tracking — stays available either way."
   );
 }
