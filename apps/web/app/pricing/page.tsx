@@ -2,6 +2,8 @@ import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { prisma } from "@repo/db";
+import { formatCents } from "@repo/billing/plans";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -11,14 +13,13 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui/shadcn/components/ui/table";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { getEntitlements } from "@repo/billing";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { ALL_FEATURES, PAID_PLAN_NAME, PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { ALL_FEATURES } from "@/lib/pricing";
 import { CheckoutUpgradeToast } from "../../src/components/checkout-upgrade-toast";
-import { UpgradeButton } from "../../src/components/upgrade-button";
 import { FeatureList } from "../../src/components/feature-list";
 import { HeaderNav } from "../../src/components/header-nav";
 import { McpUrlCopy } from "../../src/components/mcp-url-copy";
@@ -27,7 +28,7 @@ import { PrivacyNote } from "../../src/features/pricing/privacy-note";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Pricing",
 	description:
-		"Free vs With Insights — talk to Claude for free, or unlock the full in-app experience (chat, AI insights, progress reports) for $1.99/month.",
+		"Every feature, on every plan — techniques, AI insights, in-app chat, and progress reports are included from $0. The only thing that changes between tiers is how many AI credits you get each month.",
 	path: "/pricing",
 });
 
@@ -35,30 +36,18 @@ export default async function PricingPage() {
 	const session = await auth.api.getSession({ headers: await headers() });
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
-	// CTA logic:
-	//  - signed out            -> sign in (/sign-in)
-	//  - signed in, no subscription yet -> "Upgrade" button that starts checkout
-	//  - signed in, subscribed -> link to /you/billing to manage it
-	// This is a subscription-existence question, not a feature-access one
-	// (every user gets every feature — see #113), so it reads `status`
-	// rather than the removed `Entitlements.paid`.
-	let cta: React.ReactNode;
-	if (!session) {
-		cta = (
-			<Button render={<Link href="/sign-in" />} nativeButton={false}>
-				Sign in
-			</Button>
-		);
-	} else {
-		const entitlements = await getEntitlements(session.user.id);
-		cta = entitlements.status !== null ? (
-			<Button variant="outline" render={<Link href="/you/billing" />} nativeButton={false}>
-				Manage subscription
-			</Button>
-		) : (
-			<UpgradeButton returnPath="/pricing" />
-		);
-	}
+	// Every tier — $0 included — gets every feature (see #113, "Remove
+	// gated-feature tiering"); the only thing that differs is credits/month,
+	// so the table below reads straight from the live catalog rather than a
+	// hardcoded free-vs-paid split. /upgrade owns all picking logic
+	// (auth-branch, checkout-vs-switch-tier, current-plan state) — every row's
+	// CTA just links there with `tier` preselected, no session/entitlements
+	// branching needed here.
+	const tiers = await prisma.priceTier.findMany({
+		where: { active: true },
+		orderBy: { unitAmountCents: "asc" },
+		select: { id: true, name: true, unitAmountCents: true, credits: true },
+	});
 
 	return (
 		<div className="flex flex-col">
@@ -93,58 +82,68 @@ export default async function PricingPage() {
 
 				<PageHeader.Body>
 					<PageHeader.Main>
-						<PageHeader.Title>Simple, honest pricing</PageHeader.Title>
+						<PageHeader.Title>Every feature, on every plan.</PageHeader.Title>
 						<PageHeader.Description>
-							Basic access is free in Claude, forever. {PAID_PLAN_NAME} adds
-							full analysis, in Claude and on the web, for $
-							{PAID_PLAN_PRICE_USD}/month.
+							Techniques, AI insights, in-app chat, persistent memory, and progress
+							reports are included from $0 — nothing is ever locked behind a
+							paywall. The only thing that changes between tiers is how many AI
+							credits you get each month.
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
 
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-4 py-12 sm:py-16">
-				<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
-					<div className="relative flex flex-col gap-6 border-2 border-border bg-secondary p-6 pt-9 shadow-sm">
-						<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
-							Free
-						</h2>
-						<div className="flex flex-col gap-1">
-							<p className="text-4xl font-semibold">$0</p>
-							<p className="text-sm text-muted-foreground">
-								Basic access, forever. No credit card required.
-							</p>
-						</div>
-						<FeatureList features={ALL_FEATURES} />
-						<div className="mt-auto flex flex-col gap-2 pt-2">
-							<p className="text-xs font-medium text-foreground">
-								Get started: paste this link into Claude (Settings &rarr;
-								Connectors):
-							</p>
-							<McpUrlCopy url={mcpUrl} />
-						</div>
-					</div>
+			<div className="mx-auto flex w-full max-w-3xl flex-col gap-12 px-4 py-12 sm:py-16">
+				<FeatureList features={ALL_FEATURES} />
 
-					<div className="relative flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 pt-9 shadow-md">
-						<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm">
-							{PAID_PLAN_NAME}
-						</h2>
-						<div className="flex flex-col gap-1">
-							<p className="text-4xl font-semibold">
-								${PAID_PLAN_PRICE_USD}
-								<span className="text-lg font-normal text-muted-foreground">
-									/month
-								</span>
-							</p>
-							<p className="text-sm text-muted-foreground text-balance">
-								In Claude and on the web. Higher tiers include more AI credits/month —
-								see <Link href="/you/billing" className="underline">plan options</Link> once
-								signed in.
-							</p>
-						</div>
-						<FeatureList features={ALL_FEATURES} />
-						<div className="mt-auto pt-2">{cta}</div>
-					</div>
+				<div className="flex flex-col gap-4">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Plan</TableHead>
+								<TableHead>Price</TableHead>
+								<TableHead>Credits / month</TableHead>
+								<TableHead className="text-right">&nbsp;</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{tiers.map((tier) => (
+								<TableRow key={tier.id}>
+									<TableCell className="font-medium">{tier.name}</TableCell>
+									<TableCell>
+										{tier.unitAmountCents === 0 ? "Free" : `${formatCents(tier.unitAmountCents)}/mo`}
+									</TableCell>
+									<TableCell className="tabular-nums">{tier.credits}</TableCell>
+									<TableCell className="text-right">
+										<Button
+											size="sm"
+											variant="outline"
+											render={
+												<Link
+													href={`/upgrade?tier=${tier.id}&returnPath=${encodeURIComponent("/pricing")}`}
+												/>
+											}
+											nativeButton={false}
+										>
+											{session ? "Choose" : "Sign in"}
+										</Button>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+					<p className="text-xs text-muted-foreground">
+						Credits reset each billing period — unused credits don&rsquo;t roll over.
+					</p>
+				</div>
+
+				<div className="flex flex-col gap-2">
+					<p className="text-sm font-medium text-foreground">
+						However you sign up, you can always talk to Claude directly — no
+						credits, no cost — by pasting this link into Claude (Settings &rarr;
+						Connectors):
+					</p>
+					<McpUrlCopy url={mcpUrl} />
 				</div>
 
 				<PrivacyNote />

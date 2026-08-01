@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { HeartHandshake } from "lucide-react";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 
 /**
  * Honest positioning note shown under the plan comparison. Mirrors the tone
@@ -17,10 +16,9 @@ export function PrivacyNote() {
 				aria-hidden
 			/>
 			<p className="text-sm leading-relaxed text-muted-foreground text-balance">
-				Both plans are reflection tooling, not clinical assessment or
-				diagnosis. {PAID_PLAN_NAME} surfaces patterns in what you&rsquo;ve
-				already shared &mdash; it doesn&rsquo;t evaluate, diagnose, or treat
-				anything. See{" "}
+				Every plan is reflection tooling, not clinical assessment or
+				diagnosis. It surfaces patterns in what you&rsquo;ve already shared
+				&mdash; it doesn&rsquo;t evaluate, diagnose, or treat anything. See{" "}
 				<Link href="/learn" className="underline hover:text-foreground">
 					how the insights actually work
 				</Link>{" "}

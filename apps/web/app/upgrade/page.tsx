@@ -40,14 +40,18 @@ export const metadata: Metadata = {
 export default async function UpgradePage({
 	searchParams,
 }: {
-	searchParams: Promise<{ returnPath?: string }>;
+	searchParams: Promise<{ returnPath?: string; tier?: string }>;
 }) {
 	const [h, params] = await Promise.all([headers(), searchParams]);
 	const session = await auth.api.getSession({ headers: h });
 	const returnPath = safeRedirectPath(params.returnPath) ?? "/you/billing";
 
 	if (!session) {
-		redirect(signInUrl(`/upgrade?returnPath=${encodeURIComponent(returnPath)}`));
+		redirect(
+			signInUrl(
+				`/upgrade?returnPath=${encodeURIComponent(returnPath)}${params.tier ? `&tier=${encodeURIComponent(params.tier)}` : ""}`
+			)
+		);
 	}
 
 	const profileId = await resolveProfileId(session.user.id);
@@ -100,14 +104,19 @@ export default async function UpgradePage({
 						<PageHeader.Description>
 							{currentTierId
 								? "Change your plan — credits update at your next renewal, or right away on an upgrade."
-								: "Unlock memory, mood tracking, session history, AI insights, and in-app chat."}
+								: "More credits for AI chat, insights, and reports — everything else is already included."}
 						</PageHeader.Description>
 					</PageHeader.Main>
 				</PageHeader.Body>
 			</PageHeader>
 
 			<div className="mx-auto flex w-full max-w-md flex-col gap-10 px-4 py-12 sm:py-16">
-				<UpgradeCard tiers={tiers} currentTierId={currentTierId} returnPath={returnPath} />
+				<UpgradeCard
+					tiers={tiers}
+					currentTierId={currentTierId}
+					initialTierId={params.tier}
+					returnPath={returnPath}
+				/>
 			</div>
 		</div>
 	);
