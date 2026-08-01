@@ -1,4 +1,4 @@
-# Stripe Dashboard setup for credits-based billing
+# Stripe Dashboard + Vercel setup for credits-based billing
 
 Manual, out-of-band steps needed before PR #93 (docs/plans/credits-billing-migration.md
 + the free-tier follow-up) works end-to-end. None of this can be done from
@@ -34,11 +34,11 @@ Five paid tiers plus the new free tier. For **each** one:
 
 7. After creating each Price, copy its Price id (`price_...`).
 
-## 2. Set the six `STRIPE_PRICE_*` env vars
+## 2. Set the six `STRIPE_PRICE_*` env vars in Vercel
 
-In Vercel (or wherever the app's env is configured), per environment (sandbox
-mode → Preview/Development, live mode → Production — matches the existing
-Stripe-integration split documented in `packages/billing/CLAUDE.md`):
+Vercel project → **Settings → Environment Variables**, per environment
+(sandbox mode → Preview/Development, live mode → Production — matches the
+existing Stripe-integration split documented in `packages/billing/CLAUDE.md`):
 
 ```
 STRIPE_PRICE_FREE=price_...   # the $0/20-credit tier
@@ -50,7 +50,9 @@ STRIPE_PRICE_1200=price_...
 ```
 
 These are only read once, by the bootstrap script below — not on the runtime
-request path.
+request path, so they don't need to be redeployed/live in production the way
+`STRIPE_SECRET_KEY` does; set them, run the script from a machine with the
+same values, then they can even be removed again.
 
 ## 3. Run the one-time bootstrap script
 
@@ -98,7 +100,45 @@ fails, and `createPortalSession` falls back to an **unscoped** Portal session
 (logged clearly as a warning) — meaning plan-switching would be available in
 the Portal until this is fixed, duplicating `/api/billing/switch-tier`'s job.
 
-## 6. Sanity check
+## 6. Vercel: remove the dead Payment Link env var
+
+`STRIPE_PAYMENT_LINK_URL` is no longer read anywhere in code — the whole
+Payment-Link checkout flow (`apps/web/lib/checkout-url.ts`,
+`apps/web/src/components/checkout-button.tsx`, the old unscoped
+`/api/stripe/portal` route) was deleted as part of this migration and
+replaced by `/api/billing/checkout`. Confirmed via a repo-wide grep: the only
+remaining references are in `apps/web/CLAUDE.md` (needs a docs update,
+tracked separately) and stale `.next` build output.
+
+Remove `STRIPE_PAYMENT_LINK_URL` from Vercel project → Settings →
+Environment Variables, for every environment (Preview/Development and
+Production) — it's inert but leaving it is misleading to the next person
+reading the env var list.
+
+## 7. Vercel: no other env changes needed
+
+Everything else this migration touches is either:
+
+- **Managed by the Stripe native integration already** (Vercel project →
+  Settings → Integrations → Stripe) — `STRIPE_SECRET_KEY`,
+  `STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`,
+  `STRIPE_WEBHOOK_SECRET`. Don't hand-edit these; if the integration's own
+  webhook-endpoint config doesn't yet include the `price.*`/`product.*`
+  events from step 4, add them through the integration, not by hand.
+- **Already set for other features** — `NEXT_PUBLIC_APP_URL` (used to build
+  `success_url`/`cancel_url`/the Portal `return_url`) and `DATABASE_URL`.
+  Just confirm `NEXT_PUBLIC_APP_URL` is actually set per environment before
+  testing checkout — if it's unset, the code falls back to
+  `http://localhost:3000`, which would silently break the return redirect on
+  a real deployment rather than erroring loudly.
+
+No new build-time env var was introduced by this migration (unlike
+`STRIPE_PRICE_ID`/`fetch-price.mjs`'s existing `fetch-price` turbo task,
+which runs on every build) — the six `STRIPE_PRICE_*` vars in step 2 are a
+one-off, run-once-then-forget input to the bootstrap script, not something
+the app itself reads at runtime or build time.
+
+## 8. Sanity check
 
 After all of the above, in that Stripe mode:
 
