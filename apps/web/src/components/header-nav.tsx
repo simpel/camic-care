@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { getEntitlements } from "@repo/billing";
 import { listUnifiedSessions, type UnifiedSessionListItem } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { isAdminSession } from "@/lib/require-admin";
@@ -25,7 +24,6 @@ type AccountData = {
 	name: string;
 	email: string;
 	image: string | null;
-	paid: boolean;
 	isAdmin: boolean;
 	sessions: UnifiedSessionListItem[];
 };
@@ -40,16 +38,14 @@ async function getAccountData(): Promise<AccountData | null> {
 	if (!session) return null;
 
 	const user = session.user;
-	const entitlements = await getEntitlements(user.id);
-	const sessions = entitlements.paid
-		? await listUnifiedSessions(user.id, RECENTS_LIMIT)
-		: [];
+	// Session history is available to every user now (no free/paid feature
+	// split, see #113).
+	const sessions = await listUnifiedSessions(user.id, RECENTS_LIMIT);
 
 	return {
 		name: user.name || user.email,
 		email: user.email,
 		image: user.image ?? null,
-		paid: entitlements.paid,
 		isAdmin: isAdminSession(session),
 		sessions,
 	};

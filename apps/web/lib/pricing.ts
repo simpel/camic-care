@@ -1,93 +1,80 @@
 /**
- * Copy + structured feature data for the Free vs paid plan comparison,
- * shared between the public /pricing page and the /you/billing upsell
- * (kept here, not in the pages, so the two stay in sync automatically).
+ * Copy + structured feature data for the pricing page(s) and the
+ * /you/billing upgrade card (kept here, not in the pages, so all three stay
+ * in sync automatically).
  *
- * Which column each row lands in is derived from the billing feature
- * registry (`@repo/billing/features` — imported as a pure subpath so no
- * server-only code reaches the client bundle). Flip a feature's tier in
- * `FEATURE_TIER` there and it moves between the Free and paid ("With
- * Insights") columns here automatically, in lockstep with the actual gate.
+ * There is no free/paid feature split anymore (see issue #113 — "Remove
+ * gated-feature tiering"): every signed-up user, on the $0 tier or any paid
+ * tier, gets every feature below. The only thing that differs between tiers
+ * is how many AI credits/month they include (`PriceTier.credits` in the
+ * database — see `apps/web/app/you/billing/page.tsx` and
+ * `UpgradeCard`, which read the tier catalog directly rather than a
+ * constant here). `ALL_FEATURES` is therefore a single list, not two
+ * columns; `FREE_FEATURES`/`PAID_FEATURES` are kept as aliases of it so
+ * existing call sites (which render "this column's features") don't need
+ * individual rewrites — both columns now correctly show the same list.
  */
-import { type Feature, featureTier } from "@repo/billing/features";
-import { INCLUDED_USAGE_MICRO_USD, formatUsageUsd } from "@repo/billing/plans";
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
 export const PAID_PLAN_NAME = "With Insights";
-export const PAID_PLAN_PRICE_USD = 1.99;
-
 /**
- * What the plan includes — derived from @repo/billing's plan constants
- * rather than written out, so the copy can't claim an allowance the gate
- * doesn't enforce.
- *
- * The allowance is a budget of AI usage measured at what the models cost us,
- * not a token count: usage burns it at the rate of whichever model served the
- * request. Tokens were the old unit and made a worse promise — the same "2M
- * tokens" bought 90x more real work on a cheap model than an expensive one,
- * with no way for anyone to tell which they were getting.
+ * Legacy single-price figure from the pre-credits-migration flat-rate plan.
+ * The product now sells multiple paid tiers at different prices (see the
+ * `PriceTier` table, surfaced via `UpgradeCard`) — this constant is stale as
+ * "the" price and is kept only for copy that hasn't been migrated to the
+ * real tier catalog yet (e.g. admin margin estimates). Prefer fetching
+ * `PriceTier` rows over this constant in new code.
  */
-export const INCLUDED_USAGE_LABEL = `${formatUsageUsd(INCLUDED_USAGE_MICRO_USD)} of AI usage/month`;
+export const PAID_PLAN_PRICE_USD = 1.99;
 
 export type PricingFeature = {
 	label: string;
 	/** /learn slugs (see lib/learn.ts) that explain this feature in depth. */
 	learnSlugs?: string[];
-	/** When set, this row's Free/Paid column is derived from the feature
-	 *  registry rather than being hard-coded. */
-	feature?: Feature;
 };
 
 /**
- * Every comparison row, tied to a registry `feature`, in **priority order**
- * (most important first). This one order drives both pages: the startpage
- * shows the top few per column with an "…and more" link, and /pricing lists
- * them all. One feature per row — never combine features into a single
- * bullet. Multiple rows may share a feature (e.g. the three insight rows all
- * map to `deepInsights`) so they move between columns together.
+ * Every feature, in **priority order** (most important first) — every user
+ * gets all of them, so there's one list rather than a free/paid split. This
+ * order drives both pricing surfaces: the homepage teaser shows the top few
+ * with an "…and more" link, and /pricing lists them all. One feature per
+ * row — never combine features into a single bullet.
  */
-const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
-	{ feature: "techniques", label: "Full techniques library, guided through Claude" },
+export const ALL_FEATURES: PricingFeature[] = [
+	{ label: "Full techniques library, guided through Claude" },
 	{
-		feature: "deepInsights",
 		label: "AI insights: themes & emotional trajectory",
 		learnSlugs: LEARN_SLUGS.themes,
 	},
 	{
-		feature: "deepInsights",
 		label: "AI insights: technique effectiveness",
 		learnSlugs: LEARN_SLUGS.effectiveness,
 	},
 	{
-		feature: "deepInsights",
 		label: "AI insights: patterns, triggers & goals",
 		learnSlugs: LEARN_SLUGS.patterns,
 	},
-	{ feature: "inAppChat", label: "In-app AI chat — no Claude needed" },
+	{ label: "In-app AI chat — no Claude needed" },
 	{
-		feature: "progressReports",
 		label: "Weekly & monthly email progress reports",
 		learnSlugs: LEARN_SLUGS.report,
 	},
-	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
-	{ feature: "checkins", label: "Mood check-ins & tracking over time" },
-	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
-	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
+	{ label: "Persistent memory — Claude recalls your past conversations" },
+	{ label: "Mood check-ins & tracking over time" },
+	{ label: "Session history you can browse and revisit" },
+	{ label: "Session analysis: technique & mood breakdown with trends" },
 	{
-		feature: "goalTracking",
 		label: "Goal tracking over time",
 		learnSlugs: LEARN_SLUGS.patterns,
 	},
 ];
 
-export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(
-	(row) => featureTier(row.feature) === "free",
-);
-
-export const PAID_FEATURES: PricingFeature[] = [
-	{ label: "Everything in Free, including the Claude connection" },
-	...FEATURE_ROWS.filter((row) => featureTier(row.feature) === "paid"),
-];
+/** @deprecated Alias of `ALL_FEATURES` — there's no free-only feature subset
+ * anymore, kept so existing "Free column" call sites still render the full,
+ * correct feature list without an individual rewrite. */
+export const FREE_FEATURES: PricingFeature[] = ALL_FEATURES;
+/** @deprecated Alias of `ALL_FEATURES` — see `FREE_FEATURES`. */
+export const PAID_FEATURES: PricingFeature[] = ALL_FEATURES;
 
 /** Resolves a feature's learnSlugs to the /learn article titles, for
  * rendering "Learn more" links next to a feature row. */

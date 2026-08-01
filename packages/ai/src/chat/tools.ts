@@ -18,7 +18,6 @@ import {
   saveGoal,
   listGoals,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
 
 const DEFAULT_APP_URL = "http://localhost:3000";
 
@@ -72,10 +71,6 @@ function insightsUrl(): string {
 
 function goalsUrl(): string {
   return siteUrl("/you/goals");
-}
-
-function pricingUrl(): string {
-  return siteUrl("/pricing");
 }
 
 /**
@@ -275,9 +270,7 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
         "last mentioned. Call this when the user wants to review what they've " +
         "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
         "on my goals?'. Each entry includes a `url` to the goals page on the " +
-        "website — link to it when you refer back to them. Reviewing saved goals " +
-        "is a paid With Insights feature: on the Free plan this returns a short " +
-        "upgrade note instead of a list.",
+        "website — link to it when you refer back to them.",
       inputSchema: z.object({
         limit: z
           .number()
@@ -288,14 +281,6 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           .describe(`Max number of goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`),
       }),
       execute: async ({ limit }) => {
-        if (!(await canAccessFeature(userId, "goalTracking"))) {
-          return {
-            paid: false as const,
-            message:
-              "Reviewing your saved goals is part of the paid With Insights plan. " +
-              `Upgrade at ${pricingUrl()} to track your goals over time.`,
-          };
-        }
         const goals = await listGoals(userId, limit);
         return {
           paid: true as const,

@@ -119,13 +119,7 @@ export const mcpHandler = createMcpHandler(
           "means there's no prior history yet, which is normal for a new user — in that " +
           "case proceed normally without mentioning the check. Each entry includes a " +
           "`url` to that session on the website — link the title to it (markdown link) " +
-          "when you refer back to it. Persistent memory across conversations is a paid " +
-          "With Insights feature: on the Free plan this returns a short upgrade note " +
-          "instead of history — treat that exactly like an empty result (proceed " +
-          "normally, don't surface the upsell), and only mention upgrading if the user " +
-          "themselves asks about remembering past sessions. (Summaries are still saved " +
-          "silently on the Free plan, so a user's history is complete when they upgrade " +
-          "— it's the recall that's paid, not the saving.)",
+          "when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -149,9 +143,6 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
-        if (!result.paid) {
-          return { content: [{ type: "text", text: result.message }] };
-        }
         return {
           content: [{ type: "text", text: JSON.stringify(result.summaries, null, 2) }],
         };
@@ -174,8 +165,7 @@ export const mcpHandler = createMcpHandler(
           "shifted toward setting boundaries directly.'). `title` is a short label " +
           "(under ~8 words) for the thread. The saved result includes a `url` to this " +
           "session on the website — mention it (e.g. 'saved, you can revisit it " +
-          "[here](url)') so the user can find it later. This save always runs; recalling " +
-          "the memory later (recall_conversation_summaries) is the paid part.",
+          "[here](url)') so the user can find it later.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           title: z.string().min(1).describe("Short label for this conversation"),
@@ -219,8 +209,7 @@ export const mcpHandler = createMcpHandler(
           "mentioning occasionally so the user knows their check-ins are visible there. " +
           "Optionally tag 2-3 short contributing factors (sleep, social, work stress, " +
           "physical symptoms) if the user mentions them naturally — never force a " +
-          "checklist. This save always runs; seeing the mood trend on the " +
-          "dashboard/analysis is the paid part.",
+          "checklist.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           rating: z
@@ -278,8 +267,7 @@ export const mcpHandler = createMcpHandler(
           "it). Only save a goal the user actually stated — never invent one or " +
           "infer it from tone. The saved result includes a `url` to the goals page " +
           "on the website, worth mentioning so the user knows their goals are " +
-          "tracked there. This save always runs; reviewing the goals list later " +
-          "(goals_list) is the paid part.",
+          "tracked there.",
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         inputSchema: {
           label: z
@@ -320,9 +308,7 @@ export const mcpHandler = createMcpHandler(
           "last mentioned. Call this when the user wants to review what they've " +
           "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
           "on my goals?'. Each entry includes a `url` to the goals page on the " +
-          "website — link to it when you refer back to them. Reviewing saved goals " +
-          "is a paid With Insights feature: on the Free plan this returns a short " +
-          "upgrade note (pointing to /pricing) instead of a list.",
+          "website — link to it when you refer back to them.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -346,9 +332,6 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
-        if (!result.paid) {
-          return { content: [{ type: "text", text: result.message }] };
-        }
         return {
           content: [{ type: "text", text: JSON.stringify(result.goals, null, 2) }],
         };
@@ -367,9 +350,7 @@ export const mcpHandler = createMcpHandler(
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
           "for a pattern-level view instead of reading through entries one by one. " +
           "Each entry includes a `url` to that session on the website — link the " +
-          "title to it (markdown link) when you refer back to it. Browsing saved " +
-          "sessions is a paid With Insights feature: on the Free plan this returns a " +
-          "short upgrade note (pointing to /pricing) instead of a list.",
+          "title to it (markdown link) when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           limit: z
@@ -393,9 +374,6 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
-        if (!result.paid) {
-          return { content: [{ type: "text", text: result.message }] };
-        }
         return {
           content: [{ type: "text", text: JSON.stringify(result.sessions, null, 2) }],
         };
@@ -409,9 +387,7 @@ export const mcpHandler = createMcpHandler(
         description:
           "Fetch the full title and summary of one past session by id. Call " +
           "sessions_list first to find the id. Includes a `url` to this session on " +
-          "the website — link the title to it when you refer back to it. Reading saved " +
-          "sessions is a paid With Insights feature: on the Free plan this returns a " +
-          "short upgrade note instead of the summary.",
+          "the website — link the title to it when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           id: z.string().min(1).describe("Session id, from sessions_list"),
@@ -426,9 +402,6 @@ export const mcpHandler = createMcpHandler(
               { type: "text", text: "No authenticated user for this request." },
             ],
           };
-        }
-        if (result.status === "locked") {
-          return { content: [{ type: "text", text: result.message }] };
         }
         if (result.status === "not_found") {
           return {
@@ -463,10 +436,7 @@ export const mcpHandler = createMcpHandler(
           "the prior one, so you can see whether they're actually feeling better " +
           "over time, not just how much they've been using techniques. Includes a " +
           "`url` to the user's dashboard on the website, worth offering as a place " +
-          "to see the fuller picture. Session analysis is a paid With Insights " +
-          "feature: on the Free plan this returns a short upgrade note (pointing to " +
-          "/pricing) instead of the analysis — safe to call proactively to surface the " +
-          "option when a free user asks 'how am I doing?'.",
+          "to see the fuller picture.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           windowDays: z
@@ -490,9 +460,6 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
-        if (!result.paid) {
-          return { content: [{ type: "text", text: result.message }] };
-        }
         return {
           content: [{ type: "text", text: JSON.stringify(result.analysis, null, 2) }],
         };
@@ -502,9 +469,9 @@ export const mcpHandler = createMcpHandler(
     server.registerTool(
       "insights_deep",
       {
-        title: "Deep insights (paid)",
+        title: "Deep insights",
         description:
-          "Returns the paid-tier AI insights engine's output for this user, three " +
+          "Returns the AI insights engine's output for this user, three " +
           "parts: (1) recurring themes pulled from their saved session summaries, with a " +
           "weekly emotional-trajectory tone score alongside their 1-10 mood check-in " +
           "average; (2) which techniques' usage correlates with a better mood in the 48 " +
@@ -516,14 +483,11 @@ export const mcpHandler = createMcpHandler(
           "Each part can come back empty if there isn't enough saved history yet — that's " +
           "normal for a newer user, not an error. Results are cached for a while and only " +
           "recomputed periodically, so a `stale` flag on a part means it's showing an " +
-          "older snapshot (e.g. this billing period's included AI usage ran out). This is a " +
-          "With Insights paid-plan feature: for a free-plan user, this returns an upsell " +
-          "message pointing to /pricing instead of insight data, with no charge and " +
-          "nothing computed — so it's safe to call this proactively (e.g. if the user " +
-          "asks 'what deeper patterns are you seeing?' or 'is this technique actually " +
-          "helping?') even before you know whether they're subscribed, to surface the " +
-          "option. On success, includes a `dashboardUrl` to the fuller visual dashboard " +
-          "with charts — worth mentioning.",
+          "older snapshot. If the user is out of AI credits this period, this returns a " +
+          "short note instead of insight data, with no charge and nothing computed — safe " +
+          "to call proactively (e.g. if the user asks 'what deeper patterns are you " +
+          "seeing?' or 'is this technique actually helping?'). On success, includes a " +
+          "`dashboardUrl` to the fuller visual dashboard with charts — worth mentioning.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           windowDays: z
@@ -547,6 +511,9 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
+        // `insights_deep` spends LLM tokens, so — unlike the other read tools
+        // above — it still gates, on credits rather than tier (see
+        // insights-deep.ts): `paid` here means "had credits to compute this".
         if (!result.paid) {
           return { content: [{ type: "text", text: result.message }] };
         }
@@ -567,9 +534,7 @@ export const mcpHandler = createMcpHandler(
       "then respond. If it returns entries, weave the most relevant one in " +
       "naturally (e.g. 'we discussed X a couple of weeks ago...'). If it's empty, " +
       "this is a new user or a fresh topic — proceed normally without mentioning " +
-      "it. If it returns a Free-plan upgrade note instead of entries, treat that " +
-      "the same as empty: proceed normally and don't surface the upsell unless the " +
-      "user asks about remembering past sessions. Call save_conversation_summary " +
+      "it. Call save_conversation_summary " +
       "near the end of a substantive " +
       "conversation, or whenever the user asks you to remember or save this " +
       "session. Many tool results include a `url` field pointing back to the " +

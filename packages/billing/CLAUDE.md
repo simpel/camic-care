@@ -2,9 +2,11 @@
 
 ## Purpose
 
-Stripe integration and the entitlements layer for the paid "With Insights"
-tier: subscription state and the single "is this user allowed to use paid AI
-features" gate that every surface (web routes, MCP tools, `@repo/ai`) calls.
+Stripe integration and the entitlements layer for the product's paid tiers:
+subscription state, and the single "does this account still have AI credits"
+gate that every surface (web routes, MCP tools, `@repo/ai`) calls before an
+LLM call. There is no free/paid feature-access split — every user can use
+every feature; credits are the only thing that gates.
 
 ## Key commands
 
@@ -79,27 +81,43 @@ still matches subscriptions created before this migration.
 
 ## Conventions
 
+- **There is no free/paid feature split.** Every user — on the $0 tier or
+  any paid tier — can use every feature (techniques, memory, checkins,
+  session history/analysis, deep insights, in-app chat, progress reports,
+  goal tracking). The only remaining gate is credits: an LLM-costing call
+  debits `BillingAccount.creditsBalance`, and a zero balance blocks further
+  LLM use. Non-LLM reads/writes are never gated for anyone. See issue #113
+  ("Remove gated-feature tiering") for the removal of the old tier-based
+  gate (`Entitlements.paid`, `NotSubscribedError`,
+  `packages/billing/src/features.ts`'s `Feature`/`Tier`/`FEATURE_TIER`,
+  `canAccessFeature` — none of that exists anymore).
 - `getEntitlements(userId)` / `assertLlmAllowed(userId)` in
-  `src/entitlements.ts` are the only sanctioned way to answer "paid?" /
-  "has usage left?". They are pure DB reads (User email + Subscription +
-  FreePaidTier + a `LlmUsage` sum over the current period) — **never**
-  call the Stripe API on a request hot path.
+  `src/entitlements.ts` are the only sanctioned way to answer "has credits
+  to make an LLM call?" — that's the **only** thing they gate now.
+  `assertLlmAllowed` throws `UsageLimitError` when `creditsBalance <= 0`,
+  full stop; there's no separate "not subscribed" case (`NotSubscribedError`
+  was removed along with the tier gate). They're pure DB reads (User role +
+  Subscription + BillingAccount) — **never** call the Stripe API on a
+  request hot path.
 - `User.role === "admin"` is checked inside `getEntitlements` and returned as
-  `isAdmin` — informational only, it grants **no** paid features by itself.
-  An admin who needs paid access gets the same `FreePaidTier` grant anyone
-  else would (see below). This reads the same `role` field that gates the
+  `isAdmin` — informational only, it grants **no** credits or special access
+  by itself. This reads the same `role` field that gates the
   content-management `/admin` CMS area (`apps/web/lib/require-admin.ts`), but
   the two checks are kept as separate call sites/predicates on purpose, so
-  "can manage content" and "gets paid AI features for free" can't drift into
-  meaning the same thing by accident.
-- `FreePaidTier` is an explicit per-profile admin grant (no Subscription
-  row, no Stripe customer) that counts as paid everywhere: `paid` in
-  `getEntitlements`, and `paidProfileWhere()` — the shared Prisma
-  `Profile` where-clause the report/reminder/prompt crons use to find their
-  batch of paid users. Any code deciding "is this profile paid?" in bulk
-  (rather than one `userId` via `getEntitlements`) should use
-  `paidProfileWhere()` rather than re-deriving the check from `Subscription`
-  alone, or it'll silently miss `FreePaidTier` grants.
+  "can manage content" and "has AI credits" can't drift into meaning the
+  same thing by accident.
+- `paidProfileWhere()` matches anyone with a real Subscription row —
+  effectively all signed-up users, since free-tier enrollment gives everyone
+  one (see issue #110/#115). It's still exported and used by the
+  report/reminder/prompt/usage-alert crons to find their batch of profiles;
+  `PAID_STATUSES`/`status`/`periodStart`/`periodEnd` on `Entitlements` stay
+  informational (a subscription's billing-period bookkeeping), they just
+  don't gate anything by themselves anymore — only `creditsBalance` does,
+  via `canUseLlm`. The old admin-comp mechanism (`FreePaidTier`, a row with
+  no Subscription that counted as paid) no longer exists: a comp is now a
+  real Stripe subscription with a 100%-off coupon, flowing through the same
+  `subscription` branch with no special case (see
+  `apps/web/app/api/admin/users/[userId]/free-paid-tier/route.ts`).
 - Included allowance and pricing knobs live in `src/plans.ts`
   (`BASE_PRICE_USD_CENTS`, `INCLUDED_USAGE_SHARE`) — everything else,
   including the marketing copy, derives from them. It's also exported as the
@@ -117,14 +135,21 @@ still matches subscriptions created before this migration.
   committed with a fallback value so the package still builds without Stripe
   creds (the script warns and leaves it alone rather than failing); never
   hand-edit it or `BASE_PRICE_USD_CENTS` — change the price in Stripe.
-- **Included usage is an internal, unbilled soft cap — not a spend limit.**
-  There is no Stripe usage meter and no billed overage: the plan price is
-  always the plan price. `INCLUDED_USAGE_MICRO_USD` (60% of the plan price,
-  measured at provider cost) is what `canUseLlm` gates on — once a paid
-  profile's usage this period exceeds it, `assertLlmAllowed` throws
-  `UsageLimitError` and AI features pause until the period resets. It exists
-  so a single heavy user's cost doesn't run away unnoticed (see the admin
-  cost/margin views below), not to cap what a subscriber can be charged.
+- **`canUseLlm` gates purely on `BillingAccount.creditsBalance > 0` —
+  `INCLUDED_USAGE_MICRO_USD` no longer feeds it.** `INCLUDED_USAGE_MICRO_USD`
+  (60% of the plan price, measured at provider cost) is now informational
+  only, used by admin cost/margin views and legacy copy that hasn't migrated
+  to the tier catalog's per-tier `credits` figure — it exists so a single
+  heavy user's cost doesn't run away unnoticed, not to gate anything.
+  `creditsForCostMicroUsd(costMicroUsd)` converts a call's actual provider
+  cost into credits (rounding up), and `debitCredits(profileId, credits)`
+  does the atomic conditional decrement — wired into
+  `packages/ai/src/run-llm.ts` right after `recordUsage()` on every call, so
+  spend is charged exactly, not estimated upfront. `debitCredits` throws
+  `UsageLimitError` if the balance can't cover the debit; `run-llm.ts`
+  catches and swallows that (log-and-continue, same posture as
+  `recordUsage`) since the model call itself already succeeded — a debit
+  failure must never surface as a user-facing error.
 - **The unit of account is one micro-USD of AI usage cost**, not a token.
   Every `LlmUsage` row carries `costMicroUsd` — what the call cost at the
   rates of the model that served it, priced at write time by @repo/ai's
@@ -175,10 +200,6 @@ still matches subscriptions created before this migration.
   *payload*; the `stripeCreatedAt` comparison guards against a stale
   *subject* — a late event for a subscription the profile has already replaced
   must not overwrite the newer one.
-- A `FreePaidTier` grant has no subscription and therefore no billing period.
-  `getEntitlements` synthesises a monthly window from the grant date
-  (`compedPeriod`) so comped accounts are capped at the same included
-  allowance. Removing that fallback silently restores unlimited LLM spend.
 - `stripe` is pinned to v20.x deliberately: v21+ wraps `*_decimal` fields
   in a branded `Decimal` type whose constructor isn't exported from the
   public types, which breaks `unit_amount_decimal` string literals.

@@ -18,7 +18,6 @@ import {
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { APP_NAME } from "@/lib/app-name";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { AccountMenu } from "./account-menu";
 
 /** Primary destinations in the drawer when logged in. */
@@ -120,7 +119,6 @@ export type AccountData = {
 	name: string;
 	email: string;
 	image: string | null;
-	paid: boolean;
 	isAdmin: boolean;
 	sessions: UnifiedSessionListItem[];
 };
@@ -227,37 +225,25 @@ export function HeaderNavLinks({ account }: { account: AccountData | null }) {
 									Recents
 								</p>
 								<div className="flex-1 overflow-y-auto px-2 pb-2">
-									{account.paid ? (
-										account.sessions.length > 0 ? (
-											account.sessions.map((s) => (
-												<SheetClose
-													key={`${s.source}-${s.id}`}
-													nativeButton={false}
-													render={
-														<Link href={`/you/sessions/${s.slug ?? s.id}`} />
-													}
-													className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
-												>
-													<span className="truncate text-sm font-medium">
-														{s.title}
-													</span>
-												</SheetClose>
-											))
-										) : (
-											<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
-												Nothing here yet — start a conversation to see it show
-												up.
-											</p>
-										)
+									{account.sessions.length > 0 ? (
+										account.sessions.map((s) => (
+											<SheetClose
+												key={`${s.source}-${s.id}`}
+												nativeButton={false}
+												render={
+													<Link href={`/you/sessions/${s.slug ?? s.id}`} />
+												}
+												className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
+											>
+												<span className="truncate text-sm font-medium">
+													{s.title}
+												</span>
+											</SheetClose>
+										))
 									) : (
 										<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
-											Session history is part of {PAID_PLAN_NAME}.{" "}
-											<SheetClose
-												nativeButton={false}
-												render={<Link href="/pricing" className="underline hover:text-foreground" />}
-											>
-												See plans
-											</SheetClose>
+											Nothing here yet — start a conversation to see it show
+											up.
 										</p>
 									)}
 								</div>

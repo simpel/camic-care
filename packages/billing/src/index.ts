@@ -5,20 +5,17 @@ export {
   INCLUDED_USAGE_SHARE,
   formatUsageUsd,
 } from "./plans";
-export { NotSubscribedError, UsageLimitError } from "./errors";
+export { UsageLimitError } from "./errors";
 export { getStripe, resetStripeClient } from "./stripe";
 export type { Entitlements } from "./entitlements";
 export {
   getEntitlements,
   assertLlmAllowed,
-  canAccessFeature,
   creditsForCostMicroUsd,
   debitCredits,
   PAID_STATUSES,
   paidProfileWhere,
 } from "./entitlements";
-export type { Feature, Tier } from "./features";
-export { FEATURE_TIER, featureTier, isFreeFeature, hasFeature } from "./features";
 export { pruneWebhookEventLog } from "./meter";
 export { COMP_COUPON_ID, isCompSubscription } from "./comp";
 export { enrollFreeTier } from "./free-tier";

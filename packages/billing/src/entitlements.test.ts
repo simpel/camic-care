@@ -13,7 +13,7 @@ vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1
 const { getEntitlements, assertLlmAllowed, creditsForCostMicroUsd, debitCredits } = await import(
   "./entitlements"
 );
-const { UsageLimitError, NotSubscribedError } = await import("./errors");
+const { UsageLimitError } = await import("./errors");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -23,16 +23,16 @@ beforeEach(() => {
 });
 
 describe("getEntitlements", () => {
-  it("gives a free user no paid access and zero credits", async () => {
+  it("gives a user with no credits no LLM access", async () => {
     const result = await getEntitlements("user_1");
 
-    expect(result.paid).toBe(false);
     expect(result.creditsBalance).toBe(0);
     expect(result.canUseLlm).toBe(false);
-    expect(result.limitReason).toBe("not_paid");
+    expect(result.limitReason).toBe("no_credits");
+    await expect(assertLlmAllowed("user_1")).rejects.toBeInstanceOf(UsageLimitError);
   });
 
-  it("allows a paid subscriber with a positive credits balance", async () => {
+  it("allows LLM use with a positive credits balance", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
@@ -42,13 +42,12 @@ describe("getEntitlements", () => {
 
     const result = await getEntitlements("user_1");
 
-    expect(result.paid).toBe(true);
     expect(result.creditsBalance).toBe(100);
     expect(result.canUseLlm).toBe(true);
     expect(result.limitReason).toBe("none");
   });
 
-  it("blocks a paid subscriber whose credits balance has hit zero", async () => {
+  it("blocks a subscriber whose credits balance has hit zero", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
@@ -58,21 +57,19 @@ describe("getEntitlements", () => {
 
     const result = await getEntitlements("user_1");
 
-    expect(result.paid).toBe(true);
     expect(result.canUseLlm).toBe(false);
     expect(result.limitReason).toBe("no_credits");
     await expect(assertLlmAllowed("user_1")).rejects.toBeInstanceOf(UsageLimitError);
   });
 
   /**
-   * Guards the bug the plan explicitly calls out: `customer.subscription.
-   * deleted` deliberately leaves `creditsBalance` untouched (see sync.ts /
-   * "Webhook handler design" in docs/plans/credits-billing-migration.md), so
-   * balance alone is not proof of access. A canceled subscriber who still has
-   * leftover credits on the books must not be let back in — the gate has to
-   * check subscription status AND balance, not either alone.
+   * There's no free/paid feature split anymore — access isn't gated on
+   * subscription status at all, only on `creditsBalance`. A canceled
+   * subscriber sitting on leftover credits still passes this gate (credits
+   * are the only wall); `debitCredits`'s atomic conditional decrement is what
+   * ultimately stops spend once the balance is actually exhausted.
    */
-  it("blocks a canceled subscriber even with leftover credits on the books", async () => {
+  it("allows LLM use for a canceled subscription as long as credits remain", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "canceled",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
@@ -82,19 +79,18 @@ describe("getEntitlements", () => {
 
     const result = await getEntitlements("user_1");
 
-    expect(result.paid).toBe(false);
     expect(result.creditsBalance).toBe(40);
-    expect(result.canUseLlm).toBe(false);
-    await expect(assertLlmAllowed("user_1")).rejects.toBeInstanceOf(NotSubscribedError);
+    expect(result.canUseLlm).toBe(true);
+    await expect(assertLlmAllowed("user_1")).resolves.toMatchObject({ canUseLlm: true });
   });
 
-  it("treats the admin role as informational only, never as paid access", async () => {
+  it("treats the admin role as informational only, never as a credits grant", async () => {
     prisma.user.findUnique.mockResolvedValue({ role: "admin" });
 
     const result = await getEntitlements("user_1");
 
     expect(result.isAdmin).toBe(true);
-    expect(result.paid).toBe(false);
+    expect(result.canUseLlm).toBe(false);
   });
 });
 

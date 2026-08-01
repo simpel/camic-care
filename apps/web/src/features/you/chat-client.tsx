@@ -35,7 +35,6 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
 // names in packages/ai/src/chat/tools.ts. Anything not listed here (there
@@ -112,14 +111,12 @@ function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; sta
 }
 
 type ChatErrorInfo =
-	| { kind: "not_subscribed" }
 	| { kind: "usage_limit" }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
 		const data = JSON.parse(error.message) as { error?: string };
-		if (data.error === "not_subscribed") return { kind: "not_subscribed" };
 		if (data.error === "usage_limit") return { kind: "usage_limit" };
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
@@ -675,18 +672,9 @@ export function ChatClient({
 
 			{errorInfo && (
 				<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm duration-300">
-					{errorInfo.kind === "not_subscribed" && (
-						<p>
-							Chat is part of {PAID_PLAN_NAME}.{" "}
-							<Link href="/pricing" className="underline hover:no-underline">
-								Upgrade to keep chatting
-							</Link>
-							.
-						</p>
-					)}
 					{errorInfo.kind === "usage_limit" && (
 						<p>
-							You&rsquo;ve used this month&rsquo;s included AI usage.{" "}
+							You&rsquo;re out of AI credits for this period.{" "}
 							<Link href="/you/billing" className="underline hover:no-underline">
 								See usage &amp; options
 							</Link>

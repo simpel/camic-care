@@ -4,7 +4,7 @@ import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool,
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
-import { NotSubscribedError, UsageLimitError, assertLlmAllowed } from "@repo/billing";
+import { UsageLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
@@ -105,12 +105,12 @@ export async function POST(req: Request) {
   }
   const userId = session.user.id;
 
+  // Every signed-in user can chat now (no free/paid feature split, see
+  // #113) — the only thing `assertLlmAllowed` can still reject on is
+  // credits.
   try {
     await assertLlmAllowed(userId);
   } catch (err) {
-    if (err instanceof NotSubscribedError) {
-      return NextResponse.json({ error: "not_subscribed" }, { status: 403 });
-    }
     if (err instanceof UsageLimitError) {
       return NextResponse.json(
         { error: "usage_limit", periodEnd: err.periodEnd },

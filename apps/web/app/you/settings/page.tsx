@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getEntitlements } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -14,7 +13,6 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
 import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
@@ -22,7 +20,6 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { McpUrlCopy } from "../../../src/components/mcp-url-copy";
 import { CadencePicker } from "../../../src/features/you/settings/cadence-picker";
 import type { ReportCadence } from "../../../src/features/you/settings/cadence";
@@ -44,8 +41,7 @@ export default async function SettingsPage() {
 	const mcpUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/mcp`;
 
 	const profileId = await resolveProfileId(user.id);
-	const [entitlements, reportPreference, checkinEmailPreference, sessionInvitePreference] = await Promise.all([
-		getEntitlements(user.id),
+	const [reportPreference, checkinEmailPreference, sessionInvitePreference] = await Promise.all([
 		prisma.reportPreference.findUnique({ where: { profileId } }),
 		prisma.checkinEmailPreference.findUnique({ where: { profileId } }),
 		prisma.sessionInvitePreference.findUnique({ where: { profileId } }),
@@ -118,19 +114,6 @@ export default async function SettingsPage() {
 			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
 				<section className="flex flex-col gap-4">
 					<Heading>Progress reports</Heading>
-					{!entitlements.paid && (
-						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
-							<p className="text-balance">
-								Progress reports are part of {PAID_PLAN_NAME} &mdash; a narrative recap of
-								your themes, technique effectiveness, and mood patterns, emailed weekly or
-								monthly. You can set your preferred cadence now; it&rsquo;ll take effect
-								once you&rsquo;re subscribed.
-							</p>
-							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-								See plans
-							</Button>
-						</div>
-					)}
 					<Card>
 						<CardHeader>
 							<CardDescription>Email cadence</CardDescription>
@@ -144,18 +127,6 @@ export default async function SettingsPage() {
 
 				<section className="flex flex-col gap-4">
 					<Heading>Check-in emails</Heading>
-					{!entitlements.paid && (
-						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
-							<p className="text-balance">
-								Check-in emails are part of {PAID_PLAN_NAME} &mdash; log your mood in one
-								click, right from your inbox, daily or weekly. You can set your
-								preference now; it&rsquo;ll take effect once you&rsquo;re subscribed.
-							</p>
-							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-								See plans
-							</Button>
-						</div>
-					)}
 					<Card>
 						<CardHeader>
 							<CardDescription>Check-in email</CardDescription>
@@ -173,17 +144,6 @@ export default async function SettingsPage() {
 						Occasionally, a real pattern in your check-ins &mdash; not a schedule &mdash; may
 						earn an email inviting you to start a session. Off by default.
 					</p>
-					{!entitlements.paid && (
-						<div className="flex flex-col gap-3 border-2 border-primary bg-primary/5 p-4 text-sm sm:p-6">
-							<p className="text-balance">
-								Session invites are part of {PAID_PLAN_NAME} &mdash; you can set your
-								preference now; it&rsquo;ll take effect once you&rsquo;re subscribed.
-							</p>
-							<Button size="sm" render={<Link href="/pricing" />} nativeButton={false} className="self-start">
-								See plans
-							</Button>
-						</div>
-					)}
 					<Card>
 						<CardHeader>
 							<CardDescription>Session-invite email</CardDescription>
