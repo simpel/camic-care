@@ -6,7 +6,7 @@ const DEV_USER_EMAILS = {
   admin: "dev-admin@local.test",
 } as const;
 
-type DevUserKey = keyof typeof DEV_USER_EMAILS | "anon";
+type DevUserKey = keyof typeof DEV_USER_EMAILS;
 
 export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV === "production") {
@@ -14,11 +14,6 @@ export async function POST(request: NextRequest) {
   }
 
   const { user } = (await request.json()) as { user: DevUserKey };
-
-  if (user === "anon") {
-    const authResponse = await auth.api.signInAnonymous({ asResponse: true });
-    return forwardSessionCookies(authResponse);
-  }
 
   const email = DEV_USER_EMAILS[user];
   if (!email) {

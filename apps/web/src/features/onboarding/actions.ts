@@ -17,18 +17,15 @@ export type CompleteOnboardingArgs = {
 
 /**
  * Persist the on-site onboarding for the current user. Server-authoritative:
- * re-checks the session (and that it isn't anonymous — guests never onboard)
- * and re-validates every field rather than trusting the client. Returns an
- * error string on failure; the caller redirects on success.
+ * re-checks the session and re-validates every field rather than trusting
+ * the client. Returns an error string on failure; the caller redirects on
+ * success.
  */
 export async function submitOnboarding(
   args: CompleteOnboardingArgs,
 ): Promise<OnboardingActionState> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { error: "You need to be signed in." };
-  if (session.user.isAnonymous) {
-    return { error: "Create a real account before setting up your profile." };
-  }
 
   const name = args.name?.trim();
   if (!name) return { error: "Please enter your name." };

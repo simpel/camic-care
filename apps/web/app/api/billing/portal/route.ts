@@ -21,13 +21,6 @@ export async function POST() {
   if (!session) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  if (session.user.isAnonymous) {
-    return NextResponse.json(
-      { error: "anonymous", message: "Create a real account first." },
-      { status: 403 },
-    );
-  }
-
   const profileId = await resolveProfileId(session.user.id);
   const billingAccount = await prisma.billingAccount.findUnique({ where: { profileId } });
   if (!billingAccount) {

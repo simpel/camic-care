@@ -12,13 +12,9 @@ datasource db {
 /// The durable owner of everything a person accumulates — sessions history,
 /// mood check-ins, goals, insights, billing. Deliberately separate from `User`
 /// (the login credential): a person can pick up more than one `User` over their
-/// lifetime (an anonymous guest that later signs in with Google, a second
-/// device, an email swap), but they keep a single `Profile`. All user-owned
-/// data hangs off `Profile`, never `User`, so converting an anonymous guest to
-/// a real account is a matter of pointing the new `User` at the existing
-/// `Profile` — no per-table data migration, and nothing is lost when Better
-/// Auth hard-deletes the anonymous `User` on link (its data was never on the
-/// user row). See docs/decisions/profile-vs-user.md.
+/// lifetime (a second device, an email swap), but they keep a single
+/// `Profile`. All user-owned data hangs off `Profile`, never `User`. See
+/// docs/decisions/profile-vs-user.md.
 model Profile {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -26,12 +22,11 @@ model Profile {
 
   // The in-app identity, distinct from any single login credential. `email`
   // is the contact address used for all app-sent mail (reports, reminders,
-  // weekly check-ins) — seeded from the User's email at creation and refreshed
-  // from the real user on anonymous→real conversion. `name` is what we greet
-  // the person by (collected/confirmed during onboarding, prefilled from a
-  // social login when available). `onboardedAt` is null until the two-step
-  // on-site onboarding is completed; a non-anonymous profile with a null value
-  // is what the /you layout redirects to /onboarding.
+  // weekly check-ins) — seeded from the User's email at creation. `name` is
+  // what we greet the person by (collected/confirmed during onboarding,
+  // prefilled from a social login when available). `onboardedAt` is null
+  // until the two-step on-site onboarding is completed; a null value is what
+  // the /you layout redirects to /onboarding.
   name        String?
   email       String?
   onboardedAt DateTime?
@@ -88,8 +83,6 @@ model User {
   oauthapplications OauthApplication[]
   oauthaccesstokens OauthAccessToken[]
   oauthconsents     OauthConsent[]
-
-  isAnonymous Boolean? @default(false)
 
   @@index([profileId])
   @@map("user")

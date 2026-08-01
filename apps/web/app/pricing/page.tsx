@@ -43,7 +43,6 @@ export default async function PricingPage() {
 
 	// CTA logic:
 	//  - signed out            -> sign in (/sign-in)
-	//  - signed in, anonymous  -> prompt to create a full account (also /sign-in)
 	//  - signed in, free       -> "Upgrade" button that starts Stripe Checkout
 	//  - signed in, subscribed -> link to /you/billing to manage it
 	let cta: React.ReactNode;
@@ -52,18 +51,6 @@ export default async function PricingPage() {
 			<Button render={<Link href="/sign-in" />} nativeButton={false}>
 				Sign in
 			</Button>
-		);
-	} else if (session.user.isAnonymous) {
-		cta = (
-			<div className="flex flex-col items-start gap-2">
-				<Button render={<Link href="/sign-in" />} nativeButton={false}>
-					Create a full account
-				</Button>
-				<p className="text-sm text-muted-foreground text-balance">
-					You&rsquo;re using a guest session right now &mdash; create a full
-					account first, then subscribe.
-				</p>
-			</div>
 		);
 	} else {
 		const entitlements = await getEntitlements(session.user.id);

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, User, UserRoundX, FlaskConical, Hourglass, Copy } from "lucide-react";
+import { ShieldCheck, User, FlaskConical, Hourglass, Copy } from "lucide-react";
 import { toast } from "sonner";
 import {
   Popover,
@@ -14,7 +14,6 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 const DEV_USERS = [
   { key: "normal", label: "Normal user", icon: User },
   { key: "admin", label: "Admin", icon: ShieldCheck },
-  { key: "anon", label: "Anonymous", icon: UserRoundX },
 ] as const;
 
 export function DevUserSwitcher() {

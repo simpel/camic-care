@@ -17,13 +17,6 @@ export async function POST(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  if (session.user.isAnonymous) {
-    return NextResponse.json(
-      { error: "anonymous", message: "Create a real account first." },
-      { status: 403 },
-    );
-  }
-
   const body = await request.json().catch(() => null);
   const tierId = typeof body?.tierId === "string" ? body.tierId : null;
   if (!tierId) {

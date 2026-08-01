@@ -30,10 +30,10 @@ export const metadata: Metadata = {
  * `/pricing` marketing page. Every `UpgradeButton` across the app links here
  * with a `returnPath` query param.
  *
- * Auth-branching (anonymous → `/sign-in`) and paid-vs-unpaid branching
+ * Auth-branching (signed-out → `/sign-in`) and paid-vs-unpaid branching
  * (Checkout vs. direct switch-tier call) both live here now, not in
- * `UpgradeButton` — a signed-out or anonymous visitor bounces to sign-in
- * first (preserving this exact URL so they land back here after login), and
+ * `UpgradeButton` — a signed-out visitor bounces to sign-in first
+ * (preserving this exact URL so they land back here after login), and
  * `UpgradeCard` itself decides Checkout vs. switch-tier based on whether the
  * viewer already has an active subscription.
  */
@@ -46,7 +46,7 @@ export default async function UpgradePage({
 	const session = await auth.api.getSession({ headers: h });
 	const returnPath = safeRedirectPath(params.returnPath) ?? "/you/billing";
 
-	if (!session || session.user.isAnonymous) {
+	if (!session) {
 		redirect(signInUrl(`/upgrade?returnPath=${encodeURIComponent(returnPath)}`));
 	}
 

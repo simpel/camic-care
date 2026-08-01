@@ -110,8 +110,7 @@ export default async function RootLayout({
 }>) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
-	const entitlements =
-		session && !session.user.isAnonymous ? await getEntitlements(session.user.id) : null;
+	const entitlements = session ? await getEntitlements(session.user.id) : null;
 	const showStartSession = !!entitlements?.paid;
 
 	return (

@@ -144,10 +144,8 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
     select: {
       id: true,
       email: true,
-      // A real member of the profile (for its User.id); anonymous-only
-      // profiles have none and are skipped.
+      // The profile's User.id, needed downstream.
       users: {
-        where: { isAnonymous: { not: true } },
         orderBy: { createdAt: "asc" },
         take: 1,
         select: { id: true, email: true },

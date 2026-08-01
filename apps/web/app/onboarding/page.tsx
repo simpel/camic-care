@@ -13,10 +13,6 @@ export default async function OnboardingPage() {
   if (!session) {
     redirect("/sign-in?redirect=%2Fonboarding");
   }
-  // Guests never onboard — they use the app as-is until they convert.
-  if (session.user.isAnonymous) {
-    redirect("/you");
-  }
 
   const state = await getOnboardingState(session.user.id);
   // Already done — don't let a completed user re-run the flow.

@@ -1,5 +1,17 @@
 # Decision note: split `User` (login) from `Profile` (owns everything)
 
+## Superseded (2026-08-01)
+
+Anonymous/guest login was removed entirely (migration
+`20260801190000_remove_anonymous`): no more `anonymous()` Better Auth plugin,
+no `onLinkAccount` conversion, no guest-claim/upgrade flow (`/claim`,
+`upgrade_account` MCP tool), no `isAnonymous` column. Everything below that
+motivates the split in terms of guest conversion (#2, #3, the MCP-first
+upgrade problem, the claim-link flow) is historical — kept for why the split
+exists, not as a description of current behavior. The `Profile`/`User` split
+itself **stays**: every user-owned table is still keyed by `profileId`, and
+that's now just "one `Profile` per login," independent of guests.
+
 ## Problem
 
 Anonymous users are device/cookie-bound. MCP-first guests who later want to

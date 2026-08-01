@@ -1,10 +1,9 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { anonymous, magicLink, mcp } from "better-auth/plugins";
+import { magicLink, mcp } from "better-auth/plugins";
 import { after } from "next/server";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
-import { attachUserToProfile } from "@repo/db/queries";
 import { enrollFreeTier } from "@repo/billing";
 import { getEmailSender } from "@/lib/email-sender";
 
@@ -116,40 +115,6 @@ export const auth = betterAuth({
     },
   },
   plugins: [
-    anonymous({
-      // A guest's history lives on their Profile, not their User row, so
-      // converting to a real account is just re-pointing the new User at the
-      // guest's Profile — no per-table data migration. (See
-      // docs/decisions/profile-vs-user.md.)
-      //
-      // Keep the anonymous User row on conversion instead of hard-deleting it:
-      // its Better Auth session and, crucially, its MCP OAuth access token
-      // hang off that row, so deleting it would break a connected MCP client
-      // and force a re-auth. Kept, the token stays valid and — because its
-      // user still resolves to the (now shared) Profile — keeps reaching the
-      // same data. The lingering anon user is just an extra credential on the
-      // profile; the crons filter it out (isAnonymous) and the browser uses
-      // the real user's session.
-      disableDeleteAnonymousUser: true,
-      onLinkAccount: async ({ anonymousUser, newUser }) => {
-        if (anonymousUser.user.id === newUser.user.id) return;
-        // Read the guest's profile id fresh rather than trusting the passed
-        // user object to carry our custom column.
-        const anon = await prisma.user.findUnique({
-          where: { id: anonymousUser.user.id },
-          select: { profileId: true },
-        });
-        if (!anon) return;
-        // Hand the guest's Profile (which owns all the data) to the just-created
-        // real user, copying its identity over and dropping the real user's
-        // empty fresh profile. onboardedAt on the guest profile stays null, so
-        // the /you layout still routes the converted user through onboarding.
-        // The anonymous User row itself is kept (disableDeleteAnonymousUser
-        // above), so its MCP OAuth token stays valid and resolves to this same
-        // Profile — a connected MCP client keeps working with no re-auth.
-        await attachUserToProfile(newUser.user.id, anon.profileId);
-      },
-    }),
     magicLink({
       sendMagicLink: async ({ email, token, url }, ctx) => {
         if (

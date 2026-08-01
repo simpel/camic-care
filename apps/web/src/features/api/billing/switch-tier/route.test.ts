@@ -53,7 +53,7 @@ const TIER_100 = { id: "tier_100", stripePriceId: "price_100", unitAmountCents: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getSession.mockResolvedValue({ user: { id: "user_1", isAnonymous: false } });
+  getSession.mockResolvedValue({ user: { id: "user_1" } });
   subscriptionFindUnique.mockResolvedValue({
     id: "sub_1",
     profileId: "prof_1",
@@ -110,15 +110,6 @@ describe("POST /api/billing/switch-tier — upgrade", () => {
 });
 
 describe("POST /api/billing/switch-tier — guards", () => {
-  it("rejects an anonymous session before ever reaching Stripe", async () => {
-    getSession.mockResolvedValue({ user: { id: "user_1", isAnonymous: true } });
-
-    const res = await POST(request({ tierId: TIER_100.id }));
-
-    expect(res.status).toBe(403);
-    expect(switchTier).not.toHaveBeenCalled();
-  });
-
   it("rejects a request with no active subscription", async () => {
     subscriptionFindUnique.mockResolvedValue(null);
     priceTierFindUnique.mockResolvedValue(TIER_100);

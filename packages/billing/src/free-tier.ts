@@ -3,10 +3,10 @@ import { getStripe } from "./stripe";
 import { syncNewSubscriptionWithInitialGrant } from "./sync";
 
 /**
- * Auto-enrollment into the $0/mo free tier for every new Profile — guest and
- * real alike (called from `apps/web/lib/auth.ts`'s `user.create.before`
- * hook). Not part of docs/plans/credits-billing-migration.md; agreed
- * separately as a net-new feature on top of it.
+ * Auto-enrollment into the $0/mo free tier for every new Profile (called
+ * from `apps/web/lib/auth.ts`'s `user.create.before` hook). Not part of
+ * docs/plans/credits-billing-migration.md; agreed separately as a net-new
+ * feature on top of it.
  *
  * The free tier is not a distinct concept in the data model — it's just
  * whichever active `PriceTier` has `unitAmountCents === 0`, flowing through
@@ -45,8 +45,8 @@ async function findActiveFreeTier() {
  * `after()` in the auth hook, post-response, but a signup path is still the
  * last place we want an unhandled billing failure to matter: a profile that
  * fails enrollment just has no `Subscription`/`BillingAccount` yet, which
- * every existing code path (getEntitlements, paidProfileWhere, isProfileEmpty)
- * already treats correctly as "unpaid"/"empty".
+ * every existing code path (getEntitlements, paidProfileWhere) already
+ * treats correctly as "unpaid".
  */
 export async function enrollFreeTier(profileId: string, email: string | null): Promise<void> {
   try {

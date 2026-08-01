@@ -168,17 +168,7 @@ export default async function BillingPage() {
 
 				{!entitlements.paid ? (
 					<section className="mx-auto flex w-full max-w-md flex-col gap-6">
-						{user.isAnonymous ? (
-							<div className="flex flex-col gap-2 border-2 border-primary bg-primary/5 p-6 shadow-md">
-								<Heading>Upgrade</Heading>
-								<p className="text-sm text-muted-foreground text-balance">
-									You&rsquo;re using a guest session right now &mdash; create a full
-									account first, then subscribe.
-								</p>
-							</div>
-						) : (
-							<UpgradeCard tiers={tiers} currentTierId={null} returnPath="/you/billing" />
-						)}
+						<UpgradeCard tiers={tiers} currentTierId={null} returnPath="/you/billing" />
 					</section>
 				) : (
 					<>

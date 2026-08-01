@@ -126,11 +126,9 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       id: true,
       email: true,
       reportPreference: { select: { cadence: true } },
-      // A real member of the profile whose User.id the report generator
-      // needs (it keys on userId internally). Ordered oldest-first for
-      // stability; an anonymous-only profile has none and is skipped.
+      // The profile's User.id, which the report generator needs (it keys
+      // on userId internally). Ordered oldest-first for stability.
       users: {
-        where: { isAnonymous: { not: true } },
         orderBy: { createdAt: "asc" },
         take: 1,
         select: { id: true, email: true },
