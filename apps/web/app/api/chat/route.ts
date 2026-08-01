@@ -155,20 +155,31 @@ export async function POST(req: Request) {
   }));
 
   let activeThread =
-    thread ?? (await prisma.chatThread.create({ data: { profileId, title: null } }));
+    thread ??
+    (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" } }));
 
   // Set title + slug as soon as a brand-new thread has its first message,
   // rather than waiting for onFinish — this lets the client learn the
   // permalink slug (via messageMetadata below) without waiting for the
-  // model's response to finish streaming.
+  // model's response to finish streaming. Also links this profile's
+  // mainThreadId lazily, once — set-if-null only, never overwrite, since
+  // that's what actually enforces one main thread per profile (the DB
+  // unique constraint alone only stops two profiles sharing one thread).
   if (!thread && message.role === "user") {
     const title = titleFrom(textFromParts(message)) || null;
-    if (title) {
-      activeThread = await prisma.chatThread.update({
-        where: { id: activeThread.id },
-        data: { title, slug: buildSessionSlug(title, activeThread.id) },
-      });
-    }
+    const [updatedThread] = await prisma.$transaction([
+      title
+        ? prisma.chatThread.update({
+            where: { id: activeThread.id },
+            data: { title, slug: buildSessionSlug(title, activeThread.id) },
+          })
+        : prisma.chatThread.findUniqueOrThrow({ where: { id: activeThread.id } }),
+      prisma.profile.updateMany({
+        where: { id: profileId, mainThreadId: null },
+        data: { mainThreadId: activeThread.id },
+      }),
+    ]);
+    activeThread = updatedThread;
   }
 
   const tools = buildChatTools(userId, activeThread.id, activeThread.slug);
