@@ -27,6 +27,7 @@ export {
   handleCheckoutSessionCompleted,
   handleSubscriptionUpdated,
   reconcileCheckoutSession,
+  syncNewSubscriptionByIdWithInitialGrant,
   syncNewSubscriptionWithInitialGrant,
   syncSubscriptionById,
   syncSubscriptionRecord,

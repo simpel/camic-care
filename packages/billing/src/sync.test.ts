@@ -22,6 +22,7 @@ vi.mock("./stripe", () => ({
 const {
   syncSubscriptionRecord,
   syncSubscriptionById,
+  syncNewSubscriptionByIdWithInitialGrant,
   reconcileCheckoutSession,
   encodeClientReferenceId,
   handleCheckoutSessionCompleted,
@@ -224,6 +225,55 @@ describe("syncSubscriptionById", () => {
     expect(prisma.subscription.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ update: expect.objectContaining({ status: "canceled" }) }),
     );
+    expect(prisma.billingAccount.update).not.toHaveBeenCalled();
+    expect(prisma.creditTransaction.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncNewSubscriptionByIdWithInitialGrant", () => {
+  /**
+   * The regression this exists for: the webhook's `customer.subscription.
+   * created` handler is the only defensive reconciliation for `free-tier.ts`'s
+   * synchronous signup-time enrollment. If the signup path crashes after
+   * `stripe.subscriptions.create()` succeeds but before its own local write,
+   * this must still grant the initial credits on the eventual redelivery —
+   * unlike the plain `syncSubscriptionById` (used for every other event in
+   * that bucket), which has no credits side effect at all.
+   */
+  it("grants initial credits on first sync, like syncNewSubscriptionWithInitialGrant", async () => {
+    subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
+    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditsBalance: 0 });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 200 });
+
+    await expect(syncNewSubscriptionByIdWithInitialGrant("sub_B", "stripe:evt_1")).resolves.toBe(
+      "synced",
+    );
+
+    expect(subscriptionsRetrieve).toHaveBeenCalledWith("sub_B");
+    expect(prisma.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { creditsBalance: 200 },
+    });
+    expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ profileId: "prof_1", type: "grant", amount: 200, balanceAfter: 200 }),
+    });
+  });
+
+  it("does not double-grant when the synchronous signup write already synced this subscription", async () => {
+    subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
+    // A row for this exact subscription id already on file (e.g. the
+    // signup path's own synchronous write landed first) — `previous` comes
+    // back non-null, so the grant must be skipped on this redelivery.
+    prisma.subscription.findUnique.mockResolvedValue({
+      id: "sub_B",
+      tierId: "tier_200",
+      stripeCreatedAt: new Date(JUN * 1000),
+    });
+
+    await expect(syncNewSubscriptionByIdWithInitialGrant("sub_B", "stripe:evt_1")).resolves.toBe(
+      "synced",
+    );
+
     expect(prisma.billingAccount.update).not.toHaveBeenCalled();
     expect(prisma.creditTransaction.create).not.toHaveBeenCalled();
   });
