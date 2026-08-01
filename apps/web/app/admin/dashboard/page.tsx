@@ -12,6 +12,7 @@ import {
   listWaitlistEntries,
 } from "@repo/db/queries";
 import { BASE_PRICE_USD_CENTS, formatCents, formatUsageUsd } from "@repo/billing/plans";
+import { PAID_STATUSES } from "@repo/billing";
 import { formatMicroUsd } from "@repo/ai";
 import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import {
@@ -91,8 +92,7 @@ export default async function AdminDashboardPage() {
           select: {
             id: true,
             _count: { select: { techniqueUsages: true } },
-            freePaidTier: { select: { id: true } },
-            subscription: { select: { id: true } },
+            subscription: { select: { id: true, status: true } },
           },
         },
       },
@@ -112,12 +112,15 @@ export default async function AdminDashboardPage() {
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
   const usersWithFreePaidTier = users.map((user) => {
-    const isPaid = !!user.profile.freePaidTier || !!user.profile.subscription;
+    // `FreePaidTier` no longer exists — a comp is a real subscription (see
+    // docs/plans/credits-billing-migration.md), so "paid" is just "has a
+    // subscription in a paid status", same predicate as `paidProfileWhere`.
+    const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
       ...user,
       _count: { techniqueUsages: user.profile._count.techniqueUsages },
-      freePaidTier: !!user.profile.freePaidTier,
+      freePaidTier: isPaid,
       costLabel: formatUsageUsd(costMicroUsd),
       losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
     };

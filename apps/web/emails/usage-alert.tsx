@@ -3,11 +3,11 @@ import * as React from "react";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type UsageAlertEmailProps = {
-	/** Usage so far this period, pre-formatted as money (e.g. "$4.35"). */
-	usedLabel: string;
-	/** The allowance the plan includes, pre-formatted (e.g. "$5.40"). */
-	includedLabel: string;
-	/** When the allowance resets, already formatted for a reader. */
+	/** `BillingAccount.creditsBalance` remaining right now. */
+	creditsBalance: number;
+	/** The active tier's monthly credit grant. */
+	tierCredits: number;
+	/** When credits top back up, already formatted for a reader. */
 	periodEndLabel: string;
 	/** Absolute URL to /you/billing. */
 	billingUrl: string;
@@ -16,26 +16,27 @@ export type UsageAlertEmailProps = {
 };
 
 /**
- * Heads-up that this period's included AI usage is running out — sent once
- * per billing period (see app/api/cron/usage-alerts).
+ * Heads-up that this period's credits are running low — sent once per
+ * billing period (see app/api/cron/usage-alerts).
  *
  * Transactional, so it carries **no unsubscribe link**: it's a notice about
  * the plan the recipient is paying for, arriving early enough to do something
  * about (ease off, or just expect the pause) rather than after chat has
- * already stopped answering. There's no extra-usage upsell here — the plan is
- * flat-rate, so running out simply means a pause until the reset, never an
- * unexpected charge.
+ * already stopped answering. There's no extra-usage upsell here — credits
+ * running out simply means a pause until the reset, never an unexpected
+ * charge (see docs/plans/credits-billing-migration.md — credits either exist
+ * or they don't, there's no billed overage).
  */
 export function UsageAlertEmail({
-	usedLabel,
-	includedLabel,
+	creditsBalance,
+	tierCredits,
 	periodEndLabel,
 	billingUrl,
 	settingsUrl,
 }: UsageAlertEmailProps) {
 	return (
 		<EmailLayout
-			previewText={`You've used ${usedLabel} of your ${includedLabel} of AI usage this period.`}
+			previewText={`You have ${creditsBalance} of your ${tierCredits} credits left this period.`}
 			settingsUrl={settingsUrl}
 			settingsLabel="Email preferences"
 			disclaimer={
@@ -46,17 +47,17 @@ export function UsageAlertEmail({
 			}
 		>
 			<Heading as="h1" style={{ fontSize: 22, color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
-				You&rsquo;re near this period&rsquo;s AI usage
+				You&rsquo;re running low on credits
 			</Heading>
 
 			<Text style={{ fontSize: 16, lineHeight: "1.6", color: EMAIL_COLORS.foreground, margin: "0 0 16px" }}>
-				You&rsquo;ve used {usedLabel} of the {includedLabel} of AI usage included in your plan
-				this period. It resets on {periodEndLabel}.
+				You have {creditsBalance} of your {tierCredits} credits left this period. It resets on{" "}
+				{periodEndLabel}.
 			</Text>
 
 			<Text style={{ fontSize: 16, lineHeight: "1.6", color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-				When it runs out, chat and insights pause until the reset — nothing else changes, and
-				there&rsquo;s nothing to pay.
+				When your credits run out, chat and insights pause until the reset — nothing else
+				changes, and there&rsquo;s nothing to pay.
 			</Text>
 
 			<Button

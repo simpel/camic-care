@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getEntitlements, isFreePaidTierUser } from "@repo/billing";
+import { getEntitlements } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -28,16 +28,8 @@ import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { formatUsageUsd } from "@repo/billing/plans";
-import {
-	INCLUDED_USAGE_LABEL,
-	PAID_FEATURES,
-	PAID_PLAN_NAME,
-	PAID_PLAN_PRICE_USD,
-} from "@/lib/pricing";
 import { CheckoutUpgradeToast } from "../../../src/components/checkout-upgrade-toast";
-import { UpgradeButton } from "../../../src/components/upgrade-button";
-import { FeatureList } from "../../../src/components/feature-list";
+import { UpgradeCard } from "../../../src/features/billing/upgrade-card";
 import { ManageSubscriptionButton } from "../../../src/features/you/billing/manage-subscription-button";
 
 export const metadata: Metadata = {
@@ -91,15 +83,19 @@ export default async function BillingPage() {
 	const user = session.user;
 	const profileId = await resolveProfileId(user.id);
 
-	const [entitlements, subscription, hasFreePaidTier] = await Promise.all([
+	const [entitlements, subscription, tiers] = await Promise.all([
 		getEntitlements(user.id),
-		prisma.subscription.findUnique({ where: { profileId } }),
-		isFreePaidTierUser(user.id),
+		prisma.subscription.findUnique({ where: { profileId }, include: { tier: true } }),
+		prisma.priceTier.findMany({
+			where: { active: true },
+			orderBy: { unitAmountCents: "asc" },
+			select: { id: true, name: true, unitAmountCents: true, credits: true },
+		}),
 	]);
 
-	// Grouped by cost, not tokens — cost is what the allowance is spent in, so
-	// a breakdown in tokens would rank the cheap features above the expensive
-	// ones and not add up to the number in the card above it.
+	// Grouped by cost, not tokens — cost is what usage is billed against in
+	// provider terms, so a breakdown in tokens would rank the cheap features
+	// above the expensive ones and not add up to what the credits card shows.
 	const usageByFeature =
 		entitlements.paid && entitlements.periodStart && entitlements.periodEnd
 			? await prisma.llmUsage.groupBy({
@@ -112,15 +108,9 @@ export default async function BillingPage() {
 				})
 			: [];
 
-	const usagePercent =
-		entitlements.includedUsageMicroUsd > 0
-			? Math.min(
-					100,
-					Math.round(
-						(entitlements.usedUsageMicroUsd / entitlements.includedUsageMicroUsd) * 100
-					)
-				)
-			: 0;
+	const tierCredits = subscription?.tier.credits ?? 0;
+	const creditsPercent =
+		tierCredits > 0 ? Math.min(100, Math.round((entitlements.creditsBalance / tierCredits) * 100)) : 0;
 
 	return (
 		<div className="flex flex-col">
@@ -167,7 +157,7 @@ export default async function BillingPage() {
 						<PageHeader.Title>Billing</PageHeader.Title>
 						<PageHeader.Description>
 							{entitlements.paid
-								? `Your subscription (${PAID_PLAN_NAME}) and usage this period.`
+								? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
 								: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
 						</PageHeader.Description>
 					</PageHeader.Main>
@@ -177,23 +167,17 @@ export default async function BillingPage() {
 			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
 
 				{!entitlements.paid ? (
-					<section className="flex flex-col gap-6 border-2 border-primary bg-primary/5 p-6 shadow-md sm:p-8">
-						<div className="flex flex-col gap-1">
-							<Heading>
-								Upgrade — {PAID_PLAN_NAME}
-							</Heading>
-							<p className="text-muted-foreground text-balance">
-								${PAID_PLAN_PRICE_USD}/month &middot; includes {INCLUDED_USAGE_LABEL}
-							</p>
-						</div>
-						<FeatureList features={PAID_FEATURES} />
+					<section className="mx-auto flex w-full max-w-md flex-col gap-6">
 						{user.isAnonymous ? (
-							<p className="text-sm text-muted-foreground text-balance">
-								You&rsquo;re using a guest session right now &mdash; create a full
-								account first, then subscribe.
-							</p>
+							<div className="flex flex-col gap-2 border-2 border-primary bg-primary/5 p-6 shadow-md">
+								<Heading>Upgrade</Heading>
+								<p className="text-sm text-muted-foreground text-balance">
+									You&rsquo;re using a guest session right now &mdash; create a full
+									account first, then subscribe.
+								</p>
+							</div>
 						) : (
-							<UpgradeButton returnPath="/you/billing" />
+							<UpgradeCard tiers={tiers} currentTierId={null} returnPath="/you/billing" />
 						)}
 					</section>
 				) : (
@@ -204,34 +188,12 @@ export default async function BillingPage() {
 								<div className="flex flex-col gap-2">
 									<p className="text-balance">
 										Your last payment failed. Update your payment method to keep{" "}
-										{PAID_PLAN_NAME} — access continues for now, but will pause if
-										this isn&rsquo;t resolved soon.
+										{subscription?.tier.name ?? "your plan"} — access continues for now, but
+										will pause if this isn&rsquo;t resolved soon.
 									</p>
 									<ManageSubscriptionButton className="self-start" />
 								</div>
 							</div>
-						)}
-
-						{hasFreePaidTier && (
-							<section className="flex flex-col gap-4">
-								<Heading>Access</Heading>
-								<Card>
-									<CardHeader>
-										<CardDescription>Status</CardDescription>
-										<CardTitle className="text-lg font-medium">
-											Free paid tier access
-										</CardTitle>
-									</CardHeader>
-									<CardContent className="text-sm text-muted-foreground">
-										This account has been granted free access to our paid
-										features, including the same {INCLUDED_USAGE_LABEL} of AI
-										usage each month.
-										{entitlements.periodEnd && (
-											<> Resets on {formatDate(entitlements.periodEnd)}.</>
-										)}
-									</CardContent>
-								</Card>
-							</section>
 						)}
 
 						{subscription && (
@@ -241,7 +203,7 @@ export default async function BillingPage() {
 									<CardHeader>
 										<CardDescription>Status</CardDescription>
 										<CardTitle className="text-lg font-medium capitalize">
-											{entitlements.status ?? "unknown"}
+											{entitlements.status ?? "unknown"} — {subscription.tier.name}
 										</CardTitle>
 									</CardHeader>
 									{entitlements.periodEnd && (
@@ -257,27 +219,24 @@ export default async function BillingPage() {
 						)}
 
 						<section className="flex flex-col gap-4">
-							<Heading>Usage this period</Heading>
+							<Heading>Credits this period</Heading>
 							<Card>
 								<CardHeader>
-									<CardDescription>Included AI usage</CardDescription>
+									<CardDescription>Credits remaining</CardDescription>
 									<CardTitle className="text-lg font-medium tabular-nums">
-										{formatUsageUsd(entitlements.usedUsageMicroUsd)} /{" "}
-										{formatUsageUsd(entitlements.includedUsageMicroUsd)}
+										{entitlements.creditsBalance} / {tierCredits}
 									</CardTitle>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
 									<div className="h-3 w-full border-2 border-border bg-secondary">
 										<div
 											className="h-full bg-primary transition-[width]"
-											style={{ width: `${usagePercent}%` }}
+											style={{ width: `${creditsPercent}%` }}
 										/>
 									</div>
 									<p className="text-sm text-muted-foreground text-balance">
-										Your ${PAID_PLAN_PRICE_USD}/month includes{" "}
-										{formatUsageUsd(entitlements.includedUsageMicroUsd)} of AI usage,
-										charged at what the models themselves cost. A short chat exchange
-										is a fraction of a cent; a monthly report is a little more.
+										Your plan includes {tierCredits} credits/month. Credits top back up to
+										that amount every renewal — unused credits don&rsquo;t roll over.
 									</p>
 									{usageByFeature.length > 0 && (
 										<ul className="flex flex-col gap-2 text-sm">
@@ -295,11 +254,8 @@ export default async function BillingPage() {
 														<span className="text-muted-foreground">
 															{friendlyFeatureLabel(row.feature)}
 														</span>
-														<span className="tabular-nums">
-															{formatUsageUsd(row._sum?.costMicroUsd ?? 0)}
-															<span className="ml-2 text-muted-foreground">
-																{formatTokens(row._sum?.totalTokens ?? 0)} tokens
-															</span>
+														<span className="tabular-nums text-muted-foreground">
+															{formatTokens(row._sum?.totalTokens ?? 0)} tokens
 														</span>
 													</li>
 												))}
@@ -307,6 +263,15 @@ export default async function BillingPage() {
 									)}
 								</CardContent>
 							</Card>
+						</section>
+
+						<section className="mx-auto flex w-full max-w-md flex-col gap-4">
+							<Heading>Switch plan</Heading>
+							<UpgradeCard
+								tiers={tiers}
+								currentTierId={subscription?.tierId ?? null}
+								returnPath="/you/billing"
+							/>
 						</section>
 					</>
 				)}

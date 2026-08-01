@@ -1,33 +1,41 @@
-import { USAGE_ALERT_THRESHOLD } from "@repo/billing/plans";
-
 /**
- * Whether a subscriber is due the included-allowance usage warning, kept pure
- * so it can be tested without a database, a mailbox, or a clock.
+ * Whether a subscriber is due the low-credits usage warning, kept pure so it
+ * can be tested without a database, a mailbox, or a clock.
  *
- * There is only one wall now: the plan's included allowance. Shortly after
- * crossing it, AI features pause until the period resets.
+ * The credits-billing model (docs/plans/credits-billing-migration.md) has no
+ * more "included usage" soft cap — credits either exist or they don't, and
+ * hitting zero is a hard block via `UsageLimitError`, not a soft warning.
+ * This threshold instead fires as an early warning while there's still time
+ * to act: once `creditsBalance` drops to or below `LOW_CREDITS_SHARE` of the
+ * subscriber's active tier's monthly credit grant.
  */
-export type AlertKind = "included";
+export type AlertKind = "low_credits";
+
+/** Share of the tier's monthly credit grant at (or below) which the
+ * low-credits warning fires — mirrors the old `USAGE_ALERT_THRESHOLD`'s
+ * "80% spent" framing, expressed the other way round as "20% left". */
+export const LOW_CREDITS_SHARE = 0.2;
 
 /**
- * "At or past" the threshold, so a single day's heavy use can trip it. Never
- * returns "included" if it's already in `alreadySent`.
+ * "At or below" the threshold, so a single heavy day can trip it. Never
+ * returns `"low_credits"` if it's already in `alreadySent`.
  */
 export function pendingAlertKinds(input: {
-  usedMicroUsd: number;
-  includedMicroUsd: number;
+  creditsBalance: number;
+  tierCredits: number;
   alreadySent: readonly AlertKind[];
 }): AlertKind[] {
-  const { usedMicroUsd, includedMicroUsd, alreadySent } = input;
+  const { creditsBalance, tierCredits, alreadySent } = input;
 
-  // A zero/negative allowance can't be "80% spent" — guard rather than divide
-  // into a threshold of 0, which every account would trivially cross.
+  // A zero/negative tier grant can't have "20% left" — guard rather than
+  // divide into a threshold of 0, which every account would trivially cross.
   if (
-    includedMicroUsd > 0 &&
-    usedMicroUsd >= includedMicroUsd * USAGE_ALERT_THRESHOLD &&
-    !alreadySent.includes("included")
+    tierCredits > 0 &&
+    creditsBalance > 0 &&
+    creditsBalance <= tierCredits * LOW_CREDITS_SHARE &&
+    !alreadySent.includes("low_credits")
   ) {
-    return ["included"];
+    return ["low_credits"];
   }
 
   return [];

@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { getUsageCostByProfile } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
+import { PAID_STATUSES } from "@repo/billing";
 import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import {
   Breadcrumb,
@@ -34,16 +35,16 @@ export default async function AdminUsersPage() {
   const [session, users, costByProfile] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
     prisma.user.findMany({
-      // techniqueUsages and freePaidTier live on the user's Profile now, so
-      // reach them through the relation and flatten back to the shape the
-      // table expects.
+      // techniqueUsages lives on the user's Profile now, so reach it through
+      // the relation and flatten back to the shape the table expects.
+      // `freePaidTier` no longer exists — a comp is a real subscription (see
+      // docs/plans/credits-billing-migration.md).
       include: {
         profile: {
           select: {
             id: true,
             _count: { select: { techniqueUsages: true } },
-            freePaidTier: { select: { id: true } },
-            subscription: { select: { id: true } },
+            subscription: { select: { id: true, status: true } },
           },
         },
       },
@@ -56,12 +57,12 @@ export default async function AdminUsersPage() {
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
   const usersWithFreePaidTier = users.map((user) => {
-    const isPaid = !!user.profile.freePaidTier || !!user.profile.subscription;
+    const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
       ...user,
       _count: { techniqueUsages: user.profile._count.techniqueUsages },
-      freePaidTier: !!user.profile.freePaidTier,
+      freePaidTier: isPaid,
       isPaid,
       costLabel: formatUsageUsd(costMicroUsd),
       losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
