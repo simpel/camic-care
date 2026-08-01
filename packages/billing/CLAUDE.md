@@ -29,10 +29,9 @@ locally.
 
 The Stripe **native integration** (Vercel dashboard → project → Settings →
 Integrations → Stripe) owns the account connection: it provisions and
-scopes `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`,
-`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `STRIPE_WEBHOOK_SECRET` per Vercel
+scopes `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` per Vercel
 environment (sandbox mode → Preview/Development, live mode → Production),
-and can register the webhook endpoint itself. Don't hand-edit those four
+and can register the webhook endpoint itself. Don't hand-edit those two
 vars or hand-create a webhook endpoint — configure the split through the
 integration's own settings; anything set by hand is liable to be
 overwritten on its next sync.

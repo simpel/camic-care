@@ -8,10 +8,9 @@ import { getStripe } from "./stripe";
  * Stripe is the source of truth for tier definitions (price, name,
  * description, credits) — this module keeps the local `PriceTier` mirror
  * current in response to `price.*`/`product.*` webhook events. There is no
- * manual admin sync button; the one-off `bootstrap-price-tiers` script
- * (`scripts/bootstrap-price-tiers.ts`) is the only other writer, used once to
- * seed rows for Prices that already existed before this endpoint was
- * registered (webhooks aren't retroactive).
+ * manual admin sync button and no backfill script: tiers must be
+ * created/updated in Stripe *after* the webhook endpoint is registered, or
+ * they never reach the local `PriceTier` mirror (webhooks aren't retroactive).
  */
 
 /** Only Products carrying this metadata tag are synced — everything else
@@ -88,8 +87,7 @@ export async function deactivateProductPriceTiers(stripeProductId: string): Prom
  *
  * Shared by the `price.created`/`price.updated` handlers and
  * `syncProductPrices` (the product.* re-sync path), so both go through
- * exactly the same filter/skip/upsert logic — and by the bootstrap script,
- * so the one-time seed writes rows the same way the webhook path would.
+ * exactly the same filter/skip/upsert logic.
  */
 export async function syncPriceTierFromPrice(price: Stripe.Price): Promise<void> {
   const product = await resolveProduct(price);
