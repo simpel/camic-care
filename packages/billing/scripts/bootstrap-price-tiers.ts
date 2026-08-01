@@ -1,5 +1,6 @@
-// One-time bootstrap: seeds `PriceTier` rows for the five credit-tier Prices
-// directly via the Stripe API, upserting each one exactly the way the
+// One-time bootstrap: seeds `PriceTier` rows for the six credit-tier Prices
+// (the $0 free tier plus the five paid tiers) directly via the Stripe API,
+// upserting each one exactly the way the
 // `price.*`/`product.*` webhook path (`src/catalog-sync.ts`) would.
 //
 // Webhooks aren't retroactive — a Product/Price created in the Stripe
@@ -21,6 +22,7 @@ import { syncPriceTierFromPrice } from "../src/catalog-sync";
 import { getStripe } from "../src/stripe";
 
 const PRICE_ENV_VARS = [
+	"STRIPE_PRICE_FREE",
 	"STRIPE_PRICE_100",
 	"STRIPE_PRICE_200",
 	"STRIPE_PRICE_400",

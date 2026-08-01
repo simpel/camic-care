@@ -106,17 +106,26 @@ export async function attachUserToProfile(
   ]);
 }
 
-/** True only when a profile has no billing and no user-owned data and hasn't
- * been onboarded — i.e. a throwaway profile that's safe to discard in a merge.
- * Deliberately conservative: any signal of a real, in-use account returns
- * false so the claim flow never clobbers someone's data. */
+/** True only when a profile has no *paid* billing history and no user-owned
+ * data and hasn't been onboarded — i.e. a throwaway profile that's safe to
+ * discard in a merge. Deliberately conservative: any signal of a real,
+ * in-use account returns false so the claim flow never clobbers someone's
+ * data.
+ *
+ * `subscription` alone no longer disqualifies a profile: every profile now
+ * gets a free $0/mo `Subscription` auto-enrolled at creation (see
+ * `enrollFreeTier` in `@repo/billing`), so a bare subscription is no longer a
+ * signal of real use — only a subscription on a tier that was ever actually
+ * paid for (`unitAmountCents > 0`) is. `billingAccount` is dropped from this
+ * check entirely for the same reason: a `BillingAccount` is now created by
+ * every free-tier enrollment too, so its mere presence carries no signal —
+ * the paid-tier check on `subscription` is what actually matters. */
 export async function isProfileEmpty(profileId: string): Promise<boolean> {
   const p = await prisma.profile.findUnique({
     where: { id: profileId },
     select: {
       onboardedAt: true,
-      subscription: { select: { id: true } },
-      billingAccount: { select: { id: true } },
+      subscription: { select: { id: true, tier: { select: { unitAmountCents: true } } } },
       _count: {
         select: {
           chatThreads: true,
@@ -132,7 +141,7 @@ export async function isProfileEmpty(profileId: string): Promise<boolean> {
   });
   if (!p) return false;
   if (p.onboardedAt) return false;
-  if (p.subscription || p.billingAccount) return false;
+  if (p.subscription && p.subscription.tier.unitAmountCents > 0) return false;
   const c = p._count;
   return (
     c.chatThreads +

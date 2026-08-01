@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { anonymous, magicLink, mcp } from "better-auth/plugins";
+import { after } from "next/server";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { attachUserToProfile } from "@repo/db/queries";
+import { enrollFreeTier } from "@repo/billing";
 import { getEmailSender } from "@/lib/email-sender";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
@@ -76,6 +78,17 @@ export const auth = betterAuth({
         before: async (user) => {
           const profile = await prisma.profile.create({
             data: { email: user.email ?? null, name: user.name ?? null },
+          });
+          // Auto-enroll every new profile in the $0/mo free tier — guest and
+          // real alike, since this hook is the one chokepoint every Profile
+          // is minted through. Deferred to `after()` (post-response) rather
+          // than awaited here: this fires on *every* anonymous page load
+          // (a guest session is a User+Profile creation), so Stripe's
+          // request latency must never gate that request. `enrollFreeTier`
+          // never throws — a profile that fails enrollment is simply
+          // unpaid/empty, which every downstream check already handles.
+          after(async () => {
+            await enrollFreeTier(profile.id, user.email ?? null);
           });
           return { data: { ...user, profileId: profile.id } };
         },

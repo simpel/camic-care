@@ -357,27 +357,29 @@ export async function handleCheckoutSessionCompleted(
   }
 
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-  return grantInitialCreditsForCheckoutSubscription(subscription, `stripe:${session.id}`);
+  return syncNewSubscriptionWithInitialGrant(subscription, `stripe:${session.id}`);
 }
 
 /**
  * Shared by `handleCheckoutSessionCompleted` (webhook path) and
  * `reconcileCheckoutSession` (post-checkout-return recovery path) — both
- * need to upsert the `Subscription` row for a just-completed checkout *and*
+ * need to upsert the `Subscription` row for a just-created subscription *and*
  * grant that tier's initial credits exactly once, whichever of the two runs
- * first.
+ * first. Also used directly by any caller that creates a Stripe subscription
+ * outside of Checkout (e.g. `free-tier.ts`'s backend-only free-tier
+ * enrollment) — the name is subject-neutral (not "checkout") for that reason.
  *
  * Idempotency: the initial grant only ever fires the first time a
  * `Subscription` row is created for this subscription id — `previous` from
  * `resolveAndUpsertSubscription` is non-null only when a row for this exact
  * subscription id already existed before this call, meaning some earlier
- * call (webhook or recovery) already wrote it and, if it was the one that
- * created the row, already granted credits then. A second call for the same
- * subscription (redelivery, or recovery running after the webhook already
- * landed) sees `previous !== null` and skips the grant — it does not matter
- * which of the two code paths got there first.
+ * call already wrote it and, if it was the one that created the row, already
+ * granted credits then. A second call for the same subscription (redelivery,
+ * or recovery running after the webhook already landed) sees `previous !==
+ * null` and skips the grant — it does not matter which caller got there
+ * first, or how many times it's called.
  */
-async function grantInitialCreditsForCheckoutSubscription(
+export async function syncNewSubscriptionWithInitialGrant(
   subscription: Stripe.Subscription,
   note: string,
 ): Promise<SyncOutcome> {
@@ -443,7 +445,7 @@ export type ReconcileResult = {
  * dropped or is failing, and without this the customer sits looking at their
  * old plan they've just paid to upgrade from.
  *
- * Shares `grantInitialCreditsForCheckoutSubscription` with the webhook's
+ * Shares `syncNewSubscriptionWithInitialGrant` with the webhook's
  * `handleCheckoutSessionCompleted` — whichever of the two runs first grants
  * the tier's initial credits; the other sees `previous !== null` and skips
  * the grant, so a dropped webhook no longer leaves a new subscriber with a
@@ -480,7 +482,7 @@ export async function reconcileCheckoutSession(
   // profile, not by the caller — so even a guessed session id can only cause
   // somebody else's subscription to be synced *correctly*, never redirected
   // onto the caller's profile.
-  const outcome = await grantInitialCreditsForCheckoutSubscription(
+  const outcome = await syncNewSubscriptionWithInitialGrant(
     subscription,
     `stripe:${session.id}`,
   );
