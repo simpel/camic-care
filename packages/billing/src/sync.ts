@@ -393,6 +393,32 @@ export async function syncNewSubscriptionWithInitialGrant(
   return "synced";
 }
 
+/** Fetch a subscription by id and sync it with the same initial-grant
+ * semantics as `syncNewSubscriptionWithInitialGrant` (grants once, on first
+ * sight of this subscription id; a no-op on any later replay).
+ *
+ * The webhook's path for `customer.subscription.created` specifically —
+ * unlike every other event in `SUBSCRIPTION_SYNC_EVENTS`, this one needs
+ * grant awareness: it's the defensive reconciliation path for
+ * `free-tier.ts`'s synchronous signup-time enrollment (and, incidentally,
+ * for a backend-created subscription created outside Checkout generally). If
+ * the signup process crashes after `stripe.subscriptions.create()` succeeds
+ * but before the synchronous `syncNewSubscriptionWithInitialGrant` call
+ * lands, the profile is left with a `BillingAccount` but no `Subscription`
+ * row and a zero `creditsBalance` — this redelivery-driven retry is the only
+ * thing that ever fixes that. Safe to also fire for ordinary
+ * Payment-Link-driven paid subscriptions (Stripe always emits
+ * `customer.subscription.created` alongside `checkout.session.completed`,
+ * in either order): `resolveAndUpsertSubscription`'s `previous` check makes
+ * the grant idempotent regardless of which of the two events lands first. */
+export async function syncNewSubscriptionByIdWithInitialGrant(
+  subscriptionId: string,
+  note: string,
+): Promise<SyncOutcome> {
+  const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+  return syncNewSubscriptionWithInitialGrant(subscription, note);
+}
+
 /**
  * `customer.subscription.updated` — the workhorse. Fires on tier switches,
  * period rollover, reactivation, and status transitions alike; diffs against

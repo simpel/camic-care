@@ -7,6 +7,7 @@ import {
   handleCatalogEvent,
   handleCheckoutSessionCompleted,
   handleSubscriptionUpdated,
+  syncNewSubscriptionByIdWithInitialGrant,
   syncSubscriptionById,
 } from "@repo/billing";
 
@@ -145,7 +146,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      // Three event types have their own credits-aware handlers (see
+      // Four event types have their own credits-aware handlers (see
       // docs/plans/credits-billing-migration.md, "Webhook handler design");
       // everything else in SUBSCRIPTION_SYNC_EVENTS only ever moves
       // status/period fields and goes through the plain sync with no credits
@@ -159,6 +160,20 @@ export async function POST(request: Request) {
         );
       } else if (event.type === "customer.subscription.updated") {
         outcome = await handleSubscriptionUpdated(subscriptionId);
+      } else if (event.type === "customer.subscription.created") {
+        // Defensive reconciliation for `free-tier.ts`'s synchronous
+        // signup-time enrollment (see packages/billing/CLAUDE.md): if the
+        // signup path crashed after `stripe.subscriptions.create()` but
+        // before its own local write, this is the only thing that ever
+        // grants the initial credits. Grant-aware rather than the plain sync
+        // below, but still idempotent with the synchronous write via
+        // `resolveAndUpsertSubscription`'s `previous` check — replaying this
+        // for an already-synced subscription (including an ordinary
+        // Payment-Link paid signup, which also emits this event) is a no-op.
+        outcome = await syncNewSubscriptionByIdWithInitialGrant(
+          subscriptionId,
+          `stripe:${event.id}`,
+        );
       } else {
         // Includes customer.subscription.deleted: cancellation only syncs
         // `status`, leaving creditsBalance untouched on purpose.

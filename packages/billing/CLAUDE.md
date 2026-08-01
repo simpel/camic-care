@@ -77,6 +77,58 @@ resolves a subscription to a profile via `BillingAccount.stripeCustomerId`
 rather than `subscription.metadata.profileId` — that metadata branch only
 still matches subscriptions created before this migration.
 
+## Free-tier enrollment at signup
+
+Every new Profile is auto-enrolled in a real, Stripe-backed $0/month
+subscription — not a synthetic local entitlement — the moment it's created,
+so a brand-new user has a `BillingAccount`/`Subscription`/starting
+`creditsBalance` from first contact instead of only gaining one at first
+paid checkout. `src/free-tier.ts`'s `enrollFreeTier(profileId, email)` is
+called from `apps/web/lib/auth.ts`'s Better Auth `user.create.before` hook
+(the one chokepoint every Profile — guest or real — is minted through),
+deferred into `after()` so Stripe's request latency never gates the page
+load that triggered the signup.
+
+The free tier is not a distinct concept in the data model: it's whichever
+active `PriceTier` has `unitAmountCents === 0` (`findActiveFreeTier` in
+`free-tier.ts`), flowing through the exact same `Subscription`/
+`BillingAccount`/`CreditTransaction` machinery as any paid tier. Enrollment
+creates a Stripe Customer, upserts `BillingAccount`, calls
+`stripe.subscriptions.create()` directly against that Price (no Checkout
+Session, no user-visible payment step — a $0 Price needs no payment method),
+and syncs the result through `syncNewSubscriptionWithInitialGrant` (the same
+"create subscription row + grant its tier's credits, exactly once" helper
+`handleCheckoutSessionCompleted` uses), synchronously in the signup path.
+`enrollFreeTier` never throws — every Stripe/DB call is wrapped, and a
+profile that fails enrollment is simply left with no `Subscription` yet,
+which every existing "is this profile paid / does it have credits" check
+already treats correctly.
+
+Because the write is synchronous but not transactional with the Stripe call
+itself, a crash between `stripe.subscriptions.create()` succeeding and the
+local sync landing would otherwise strand a Stripe subscription with no
+local credits grant. The webhook's `customer.subscription.created` handler
+(`apps/web/app/api/stripe/webhook/route.ts`) exists as the defensive
+reconciliation path for exactly that: it's the one event in
+`SUBSCRIPTION_SYNC_EVENTS` that goes through
+`syncNewSubscriptionByIdWithInitialGrant` rather than the plain
+`syncSubscriptionById` every other status-only event uses. It's idempotent
+with the synchronous write for free: `resolveAndUpsertSubscription`'s
+`previous` check makes the initial-grant a no-op on any replay once a
+`Subscription` row for that subscription id already exists, regardless of
+whether the signup path's own call or this webhook redelivery got there
+first (this also makes it safe for the same event on an ordinary paid
+Payment-Link signup, which Stripe also emits `customer.subscription.created`
+for — it just finds the row already synced and skips the grant).
+
+Bootstrapping the $0 `PriceTier` row itself is a one-time concern, not part
+of this flow: `catalog-sync.ts`'s webhook-driven sync is not retroactive, so
+a Price created (or tagged `app_tier`/given `credits` metadata) before the
+webhook endpoint was registered needs a manual backfill —
+`pnpm --filter @repo/billing bootstrap:price-tier <stripePriceId>`
+(`scripts/bootstrap-price-tier.ts`) reuses `syncPriceTierFromPrice` to upsert
+one `PriceTier` row directly from the Stripe API. Safe to re-run.
+
 ## Conventions
 
 - `getEntitlements(userId)` / `assertLlmAllowed(userId)` in
