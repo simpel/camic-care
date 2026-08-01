@@ -47,7 +47,13 @@ model Profile {
   insights           Insight[]
   narrativeReports   NarrativeReport[]
   reportPreference   ReportPreference?
-  chatThreads        ChatThread[]
+  chatThreads        ChatThread[]        @relation("ChatThreadOwner")
+  /// Set lazily on a profile's first-ever chat message (apps/web/app/api/chat/route.ts).
+  /// Set-once-if-null at the app layer — the DB unique constraint alone
+  /// would only stop two profiles sharing a thread, not this one's pointer
+  /// being reassigned.
+  mainThreadId       String?             @unique
+  mainThread         ChatThread?         @relation("ProfileMainThread", fields: [mainThreadId], references: [id], onDelete: SetNull)
   goals              Goal[]
 
   checkinEmailPreference CheckinEmailPreference?
@@ -239,6 +245,7 @@ model Technique {
   category          Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   variables         TechniqueVariable[]
   usages            TechniqueUsage[]
+  chatThreads       ChatThread[]
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -639,21 +646,44 @@ enum CheckinCadence {
   off
 }
 
+enum ChatThreadKind {
+  main
+  session
+}
+
+enum ChatThreadStatus {
+  in_progress
+  completed
+}
+
 model ChatThread {
-  id        String               @id @default(cuid())
-  profileId String
-  profile   Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  title     String?
+  id            String               @id @default(cuid())
+  profileId     String
+  profile       Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
+  kind          ChatThreadKind
+  parentId      String?
+  parent        ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children      ChatThread[]         @relation("ChatThreadHierarchy")
+  techniqueId   String?
+  technique     Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
+  /// Session-only lifecycle state; always null for kind: main threads, no
+  /// separate "abandoned" state — an incomplete session just stays
+  /// in_progress until resumed or explicitly completed.
+  status        ChatThreadStatus?
+  title         String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug      String?              @unique
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
-  messages  ChatMessage[]
-  summary   ConversationSummary?
+  slug          String?              @unique
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  messages      ChatMessage[]
+  summary       ConversationSummary?
+  mainOfProfile Profile?             @relation("ProfileMainThread")
 
   @@index([profileId, updatedAt])
+  @@index([parentId])
+  @@index([techniqueId])
   @@map("chat_thread")
 }
 
