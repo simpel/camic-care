@@ -1,191 +1,91 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { INCLUDED_USAGE_MICRO_USD } from "./plans";
+import { CREDIT_COST_MICRO_USD } from "./plans";
 
 const prisma = {
   user: { findUnique: vi.fn() },
   subscription: { findUnique: vi.fn() },
-  freePaidTier: { findUnique: vi.fn() },
-  llmUsage: { aggregate: vi.fn() },
+  billingAccount: { findUnique: vi.fn(), updateMany: vi.fn() },
 };
 
 vi.mock("@repo/db", () => ({ prisma, Prisma: {} }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
 
-const { getEntitlements, compedPeriod } = await import("./entitlements");
+const { getEntitlements, assertLlmAllowed, creditsForCostMicroUsd, debitCredits } = await import(
+  "./entitlements"
+);
+const { UsageLimitError, NotSubscribedError } = await import("./errors");
 
 beforeEach(() => {
   vi.clearAllMocks();
   prisma.user.findUnique.mockResolvedValue({ role: "user" });
   prisma.subscription.findUnique.mockResolvedValue(null);
-  prisma.freePaidTier.findUnique.mockResolvedValue(null);
-  prisma.llmUsage.aggregate.mockResolvedValue({ _sum: { totalTokens: 0 } });
-});
-
-describe("compedPeriod", () => {
-  it("anchors a monthly window on the grant date", () => {
-    const { start, end } = compedPeriod(
-      new Date("2026-01-10T09:30:00Z"),
-      new Date("2026-03-15T00:00:00Z"),
-    );
-    expect(start.toISOString()).toBe("2026-03-10T09:30:00.000Z");
-    expect(end.toISOString()).toBe("2026-04-10T09:30:00.000Z");
-  });
-
-  it("puts `now` inside the window when it falls before the anniversary day", () => {
-    const now = new Date("2026-03-05T00:00:00Z");
-    const { start, end } = compedPeriod(new Date("2026-01-10T00:00:00Z"), now);
-    expect(start.getTime()).toBeLessThanOrEqual(now.getTime());
-    expect(end.getTime()).toBeGreaterThan(now.getTime());
-    expect(start.toISOString()).toBe("2026-02-10T00:00:00.000Z");
-  });
-
-  it("clamps a month-end anchor instead of overflowing into the next month", () => {
-    // Plain setUTCMonth turns 31 Jan + 1 month into 3 March, which would both
-    // overshoot the reset date and make the window 31 days long. An
-    // anniversary should land on the last day of a short month.
-    const { start, end } = compedPeriod(
-      new Date("2026-01-31T00:00:00Z"),
-      new Date("2026-02-20T00:00:00Z"),
-    );
-    expect(start.toISOString()).toBe("2026-01-31T00:00:00.000Z");
-    expect(end.toISOString()).toBe("2026-02-28T00:00:00.000Z");
-  });
-
-  it("always produces a window containing `now`", () => {
-    // Property check across a year of grant dates, including month ends.
-    const now = new Date("2026-07-25T12:00:00Z");
-    for (let day = 1; day <= 31; day++) {
-      for (const month of [0, 1, 3, 11]) {
-        const grantedAt = new Date(Date.UTC(2025, month, day, 8, 0, 0));
-        if (grantedAt.getUTCDate() !== day) continue; // skip invalid dates
-        const { start, end } = compedPeriod(grantedAt, now);
-        expect(start.getTime(), `grant ${grantedAt.toISOString()}`).toBeLessThanOrEqual(
-          now.getTime(),
-        );
-        expect(end.getTime(), `grant ${grantedAt.toISOString()}`).toBeGreaterThan(now.getTime());
-      }
-    }
-  });
-
-  it("returns the first window on the grant day itself", () => {
-    const grantedAt = new Date("2026-05-04T12:00:00Z");
-    const { start, end } = compedPeriod(grantedAt, grantedAt);
-    expect(start.toISOString()).toBe(grantedAt.toISOString());
-    expect(end.toISOString()).toBe("2026-06-04T12:00:00.000Z");
-  });
+  prisma.billingAccount.findUnique.mockResolvedValue(null);
 });
 
 describe("getEntitlements", () => {
-  it("gives a free user no paid access and no allowance", async () => {
+  it("gives a free user no paid access and zero credits", async () => {
     const result = await getEntitlements("user_1");
 
     expect(result.paid).toBe(false);
+    expect(result.creditsBalance).toBe(0);
     expect(result.canUseLlm).toBe(false);
-    // No period, so no reason to run the (expensive) usage aggregate.
-    expect(prisma.llmUsage.aggregate).not.toHaveBeenCalled();
+    expect(result.limitReason).toBe("not_paid");
   });
 
-  it("counts a subscriber's usage cost against the included allowance", async () => {
+  it("allows a paid subscriber with a positive credits balance", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: 1_000_000, totalTokens: 500_000 },
-    });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 100 });
 
     const result = await getEntitlements("user_1");
 
     expect(result.paid).toBe(true);
-    expect(result.usedUsageMicroUsd).toBe(1_000_000);
-    expect(result.remainingUsageMicroUsd).toBe(INCLUDED_USAGE_MICRO_USD - 1_000_000);
+    expect(result.creditsBalance).toBe(100);
     expect(result.canUseLlm).toBe(true);
-    // Tokens still reported, but they are not what gates access.
-    expect(result.usedTokens).toBe(500_000);
+    expect(result.limitReason).toBe("none");
   });
 
-  /**
-   * The gate is denominated in cost, so a token count can't be what decides
-   * it: the same 2M tokens is worth cents on the extraction tier and dollars
-   * on a conversation-tier model.
-   */
-  it("ignores a large token count when the cost is small", async () => {
+  it("blocks a paid subscriber whose credits balance has hit zero", async () => {
     prisma.subscription.findUnique.mockResolvedValue({
       status: "active",
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: 80_000, totalTokens: 50_000_000 },
-    });
-
-    const result = await getEntitlements("user_1");
-
-    expect(result.canUseLlm).toBe(true);
-    expect(result.remainingUsageMicroUsd).toBe(INCLUDED_USAGE_MICRO_USD - 80_000);
-  });
-
-  it("blocks a subscriber who is out of included usage — there's no billed overage to fall back to", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      status: "active",
-      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
-      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
-    });
-    prisma.llmUsage.aggregate.mockResolvedValue({
-      _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD, totalTokens: 1_000 },
-    });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 0 });
 
     const result = await getEntitlements("user_1");
 
     expect(result.paid).toBe(true);
-    expect(result.remainingUsageMicroUsd).toBe(0);
     expect(result.canUseLlm).toBe(false);
-    expect(result.limitReason).toBe("included");
+    expect(result.limitReason).toBe("no_credits");
+    await expect(assertLlmAllowed("user_1")).rejects.toBeInstanceOf(UsageLimitError);
   });
 
   /**
-   * The regression this exists for: a FreePaidTier grant has no Subscription
-   * and therefore no billing period, so the usage aggregate was skipped
-   * entirely. Usage stayed 0 and the remaining allowance stayed full forever
-   * — comped accounts could spend without limit.
+   * Guards the bug the plan explicitly calls out: `customer.subscription.
+   * deleted` deliberately leaves `creditsBalance` untouched (see sync.ts /
+   * "Webhook handler design" in docs/plans/credits-billing-migration.md), so
+   * balance alone is not proof of access. A canceled subscriber who still has
+   * leftover credits on the books must not be let back in — the gate has to
+   * check subscription status AND balance, not either alone.
    */
-  describe("comped (FreePaidTier) access", () => {
-    beforeEach(() => {
-      prisma.freePaidTier.findUnique.mockResolvedValue({
-        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
-      });
+  it("blocks a canceled subscriber even with leftover credits on the books", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "canceled",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 40 });
 
-    it("is paid, and marked as comped", async () => {
-      const result = await getEntitlements("user_1");
-      expect(result.paid).toBe(true);
-      expect(result.compedAccess).toBe(true);
-    });
+    const result = await getEntitlements("user_1");
 
-    it("gets a synthetic period so usage is actually counted", async () => {
-      prisma.llmUsage.aggregate.mockResolvedValue({
-        _sum: { costMicroUsd: 750_000, totalTokens: 400_000 },
-      });
-
-      const result = await getEntitlements("user_1");
-
-      expect(prisma.llmUsage.aggregate).toHaveBeenCalled();
-      expect(result.periodStart).toBeInstanceOf(Date);
-      expect(result.periodEnd).toBeInstanceOf(Date);
-      expect(result.usedUsageMicroUsd).toBe(750_000);
-    });
-
-    it("is capped at the same allowance rather than being unlimited", async () => {
-      prisma.llmUsage.aggregate.mockResolvedValue({
-        _sum: { costMicroUsd: INCLUDED_USAGE_MICRO_USD + 1, totalTokens: 1_000 },
-      });
-
-      const result = await getEntitlements("user_1");
-
-      expect(result.remainingUsageMicroUsd).toBe(0);
-      expect(result.canUseLlm).toBe(false);
-    });
+    expect(result.paid).toBe(false);
+    expect(result.creditsBalance).toBe(40);
+    expect(result.canUseLlm).toBe(false);
+    await expect(assertLlmAllowed("user_1")).rejects.toBeInstanceOf(NotSubscribedError);
   });
 
   it("treats the admin role as informational only, never as paid access", async () => {
@@ -195,5 +95,65 @@ describe("getEntitlements", () => {
 
     expect(result.isAdmin).toBe(true);
     expect(result.paid).toBe(false);
+  });
+});
+
+describe("creditsForCostMicroUsd", () => {
+  it("rounds a fractional credit up rather than undercharging", () => {
+    expect(creditsForCostMicroUsd(CREDIT_COST_MICRO_USD)).toBe(1);
+    expect(creditsForCostMicroUsd(CREDIT_COST_MICRO_USD + 1)).toBe(2);
+    expect(creditsForCostMicroUsd(1)).toBe(1);
+    expect(creditsForCostMicroUsd(0)).toBe(0);
+  });
+});
+
+describe("debitCredits", () => {
+  it("decrements the balance when there's enough to cover the debit", async () => {
+    prisma.billingAccount.updateMany.mockResolvedValue({ count: 1 });
+
+    await debitCredits("prof_1", 30);
+
+    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_1", creditsBalance: { gte: 30 } },
+      data: { creditsBalance: { decrement: 30 } },
+    });
+  });
+
+  /**
+   * A debit that lands exactly on the balance (balance === cost) must
+   * succeed once — the `gte` comparator, not `gt`, is what makes "debit to
+   * exactly zero" a legal, allowed operation rather than an off-by-one block.
+   */
+  it("allows a debit that brings the balance to exactly zero", async () => {
+    prisma.billingAccount.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(debitCredits("prof_1", 50)).resolves.toBeUndefined();
+    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_1", creditsBalance: { gte: 50 } },
+      data: { creditsBalance: { decrement: 50 } },
+    });
+  });
+
+  /**
+   * Guards against the balance going negative: once a prior debit (this
+   * request or a concurrent one) has already brought the row below `credits`,
+   * the conditional `WHERE creditsBalance >= :cost` matches zero rows —
+   * `updateMany`'s `count` is the "rows affected" signal the plan's raw-SQL
+   * version gets from the driver. No row is written, so this must block via
+   * `UsageLimitError` rather than let the decrement apply and go negative.
+   */
+  it("blocks without decrementing when the balance is insufficient — never goes negative", async () => {
+    prisma.billingAccount.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(debitCredits("prof_1", 10)).rejects.toBeInstanceOf(UsageLimitError);
+    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_1", creditsBalance: { gte: 10 } },
+      data: { creditsBalance: { decrement: 10 } },
+    });
+  });
+
+  it("is a no-op for a zero-cost call", async () => {
+    await debitCredits("prof_1", 0);
+    expect(prisma.billingAccount.updateMany).not.toHaveBeenCalled();
   });
 });

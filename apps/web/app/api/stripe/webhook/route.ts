@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
-import { ensureBillingAccountFromCheckoutSession, getStripe, syncSubscriptionById } from "@repo/billing";
+import {
+  CATALOG_SYNC_EVENTS,
+  getStripe,
+  handleCatalogEvent,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
+  syncSubscriptionById,
+} from "@repo/billing";
 
 // Event types that carry (directly or indirectly) a subscription we need to
 // resync locally. We always re-fetch the subscription from Stripe rather
@@ -138,19 +145,25 @@ export async function POST(request: Request) {
     }
 
     try {
-      // A Payment Link checkout is the backend's first contact with this
-      // customer — ensure the BillingAccount row exists before syncing the
-      // subscription, or `resolveProfileId`'s customer-id fallback has
-      // nothing to find and the sync below comes back "unattributable". The
-      // completed event's payload *is* the Checkout Session, so no extra
-      // Stripe fetch is needed.
+      // Three event types have their own credits-aware handlers (see
+      // docs/plans/credits-billing-migration.md, "Webhook handler design");
+      // everything else in SUBSCRIPTION_SYNC_EVENTS only ever moves
+      // status/period fields and goes through the plain sync with no credits
+      // side effect.
+      let outcome: Awaited<ReturnType<typeof syncSubscriptionById>>;
       if (event.type === "checkout.session.completed") {
-        await ensureBillingAccountFromCheckoutSession(
+        // The completed event's payload *is* the Checkout Session, so no
+        // extra Stripe fetch is needed to get to it.
+        outcome = await handleCheckoutSessionCompleted(
           event.data.object as Stripe.Checkout.Session,
         );
+      } else if (event.type === "customer.subscription.updated") {
+        outcome = await handleSubscriptionUpdated(subscriptionId);
+      } else {
+        // Includes customer.subscription.deleted: cancellation only syncs
+        // `status`, leaving creditsBalance untouched on purpose.
+        outcome = await syncSubscriptionById(subscriptionId);
       }
-
-      const outcome = await syncSubscriptionById(subscriptionId);
       // Both non-"synced" outcomes are terminal, not retryable: an
       // unattributable subscription stays unattributable, and an event about
       // a superseded subscription must never be applied. Log and complete.
@@ -172,6 +185,21 @@ export async function POST(request: Request) {
         err,
       );
       return NextResponse.json({ error: "sync_failed" }, { status: 500 });
+    }
+  }
+
+  if (CATALOG_SYNC_EVENTS.has(event.type)) {
+    try {
+      await handleCatalogEvent(event);
+    } catch (err) {
+      // Same retry discipline as the subscription-sync path above: leave the
+      // claim incomplete and let Stripe redeliver rather than silently
+      // dropping a catalog change.
+      console.error(
+        `[stripe-webhook] failed to sync catalog for ${event.type} (${event.id})`,
+        err,
+      );
+      return NextResponse.json({ error: "catalog_sync_failed" }, { status: 500 });
     }
   }
 

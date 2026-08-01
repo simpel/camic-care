@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 
 type PortalResponse = { url?: string; error?: string };
 
 /**
- * POSTs /api/stripe/portal and redirects to the returned Stripe Billing
- * Portal URL. The route 404s with {error: "no_billing_account"} for a
- * subscribed-looking session that somehow has no BillingAccount row (should
- * not happen in practice, but handled gracefully rather than crashing).
+ * POSTs /api/billing/portal and redirects to the returned Stripe Billing
+ * Portal URL — scoped to cancel + payment method + invoice history only
+ * (docs/plans/credits-billing-migration.md, "Backend endpoints" #3; plan
+ * switching lives at `/upgrade` instead). The route 404s with
+ * {error: "no_billing_account"} for a subscribed-looking session that
+ * somehow has no BillingAccount row (should not happen in practice, but
+ * handled gracefully rather than crashing).
  */
 export function ManageSubscriptionButton({ className }: { className?: string }) {
 	const [pending, setPending] = useState(false);
@@ -20,7 +24,7 @@ export function ManageSubscriptionButton({ className }: { className?: string }) 
 		setPending(true);
 		setError(null);
 		try {
-			const res = await fetch("/api/stripe/portal", { method: "POST" });
+			const res = await fetch("/api/billing/portal", { method: "POST" });
 			const data: PortalResponse = await res.json().catch(() => ({}));
 			if (res.status === 404 && data.error === "no_billing_account") {
 				setError("No billing account on file yet. Try again in a moment.");
@@ -49,7 +53,8 @@ export function ManageSubscriptionButton({ className }: { className?: string }) 
 				disabled={pending}
 				className={cn(className)}
 			>
-				{pending ? "Opening…" : "Manage subscription"}
+				{pending && <Loader2 className="animate-spin" />}
+				Manage subscription
 			</Button>
 			{error && <p className="text-sm text-destructive">{error}</p>}
 		</div>

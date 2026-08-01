@@ -14,15 +14,13 @@ export const metadata: Metadata = {
 };
 
 /**
- * Gate for the signed-in app area. A real (non-anonymous) user who hasn't
- * finished the two-step onboarding is routed there first — this is also what
- * catches a guest the moment they convert to a real account (their profile's
- * onboardedAt is still null). Guests and not-signed-in visitors fall through:
- * the individual pages handle their own auth/paywall states.
+ * Gate for the signed-in app area. A signed-in user who hasn't finished the
+ * two-step onboarding is routed there first. Not-signed-in visitors fall
+ * through: the individual pages handle their own auth/paywall states.
  */
 export default async function YouLayout({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session && !session.user.isAnonymous) {
+  if (session) {
     const { onboarded } = await getOnboardingState(session.user.id);
     if (!onboarded) {
       redirect("/onboarding");

@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { formatMicroUsd } from "@repo/ai";
+import { PAID_STATUSES } from "@repo/billing";
+import { getCompStatusByProfileId } from "../../../../src/features/admin/users/comp-status";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -68,13 +70,13 @@ export default async function AdminUserDetailPage({
 					id: true,
 					subscription: {
 						select: {
+							id: true,
 							status: true,
 							currentPeriodStart: true,
 							currentPeriodEnd: true,
 							cancelAtPeriodEnd: true,
 						},
 					},
-					freePaidTier: { select: { id: true } },
 				},
 			},
 		},
@@ -82,7 +84,14 @@ export default async function AdminUserDetailPage({
 	if (!user) notFound();
 
 	const profileId = user.profile.id;
-	const isPaid = user.profile.subscription !== null || user.profile.freePaidTier !== null;
+	// `FreePaidTier` no longer exists — a comp is a real subscription with a
+	// 100%-off coupon, checked against Stripe (see
+	// apps/web/app/admin/users/page.tsx and @repo/billing's
+	// `isCompSubscription`), so "paid" is just "has a subscription in a paid
+	// status", same predicate as `paidProfileWhere`.
+	const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
+	const compByProfileId = await getCompStatusByProfileId([user]);
+	const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
 
 	const now = new Date();
 	const MONTHS = 6;
@@ -163,7 +172,7 @@ export default async function AdminUserDetailPage({
 					<CardHeader>
 						<CardDescription>Subscription</CardDescription>
 						<CardTitle className="text-lg font-medium capitalize">
-							{user.profile.freePaidTier
+							{isComp
 								? "Free paid tier grant"
 								: (user.profile.subscription?.status ?? "Free (no subscription)")}
 						</CardTitle>

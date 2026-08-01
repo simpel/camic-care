@@ -19,7 +19,6 @@ import { getSession } from "./sessions-get";
 import { MAX_SESSIONS_LIST_LIMIT, listSessions } from "./sessions-list";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
-import { upgradeAccount } from "./upgrade-account";
 import { withEventLogging } from "./with-event-logging";
 
 /**
@@ -550,40 +549,6 @@ export const mcpHandler = createMcpHandler(
         }
         if (!result.paid) {
           return { content: [{ type: "text", text: result.message }] };
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-        };
-      }),
-    );
-
-    server.registerTool(
-      "upgrade_account",
-      {
-        title: "Save / upgrade this guest account",
-        description:
-          "Turn this anonymous guest into a permanent, recoverable account so their " +
-          "history is safe on any device and they can subscribe. Call this when a guest " +
-          "asks to save, keep, secure, back up, or upgrade their account, sign up, or " +
-          "start paying. Returns a one-time `url` (valid ~30 minutes): give it to the " +
-          "user and tell them to open it in a browser and continue with email or Google — " +
-          "everything they've done here stays attached, and this MCP connection keeps " +
-          "working afterward. They don't need to be at the same device or browser they " +
-          "started on. If it returns status `already-registered`, they already have a " +
-          "real account — nothing to do. This is the only way for a guest to convert " +
-          "from within the connector; account creation itself always happens on the site.",
-        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-        inputSchema: {},
-      },
-      withEventLogging("upgrade_account", async () => {
-        const result = await upgradeAccount();
-        if (result === null) {
-          return {
-            isError: true,
-            content: [
-              { type: "text", text: "No authenticated user for this request." },
-            ],
-          };
         }
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

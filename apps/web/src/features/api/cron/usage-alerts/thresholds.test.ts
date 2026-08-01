@@ -1,57 +1,67 @@
 import { describe, expect, it } from "vitest";
-import { USAGE_ALERT_THRESHOLD } from "@repo/billing/plans";
-import { pendingAlertKinds } from "./thresholds";
+import { LOW_CREDITS_SHARE, pendingAlertKinds } from "./thresholds";
 
-const INCLUDED = 5_400_000; // $5.40
+const TIER_CREDITS = 400;
 
 describe("pendingAlertKinds", () => {
-  it("says nothing while usage is comfortably inside the allowance", () => {
+  it("says nothing while the balance is comfortably above the threshold", () => {
     expect(
       pendingAlertKinds({
-        usedMicroUsd: INCLUDED / 2,
-        includedMicroUsd: INCLUDED,
+        creditsBalance: TIER_CREDITS,
+        tierCredits: TIER_CREDITS,
         alreadySent: [],
       }),
     ).toEqual([]);
   });
 
-  it("warns on the included allowance at the threshold, not after it's gone", () => {
-    const atThreshold = Math.ceil(INCLUDED * USAGE_ALERT_THRESHOLD);
+  it("warns at the low-credits threshold, not only once it's gone", () => {
+    const atThreshold = Math.floor(TIER_CREDITS * LOW_CREDITS_SHARE);
 
     expect(
       pendingAlertKinds({
-        usedMicroUsd: atThreshold - 1,
-        includedMicroUsd: INCLUDED,
+        creditsBalance: atThreshold + 1,
+        tierCredits: TIER_CREDITS,
         alreadySent: [],
       }),
     ).toEqual([]);
     expect(
       pendingAlertKinds({
-        usedMicroUsd: atThreshold,
-        includedMicroUsd: INCLUDED,
+        creditsBalance: atThreshold,
+        tierCredits: TIER_CREDITS,
         alreadySent: [],
       }),
-    ).toEqual(["included"]);
+    ).toEqual(["low_credits"]);
   });
 
   /** The point of the claim rows: one alert per threshold per period. */
   it("never repeats a kind that was already sent", () => {
     expect(
       pendingAlertKinds({
-        usedMicroUsd: INCLUDED,
-        includedMicroUsd: INCLUDED,
-        alreadySent: ["included"],
+        creditsBalance: 1,
+        tierCredits: TIER_CREDITS,
+        alreadySent: ["low_credits"],
       }),
     ).toEqual([]);
   });
 
-  /** A zero allowance would make every account "80% spent" if this divided
-   * blindly. */
-  it("can't be triggered by a zero allowance", () => {
+  /** A zero tier grant can't be "20% left" if this divided blindly. */
+  it("can't be triggered by a zero tier grant", () => {
     expect(
       pendingAlertKinds({
-        usedMicroUsd: 0,
-        includedMicroUsd: 0,
+        creditsBalance: 0,
+        tierCredits: 0,
+        alreadySent: [],
+      }),
+    ).toEqual([]);
+  });
+
+  /** Zero balance is already a hard block (see entitlements.ts) — nothing
+   * left to warn about, and no time left to act on the warning. */
+  it("doesn't fire once the balance has already hit zero", () => {
+    expect(
+      pendingAlertKinds({
+        creditsBalance: 0,
+        tierCredits: TIER_CREDITS,
         alreadySent: [],
       }),
     ).toEqual([]);

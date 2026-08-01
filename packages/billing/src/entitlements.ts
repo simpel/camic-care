@@ -1,6 +1,6 @@
 import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { INCLUDED_USAGE_MICRO_USD } from "./plans";
+import { CREDIT_COST_MICRO_USD } from "./plans";
 import { NotSubscribedError, UsageLimitError } from "./errors";
 import { isFreeFeature, type Feature } from "./features";
 
@@ -9,18 +9,24 @@ export const PAID_STATUSES: readonly string[] = ["active", "trialing", "past_due
 
 /**
  * Prisma `Profile` where-clause matching anyone who counts as "paid": a
- * real subscription in a paid status, or an explicit `FreePaidTier` grant.
- * Deliberately excludes `role === "admin"` — shared so every batch job
- * (the report/reminder/prompt crons) uses the exact same
- * definition of "paid" as `getEntitlements`, instead of each re-deriving
- * it from `Subscription` alone.
+ * real subscription in a paid status. Shared so every batch job (the
+ * report/reminder/prompt crons) uses the exact same definition of "paid" as
+ * `getEntitlements`, instead of each re-deriving it from `Subscription` alone.
+ *
+ * Note this only reflects subscription *status* — not `creditsBalance`. A
+ * canceled-but-not-yet-renewed edge case aside, batch jobs that page/email
+ * users don't need the credits check `canUseLlm` applies; callers that
+ * specifically gate an LLM call must use `getEntitlements`/`assertLlmAllowed`
+ * instead, which also require `creditsBalance > 0` (see below).
+ *
+ * `FreePaidTier` (the old admin comp mechanism) no longer exists — comps are
+ * a real Stripe subscription with a 100%-off coupon, flowing through this
+ * same `subscription` branch with no special case (see
+ * docs/plans/credits-billing-migration.md).
  */
 export function paidProfileWhere(): Prisma.ProfileWhereInput {
   return {
-    OR: [
-      { subscription: { status: { in: [...PAID_STATUSES] } } },
-      { freePaidTier: { isNot: null } },
-    ],
+    subscription: { status: { in: [...PAID_STATUSES] } },
   };
 }
 
@@ -29,163 +35,73 @@ export type Entitlements = {
   status: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
-  /**
-   * The allowance, in micro-USD of AI usage at provider cost (see
-   * `INCLUDED_USAGE_MICRO_USD`). This is what the plan sells and what
-   * `canUseLlm` is decided on — tokens are reported alongside it for
-   * transparency, but they are not the unit of account.
-   */
-  includedUsageMicroUsd: number;
-  usedUsageMicroUsd: number;
-  remainingUsageMicroUsd: number;
-  /** Tokens spent in the period. Informational only: comparable within one
-   * model, not across them, which is why it doesn't gate anything. */
-  usedTokens: number;
+  /** `BillingAccount.creditsBalance` — the unit of account for AI usage.
+   * See `CREDIT_COST_MICRO_USD` for what one credit costs us at provider
+   * rates. */
+  creditsBalance: number;
   canUseLlm: boolean;
   /**
-   * Why `canUseLlm` is false — currently always the included allowance (there
-   * is no billed overage to opt into; see plans.ts). `"none"` whenever usage
-   * is still allowed.
+   * Why `canUseLlm` is false. `"not_paid"` when there's no subscription in a
+   * paid status; `"no_credits"` when the subscription is paid but the
+   * balance has hit zero. `"none"` whenever usage is still allowed.
    */
-  limitReason: "none" | "included";
+  limitReason: "none" | "not_paid" | "no_credits";
   isAdmin: boolean;
-  /** True when `paid` comes from a `FreePaidTier` grant rather than Stripe. */
-  compedAccess: boolean;
 };
 
 /**
- * The monthly allowance window for a `FreePaidTier` grant.
+ * Read-only view of a user's billing state. Pure DB reads (User role +
+ * Subscription + BillingAccount) — never calls the Stripe API, so this is
+ * safe to call on every LLM-gated request.
  *
- * A grant has no Stripe subscription and therefore no billing period. It
- * still needs *a* period, because without one the usage aggregate is skipped
- * and the account gets an unbounded token allowance — real, uncapped LLM
- * spend with nothing to stop it.
- *
- * So we synthesise a rolling monthly window anchored on the grant date: the
- * grant renews on its own "anniversary" day each month, exactly like a
- * subscription anchored on its start date would. Comped means "free up to
- * the same included allowance", not "unmetered".
- */
-export function compedPeriod(
-  grantedAt: Date,
-  now: Date = new Date(),
-): { start: Date; end: Date } {
-  // Whole months elapsed since the grant, then corrected: the naive month
-  // difference can overshoot by one when `now` is earlier in the month than
-  // the anchor day.
-  let months =
-    (now.getUTCFullYear() - grantedAt.getUTCFullYear()) * 12 +
-    (now.getUTCMonth() - grantedAt.getUTCMonth());
-  if (months < 0) months = 0;
-  if (addMonthsClamped(grantedAt, months) > now && months > 0) months -= 1;
-
-  return {
-    start: addMonthsClamped(grantedAt, months),
-    end: addMonthsClamped(grantedAt, months + 1),
-  };
-}
-
-/**
- * Add whole months, clamping the day to the target month's length rather
- * than overflowing. Plain `setUTCMonth` turns 31 Jan + 1 month into 3 March;
- * this gives 28 (or 29) February, which is what an anniversary date means.
- */
-function addMonthsClamped(date: Date, months: number): Date {
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth() + months;
-  // Day 0 of the *next* month is the last day of the target month.
-  const daysInTargetMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(
-    Date.UTC(
-      year,
-      month,
-      Math.min(date.getUTCDate(), daysInTargetMonth),
-      date.getUTCHours(),
-      date.getUTCMinutes(),
-      date.getUTCSeconds(),
-      date.getUTCMilliseconds(),
-    ),
-  );
-}
-
-/**
- * Read-only view of a user's billing state. Pure DB reads (User email +
- * Subscription + BillingAccount + FreePaidTier + an LlmUsage aggregate) — never calls the
- * Stripe API, so this is safe to call on every LLM-gated request.
+ * Reads `BillingAccount.creditsBalance` directly — no `LlmUsage` aggregation
+ * on this path. `LlmUsage` rows are still written for cost-tracking/admin
+ * visibility (see `getUsageCostSummary`/`getUsageCostByProfile` in
+ * `@repo/db`'s `queries/usage.ts`, and `/admin/billing`); they just no longer
+ * feed this gate.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const profileId = await resolveProfileId(userId);
-  const [user, subscription, freePaidTier] = await Promise.all([
+  const [user, subscription, billingAccount] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.subscription.findUnique({ where: { profileId } }),
-    prisma.freePaidTier.findUnique({ where: { profileId } }),
+    prisma.billingAccount.findUnique({ where: { profileId } }),
   ]);
 
-  // Informational only — does not affect `paid`/`canUseLlm`. An admin gets
-  // paid features only via the same `FreePaidTier` grant anyone else would
-  // need, kept separate on purpose so "can manage content" and "gets paid AI
-  // features for free" can't drift into meaning the same thing by accident.
+  // Informational only — does not affect `paid`/`canUseLlm`. This reads the
+  // same `role` field that gates the content-management `/admin` CMS area,
+  // kept as a separate predicate on purpose so "can manage content" and
+  // "gets paid AI features for free" can't drift into meaning the same thing
+  // by accident.
   const isAdmin = user?.role === "admin";
-  const hasFreePaidTier = !!freePaidTier;
   const status = subscription?.status ?? null;
-  const paid = hasFreePaidTier || (status !== null && PAID_STATUSES.includes(status));
-  const includedUsageMicroUsd = INCLUDED_USAGE_MICRO_USD;
+  const paid = status !== null && PAID_STATUSES.includes(status);
+  const periodStart = subscription?.currentPeriodStart ?? null;
+  const periodEnd = subscription?.currentPeriodEnd ?? null;
+  const creditsBalance = billingAccount?.creditsBalance ?? 0;
 
-  // A real subscription's period wins; a comped grant falls back to a
-  // synthetic monthly window anchored on the grant date. Without that
-  // fallback a grant has no period at all, the usage aggregate below is
-  // skipped, and the account can spend without limit.
-  //
-  // NOTE: the subscription period is the *base* item's (see `pickBaseItem`
-  // in the webhook), while Stripe resets the metered price's free tier on
-  // the *metered* item's period. Those coincide today because both items are
-  // created together on one monthly cycle; if that ever stops being true,
-  // this window and Stripe's free-tier window drift apart and the two
-  // disagree about how many tokens are included.
-  const comped = !subscription && freePaidTier ? compedPeriod(freePaidTier.createdAt) : null;
-  const periodStart = subscription?.currentPeriodStart ?? comped?.start ?? null;
-  const periodEnd = subscription?.currentPeriodEnd ?? comped?.end ?? null;
-
-  let usedUsageMicroUsd = 0;
-  let usedTokens = 0;
-  if (paid && periodStart && periodEnd) {
-    const usage = await prisma.llmUsage.aggregate({
-      _sum: { costMicroUsd: true, totalTokens: true },
-      where: {
-        profileId,
-        createdAt: { gte: periodStart, lt: periodEnd },
-      },
-    });
-    // Nulls sum to null (nothing recorded, or — for rows written before cost
-    // accounting existed — nothing priced). Both mean "no spend to charge for
-    // in this window": the write path has priced every call since, falling back
-    // to a deliberately pessimistic rate rather than free when a model is
-    // missing from MODEL_PRICES, so a null here can't be current usage
-    // escaping the allowance.
-    usedUsageMicroUsd = usage._sum.costMicroUsd ?? 0;
-    usedTokens = usage._sum.totalTokens ?? 0;
-  }
-
-  const remainingUsageMicroUsd = Math.max(includedUsageMicroUsd - usedUsageMicroUsd, 0);
-
-  // The only gate now: subscribed, and within the included (unbilled) soft
-  // cap. There's no billed overage to opt into anymore — see plans.ts.
-  const canUseLlm = paid && remainingUsageMicroUsd > 0;
-  const limitReason: Entitlements["limitReason"] = canUseLlm ? "none" : "included";
+  // The gate requires BOTH a paid subscription status AND a positive credits
+  // balance. Balance alone is not sufficient: `customer.subscription.deleted`
+  // deliberately leaves `creditsBalance` untouched on cancellation (see
+  // "Webhook handler design" in docs/plans/credits-billing-migration.md), so
+  // a canceled subscriber can still be sitting on leftover credits and must
+  // not get access from that balance alone.
+  const canUseLlm = paid && creditsBalance > 0;
+  const limitReason: Entitlements["limitReason"] = canUseLlm
+    ? "none"
+    : !paid
+      ? "not_paid"
+      : "no_credits";
 
   return {
     paid,
     status,
     periodStart,
     periodEnd,
-    includedUsageMicroUsd,
-    usedUsageMicroUsd,
-    remainingUsageMicroUsd,
-    usedTokens,
+    creditsBalance,
     canUseLlm,
     limitReason,
     isAdmin,
-    compedAccess: hasFreePaidTier,
   };
 }
 
@@ -207,7 +123,7 @@ export async function canAccessFeature(
 /**
  * Same as `getEntitlements`, but throws when the user isn't allowed to make
  * an LLM call — `NotSubscribedError` if they have no paid subscription,
- * `UsageLimitError` if they're subscribed but out of included usage.
+ * `UsageLimitError` if they're subscribed but out of credits.
  */
 export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
   const entitlements = await getEntitlements(userId);
@@ -223,12 +139,49 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
 }
 
 /**
- * Whether a user has been granted free paid tier access by an admin.
+ * Convert a provider-cost figure (as written to `LlmUsage.costMicroUsd`)
+ * into the number of credits to debit, rounding up — a call that costs any
+ * fraction of a credit still consumes a whole one, so cost is never
+ * silently undercharged.
  */
-export async function isFreePaidTierUser(userId: string): Promise<boolean> {
-  const profileId = await resolveProfileId(userId);
-  const freePaidTier = await prisma.freePaidTier.findUnique({
-    where: { profileId },
+export function creditsForCostMicroUsd(costMicroUsd: number): number {
+  return Math.ceil(costMicroUsd / CREDIT_COST_MICRO_USD);
+}
+
+/**
+ * Debit `credits` from a profile's `BillingAccount.creditsBalance` — an
+ * atomic conditional decrement, not a transaction/lock:
+ *
+ * ```sql
+ * UPDATE billing_account
+ * SET creditsBalance = creditsBalance - :cost
+ * WHERE profileId = :id AND creditsBalance >= :cost
+ * ```
+ *
+ * Implemented via Prisma's `updateMany` with a `creditsBalance: { gte }`
+ * where-clause rather than `$executeRaw`: Postgres still evaluates the
+ * `WHERE` and the write as a single atomic statement, so two concurrent
+ * debits racing on the same row can't both succeed and drive the balance
+ * negative — same guarantee as the raw SQL, without hand-writing SQL or a
+ * `$transaction`/row lock. `updateMany`'s reported `count` doubles as the
+ * "rows affected" check the plan calls for: `0` means the `WHERE` matched no
+ * row (balance too low for this debit), so nothing was written and this
+ * throws the existing `UsageLimitError` — same mechanism the zero-balance
+ * hard block already uses, not a new error type.
+ *
+ * Not yet wired into any call site (that's a later phase — see
+ * `packages/ai/src/run-llm.ts`, which still gates purely on
+ * `assertLlmAllowed` without debiting).
+ */
+export async function debitCredits(profileId: string, credits: number): Promise<void> {
+  if (credits <= 0) return;
+
+  const result = await prisma.billingAccount.updateMany({
+    where: { profileId, creditsBalance: { gte: credits } },
+    data: { creditsBalance: { decrement: credits } },
   });
-  return !!freePaidTier;
+
+  if (result.count === 0) {
+    throw new UsageLimitError();
+  }
 }

@@ -2,7 +2,6 @@ import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { getEntitlements, paidProfileWhere } from "@repo/billing";
-import { formatUsageUsd } from "@repo/billing/plans";
 import { Prisma, prisma } from "@repo/db";
 import { UsageAlertEmail } from "@/emails/usage-alert";
 import { getEmailSender } from "@/lib/email-sender";
@@ -32,13 +31,14 @@ function formatDate(date: Date): string {
 }
 
 /**
- * Loads paid profiles and asks `getEntitlements` what each has spent.
+ * Loads paid profiles and asks `getEntitlements` for each one's current
+ * credits balance, paired with their active tier's monthly credit grant.
  *
- * Deliberately one entitlements call per profile rather than a bulk aggregate:
- * the period window, the comped-grant fallback, and the usage sum all already
- * live there, and a second implementation of that logic is exactly how an
- * alert starts disagreeing with the gate it's warning about. The cost is a
- * handful of indexed reads per subscriber, once a day.
+ * Deliberately one entitlements call per profile rather than a bulk
+ * aggregate: the paid-status check and the balance read both already live
+ * there, and a second implementation of that logic is exactly how an alert
+ * starts disagreeing with the gate it's warning about. The cost is a handful
+ * of indexed reads per subscriber, once a day.
  */
 async function loadDueProfiles(): Promise<
   {
@@ -48,8 +48,8 @@ async function loadDueProfiles(): Promise<
     periodStart: Date;
     periodEnd: Date;
     kinds: AlertKind[];
-    usedMicroUsd: number;
-    includedMicroUsd: number;
+    creditsBalance: number;
+    tierCredits: number;
   }[]
 > {
   const profiles = await prisma.profile.findMany({
@@ -66,6 +66,7 @@ async function loadDueProfiles(): Promise<
         take: 1,
         select: { id: true, email: true },
       },
+      subscription: { select: { tier: { select: { credits: true } } } },
     },
     take: BATCH_SIZE * 4,
   });
@@ -73,7 +74,8 @@ async function loadDueProfiles(): Promise<
   const due = [];
   for (const profile of profiles) {
     const user = profile.users[0];
-    if (!user) continue;
+    const tierCredits = profile.subscription?.tier.credits;
+    if (!user || tierCredits === undefined) continue;
 
     const entitlements = await getEntitlements(user.id);
     if (!entitlements.paid || !entitlements.periodStart || !entitlements.periodEnd) continue;
@@ -84,8 +86,8 @@ async function loadDueProfiles(): Promise<
     });
 
     const kinds = pendingAlertKinds({
-      usedMicroUsd: entitlements.usedUsageMicroUsd,
-      includedMicroUsd: entitlements.includedUsageMicroUsd,
+      creditsBalance: entitlements.creditsBalance,
+      tierCredits,
       alreadySent: alreadySent.map((row) => row.kind as AlertKind),
     });
     if (kinds.length === 0) continue;
@@ -97,8 +99,8 @@ async function loadDueProfiles(): Promise<
       periodStart: entitlements.periodStart,
       periodEnd: entitlements.periodEnd,
       kinds,
-      usedMicroUsd: entitlements.usedUsageMicroUsd,
-      includedMicroUsd: entitlements.includedUsageMicroUsd,
+      creditsBalance: entitlements.creditsBalance,
+      tierCredits,
     });
     if (due.length >= BATCH_SIZE) break;
   }
@@ -139,8 +141,8 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
 
     const html = await render(
       <UsageAlertEmail
-        usedLabel={formatUsageUsd(profile.usedMicroUsd)}
-        includedLabel={formatUsageUsd(profile.includedMicroUsd)}
+        creditsBalance={profile.creditsBalance}
+        tierCredits={profile.tierCredits}
         periodEndLabel={formatDate(profile.periodEnd)}
         billingUrl={`${appBase}/you/billing`}
         settingsUrl={`${appBase}/you/settings`}
@@ -151,7 +153,7 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
     await resend.emails.send({
       from: getEmailSender(),
       to: profile.email,
-      subject: "You're near this period's AI usage",
+      subject: "You're running low on credits",
       html,
     });
 
