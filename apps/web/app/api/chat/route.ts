@@ -5,20 +5,11 @@ import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { UsageLimitError, assertLlmAllowed } from "@repo/billing";
-import { Prisma, buildSessionSlug, prisma } from "@repo/db";
+import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
 export const maxDuration = 120;
-
-const TITLE_MAX_LENGTH = 60;
-
-/** Truncates a user message's text into a short thread title. */
-function titleFrom(text: string): string {
-  const trimmed = text.trim().replace(/\s+/g, " ");
-  if (trimmed.length <= TITLE_MAX_LENGTH) return trimmed;
-  return `${trimmed.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
-}
 
 function textFromParts(message: UIMessage): string {
   return message.parts
@@ -166,7 +157,7 @@ export async function POST(req: Request) {
   // that's what actually enforces one main thread per profile (the DB
   // unique constraint alone only stops two profiles sharing one thread).
   if (!thread && message.role === "user") {
-    const title = titleFrom(textFromParts(message)) || null;
+    const title = truncateThreadTitle(textFromParts(message)) || null;
     const [updatedThread] = await prisma.$transaction([
       title
         ? prisma.chatThread.update({

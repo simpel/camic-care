@@ -85,6 +85,20 @@ export async function searchTechniques({
   return rows;
 }
 
+export type TechniqueRef = { id: string; slug: string; name: string };
+
+/**
+ * Lean, non-side-effecting slug lookup for resolving a technique's id
+ * before a foreign-key write (e.g. ChatThread.techniqueId). Unlike
+ * getTechnique, this must not bump usageCount/log TechniqueUsage.
+ */
+export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | null> {
+  return prisma.technique.findUnique({
+    where: { slug },
+    select: { id: true, slug: true, name: true },
+  });
+}
+
 export type TechniqueDetail = {
   slug: string;
   name: string;

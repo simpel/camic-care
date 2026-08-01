@@ -10,10 +10,12 @@ import {
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
   getTechnique,
+  resolveTechniqueRef,
   listSessions,
   getSession,
   saveMoodCheckin,
   saveThreadSummary,
+  createSessionThread,
   listConversationSummaries,
   saveGoal,
   listGoals,
@@ -180,6 +182,43 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           createdAt: result.session.createdAt.toISOString(),
           url: sessionUrlFor(result.session),
         };
+      },
+    }),
+
+    sessions_start: tool({
+      description:
+        "Start a focused practice session on one specific technique, once you and " +
+        "the user have agreed on it — you proposed it and they said yes, or they " +
+        "asked directly ('let's do box breathing', 'can we work through this'). " +
+        "This opens a separate session thread for that technique; don't call it " +
+        "just to mention a technique exists or to look one up (use techniques_get " +
+        "for that). The result includes a `url` to the new session.",
+      inputSchema: z.object({
+        techniqueSlug: z.string().describe("Technique slug, from techniques_search or techniques_get"),
+      }),
+      execute: async ({ techniqueSlug }) => {
+        const technique = await resolveTechniqueRef(techniqueSlug);
+        if (!technique) {
+          return { error: `No technique found for slug "${techniqueSlug}"` };
+        }
+        try {
+          const created = await createSessionThread(userId, {
+            parentThreadId: threadId,
+            techniqueId: technique.id,
+            techniqueName: technique.name,
+          });
+          return {
+            threadId: created.id,
+            slug: created.slug,
+            title: created.title,
+            techniqueName: technique.name,
+            techniqueSlug: technique.slug,
+            url: threadUrl(created.id, created.slug),
+          };
+        } catch (err) {
+          console.error("[chat] failed to start session thread", err);
+          return { error: "Could not start a session right now." };
+        }
       },
     }),
 

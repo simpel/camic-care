@@ -1,5 +1,5 @@
 import { prisma } from "../index";
-import { buildSessionSlug } from "../slug";
+import { buildSessionSlug, truncateThreadTitle } from "../slug";
 import { resolveProfileId } from "./profile";
 
 /**
@@ -210,6 +210,65 @@ export async function saveThreadSummary(
   });
 }
 
+export type CreateSessionThreadInput = {
+  parentThreadId: string;
+  techniqueId: string;
+  techniqueName: string;
+};
+
+export type CreatedSessionThread = {
+  id: string;
+  parentId: string | null;
+  techniqueId: string | null;
+  status: string | null;
+  title: string | null;
+  slug: string | null;
+};
+
+/**
+ * Spawns a technique-scoped session thread as a child of the caller's main
+ * thread (#100/#114). `parentThreadId` is normally the closure `threadId` a
+ * chat tool already has — but a turn can be continued against *any*
+ * thread's id (route.ts's threadId lookup doesn't filter by kind), so this
+ * re-checks ownership and kind rather than trusting the caller: sessions
+ * only ever spawn off a `kind: "main"` thread, never nest under another
+ * session.
+ */
+export async function createSessionThread(
+  userId: string,
+  { parentThreadId, techniqueId, techniqueName }: CreateSessionThreadInput,
+): Promise<CreatedSessionThread> {
+  const profileId = await resolveProfileId(userId);
+
+  const parent = await prisma.chatThread.findUnique({
+    where: { id: parentThreadId },
+    select: { profileId: true, kind: true },
+  });
+  if (!parent || parent.profileId !== profileId) {
+    throw new Error("createSessionThread: parent thread not found for this profile");
+  }
+  if (parent.kind !== "main") {
+    throw new Error("createSessionThread: sessions can only be started from the main thread");
+  }
+
+  const title = truncateThreadTitle(`${techniqueName} session`);
+  const created = await prisma.chatThread.create({
+    data: {
+      profileId,
+      kind: "session",
+      parentId: parentThreadId,
+      techniqueId,
+      status: "in_progress",
+      title,
+    },
+  });
+  return prisma.chatThread.update({
+    where: { id: created.id },
+    data: { slug: buildSessionSlug(title, created.id) },
+    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
+  });
+}
+
 const UNTITLED_CHAT_TITLE = "Untitled conversation";
 
 /**
@@ -257,7 +316,7 @@ export async function listUnifiedSessions(
       select: { id: true, title: true, slug: true, createdAt: true },
     }),
     prisma.chatThread.findMany({
-      where: { profileId },
+      where: { profileId, kind: "main" },
       orderBy: { updatedAt: "desc" },
       take,
       select: { id: true, title: true, slug: true, updatedAt: true },
@@ -295,7 +354,7 @@ export async function countUnifiedSessions(userId: string): Promise<number> {
   const profileId = await resolveProfileId(userId);
   const [summaryCount, threadCount] = await Promise.all([
     prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
-    prisma.chatThread.count({ where: { profileId } }),
+    prisma.chatThread.count({ where: { profileId, kind: "main" } }),
   ]);
   return summaryCount + threadCount;
 }
@@ -321,6 +380,7 @@ export async function listThreadsNeedingSummary(
 ): Promise<ThreadNeedingSummary[]> {
   const rows = await prisma.chatThread.findMany({
     where: {
+      kind: "main",
       summary: null,
       updatedAt: { lt: settledBefore },
       messages: { some: {} },
@@ -413,7 +473,7 @@ export async function analyzeSessions(
       where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
     prisma.chatThread.count({
-      where: { profileId, updatedAt: { gte: since } },
+      where: { profileId, kind: "main", updatedAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { profileId, createdAt: { gte: since } },
