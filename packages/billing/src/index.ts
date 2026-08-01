@@ -20,6 +20,7 @@ export {
 export type { Feature, Tier } from "./features";
 export { FEATURE_TIER, featureTier, isFreeFeature, hasFeature } from "./features";
 export { pruneWebhookEventLog } from "./meter";
+export { COMP_COUPON_ID, isCompSubscription } from "./comp";
 export { CATALOG_SYNC_EVENTS, handleCatalogEvent } from "./catalog-sync";
 export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {

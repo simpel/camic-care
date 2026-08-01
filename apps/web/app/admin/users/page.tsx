@@ -7,6 +7,7 @@ import { getUsageCostByProfile } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
 import { PAID_STATUSES } from "@repo/billing";
 import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -56,14 +57,25 @@ export default async function AdminUsersPage() {
   const costByProfileId = new Map(costByProfile.map((row) => [row.profileId, row.costMicroUsd]));
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
+  // Whether a paying user's subscription is actually an admin comp — checked
+  // against Stripe, not the local DB, since `Subscription` carries no local
+  // "this is a comp" flag. Needed so the table only offers "revoke free
+  // access" for an actual comp, never for a real paying subscriber —
+  // clicking it on a real subscription would otherwise hit the revoke
+  // endpoint's now-correct 409 guard rather than do anything, but shouldn't
+  // be offered as an action in the first place.
+  const compByProfileId = await getCompStatusByProfileId(users);
+
   const usersWithFreePaidTier = users.map((user) => {
     const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
+    const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
       ...user,
       _count: { techniqueUsages: user.profile._count.techniqueUsages },
-      freePaidTier: isPaid,
+      freePaidTier: isComp,
       isPaid,
+      isComp,
       costLabel: formatUsageUsd(costMicroUsd),
       losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
     };

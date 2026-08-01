@@ -1,6 +1,12 @@
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getStripe, handleSubscriptionUpdated, syncSubscriptionById } from "@repo/billing";
+import {
+  COMP_COUPON_ID,
+  getStripe,
+  handleSubscriptionUpdated,
+  isCompSubscription,
+  syncSubscriptionById,
+} from "@repo/billing";
 import { requireAdmin } from "@/lib/require-admin";
 
 /**
@@ -12,8 +18,6 @@ import { requireAdmin } from "@/lib/require-admin";
  * comp just means creating that subscription; revoking it means cancelling
  * it, same as any other cancellation.
  */
-
-const COMP_COUPON_ID = "comp-100-off-forever";
 
 /** Find-or-create the 100%-off-forever coupon used for every admin comp
  * grant. A fixed id makes this idempotent — retrying never creates a
@@ -164,6 +168,20 @@ export async function DELETE(
     }
 
     const stripe = getStripe();
+
+    // Distinguish a comp from a real paying subscription before cancelling
+    // anything. `Subscription` carries no local flag for this, so the check
+    // has to go to Stripe: re-fetch the subscription (never trust what's
+    // cached locally) with its discounts expanded, and only proceed if the
+    // fixed comp coupon is actually applied. Revoking free access must never
+    // be able to cancel a paying customer's real subscription.
+    const stripeSubscription = await stripe.subscriptions.retrieve(subscription.id, {
+      expand: ["discounts"],
+    });
+    if (!isCompSubscription(stripeSubscription)) {
+      return Response.json({ error: "not_a_comp_subscription" }, { status: 409 });
+    }
+
     await stripe.subscriptions.cancel(subscription.id);
 
     // Same synchronous-recovery reasoning as the grant path above: don't

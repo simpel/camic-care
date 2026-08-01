@@ -62,7 +62,16 @@ interface User {
   role: string;
   createdAt: Date;
   _count: { techniqueUsages: number };
+  /** True only for an admin comp subscription (verified against Stripe's
+   * discounts, not derived from "has any active subscription" — see
+   * apps/web/app/admin/users/page.tsx). Drives both the "Free Paid Access"
+   * badge and whether the revoke action is offered. */
   freePaidTier: boolean;
+  /** True for any active/trialing/past_due subscription, comp or real. */
+  isPaid: boolean;
+  /** Alias of `freePaidTier`, kept alongside it for readability at call
+   * sites that care specifically about "is this a comp". */
+  isComp: boolean;
   /** This month's AI usage cost for this user's profile, pre-formatted
    * (e.g. "$4.35") — formatted server-side so this client component doesn't
    * need to value-import @repo/ai (which would pull Prisma into the bundle). */
@@ -210,20 +219,27 @@ export function UsersTable({
                 View usage
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() =>
-                  handleToggleFreePaidTier(
-                    row.original.id,
-                    row.original.email,
-                    row.original.freePaidTier,
-                  )
-                }
-                disabled={loadingUserId === row.original.id}
-              >
-                {row.original.freePaidTier
-                  ? "Revoke free paid access"
-                  : "Grant free paid access"}
-              </DropdownMenuItem>
+              {/* Only offer "grant" for a free user, and "revoke" for an
+               * actual comp — never for a real paying subscriber, whose
+               * subscription the revoke endpoint must not be able to touch.
+               * (row.original.isPaid && !row.original.isComp) intentionally
+               * renders no item here. */}
+              {!row.original.isPaid && (
+                <DropdownMenuItem
+                  onClick={() => handleToggleFreePaidTier(row.original.id, row.original.email, false)}
+                  disabled={loadingUserId === row.original.id}
+                >
+                  Grant free paid access
+                </DropdownMenuItem>
+              )}
+              {row.original.isComp && (
+                <DropdownMenuItem
+                  onClick={() => handleToggleFreePaidTier(row.original.id, row.original.email, true)}
+                  disabled={loadingUserId === row.original.id}
+                >
+                  Revoke free paid access
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger
                   disabled={loadingUserId === row.original.id}

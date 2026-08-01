@@ -12,17 +12,33 @@ const prisma = {
   stripeWebhookEvent: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
 };
 const syncSubscriptionById = vi.fn();
-const ensureBillingAccountFromCheckoutSession = vi.fn();
+const handleCheckoutSessionCompleted = vi.fn();
+const handleSubscriptionUpdated = vi.fn();
+const handleCatalogEvent = vi.fn();
 const constructEventAsync = vi.fn();
+
+// Mirrors the real CATALOG_SYNC_EVENTS set (packages/billing/src/catalog-sync.ts)
+// closely enough for dispatch purposes — the route only ever checks membership.
+const CATALOG_SYNC_EVENTS = new Set([
+  "price.created",
+  "price.updated",
+  "price.deleted",
+  "product.created",
+  "product.updated",
+  "product.deleted",
+]);
 
 vi.mock("@repo/db", () => ({
   prisma,
   Prisma: { PrismaClientKnownRequestError: KnownRequestError },
 }));
 vi.mock("@repo/billing", () => ({
-  syncSubscriptionById,
-  ensureBillingAccountFromCheckoutSession,
+  CATALOG_SYNC_EVENTS,
   getStripe: () => ({ webhooks: { constructEventAsync } }),
+  handleCatalogEvent,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
+  syncSubscriptionById,
 }));
 
 const { POST } = await import("../../../../../app/api/stripe/webhook/route");
@@ -38,7 +54,7 @@ function request(body = "{}") {
 function event(overrides: Record<string, unknown> = {}) {
   return {
     id: "evt_1",
-    type: "customer.subscription.updated",
+    type: "customer.subscription.created",
     data: { object: { id: "sub_1" } },
     ...overrides,
   };
@@ -52,7 +68,9 @@ beforeEach(() => {
   prisma.stripeWebhookEvent.update.mockResolvedValue({});
   prisma.stripeWebhookEvent.findUnique.mockResolvedValue(null);
   syncSubscriptionById.mockResolvedValue("synced");
-  ensureBillingAccountFromCheckoutSession.mockResolvedValue(undefined);
+  handleCheckoutSessionCompleted.mockResolvedValue("synced");
+  handleSubscriptionUpdated.mockResolvedValue("synced");
+  handleCatalogEvent.mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -166,6 +184,18 @@ describe("failure handling", () => {
       });
     }
   });
+
+  it("returns 5xx and leaves the event incomplete when the catalog sync throws", async () => {
+    constructEventAsync.mockResolvedValue(event({ type: "price.updated", data: { object: {} } }));
+    handleCatalogEvent.mockRejectedValue(new Error("Stripe unavailable"));
+
+    const res = await POST(request());
+
+    expect(res.status).toBe(500);
+    expect(prisma.stripeWebhookEvent.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ completedAt: expect.any(Date) }) }),
+    );
+  });
 });
 
 describe("event coverage", () => {
@@ -176,21 +206,62 @@ describe("event coverage", () => {
 
     expect(res.status).toBe(200);
     expect(syncSubscriptionById).not.toHaveBeenCalled();
+    expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
+    expect(handleSubscriptionUpdated).not.toHaveBeenCalled();
+    expect(prisma.stripeWebhookEvent.update).toHaveBeenCalledWith({
+      where: { id: "evt_1" },
+      data: { completedAt: expect.any(Date) },
+    });
+  });
+
+  /**
+   * `customer.subscription.updated` has its own credits-aware handler (the
+   * diff-driven "workhorse" in sync.ts — tier switches, renewals,
+   * reactivation all funnel through it) and must NOT go through the plain
+   * `syncSubscriptionById`, which has no credits side effect.
+   */
+  it("routes customer.subscription.updated through handleSubscriptionUpdated, not the plain sync", async () => {
+    constructEventAsync.mockResolvedValue(
+      event({ type: "customer.subscription.updated", data: { object: { id: "sub_1" } } }),
+    );
+
+    await POST(request());
+
+    expect(handleSubscriptionUpdated).toHaveBeenCalledWith("sub_1");
+    expect(syncSubscriptionById).not.toHaveBeenCalled();
+  });
+
+  /**
+   * checkout.session.completed's payload *is* the Checkout Session — the
+   * handler must be called with that object directly (it grants the tier's
+   * initial credits), not with a bare subscription id via the plain sync.
+   */
+  it("routes checkout.session.completed through handleCheckoutSessionCompleted with the session payload", async () => {
+    const session = { id: "cs_1", subscription: "sub_from_checkout", metadata: { profileId: "prof_1" } };
+    constructEventAsync.mockResolvedValue(
+      event({ type: "checkout.session.completed", data: { object: session } }),
+    );
+
+    await POST(request());
+
+    expect(handleCheckoutSessionCompleted).toHaveBeenCalledWith(session);
+    expect(syncSubscriptionById).not.toHaveBeenCalled();
   });
 
   it.each([
     "customer.subscription.created",
-    "customer.subscription.updated",
     "customer.subscription.deleted",
     "customer.subscription.paused",
     "customer.subscription.resumed",
     "customer.subscription.trial_will_end",
-  ])("syncs on %s", async (type) => {
-    constructEventAsync.mockResolvedValue(event({ type }));
+  ])("syncs %s through the plain, no-credits-side-effect sync", async (type) => {
+    constructEventAsync.mockResolvedValue(event({ type, data: { object: { id: "sub_1" } } }));
 
     await POST(request());
 
     expect(syncSubscriptionById).toHaveBeenCalledWith("sub_1");
+    expect(handleSubscriptionUpdated).not.toHaveBeenCalled();
+    expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
   });
 
   it.each(["invoice.paid", "invoice.payment_failed", "invoice.payment_action_required"])(
@@ -226,30 +297,62 @@ describe("event coverage", () => {
     });
   });
 
-  it("resolves the subscription from a completed checkout session", async () => {
-    const session = { subscription: "sub_from_checkout" };
+  it("completes a subscription-sync event with no extractable subscription id, without retrying", async () => {
     constructEventAsync.mockResolvedValue(
-      event({ type: "checkout.session.completed", data: { object: session } }),
+      event({ type: "checkout.session.completed", data: { object: { subscription: null } } }),
     );
 
-    await POST(request());
+    const res = await POST(request());
 
-    expect(syncSubscriptionById).toHaveBeenCalledWith("sub_from_checkout");
+    expect(res.status).toBe(200);
+    expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
+    expect(prisma.stripeWebhookEvent.update).toHaveBeenCalledWith({
+      where: { id: "evt_1" },
+      data: { completedAt: expect.any(Date) },
+    });
+  });
+
+  it("logs but still completes an unattributable subscription outcome", async () => {
+    syncSubscriptionById.mockResolvedValue("unattributable");
+    constructEventAsync.mockResolvedValue(
+      event({ type: "customer.subscription.created", data: { object: { id: "sub_1" } } }),
+    );
+
+    const res = await POST(request());
+
+    expect(res.status).toBe(200);
+    expect(prisma.stripeWebhookEvent.update).toHaveBeenCalledWith({
+      where: { id: "evt_1" },
+      data: { completedAt: expect.any(Date) },
+    });
   });
 
   /**
-   * A Payment Link checkout is the backend's first contact with this
-   * customer — there's no prior backend-created Checkout Session to have
-   * already created the BillingAccount row, so the webhook has to.
+   * Catalog events (price.* / product.*) are a completely separate dispatch
+   * path from subscription-sync events — a price update must never touch
+   * syncSubscriptionById/handleSubscriptionUpdated, and vice versa.
    */
-  it("ensures the BillingAccount exists before syncing on checkout.session.completed", async () => {
-    const session = { subscription: "sub_from_checkout", client_reference_id: "prof_1" };
-    constructEventAsync.mockResolvedValue(
-      event({ type: "checkout.session.completed", data: { object: session } }),
-    );
+  it("dispatches a catalog event through handleCatalogEvent only", async () => {
+    const priceEvent = event({ type: "price.updated", data: { object: { id: "price_1" } } });
+    constructEventAsync.mockResolvedValue(priceEvent);
 
-    await POST(request());
+    const res = await POST(request());
 
-    expect(ensureBillingAccountFromCheckoutSession).toHaveBeenCalledWith(session);
+    expect(res.status).toBe(200);
+    expect(handleCatalogEvent).toHaveBeenCalledWith(priceEvent);
+    expect(syncSubscriptionById).not.toHaveBeenCalled();
+    expect(handleSubscriptionUpdated).not.toHaveBeenCalled();
+    expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
   });
+
+  it.each(["price.created", "price.deleted", "product.created", "product.updated", "product.deleted"])(
+    "dispatches %s through handleCatalogEvent",
+    async (type) => {
+      constructEventAsync.mockResolvedValue(event({ type, data: { object: {} } }));
+
+      await POST(request());
+
+      expect(handleCatalogEvent).toHaveBeenCalled();
+    },
+  );
 });

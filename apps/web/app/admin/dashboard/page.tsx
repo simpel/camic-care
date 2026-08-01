@@ -32,6 +32,7 @@ import { HeaderNav } from "../../../src/components/header-nav";
 import { StatsPeriodSelector } from "../../../src/components/stats-period-selector";
 import { UsersTable } from "../../../src/features/admin/users/users-table";
 import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
+import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
 import { WaitlistTable } from "../../../src/features/admin/invite-codes/waitlist-table";
 import { LlmCostPanel } from "../../../src/features/admin/billing/llm-cost-panel";
 import {
@@ -111,16 +112,26 @@ export default async function AdminDashboardPage() {
   const costByProfileId = new Map(monthCostByProfile.map((row) => [row.profileId, row.costMicroUsd]));
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
+  // Whether a paying user's subscription is actually an admin comp — checked
+  // against Stripe, not the local DB (see apps/web/app/admin/users/page.tsx
+  // and @repo/billing's `isCompSubscription` for why). Needed so this page's
+  // embedded UsersTable doesn't offer "revoke free access" against a real
+  // paying subscriber either.
+  const compByProfileId = await getCompStatusByProfileId(users);
+
   const usersWithFreePaidTier = users.map((user) => {
     // `FreePaidTier` no longer exists — a comp is a real subscription (see
     // docs/plans/credits-billing-migration.md), so "paid" is just "has a
     // subscription in a paid status", same predicate as `paidProfileWhere`.
     const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
+    const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
       ...user,
       _count: { techniqueUsages: user.profile._count.techniqueUsages },
-      freePaidTier: isPaid,
+      freePaidTier: isComp,
+      isPaid,
+      isComp,
       costLabel: formatUsageUsd(costMicroUsd),
       losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
     };
