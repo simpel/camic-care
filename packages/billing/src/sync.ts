@@ -357,10 +357,36 @@ export async function handleCheckoutSessionCompleted(
   }
 
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+  return grantInitialCreditsForCheckoutSubscription(subscription, `stripe:${session.id}`);
+}
+
+/**
+ * Shared by `handleCheckoutSessionCompleted` (webhook path) and
+ * `reconcileCheckoutSession` (post-checkout-return recovery path) — both
+ * need to upsert the `Subscription` row for a just-completed checkout *and*
+ * grant that tier's initial credits exactly once, whichever of the two runs
+ * first.
+ *
+ * Idempotency: the initial grant only ever fires the first time a
+ * `Subscription` row is created for this subscription id — `previous` from
+ * `resolveAndUpsertSubscription` is non-null only when a row for this exact
+ * subscription id already existed before this call, meaning some earlier
+ * call (webhook or recovery) already wrote it and, if it was the one that
+ * created the row, already granted credits then. A second call for the same
+ * subscription (redelivery, or recovery running after the webhook already
+ * landed) sees `previous !== null` and skips the grant — it does not matter
+ * which of the two code paths got there first.
+ */
+async function grantInitialCreditsForCheckoutSubscription(
+  subscription: Stripe.Subscription,
+  note: string,
+): Promise<SyncOutcome> {
   const result = await resolveAndUpsertSubscription(subscription);
   if (result.outcome !== "synced") return result.outcome;
 
-  await setCreditsBalance(result.profileId, result.tier.credits, "grant", `stripe:${session.id}`);
+  if (result.previous === null) {
+    await setCreditsBalance(result.profileId, result.tier.credits, "grant", note);
+  }
 
   return "synced";
 }
@@ -417,14 +443,11 @@ export type ReconcileResult = {
  * dropped or is failing, and without this the customer sits looking at their
  * old plan they've just paid to upgrade from.
  *
- * NOTE: unlike the webhook's `handleCheckoutSessionCompleted`, this does not
- * grant credits — it only syncs `Subscription` (`syncSubscriptionRecord`,
- * no credits side effect). If the webhook is the only path that ever runs,
- * this is fine; if the webhook is dropped *and* this recovery path is the
- * only thing that ever touches this checkout, a new subscriber lands with a
- * correct `Subscription` row but a zero `creditsBalance` until some later
- * event fires. Not addressed here — this route is reused as-is per the plan
- * ("Upgrade entry points" is Phase 6), flagged as a gap for that phase.
+ * Shares `grantInitialCreditsForCheckoutSubscription` with the webhook's
+ * `handleCheckoutSessionCompleted` — whichever of the two runs first grants
+ * the tier's initial credits; the other sees `previous !== null` and skips
+ * the grant, so a dropped webhook no longer leaves a new subscriber with a
+ * correct `Subscription` row but a zero `creditsBalance`.
  *
  * `expectedProfileId` must come from the caller's own session, never the
  * query string — a session id in a URL is guessable enough that it should
@@ -457,6 +480,9 @@ export async function reconcileCheckoutSession(
   // profile, not by the caller — so even a guessed session id can only cause
   // somebody else's subscription to be synced *correctly*, never redirected
   // onto the caller's profile.
-  const outcome = await syncSubscriptionRecord(subscription);
+  const outcome = await grantInitialCreditsForCheckoutSubscription(
+    subscription,
+    `stripe:${session.id}`,
+  );
   return { outcome, returnPath };
 }

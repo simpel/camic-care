@@ -1,0 +1,203 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const checkoutSessionsCreate = vi.fn();
+const subscriptionsUpdate = vi.fn();
+const subscriptionSchedulesCreate = vi.fn();
+const subscriptionSchedulesUpdate = vi.fn();
+const billingPortalConfigurationsList = vi.fn();
+const billingPortalConfigurationsCreate = vi.fn();
+const billingPortalSessionsCreate = vi.fn();
+
+vi.mock("./stripe", () => ({
+  getStripe: () => ({
+    checkout: { sessions: { create: checkoutSessionsCreate } },
+    subscriptions: { update: subscriptionsUpdate },
+    subscriptionSchedules: {
+      create: subscriptionSchedulesCreate,
+      update: subscriptionSchedulesUpdate,
+    },
+    billingPortal: {
+      configurations: {
+        list: billingPortalConfigurationsList,
+        create: billingPortalConfigurationsCreate,
+      },
+      sessions: { create: billingPortalSessionsCreate },
+    },
+  }),
+}));
+
+const { createCheckoutSession, switchTier, createPortalSession, resetPortalConfigurationCache } =
+  await import("./checkout");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetPortalConfigurationCache();
+});
+
+describe("createCheckoutSession", () => {
+  it("stamps metadata.profileId on both the session and the subscription it creates", async () => {
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" });
+
+    await createCheckoutSession({
+      profileId: "prof_1",
+      existingStripeCustomerId: null,
+      fallbackEmail: "a@example.com",
+      priceId: "price_200",
+      successUrl: "https://app.example.com/checkout/return",
+      cancelUrl: "https://app.example.com/you/billing",
+    });
+
+    expect(checkoutSessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "subscription",
+        line_items: [{ price: "price_200", quantity: 1 }],
+        metadata: { profileId: "prof_1" },
+        subscription_data: { metadata: { profileId: "prof_1" } },
+      }),
+    );
+  });
+
+  it("reuses an existing Stripe customer instead of falling back to email, avoiding a duplicate Customer", async () => {
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" });
+
+    await createCheckoutSession({
+      profileId: "prof_1",
+      existingStripeCustomerId: "cus_1",
+      fallbackEmail: "a@example.com",
+      priceId: "price_200",
+      successUrl: "https://app.example.com/checkout/return",
+      cancelUrl: "https://app.example.com/you/billing",
+    });
+
+    const call = checkoutSessionsCreate.mock.calls[0]![0];
+    expect(call.customer).toBe("cus_1");
+    expect(call.customer_email).toBeUndefined();
+  });
+
+  it("falls back to customer_email when there is no existing Stripe customer", async () => {
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" });
+
+    await createCheckoutSession({
+      profileId: "prof_1",
+      existingStripeCustomerId: null,
+      fallbackEmail: "a@example.com",
+      priceId: "price_200",
+      successUrl: "https://app.example.com/checkout/return",
+      cancelUrl: "https://app.example.com/you/billing",
+    });
+
+    const call = checkoutSessionsCreate.mock.calls[0]![0];
+    expect(call.customer).toBeUndefined();
+    expect(call.customer_email).toBe("a@example.com");
+  });
+});
+
+describe("switchTier", () => {
+  it("upgrades immediately via subscriptions.update with create_prorations, replacing the price on the existing item", async () => {
+    subscriptionsUpdate.mockResolvedValue({ id: "sub_1" });
+
+    await switchTier({
+      subscriptionId: "sub_1",
+      currentItemId: "si_1",
+      currentPriceId: "price_200",
+      newPriceId: "price_400",
+      direction: "upgrade",
+    });
+
+    expect(subscriptionsUpdate).toHaveBeenCalledWith("sub_1", {
+      items: [{ id: "si_1", price: "price_400" }],
+      proration_behavior: "create_prorations",
+    });
+  });
+
+  it("schedules a downgrade for period end via a two-phase SubscriptionSchedule instead of charging immediately", async () => {
+    subscriptionSchedulesCreate.mockResolvedValue({
+      id: "sub_sched_1",
+      phases: [{ start_date: 1000, end_date: 2000 }],
+    });
+    subscriptionSchedulesUpdate.mockResolvedValue({ id: "sub_sched_1" });
+
+    await switchTier({
+      subscriptionId: "sub_1",
+      currentItemId: "si_1",
+      currentPriceId: "price_400",
+      newPriceId: "price_200",
+      direction: "downgrade",
+    });
+
+    expect(subscriptionSchedulesCreate).toHaveBeenCalledWith({ from_subscription: "sub_1" });
+    expect(subscriptionSchedulesUpdate).toHaveBeenCalledWith("sub_sched_1", {
+      phases: [
+        { items: [{ price: "price_400", quantity: 1 }], start_date: 1000, end_date: 2000 },
+        { items: [{ price: "price_200", quantity: 1 }] },
+      ],
+    });
+  });
+
+  it("throws if the created schedule has no phases, rather than silently updating nothing", async () => {
+    subscriptionSchedulesCreate.mockResolvedValue({ id: "sub_sched_1", phases: [] });
+
+    await expect(
+      switchTier({
+        subscriptionId: "sub_1",
+        currentItemId: "si_1",
+        currentPriceId: "price_400",
+        newPriceId: "price_200",
+        direction: "downgrade",
+      }),
+    ).rejects.toThrow(/no phases/);
+    expect(subscriptionSchedulesUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("createPortalSession", () => {
+  it("uses the scoped configuration id when one already exists", async () => {
+    billingPortalConfigurationsList.mockResolvedValue({
+      data: [{ id: "bpc_1", metadata: { app_scope: "credits-billing-cancel-only" } }],
+    });
+    billingPortalSessionsCreate.mockResolvedValue({ id: "bps_1", url: "https://billing.stripe.com/bps_1" });
+
+    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/you/billing" });
+
+    expect(billingPortalConfigurationsCreate).not.toHaveBeenCalled();
+    expect(billingPortalSessionsCreate).toHaveBeenCalledWith({
+      customer: "cus_1",
+      return_url: "https://app.example.com/you/billing",
+      configuration: "bpc_1",
+    });
+  });
+
+  it("creates the scoped configuration with plan-switching disabled when none exists yet", async () => {
+    billingPortalConfigurationsList.mockResolvedValue({ data: [] });
+    billingPortalConfigurationsCreate.mockResolvedValue({ id: "bpc_new" });
+    billingPortalSessionsCreate.mockResolvedValue({ id: "bps_1", url: "https://billing.stripe.com/bps_1" });
+
+    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/you/billing" });
+
+    expect(billingPortalConfigurationsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        features: expect.objectContaining({
+          subscription_update: { enabled: false },
+        }),
+      }),
+    );
+    expect(billingPortalSessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ configuration: "bpc_new" }),
+    );
+  });
+
+  it("falls back to an unscoped Portal session instead of failing the request when configuration creation errors", async () => {
+    billingPortalConfigurationsList.mockResolvedValue({ data: [] });
+    billingPortalConfigurationsCreate.mockRejectedValue(new Error("no business_profile"));
+    billingPortalSessionsCreate.mockResolvedValue({ id: "bps_1", url: "https://billing.stripe.com/bps_1" });
+
+    const result = await createPortalSession({
+      stripeCustomerId: "cus_1",
+      returnUrl: "https://app.example.com/you/billing",
+    });
+
+    expect(result.url).toBe("https://billing.stripe.com/bps_1");
+    const call = billingPortalSessionsCreate.mock.calls[0]![0];
+    expect(call.configuration).toBeUndefined();
+  });
+});

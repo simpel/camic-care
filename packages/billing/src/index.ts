@@ -31,3 +31,14 @@ export {
   syncSubscriptionById,
   syncSubscriptionRecord,
 } from "./sync";
+export type {
+  CreateCheckoutSessionParams,
+  CreatePortalSessionParams,
+  SwitchTierParams,
+} from "./checkout";
+export {
+  createCheckoutSession,
+  createPortalSession,
+  switchTier,
+  resetPortalConfigurationCache,
+} from "./checkout";
