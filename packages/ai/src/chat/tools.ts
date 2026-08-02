@@ -255,7 +255,11 @@ export function buildChatTools(
         "asked directly ('let's do box breathing', 'can we work through this'). " +
         "This opens a separate session thread for that technique; don't call it " +
         "just to mention a technique exists or to look one up (use techniques_get " +
-        "for that). The result includes a `url` to the new session.",
+        "for that). It is also how a session is resumed: if the user still has an " +
+        "unfinished session for that technique, this hands back that same thread " +
+        "(with everything they already did in it) instead of starting a second " +
+        "one, and the result says so via `resumed`. The result includes a `url` " +
+        "to the session.",
       inputSchema: z.object({
         techniqueSlug: z.string().describe("Technique slug, from techniques_search or techniques_get"),
       }),
@@ -276,6 +280,10 @@ export function buildChatTools(
             title: created.title,
             techniqueName: technique.name,
             techniqueSlug: technique.slug,
+            // True when an unfinished session was picked back up (#101) —
+            // the UI says "in progress / Resume" rather than "started", and
+            // loads the transcript the user already has in there.
+            resumed: created.resumed,
             url: threadUrl(created.id, created.slug),
           };
         } catch (err) {

@@ -224,6 +224,10 @@ export type CreatedSessionThread = {
   status: string | null;
   title: string | null;
   slug: string | null;
+  /** True when this call handed back an already-open session for the same
+   * technique instead of creating one (#101). Callers use it to say
+   * "picking up where you left off" rather than "session started". */
+  resumed: boolean;
 };
 
 /**
@@ -234,6 +238,12 @@ export type CreatedSessionThread = {
  * re-checks ownership and kind rather than trusting the caller: sessions
  * only ever spawn off a `kind: "main"` thread, never nest under another
  * session.
+ *
+ * Resumable by construction (#101): an unfinished session for the same
+ * technique is handed back as-is rather than replaced by a second, empty
+ * one. A session the user walked away from stays `in_progress` forever —
+ * there is no abandoned state and nothing ever discards it — so "start box
+ * breathing" a week later reopens the same thread, transcript intact.
  */
 export async function createSessionThread(
   userId: string,
@@ -252,6 +262,17 @@ export async function createSessionThread(
     throw new Error("createSessionThread: sessions can only be started from the main thread");
   }
 
+  // Scoped to the profile rather than to `parentThreadId`: the session is the
+  // user's, and one main thread per profile makes the parent the same row in
+  // practice anyway — matching on the profile just means a session opened
+  // before a (legacy) second main thread existed is still found.
+  const open = await prisma.chatThread.findFirst({
+    where: { profileId, kind: "session", techniqueId, status: "in_progress" },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
+  });
+  if (open) return { ...open, resumed: true };
+
   const title = truncateThreadTitle(`${techniqueName} session`);
   const created = await prisma.chatThread.create({
     data: {
@@ -263,11 +284,168 @@ export async function createSessionThread(
       title,
     },
   });
-  return prisma.chatThread.update({
+  const withSlug = await prisma.chatThread.update({
     where: { id: created.id },
     data: { slug: buildSessionSlug(title, created.id) },
     select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
   });
+  return { ...withSlug, resumed: false };
+}
+
+/** An unfinished session, as the return-landing greeting offers it (#101/#102). */
+export type ResumableSession = {
+  id: string;
+  slug: string | null;
+  title: string | null;
+  techniqueName: string | null;
+  techniqueSlug: string | null;
+  updatedAt: Date;
+};
+
+/**
+ * The user's most recently touched unfinished session, or null. Read-only
+ * and index-backed (profile + kind + status), so the greeting can check for
+ * one on every landing without costing a model call — the same rule the rest
+ * of `getOpening` follows.
+ */
+export async function findResumableSession(userId: string): Promise<ResumableSession | null> {
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { profileId, kind: "session", status: "in_progress" },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      updatedAt: true,
+      technique: { select: { name: true, slug: true } },
+    },
+  });
+  if (!thread) return null;
+
+  const { technique, ...rest } = thread;
+  return {
+    ...rest,
+    techniqueName: technique?.name ?? null,
+    techniqueSlug: technique?.slug ?? null,
+  };
+}
+
+/** The profile's one persistent main thread (#114), plus what the return
+ * landing needs to offer its scrollback: the newest persisted message's id,
+ * which anchors the first history page (#102). Null `latestMessageId` means
+ * the thread has nothing to show yet. */
+export type MainThread = {
+  id: string;
+  slug: string | null;
+  latestMessageId: string | null;
+};
+
+/**
+ * The caller's main thread, or null when they've never sent a message (it's
+ * created lazily by /api/chat's first turn, which is also what links
+ * `Profile.mainThreadId`). Falls back to the newest `kind: "main"` thread
+ * for an account that predates that link.
+ */
+export async function getMainThread(userId: string): Promise<MainThread | null> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+
+  const thread = profile?.mainThreadId
+    ? await prisma.chatThread.findFirst({
+        where: { id: profile.mainThreadId, profileId },
+        select: { id: true, slug: true },
+      })
+    : await prisma.chatThread.findFirst({
+        where: { profileId, kind: "main" },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, slug: true },
+      });
+  if (!thread) return null;
+
+  const latest = await prisma.chatMessage.findFirst({
+    where: { threadId: thread.id },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  return { ...thread, latestMessageId: latest?.id ?? null };
+}
+
+/** How many messages one scrollback page loads. Small enough that the first
+ * tap on "Show earlier messages" lands instantly, big enough that scrolling
+ * a long thread isn't a request per screen. */
+export const THREAD_HISTORY_PAGE_SIZE = 20;
+export const MAX_THREAD_HISTORY_PAGE_SIZE = 50;
+
+export type ThreadHistoryMessage = {
+  id: string;
+  role: string;
+  parts: unknown;
+};
+
+export type ThreadHistoryPage = {
+  /** Oldest-first, ready to prepend above whatever is already on screen. */
+  messages: ThreadHistoryMessage[];
+  /** The id to pass as the next `before` cursor, or null at the top of the
+   * thread. */
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+
+export type ThreadHistoryPageInput = {
+  threadId: string;
+  /** Page backwards from this message id. */
+  before?: string;
+  /** Whether `before` itself belongs in the page. The return landing's first
+   * page is inclusive — its cursor is the newest message at render time, and
+   * that one hasn't been drawn yet — while every page after it is exclusive,
+   * since its cursor is a message already on screen. */
+  inclusive?: boolean;
+  limit?: number;
+};
+
+/**
+ * One page of a thread's scrollback, newest page first (#102). Keyset
+ * pagination on the message id rather than `createdAt`, because a turn's
+ * user and assistant rows are written in one transaction and can share a
+ * timestamp — a time-based cursor would silently drop one of them.
+ *
+ * Scoped to the caller's own profile: an id that isn't theirs reads as an
+ * empty thread rather than 403-ing, same shape of guard as the rest of the
+ * thread reads.
+ */
+export async function listThreadMessagesPage(
+  userId: string,
+  { threadId, before, inclusive = false, limit = THREAD_HISTORY_PAGE_SIZE }: ThreadHistoryPageInput,
+): Promise<ThreadHistoryPage> {
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
+  });
+  if (!thread) return { messages: [], nextCursor: null, hasMore: false };
+
+  const take = Math.min(Math.max(limit, 1), MAX_THREAD_HISTORY_PAGE_SIZE);
+  // One extra row is the "is there more above this" probe — cheaper and
+  // more honest than a separate count that can race with a new turn.
+  const rows = await prisma.chatMessage.findMany({
+    where: { threadId },
+    orderBy: { createdAt: "desc" },
+    take: take + 1,
+    ...(before ? { cursor: { id: before }, skip: inclusive ? 0 : 1 } : {}),
+    select: { id: true, role: true, parts: true },
+  });
+
+  const hasMore = rows.length > take;
+  const page = hasMore ? rows.slice(0, take) : rows;
+  return {
+    messages: page.slice().reverse(),
+    nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    hasMore,
+  };
 }
 
 export type CompleteSessionThreadInput = {

@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type AnchorHTMLAttributes } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type AnchorHTMLAttributes,
+	type RefObject,
+} from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -263,6 +271,11 @@ type SessionStart = {
 	slug: string | null;
 	techniqueName: string;
 	url: string;
+	/** Whether this call handed back an unfinished session rather than
+	 * creating one (#101). The sheet loads that session's transcript instead
+	 * of opening on an empty screen, and skips the "I'd like to try…" prefill
+	 * — the user is mid-way through, not starting. */
+	resumed: boolean;
 };
 
 /** The sessions_start call a message ends on, if any. Mirrors choiceFrom:
@@ -275,7 +288,13 @@ function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
 		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
 		if (toolPart.state !== "output-available") return null;
 		const output = toolPart.output as
-			| { threadId?: string; slug?: string | null; techniqueName?: string; url?: string }
+			| {
+					threadId?: string;
+					slug?: string | null;
+					techniqueName?: string;
+					url?: string;
+					resumed?: boolean;
+			  }
 			| undefined;
 		if (!output?.threadId || !output.techniqueName || !output.url || !toolPart.toolCallId) return null;
 		return {
@@ -284,6 +303,7 @@ function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
 			slug: output.slug ?? null,
 			techniqueName: output.techniqueName,
 			url: output.url,
+			resumed: output.resumed === true,
 		};
 	}
 	return null;
@@ -458,7 +478,13 @@ function SessionStartRow({
 
 	const isPending = toolPart.state !== "output-available";
 	const output = toolPart.output as
-		| { threadId?: string; slug?: string | null; techniqueName?: string; url?: string }
+		| {
+				threadId?: string;
+				slug?: string | null;
+				techniqueName?: string;
+				url?: string;
+				resumed?: boolean;
+		  }
 		| undefined;
 
 	if (isPending) {
@@ -478,15 +504,17 @@ function SessionStartRow({
 		slug: output.slug ?? null,
 		techniqueName: output.techniqueName,
 		url: output.url ?? "",
+		resumed: output.resumed === true,
 	};
 
 	return (
 		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 border-2 border-accent bg-accent/10 px-4 py-3 duration-300">
 			<p className="text-sm">
-				Session started: <span className="font-medium">{session.techniqueName}</span>
+				{session.resumed ? "Session in progress: " : "Session started: "}
+				<span className="font-medium">{session.techniqueName}</span>
 			</p>
 			<Button type="button" variant="outline" size="sm" onClick={() => onOpen(session)}>
-				Open session
+				{session.resumed ? "Resume session" : "Open session"}
 			</Button>
 		</div>
 	);
@@ -556,7 +584,14 @@ function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss
 					<ChatClient
 						threadId={session.threadId}
 						initialMessages={[]}
-						initialInput={`I'd like to try the ${session.techniqueName} technique.`}
+						// A resumed session (#101) opens on what the user already did
+						// in it, loaded straight away — and with an empty composer,
+						// since "I'd like to try…" is the wrong thing to say halfway
+						// through something you started last week.
+						initialInput={
+							session.resumed ? undefined : `I'd like to try the ${session.techniqueName} technique.`
+						}
+						history={session.resumed ? { auto: true } : undefined}
 						basePath="/you/sessions"
 						onSessionComplete={(completed) => {
 							setOutcome(completed);
@@ -748,6 +783,211 @@ function ChatMessageRow({
 	);
 }
 
+/** What a surface has to say about a thread's stored scrollback (#102).
+ * Present at all = there is a thread behind whatever is on screen; the
+ * transcript itself is never rendered up front. */
+export type ChatHistory = {
+	/** The newest persisted message at render time. The first page walks back
+	 * from it *inclusively* (nothing has drawn it yet); null means the thread
+	 * is empty, so there's nothing to offer. Omit it to just take the newest
+	 * page, which is what the session sheet does on a resume. */
+	anchorId?: string | null;
+	/** Load the first page straight away instead of waiting for the button —
+	 * a resumed session opens on what the user already did in it, where the
+	 * main thread deliberately opens on a clean greeting. */
+	auto?: boolean;
+};
+
+type HistoryPage = {
+	messages: { id: string; role: string; parts: unknown }[];
+	nextCursor: string | null;
+	hasMore: boolean;
+};
+
+/** The element that actually scrolls. The transcript container is
+ * `overflow-y-auto`, but on a short page the document is the scroller
+ * instead — prepending history has to compensate on whichever one it is, or
+ * the view jumps to a message the user wasn't reading. */
+function scrollHeightOf(el: HTMLElement | null): number {
+	if (el && el.scrollHeight > el.clientHeight + 1) return el.scrollHeight;
+	return document.documentElement.scrollHeight;
+}
+
+function scrollBySelfOrWindow(el: HTMLElement | null, delta: number) {
+	if (delta === 0) return;
+	if (el && el.scrollHeight > el.clientHeight + 1) {
+		el.scrollTop += delta;
+		return;
+	}
+	window.scrollBy(0, delta);
+}
+
+/**
+ * Lazily pages a thread's stored messages in, oldest-direction (#102). The
+ * loaded pages live outside `useChat`'s own `messages`: history is read-only
+ * scrollback, and folding it into the hook's state would put it back in
+ * play as conversation the client could resend.
+ */
+function useThreadHistory(
+	threadId: string | undefined,
+	history: ChatHistory | undefined,
+	scrollRef: RefObject<HTMLDivElement | null>,
+	bottomRef: RefObject<HTMLDivElement | null>
+) {
+	const [older, setOlder] = useState<UIMessage[]>([]);
+	const [loading, setLoading] = useState(false);
+	const [hasMore, setHasMore] = useState(Boolean(threadId && history));
+	const [started, setStarted] = useState(false);
+	// The next page's cursor, and whether it includes the cursor message
+	// itself (only the first page does — see ChatHistory.anchorId).
+	const cursor = useRef<{ before?: string; inclusive: boolean }>({
+		before: history?.anchorId ?? undefined,
+		inclusive: true,
+	});
+	const inFlight = useRef(false);
+	// Captured before a page is prepended, applied once the DOM has it.
+	const heightBefore = useRef<number | null>(null);
+	// An auto-loaded first page is the transcript the user came back to, so
+	// it lands at the bottom (the latest exchange) rather than holding the
+	// position of an empty screen.
+	const jumpToBottom = useRef(false);
+	const startedRef = useRef(false);
+	const autoRef = useRef(history?.auto === true);
+
+	const loadMore = useCallback(async () => {
+		if (!threadId || inFlight.current) return;
+		const firstAutoPage = autoRef.current && !startedRef.current;
+		inFlight.current = true;
+		startedRef.current = true;
+		setLoading(true);
+		setStarted(true);
+		try {
+			const params = new URLSearchParams({ threadId });
+			if (cursor.current.before) params.set("before", cursor.current.before);
+			if (cursor.current.inclusive) params.set("inclusive", "1");
+			const res = await fetch(`/api/chat/history?${params.toString()}`);
+			if (!res.ok) throw new Error(`history request failed: ${res.status}`);
+			const page = (await res.json()) as HistoryPage;
+
+			if (firstAutoPage) {
+				jumpToBottom.current = true;
+			} else {
+				heightBefore.current = scrollHeightOf(scrollRef.current);
+			}
+			setOlder((current) => [
+				...page.messages.map((m) => ({
+					id: m.id,
+					role: m.role as UIMessage["role"],
+					parts: m.parts as UIMessage["parts"],
+				})),
+				...current,
+			]);
+			cursor.current = { before: page.nextCursor ?? undefined, inclusive: false };
+			setHasMore(page.hasMore && page.nextCursor !== null);
+		} catch (err) {
+			console.error("[chat] failed to load earlier messages", err);
+			toast.error("Couldn’t load earlier messages");
+		} finally {
+			inFlight.current = false;
+			setLoading(false);
+		}
+	}, [threadId, scrollRef]);
+
+	// Keep the reading position put: the page just grew upwards, so scroll
+	// down by exactly how much it grew.
+	useLayoutEffect(() => {
+		if (jumpToBottom.current) {
+			jumpToBottom.current = false;
+			heightBefore.current = null;
+			bottomRef.current?.scrollIntoView({ block: "end" });
+			return;
+		}
+		if (heightBefore.current === null) return;
+		const grew = scrollHeightOf(scrollRef.current) - heightBefore.current;
+		heightBefore.current = null;
+		scrollBySelfOrWindow(scrollRef.current, grew);
+	}, [older, scrollRef, bottomRef]);
+
+	const auto = history?.auto === true;
+	useEffect(() => {
+		if (!auto || startedRef.current) return;
+		void loadMore();
+	}, [auto, loadMore]);
+
+	return { older, loading, hasMore, started, loadMore };
+}
+
+/**
+ * The top of the transcript once history is in play: the one-tap entry into
+ * the thread behind an ephemeral greeting, and — once tapped — the sentinel
+ * that keeps pulling the next page in as the user scrolls up.
+ */
+function HistoryTop({
+	loading,
+	hasMore,
+	started,
+	onLoad,
+}: {
+	loading: boolean;
+	hasMore: boolean;
+	started: boolean;
+	onLoad: () => void;
+}) {
+	const sentinelRef = useRef<HTMLDivElement>(null);
+	// One page per time the sentinel comes into view. Prepending a page
+	// normally pushes it back off screen, but on a surface too short to
+	// scroll it would stay visible — and an always-visible sentinel would
+	// pull the entire thread in one page at a time.
+	const armed = useRef(true);
+
+	// Only after the first deliberate tap: before that, the whole point is
+	// that arriving at the thread doesn't drag the past in with it.
+	useEffect(() => {
+		const el = sentinelRef.current;
+		if (!el || !started || !hasMore) return;
+		const observer = new IntersectionObserver((entries) => {
+			const entry = entries.at(-1);
+			if (!entry) return;
+			if (!entry.isIntersecting) {
+				armed.current = true;
+				return;
+			}
+			if (!armed.current) return;
+			armed.current = false;
+			onLoad();
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [started, hasMore, onLoad]);
+
+	if (!started) {
+		return (
+			<div className="flex justify-center py-1">
+				<Button type="button" variant="ghost" size="sm" disabled={loading} onClick={onLoad}>
+					{loading && <Loader2 className="animate-spin" />}
+					Show earlier messages
+				</Button>
+			</div>
+		);
+	}
+
+	return (
+		<div className="flex justify-center py-1" ref={sentinelRef}>
+			{loading ? (
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Loading earlier messages…
+				</Shimmer>
+			) : hasMore ? (
+				<Button type="button" variant="ghost" size="sm" onClick={onLoad}>
+					Show earlier messages
+				</Button>
+			) : (
+				<span className="text-xs italic text-muted-foreground">That’s the start of this thread.</span>
+			)}
+		</div>
+	);
+}
+
 // Shown while waiting for the assistant's first token — signals the
 // request is in flight before any message content exists to render.
 function ThinkingIndicator() {
@@ -772,6 +1012,7 @@ export function ChatClient({
 	initialMessages,
 	initialInput,
 	basePath = "/you/sessions",
+	history,
 	onSessionComplete,
 }: {
 	threadId?: string;
@@ -783,6 +1024,10 @@ export function ChatClient({
 	/** Permalink prefix a brand-new chat's URL is soft-navigated to once the
 	 * server assigns a thread id + slug (see the effect below). */
 	basePath?: string;
+	/** Stored scrollback for `threadId`, loaded on demand rather than
+	 * rendered up front (#102) — see ChatHistory. Omit it for a surface that
+	 * already renders the whole transcript itself (the permalink page). */
+	history?: ChatHistory;
 	/** Fired once when the model closes this session with session_complete
 	 * (#117), so the surface hosting the chat — today the session sheet —
 	 * can switch to its completed state. Only meaningful for a session
@@ -792,7 +1037,19 @@ export function ChatClient({
 	const [input, setInput] = useState(initialInput ?? "");
 	const currentThreadId = useRef(threadId);
 	const bottomRef = useRef<HTMLDivElement>(null);
+	const transcriptRef = useRef<HTMLDivElement>(null);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+	// Stored scrollback, if this surface offers any. `older` renders above
+	// `messages` — so on the return landing the ephemeral greeting stays put
+	// at the bottom and the real thread grows in above it (#102).
+	const {
+		older,
+		loading: loadingHistory,
+		hasMore: hasMoreHistory,
+		started: historyStarted,
+		loadMore: loadHistory,
+	} = useThreadHistory(threadId, history, transcriptRef, bottomRef);
 
 	// Choice sets that must not open as a sheet: ones already answered or
 	// dismissed here, plus everything that was on screen at mount. The sheet
@@ -952,8 +1209,27 @@ export function ChatClient({
 
 	return (
 		<div className="flex min-h-[70vh] flex-col">
-			<div className="flex flex-1 flex-col gap-4 overflow-y-auto py-8">
-				{messages.length === 0 && (
+			<div ref={transcriptRef} className="flex flex-1 flex-col gap-4 overflow-y-auto py-8">
+				{history && threadId && (
+					<HistoryTop
+						loading={loadingHistory}
+						hasMore={hasMoreHistory}
+						started={historyStarted}
+						onLoad={loadHistory}
+					/>
+				)}
+				{/* Real scrollback, above whatever this surface opened on. Never
+				    interactive: an offer made three days ago isn't live now. */}
+				{older.map((message) => (
+					<ChatMessageRow
+						key={message.id}
+						message={message}
+						interactive={false}
+						onSelectOption={selectOption}
+						onOpenSession={setManualSessionStart}
+					/>
+				))}
+				{messages.length === 0 && older.length === 0 && (
 					<p className="text-lg text-muted-foreground text-balance">
 						What&rsquo;s on your mind?
 					</p>

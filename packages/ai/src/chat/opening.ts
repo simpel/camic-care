@@ -1,4 +1,9 @@
-import { getCheckinStreak, listConversationSummaries } from "@repo/db/queries";
+import {
+  findResumableSession,
+  getCheckinStreak,
+  listConversationSummaries,
+  type ResumableSession,
+} from "@repo/db/queries";
 import { getCachedInsight, topRecommendedTechniques } from "../insights";
 
 const DEFAULT_WINDOW_DAYS = 90;
@@ -28,8 +33,15 @@ function streakMilestone(current: number): number | null {
 }
 
 /** The opening turn: a couple of short lines, plus the quick-start options
- * the chat UI renders as buttons under them (see `MAX_OPENING_OPTIONS`). */
-export type Opening = { lines: string[]; options: string[] };
+ * the chat UI renders as buttons under them (see `MAX_OPENING_OPTIONS`).
+ * `resume` is the unfinished session the greeting is offering, if any — the
+ * offer itself is already in `lines`/`options`, this just hands the surface
+ * enough to open it directly (#101/#102). */
+export type Opening = {
+  lines: string[];
+  options: string[];
+  resume: ResumableSession | null;
+};
 
 /** Buttons are a shortcut, not a menu — past three, picking one is more work
  * than typing. */
@@ -57,6 +69,11 @@ const BASE_OPTIONS = ["Log how I'm feeling", "Suggest a technique"] as const;
  * back to no lines at all if there's nothing usable yet.
  */
 export async function getOpening(userId: string): Promise<Opening> {
+  // An unfinished session is offered on every landing (#101/#102) — it rides
+  // alongside the lines below rather than competing for one of the two, since
+  // the surface draws it as its own resume row, not as a sentence.
+  const resume = await findResumableSession(userId);
+
   const patterns = await getCachedInsight(userId, "patterns", DEFAULT_WINDOW_DAYS);
   if (patterns?.earlyWarning?.active) {
     // Serious enough to stand alone — a second line would dilute it. The
@@ -65,6 +82,7 @@ export async function getOpening(userId: string): Promise<Opening> {
     return {
       lines: [patterns.earlyWarning.message],
       options: ["Talk it through", ...BASE_OPTIONS].slice(0, MAX_OPENING_OPTIONS),
+      resume,
     };
   }
 
@@ -134,6 +152,7 @@ export async function getOpening(userId: string): Promise<Opening> {
   return {
     lines: shown.map(({ line }) => line),
     options: [...contextual, ...standing].slice(0, MAX_OPENING_OPTIONS),
+    resume,
   };
 }
 

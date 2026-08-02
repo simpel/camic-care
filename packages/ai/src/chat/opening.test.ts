@@ -4,8 +4,13 @@ const listConversationSummaries = vi.fn();
 const getCheckinStreak = vi.fn();
 const getCachedInsight = vi.fn();
 const topRecommendedTechniques = vi.fn();
+const findResumableSession = vi.fn();
 
-vi.mock("@repo/db/queries", () => ({ listConversationSummaries, getCheckinStreak }));
+vi.mock("@repo/db/queries", () => ({
+  listConversationSummaries,
+  getCheckinStreak,
+  findResumableSession,
+}));
 vi.mock("../insights", () => ({ getCachedInsight, topRecommendedTechniques }));
 
 const { getOpening } = await import("./opening");
@@ -16,6 +21,7 @@ function emptyState() {
   listConversationSummaries.mockResolvedValue([]);
   getCheckinStreak.mockResolvedValue({ current: 0 });
   topRecommendedTechniques.mockReturnValue([]);
+  findResumableSession.mockResolvedValue(null);
 }
 
 beforeEach(() => {
@@ -122,5 +128,56 @@ describe("getOpening", () => {
     expect(opening.lines).toEqual(["Your mood has been trending lower."]);
     expect(opening.options[0]).toBe("Talk it through");
     expect(opening.options).not.toContain("Pick up from last time");
+  });
+
+  /** An unfinished session is offered on every landing (#101/#102) — it's
+   * carried separately from the lines/options, since the surface draws it as
+   * its own resume row rather than as one of the two greeting lines. */
+  it("carries an unfinished session as a resume offer", async () => {
+    const session = {
+      id: "thread_1",
+      slug: "box-breathing-session-thread_1",
+      title: "Box breathing session",
+      techniqueName: "Box breathing",
+      techniqueSlug: "box-breathing",
+      updatedAt: new Date(),
+    };
+    findResumableSession.mockResolvedValue(session);
+
+    const opening = await getOpening("user_1");
+
+    expect(opening.resume).toEqual(session);
+    // The row says it — the greeting's own two lines stay about everything
+    // else, so the offer never costs a line it would otherwise have used.
+    expect(opening.lines).toEqual([]);
+  });
+
+  /** Even the one signal that stands alone doesn't swallow the resume offer:
+   * the session is still open either way. */
+  it("still carries the resume offer under an early warning", async () => {
+    getCachedInsight.mockImplementation(async (_userId: string, kind: string) =>
+      kind === "patterns"
+        ? { earlyWarning: { active: true, message: "Your mood has been trending lower." } }
+        : null,
+    );
+    findResumableSession.mockResolvedValue({
+      id: "thread_1",
+      slug: "box-breathing-session-thread_1",
+      title: "Box breathing session",
+      techniqueName: "Box breathing",
+      techniqueSlug: "box-breathing",
+      updatedAt: new Date(),
+    });
+
+    const opening = await getOpening("user_1");
+
+    expect(opening.lines).toHaveLength(1);
+    expect(opening.resume?.techniqueName).toBe("Box breathing");
+  });
+
+  it("has no resume offer when nothing is unfinished", async () => {
+    const opening = await getOpening("user_1");
+
+    expect(opening.resume).toBeNull();
   });
 });

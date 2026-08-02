@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 import { getEntitlements } from "@repo/billing";
+import { getMainThread } from "@repo/db/queries";
 import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
 import { resolveInviteOpener } from "../../../src/features/you/session/resolve-invite";
 import { resolveTechniqueStart } from "../../../src/features/you/session/resolve-technique-start";
@@ -26,7 +27,7 @@ import { ChatClient } from "../../../src/features/you/chat-client";
 import { ChatPaywall } from "../../../src/features/you/chat-paywall";
 
 export const metadata: Metadata = {
-	title: "New session",
+	title: "Chat",
 };
 
 function Crumb() {
@@ -56,7 +57,7 @@ function Crumb() {
 					</BreadcrumbItem>
 					<BreadcrumbSeparator className="text-accent-foreground/50" />
 					<BreadcrumbItem>
-						<BreadcrumbPage className="text-accent-foreground">New session</BreadcrumbPage>
+						<BreadcrumbPage className="text-accent-foreground">Chat</BreadcrumbPage>
 					</BreadcrumbItem>
 				</BreadcrumbList>
 			</Breadcrumb>
@@ -68,12 +69,14 @@ function Crumb() {
 }
 
 /**
- * A brand-new, ephemeral chat session — no ChatThread exists until the first
- * message is sent (see ChatClient/ /api/chat). This used to be what `/you`
- * rendered directly for paid users; `/you` is now a dashboard that nudges
- * here, and a continued thread lives at its permalink under /you/sessions.
+ * The return landing for the one persistent main thread (#102): every visit
+ * opens on a fresh, ephemeral greeting that is never written to the thread,
+ * with the real scrollback one tap away above it. The thread itself is the
+ * profile's `mainThreadId` (#114) — it's created lazily by /api/chat on the
+ * first message ever sent, so a brand-new account lands here with no thread
+ * and nothing to show behind the greeting.
  */
-export default async function NewSessionPage({
+export default async function MainThreadPage({
 	searchParams,
 }: {
 	searchParams: Promise<{ invite?: string; technique?: string }>;
@@ -124,8 +127,13 @@ async function PaidChat({
 	// on the first user message (see docs/decisions/checkin-vs-session.md).
 	// A clicked session invite only ever supplies this one line's *content*,
 	// and a technique-page "Start session" click only supplies an opener +
-	// prefilled first message — same non-committal shape.
-	const techniqueStart = techniqueSlug ? await resolveTechniqueStart(techniqueSlug) : null;
+	// prefilled first message — same non-committal shape. What *is* resolved
+	// here is the existing main thread, so this turn continues it instead of
+	// spawning a second one (#114 gives every profile exactly one).
+	const [mainThread, techniqueStart] = await Promise.all([
+		getMainThread(userId),
+		techniqueSlug ? resolveTechniqueStart(techniqueSlug) : null,
+	]);
 	const inviteOpener = !techniqueStart && inviteId ? await resolveInviteOpener(userId, inviteId) : null;
 	const opening = techniqueStart || inviteOpener ? null : await getOpening(userId);
 
@@ -148,6 +156,35 @@ async function PaidChat({
 			? INVITE_OPENING_OPTIONS
 			: (opening?.options ?? []);
 
+	// An unfinished session is offered right here in the greeting (#101/#117):
+	// shaped as a completed sessions_start call, which is the one synthetic
+	// part that can actually reopen a session — one tap into the session sheet
+	// with its transcript, no model turn in between. Same display-only rules
+	// as the choices below it, and the client's own "was it on screen at
+	// mount" gating means it renders as an inline row rather than throwing the
+	// sheet up over the greeting unasked.
+	const resume = opening?.resume ?? null;
+	const resumeParts =
+		resume && resume.techniqueName
+			? [
+					{
+						type: "tool-sessions_start" as const,
+						toolCallId: `opening-resume-${resume.id}`,
+						state: "output-available" as const,
+						input: { techniqueSlug: resume.techniqueSlug ?? "" },
+						output: {
+							threadId: resume.id,
+							slug: resume.slug,
+							title: resume.title,
+							techniqueName: resume.techniqueName,
+							techniqueSlug: resume.techniqueSlug,
+							resumed: true,
+							url: `/you/sessions/${resume.slug ?? resume.id}`,
+						},
+					},
+				]
+			: [];
+
 	const openingMessage: UIMessage = {
 		id: "opening",
 		role: "assistant",
@@ -156,6 +193,7 @@ async function PaidChat({
 		// short lines read as short, separate beats rather than one paragraph.
 		parts: [
 			...openingLines.map((text) => ({ type: "text" as const, text })),
+			...resumeParts,
 			// Shaped as a completed present_choices call so it renders through
 			// the normal path. This turn is never persisted and never sent back
 			// to the server (the client only ever posts the newest *user*
@@ -176,7 +214,15 @@ async function PaidChat({
 
 	return (
 		<div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4">
-			<ChatClient initialMessages={[openingMessage]} initialInput={techniqueStart?.starterInput} />
+			<ChatClient
+				threadId={mainThread?.id}
+				initialMessages={[openingMessage]}
+				initialInput={techniqueStart?.starterInput}
+				// The greeting sits alone until asked otherwise: the thread's own
+				// messages are behind the "Show earlier messages" control, paged in
+				// from the newest one that existed when this page rendered.
+				history={mainThread?.latestMessageId ? { anchorId: mainThread.latestMessageId } : undefined}
+			/>
 		</div>
 	);
 }
