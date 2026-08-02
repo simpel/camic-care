@@ -6,6 +6,7 @@ import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
+import { UpgradeRequiredCard } from "./upgrade-required-card";
 
 /**
  * Tool-part type → the card that renders it (#116).
@@ -32,6 +33,11 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	// contract is the same one — one tool, one card, rendered straight off
 	// the tool's own output.
 	"tool-session_complete": SessionCompleteCard,
+	// Not a real model tool at all (#106) — a synthetic, display-only part
+	// chat-client.tsx appends locally the moment a turn 402s with
+	// `usage_limit`, so the paywall's hard stop still dispatches through this
+	// same one-tool-one-card map instead of a bespoke error render.
+	"tool-upgrade_required": UpgradeRequiredCard,
 };
 
 /** The subset of `CHAT_CARDS` that #122's call-count dispatch groups: the

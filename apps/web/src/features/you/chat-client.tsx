@@ -9,7 +9,7 @@ import {
 	type AnchorHTMLAttributes,
 	type RefObject,
 } from "react";
-import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useChat } from "@ai-sdk/react";
@@ -123,13 +123,13 @@ function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; sta
 }
 
 type ChatErrorInfo =
-	| { kind: "usage_limit" }
+	| { kind: "usage_limit"; periodEnd: string | null }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
-		const data = JSON.parse(error.message) as { error?: string };
-		if (data.error === "usage_limit") return { kind: "usage_limit" };
+		const data = JSON.parse(error.message) as { error?: string; periodEnd?: string | null };
+		if (data.error === "usage_limit") return { kind: "usage_limit", periodEnd: data.periodEnd ?? null };
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -1110,10 +1110,56 @@ export function ChatClient({
 			})
 	);
 
-	const { messages, sendMessage, status, error, regenerate, clearError } = useChat({
+	const { messages, setMessages, sendMessage, status, error, regenerate, clearError } = useChat({
 		transport,
 		messages: initialMessages,
 	});
+
+	const pathname = usePathname();
+
+	// Paywall hard stop (#106): once a turn 402s with `usage_limit`, the
+	// composer stays disabled for the rest of this mount — sending again
+	// would just 402 again — until the user upgrades (a full navigation to
+	// `/upgrade` and back reloads this component, which re-derives entitlements
+	// server-side) or comes back once the period has actually rolled over.
+	const [creditsExhausted, setCreditsExhausted] = useState(false);
+	// Tracks whether the synthetic card has already been appended, keyed by
+	// toolCallId, so a second 402 on the same mount (e.g. the user tries to
+	// send again anyway) updates understanding rather than stacking a second
+	// card — in practice this only fires once, since the composer disables
+	// after the first hit.
+	const upgradeCardIdRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		if (!error) return;
+		const info = parseError(error);
+		if (info.kind !== "usage_limit") return;
+		setCreditsExhausted(true);
+		if (!upgradeCardIdRef.current) {
+			const toolCallId = `synthetic-upgrade-required-${Date.now()}`;
+			upgradeCardIdRef.current = toolCallId;
+			setMessages((current) => [
+				...current,
+				{
+					id: toolCallId,
+					role: "assistant",
+					parts: [
+						{
+							type: "tool-upgrade_required",
+							toolCallId,
+							state: "output-available",
+							input: {},
+							output: { periodEnd: info.periodEnd, returnPath: pathname },
+						},
+					],
+				} as UIMessage,
+			]);
+		}
+		// The synthetic card is now the record of this — clear the hook's own
+		// error so the generic error banner below doesn't also render for the
+		// same 402.
+		clearError();
+	}, [error, clearError, setMessages, pathname]);
 
 	const isBusy = status === "submitted" || status === "streaming";
 	// "submitted" covers the gap between sending and the first streamed
@@ -1169,7 +1215,7 @@ export function ChatClient({
 
 	function submit() {
 		const text = input.trim();
-		if (!text || isBusy) return;
+		if (!text || isBusy || creditsExhausted) return;
 		setInput("");
 		sendMessage({ text });
 	}
@@ -1177,7 +1223,7 @@ export function ChatClient({
 	// Sends a button's label (a present_choices option, or a mood rating from
 	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
-		if (isBusy) return;
+		if (isBusy || creditsExhausted) return;
 		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		sendMessage({ text: option });
 	}
@@ -1201,7 +1247,11 @@ export function ChatClient({
 		}
 	}
 
+	// usage_limit errors never reach here — the effect above intercepts them
+	// (synthetic card + clearError) before this render settles, so only a
+	// genuine mid-stream failure shows the generic retry banner.
 	const errorInfo = error ? parseError(error) : null;
+	const genericError = errorInfo?.kind === "generic" ? errorInfo : null;
 
 	// Whether the newest assistant turn stopped for lack of output budget
 	// rather than because it was finished (`/api/chat` flags it on the
@@ -1220,7 +1270,7 @@ export function ChatClient({
 	// sheet sliding up over a half-written reply reads as an interruption).
 	const newestChoice = choiceFrom(lastMessage);
 	const activeChoice =
-		!isBusy && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
+		!isBusy && !creditsExhausted && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
 			? newestChoice
 			: null;
 
@@ -1229,7 +1279,7 @@ export function ChatClient({
 	// older SessionStartRow (that always wins, regardless of isBusy/handled).
 	const newestSessionStart = sessionStartFrom(lastMessage);
 	const activeSessionStart =
-		!isBusy && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
+		!isBusy && !creditsExhausted && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
 			? newestSessionStart
 			: null;
 	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
@@ -1273,45 +1323,32 @@ export function ChatClient({
 					<ChatMessageRow
 						key={message.id}
 						message={message}
-						interactive={!isBusy && message.id === messages.at(-1)?.id}
+						interactive={!isBusy && !creditsExhausted && message.id === messages.at(-1)?.id}
 						onSelectOption={selectOption}
 						onOpenSession={setManualSessionStart}
 					/>
 				))}
 				{lastWasTruncated && (
-					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />
+					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy || creditsExhausted} />
 				)}
 				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
 			</div>
 
-			{errorInfo && (
+			{genericError && (
 				<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 border-2 border-destructive/40 bg-destructive/5 px-4 py-3 text-sm duration-300">
-					{errorInfo.kind === "usage_limit" && (
-						<p>
-							You&rsquo;re out of AI credits for this period.{" "}
-							<Link href="/you/billing" className="underline hover:no-underline">
-								See usage &amp; options
-							</Link>
-							.
-						</p>
-					)}
-					{errorInfo.kind === "generic" && (
-						<>
-							<p className="text-balance">{errorInfo.message}</p>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								onClick={() => {
-									clearError();
-									regenerate();
-								}}
-							>
-								Try again
-							</Button>
-						</>
-					)}
+					<p className="text-balance">{genericError.message}</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							clearError();
+							regenerate();
+						}}
+					>
+						Try again
+					</Button>
 				</div>
 			)}
 
@@ -1333,14 +1370,18 @@ export function ChatClient({
 					value={input}
 					onChange={(e) => setInput(e.target.value)}
 					onKeyDown={handleKeyDown}
-					placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
-					disabled={isBusy}
+					placeholder={
+						creditsExhausted
+							? "Out of AI credits — upgrade above to keep chatting"
+							: "Type a message… (Enter to send, Shift+Enter for a new line)"
+					}
+					disabled={isBusy || creditsExhausted}
 					className="min-h-11 flex-1 resize-none border-none bg-transparent shadow-none focus-visible:ring-0"
 				/>
 				<Button
 					type="button"
 					size="icon"
-					disabled={isBusy || input.trim().length === 0}
+					disabled={isBusy || creditsExhausted || input.trim().length === 0}
 					onClick={submit}
 					aria-label="Send message"
 				>
