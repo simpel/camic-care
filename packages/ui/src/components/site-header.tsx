@@ -9,10 +9,13 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
 /**
  * Persistent top bar, mounted once in the root layout so it's on every page —
  * four slots in a row: the wordmark (far left), the breadcrumb trail and the
- * inline nav menu (both grouped in `SiteHeader.Content`, capped and centered
- * at the site's max content width — `container-standard`, the `lg` breakpoint), and
- * the menu trigger (far right). Below `lg` the menu hides and the breadcrumb
- * sits directly right of the wordmark; below `sm` the breadcrumb hides too,
+ * inline nav menu (both grouped in `SiteHeader.Content`), and the menu
+ * trigger (far right). All three — brand, content, trigger — sit inside one
+ * shared `container-standard` wrapper so the row's outer edges land at the
+ * same x-position as every page's own body wrapper; `SiteHeader.Content`
+ * itself only needs to fill the space between brand and trigger, not
+ * re-apply the width cap. Below `lg` the menu hides and the breadcrumb sits
+ * directly right of the wordmark; below `sm` the breadcrumb hides too,
  * leaving just the wordmark and the trigger. Fixed, no flow space reserved —
  * page content starts at the very top and scrolls underneath it. The
  * backdrop blur is a flat block with no soft edge of its own, so the
@@ -34,7 +37,9 @@ function SiteHeader({
       )}
       {...props}
     >
-      <div className="relative flex w-full items-center">{children}</div>
+      <div className="relative mx-auto flex w-full container-standard items-center px-4">
+        {children}
+      </div>
     </header>
   );
 }
@@ -43,16 +48,15 @@ function SiteHeaderBrand({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="site-header-brand"
-      className={cn("inline-flex items-center p-6", className)}
+      className={cn("inline-flex items-center py-6", className)}
       {...props}
     />
   );
 }
 
-/** Groups the breadcrumb and menu slots into one row, capped and centered at
- * the site's max content width — technically centered in the space between
- * the brand and the trigger rather than the full viewport, but the two are
- * indistinguishable in practice since the brand/trigger columns are narrow. */
+/** Groups the breadcrumb and menu slots into one row, filling the space
+ * between the brand and trigger slots (the outer `container-standard` on
+ * `SiteHeader` itself sets the row's actual width cap). */
 function SiteHeaderContent({
   className,
   ...props
@@ -61,7 +65,7 @@ function SiteHeaderContent({
     <div
       data-slot="site-header-content"
       className={cn(
-        "mx-auto flex min-w-0 w-full container-standard flex-1 items-center justify-between gap-4 px-6",
+        "flex min-w-0 flex-1 items-center justify-between gap-4",
         className,
       )}
       {...props}
@@ -112,7 +116,7 @@ function SiteHeaderMenuItem({
 }
 
 /** Far-right cell — the hamburger trigger (or logged-out sign-in/get-started
- * buttons) — pinned to the viewport edge, always visible. */
+ * buttons), always visible. */
 function SiteHeaderMenuTrigger({
   className,
   ...props
@@ -120,7 +124,7 @@ function SiteHeaderMenuTrigger({
   return (
     <div
       data-slot="site-header-menu-trigger"
-      className={cn("inline-flex items-center p-6", className)}
+      className={cn("inline-flex items-center py-6", className)}
       {...props}
     />
   );
