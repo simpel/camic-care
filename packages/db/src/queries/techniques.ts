@@ -5,6 +5,7 @@ const SIMILARITY_THRESHOLD = 0.15;
 const MAX_RESULTS = 10;
 
 type TechniqueSearchRow = {
+  id: string;
   slug: string;
   name: string;
   description: string;
@@ -44,7 +45,7 @@ export async function searchTechniques({
       : Prisma.empty;
 
     rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.slug, t.name, t.description, c.name AS category, s.name AS school,
+      SELECT t.id, t.slug, t.name, t.description, c.name AS category, s.name AS school,
              NULL::text AS "matchedTrigger", NULL::float AS score
       FROM technique t
       JOIN category c ON c.id = t."categoryId"
@@ -62,7 +63,7 @@ export async function searchTechniques({
     const where = Prisma.sql`WHERE ${Prisma.join([matchesQuery, ...filters], " AND ")}`;
 
     rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.slug, t.name, t.description, c.name AS category, s.name AS school,
+      SELECT t.id, t.slug, t.name, t.description, c.name AS category, s.name AS school,
              (
                SELECT te FROM unnest(t."triggerExamples") AS te
                ORDER BY similarity(te, ${query}) DESC

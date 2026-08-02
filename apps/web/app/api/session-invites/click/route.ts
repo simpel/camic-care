@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
-import { resolveProfileId } from "@repo/db/queries";
+import { resolveProfileId, createInviteSession } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
+import { resolveInviteSession } from "../../../../src/features/you/session/resolve-invite";
 
 function redirectTo(path: string, request: Request): NextResponse {
   return NextResponse.redirect(new URL(path, request.url));
@@ -17,11 +18,14 @@ function redirectTo(path: string, request: Request): NextResponse {
  * in, so `auth.api.getSession` below reads a real, just-created session.
  *
  * Idempotently stamps `clickedAt` — the conversion signal for this invite
- * — and redirects to `/you/session?invite={id}` so `PaidChat`
- * (apps/web/app/you/session/page.tsx) can resolve the LLM-written opening
- * line instead of the generic one. No `ChatThread` is created here: per
- * docs/decisions/checkin-vs-session.md, `/you/session` stays ephemeral
- * until the user's first real message, regardless of how they arrived.
+ * — then skips the main-thread detour entirely (#108): a technique-matched
+ * invite (`SessionInvite.techniqueId` set by the session-invites cron's
+ * pure-code match) opens straight into a new session, on its own route,
+ * for that technique, via `createInviteSession` (reuses createSessionThread's
+ * #101 resume semantics — no parallel creation path) with the invite's
+ * stored opener persisted as the session's first message. An invite whose
+ * pattern matched no technique falls back to the legacy `/you/session
+ * ?invite={id}` main-thread landing instead of guessing one.
  *
  * Every failure mode redirects to /you rather than rendering an error
  * page, same convention as the check-in click route (an expired/reused
@@ -59,6 +63,12 @@ export async function GET(request: Request) {
       where: { id: invite.id },
       data: { clickedAt: new Date() },
     });
+  }
+
+  const inviteSession = await resolveInviteSession(userId, invite.id);
+  if (inviteSession) {
+    const started = await createInviteSession(userId, inviteSession);
+    return redirectTo(`/you/sessions/${started.slug ?? started.id}`, request);
   }
 
   return redirectTo(`/you/session?invite=${encodeURIComponent(invite.id)}`, request);

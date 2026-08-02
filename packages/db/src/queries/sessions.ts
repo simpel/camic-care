@@ -1,4 +1,4 @@
-import { prisma } from "../index";
+import { Prisma, prisma } from "../index";
 import { buildSessionSlug, truncateThreadTitle } from "../slug";
 import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
@@ -290,6 +290,90 @@ export async function createSessionThread(
     select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
   });
   return { ...withSlug, resumed: false };
+}
+
+/**
+ * Ensures the caller has a main thread to spawn a session off of, creating
+ * a bare one (no title/slug yet — those are set lazily on its own first
+ * message, same as apps/web/app/api/chat/route.ts) when the profile has
+ * never sent one. Mirrors that route's get-or-create + `mainThreadId` link
+ * exactly, since a session-invite click (#108) can be the very first thing
+ * a brand-new account ever does in the app — there's no first chat turn to
+ * have lazily created a main thread yet.
+ */
+async function ensureMainThreadId(userId: string): Promise<string> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+  if (profile?.mainThreadId) return profile.mainThreadId;
+
+  const existing = await prisma.chatThread.findFirst({
+    where: { profileId, kind: "main" },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true },
+  });
+  const threadId =
+    existing?.id ??
+    (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" }, select: { id: true } })).id;
+
+  // Set-if-null only, same convention as route.ts — never overwrites an
+  // already-linked mainThreadId.
+  await prisma.profile.updateMany({
+    where: { id: profileId, mainThreadId: null },
+    data: { mainThreadId: threadId },
+  });
+  return threadId;
+}
+
+export type CreateInviteSessionInput = {
+  techniqueId: string;
+  techniqueName: string;
+  opener: string;
+};
+
+export type InviteSessionResult = {
+  id: string;
+  slug: string | null;
+  /** True when an already-open session for this technique was handed back
+   * instead of a new one (#101, via createSessionThread). */
+  resumed: boolean;
+};
+
+/**
+ * Starts (or resumes, #101) the technique session a clicked session invite
+ * points at (#108): ensures a main thread exists to spawn it from, then
+ * defers to createSessionThread for the actual resume-or-create decision
+ * — this is not a parallel creation path, just the one extra step (main
+ * thread may not exist yet) an invite click needs that a mid-conversation
+ * sessions_start call never does.
+ *
+ * A brand-new session gets the invite's stored opener persisted as its
+ * first message — a real ChatMessage, not an ephemeral greeting like the
+ * main thread's — since /you/sessions/[slug] renders a thread's saved
+ * messages directly with no ephemeral-greeting concept of its own. A
+ * resumed session already has messages, so the opener is skipped rather
+ * than appended a second time.
+ */
+export async function createInviteSession(
+  userId: string,
+  { techniqueId, techniqueName, opener }: CreateInviteSessionInput,
+): Promise<InviteSessionResult> {
+  const parentThreadId = await ensureMainThreadId(userId);
+  const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName });
+
+  if (!session.resumed) {
+    await prisma.chatMessage.create({
+      data: {
+        threadId: session.id,
+        role: "assistant",
+        parts: [{ type: "text", text: opener }] as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  return { id: session.id, slug: session.slug, resumed: session.resumed };
 }
 
 /** An unfinished session, as the return-landing greeting offers it (#101/#102). */

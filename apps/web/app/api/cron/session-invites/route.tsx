@@ -11,6 +11,7 @@ import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
 import { detectPattern, type DetectedPattern } from "../../../../src/features/api/cron/session-invites/detect";
+import { resolveInviteTechnique } from "../../../../src/features/api/cron/session-invites/resolve-technique";
 
 // One `runGenerateObject` call (the "session_invite" feature) plus a magic-
 // link mint and one Resend send per due user, times up to BATCH_SIZE users
@@ -273,6 +274,13 @@ async function mintMagicLinkToken(email: string): Promise<string> {
  *   never started, so retrying is the safe default.
  */
 async function processCandidate(candidate: Candidate): Promise<Outcome> {
+  // Pure-code technique match (never an LLM call, see resolve-technique.ts)
+  // for the pattern this invite is grounded in — read-only, so resolving it
+  // before the claim exists costs nothing on a P2002 race below. Null just
+  // means the click route falls back to the old ?invite= main-thread
+  // greeting instead of guessing a technique.
+  const technique = await resolveInviteTechnique(candidate.pattern);
+
   let claim: { id: string };
   try {
     claim = await prisma.sessionInvite.create({
@@ -280,6 +288,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
         profileId: candidate.profileId,
         periodStart: candidate.periodStart,
         kind: candidate.pattern.kind,
+        techniqueId: technique?.id ?? null,
         sessionOpener: "", // placeholder, filled in below once real copy exists
       },
       select: { id: true },

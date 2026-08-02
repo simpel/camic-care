@@ -251,6 +251,7 @@ model Technique {
   variables          TechniqueVariable[]
   usages             TechniqueUsage[]
   chatThreads        ChatThread[]
+  sessionInvites     SessionInvite[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -772,7 +773,17 @@ model SessionInvite {
   profile       Profile                  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   periodStart   DateTime
   kind          SessionInvitePatternKind
-  /// The assistant's opening line for /you/session if this invite is
+  /// The technique the detected pattern was matched against (pure-code
+  /// search, see apps/web/app/api/cron/session-invites/route.tsx), so a
+  /// clicked invite opens straight into a session for *this* technique
+  /// instead of the main thread (#108). Null when no technique matched
+  /// closely enough — the click route then falls back to the old
+  /// ?invite= main-thread greeting rather than guessing a technique.
+  /// onDelete: SetNull so removing a technique from the catalog never
+  /// cascades into deleting invite history.
+  techniqueId   String?
+  technique     Technique?               @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+  /// The assistant's opening line for the session this invite is
   /// clicked — either the one LLM call's output, or (on an LLM failure that
   /// isn't a token-limit exhaustion) a deterministic per-kind template. See
   /// `llmGenerated`.
@@ -789,6 +800,7 @@ model SessionInvite {
 
   @@unique([profileId, periodStart])
   @@index([profileId, createdAt])
+  @@index([techniqueId])
   @@map("session_invite")
 }
 
