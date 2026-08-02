@@ -1,0 +1,67 @@
+"use client";
+
+import Link from "next/link";
+import { formatTagLabel } from "@repo/db/constants";
+import {
+	ChatCard,
+	ChatCardPending,
+	readToolOutput,
+	shortDate,
+	type ChatCardProps,
+} from "./chat-card";
+
+type CheckinRow = {
+	id: string;
+	rating: number;
+	note: string | null;
+	tags: string[];
+	createdAt: string;
+	url?: string;
+};
+
+type CheckinsListOutput = { checkins?: CheckinRow[] };
+
+/** Renders `checkins_list` — the individual entries, newest first. Tags are
+ * stored raw (possibly slug-shaped) and must go through `formatTagLabel`
+ * on every surface that shows one. */
+export function CheckinsListCard({ part }: ChatCardProps) {
+	const { pending, failed, output } = readToolOutput<CheckinsListOutput>(part);
+	if (failed) return null;
+	if (pending) return <ChatCardPending label="Checking your check-ins…" />;
+
+	const checkins = output?.checkins ?? [];
+
+	return (
+		<ChatCard>
+			<ChatCard.Header
+				title="Your check-ins"
+				meta={checkins.length > 0 ? `${checkins.length}` : undefined}
+			/>
+			{checkins.length === 0 ? (
+				<ChatCard.Empty>No check-ins logged yet.</ChatCard.Empty>
+			) : (
+				<ChatCard.Body>
+					{checkins.map((checkin) => (
+						<div key={checkin.id} className="flex flex-col gap-0.5">
+							<div className="flex items-baseline justify-between gap-3">
+								<Link href={`/you/check-in/${checkin.id}`} className="underline hover:no-underline">
+									<span className="tabular-nums">{checkin.rating}</span>
+								</Link>
+								<span className="text-xs text-muted-foreground">
+									{shortDate(checkin.createdAt)}
+								</span>
+							</div>
+							{checkin.note ? <p className="text-xs text-muted-foreground">{checkin.note}</p> : null}
+							{checkin.tags.length > 0 ? (
+								<p className="text-xs text-muted-foreground">
+									{checkin.tags.map(formatTagLabel).join(" · ")}
+								</p>
+							) : null}
+						</div>
+					))}
+				</ChatCard.Body>
+			)}
+			<ChatCard.Footer href="/you/check-ins">All check-ins</ChatCard.Footer>
+		</ChatCard>
+	);
+}

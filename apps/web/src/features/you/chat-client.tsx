@@ -35,6 +35,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { CHAT_CARDS } from "./chat-cards";
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
 // names in packages/ai/src/chat/tools.ts. Anything not listed here (there
@@ -557,7 +558,8 @@ type MessageGroup =
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
 	| { type: "choice"; part: UIMessage["parts"][number] }
 	| { type: "mood-scale"; part: UIMessage["parts"][number] }
-	| { type: "session-start"; part: UIMessage["parts"][number] };
+	| { type: "session-start"; part: UIMessage["parts"][number] }
+	| { type: "card"; part: UIMessage["parts"][number] };
 
 // The UI-only tools (packages/ai/src/chat/tools.ts) plus sessions_start: none
 // of these render as a "used a tool" status line — present_choices/
@@ -616,6 +618,13 @@ function ChatMessageRow({
 			groups.push({ type: uiToolGroup, part });
 			continue;
 		}
+		// A read-only data tool with a card of its own (see ./chat-cards):
+		// it renders its own result inline instead of folding into the muted
+		// "used a tool" status line, so it never joins a run of them.
+		if (CHAT_CARDS[part.type]) {
+			groups.push({ type: "card", part });
+			continue;
+		}
 		const last = groups.at(-1);
 		if (last?.type === "tools") {
 			last.parts.push(part);
@@ -635,6 +644,10 @@ function ChatMessageRow({
 					);
 				if (group.type === "session-start")
 					return <SessionStartRow key={i} part={group.part} onOpen={onOpenSession} />;
+				if (group.type === "card") {
+					const Card = CHAT_CARDS[group.part.type];
+					return Card ? <Card key={i} part={group.part} /> : null;
+				}
 				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
 			})}
 		</div>

@@ -1,5 +1,6 @@
 import { prisma } from "../index";
 import { buildSessionSlug, truncateThreadTitle } from "../slug";
+import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
 
 /**
@@ -412,7 +413,7 @@ export type MoodStats = {
   averageRating: number | null;
   priorAverageRating: number | null;
   delta: number | null;
-  trend: "up" | "down" | "steady" | "new";
+  trend: MoodTrend;
 };
 
 export type SessionsAnalysis = {
@@ -426,15 +427,6 @@ export type SessionsAnalysis = {
   trend: "up" | "down" | "steady" | "new";
   mood: MoodStats;
 };
-
-// Ignores trivial wobble on a 1-10 self-report scale when deciding "up"/"down".
-const MOOD_TREND_EPSILON = 0.5;
-
-function averageRating(checkins: { rating: number }[]): number | null {
-  if (checkins.length === 0) return null;
-  const sum = checkins.reduce((total, c) => total + c.rating, 0);
-  return Math.round((sum / checkins.length) * 10) / 10;
-}
 
 /**
  * Pattern-level view across a user's history, grounded in TechniqueUsage
@@ -507,17 +499,9 @@ export async function analyzeSessions(
     else trend = "steady";
   }
 
-  const currentMoodAvg = averageRating(moodCheckins);
-  const priorMoodAvg = averageRating(priorMoodCheckins);
-
-  let moodDelta: number | null = null;
-  let moodTrend: MoodStats["trend"] = "new";
-  if (currentMoodAvg !== null && priorMoodAvg !== null) {
-    moodDelta = Math.round((currentMoodAvg - priorMoodAvg) * 10) / 10;
-    if (moodDelta > MOOD_TREND_EPSILON) moodTrend = "up";
-    else if (moodDelta < -MOOD_TREND_EPSILON) moodTrend = "down";
-    else moodTrend = "steady";
-  }
+  const currentMoodAvg = averageMoodRating(moodCheckins);
+  const priorMoodAvg = averageMoodRating(priorMoodCheckins);
+  const { delta: moodDelta, trend: moodTrend } = deriveMoodTrend(currentMoodAvg, priorMoodAvg);
 
   return {
     windowDays,

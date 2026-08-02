@@ -19,7 +19,20 @@ import {
   listConversationSummaries,
   saveGoal,
   listGoals,
+  listRecentCheckins,
+  getCheckinTrend,
+  listNarrativeReports,
+  DEFAULT_RECENT_CHECKINS_LIMIT,
+  MAX_CHECKINS_LIST_LIMIT,
+  DEFAULT_CHECKIN_TREND_WINDOW_DAYS,
+  MAX_CHECKIN_TREND_WINDOW_DAYS,
+  DEFAULT_REPORTS_LIST_LIMIT,
+  MAX_REPORTS_LIST_LIMIT,
 } from "@repo/db/queries";
+// Imported from the module rather than @repo/ai/insights' barrel: the barrel
+// also pulls in the compute pipeline, and this only ever reads the cache.
+import { getInsight } from "../insights/get-insight";
+import type { InsightKind } from "../insights/kinds";
 
 const DEFAULT_APP_URL = "http://localhost:3000";
 
@@ -75,6 +88,22 @@ function goalsUrl(): string {
   return siteUrl("/you/goals");
 }
 
+function checkinsUrl(): string {
+  return siteUrl("/you/check-ins");
+}
+
+function checkinUrl(id: string): string {
+  return siteUrl(`/you/check-in/${id}`);
+}
+
+/** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
+ * @repo/ai/insights/kinds without adding it here is a type error. */
+const INSIGHT_KIND_VALUES = [
+  "themes",
+  "effectiveness",
+  "patterns",
+] as const satisfies readonly InsightKind[];
+
 /**
  * The in-app chat's tool surface, mirroring packages/mcp/src/server.ts's
  * tool registrations (same zod input shapes, same delegation to
@@ -86,6 +115,15 @@ function goalsUrl(): string {
  * no MCP counterpart and never will: they fetch nothing, and exist purely so
  * the model can hand the app's chat UI something to render as buttons (see
  * chat-client.tsx). An external MCP client has no button row to put them in.
+ * Those two are the *only* UI-only tools, and the pattern deliberately stops
+ * there (#116): the read-only data tools below — `goals_list`,
+ * `checkins_trend`, `checkins_list`, `reports_list`, `insights_get` — are
+ * rendered as inline cards straight off their own output, dispatched by tool
+ * name in `chat-client.tsx`'s CHAT_CARDS map. There is no paired
+ * "render_x" tool for any of them, so **the output shape of these five is a
+ * UI contract as much as a model-facing one**: changing a field means
+ * changing its card. There's no per-tool paid gating here either — usage is
+ * enforced by credits-based billing, not by flags on individual tools.
  *
  * Unlike the MCP handler (stateless, userId threaded through
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
@@ -330,6 +368,130 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
             createdAt: g.createdAt.toISOString(),
             url: goalsUrl(),
           })),
+        };
+      },
+    }),
+
+    checkins_trend: tool({
+      description:
+        "How the user's mood has moved over a window: the average rating, the " +
+        "direction against the window before it ('up'/'down'/'steady', or 'new' " +
+        "when there's nothing to compare against), and a per-day series. Call " +
+        "this when the user asks how they've been doing lately, whether things " +
+        "are getting better, or wants to see their trend — not for the raw list " +
+        "of individual check-ins (that's checkins_list). The chat renders the " +
+        "result as a card, so speak to what it shows rather than reading the " +
+        "numbers back one by one.",
+      inputSchema: z.object({
+        windowDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_CHECKIN_TREND_WINDOW_DAYS)
+          .optional()
+          .describe(
+            `How many days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
+          ),
+      }),
+      execute: async ({ windowDays }) => {
+        const trend = await getCheckinTrend(userId, windowDays);
+        return { ...trend, url: checkinsUrl() };
+      },
+    }),
+
+    checkins_list: tool({
+      description:
+        "List the user's most recent mood check-ins, newest first — rating, any " +
+        "note they left, and the tags on it. Call this when the user wants to " +
+        "look back at specific check-ins ('what did I log last week?', 'show me " +
+        "my check-ins'); for the shape of the trend rather than the individual " +
+        "entries, use checkins_trend. Each entry includes a `url` to that " +
+        "check-in on the website.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_CHECKINS_LIST_LIMIT)
+          .optional()
+          .describe(
+            `Max number of check-ins to return (default ${DEFAULT_RECENT_CHECKINS_LIMIT}, max ${MAX_CHECKINS_LIST_LIMIT})`,
+          ),
+      }),
+      execute: async ({ limit }) => {
+        const checkins = await listRecentCheckins(userId, limit);
+        return {
+          checkins: checkins.map((c) => ({
+            ...c,
+            createdAt: c.createdAt.toISOString(),
+            url: checkinUrl(c.id),
+          })),
+        };
+      },
+    }),
+
+    reports_list: tool({
+      description:
+        "List the progress reports already generated and emailed to this user, " +
+        "newest period first — cadence, the period each covers, and its subject " +
+        "line. Call this when the user asks about their reports or what the last " +
+        "one said. **Read-only**: this never generates a report, so if the list " +
+        "is empty, say so plainly (their first one arrives on the normal " +
+        "schedule) rather than offering to make one now.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_REPORTS_LIST_LIMIT)
+          .optional()
+          .describe(
+            `Max number of reports to return (default ${DEFAULT_REPORTS_LIST_LIMIT}, max ${MAX_REPORTS_LIST_LIMIT})`,
+          ),
+      }),
+      execute: async ({ limit }) => {
+        const reports = await listNarrativeReports(userId, limit);
+        return {
+          reports: reports.map((r) => ({
+            ...r,
+            periodStart: r.periodStart.toISOString(),
+            periodEnd: r.periodEnd.toISOString(),
+            sentAt: r.sentAt?.toISOString() ?? null,
+            createdAt: r.createdAt.toISOString(),
+          })),
+        };
+      },
+    }),
+
+    insights_get: tool({
+      description:
+        "Fetch one of the user's computed insights: 'themes' (recurring topics " +
+        "and emotional trajectory), 'effectiveness' (which techniques have " +
+        "actually moved their mood), or 'patterns' (weekday/time-of-day mood " +
+        "patterns, triggers, early warnings). One kind per call — ask for the " +
+        "one that answers the question rather than fetching all three. An empty " +
+        "result means there isn't enough history yet, which is normal early on; " +
+        "say so instead of inventing a pattern. The chat renders the result as a " +
+        "card, so speak to what it means rather than listing it back.",
+      inputSchema: z.object({
+        kind: z
+          .enum(INSIGHT_KIND_VALUES)
+          .describe("Which insight to fetch: 'themes', 'effectiveness', or 'patterns'"),
+      }),
+      execute: async ({ kind }) => {
+        // Goes through the same cached `getInsight` the /you/insights page
+        // uses — this tool adds no new LLM path of its own.
+        const result = await getInsight(userId, kind);
+        if (!result) {
+          return { kind, empty: true as const, url: insightsUrl() };
+        }
+        return {
+          kind,
+          empty: false as const,
+          payload: result.payload,
+          computedAt: result.computedAt.toISOString(),
+          stale: result.stale,
+          url: insightsUrl(),
         };
       },
     }),

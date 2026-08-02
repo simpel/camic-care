@@ -3,6 +3,7 @@ export * from "./sessions";
 export * from "./checkins";
 export * from "./techniques";
 export * from "./goals";
+export * from "./reports";
 export * from "./usage";
 export * from "./invites";
 export * from "./admin-digest";

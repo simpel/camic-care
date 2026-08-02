@@ -7,6 +7,38 @@ import { resolveProfileId } from "./profile";
 export { MIN_MOOD_RATING, MAX_MOOD_RATING } from "../constants";
 
 
+/** Which way a windowed mood average has moved against the window before
+ * it. "new" means there's no comparable prior window to move against. */
+export type MoodTrend = "up" | "down" | "steady" | "new";
+
+/** Ignores trivial wobble on a 1-10 self-report scale when deciding
+ * "up"/"down". */
+export const MOOD_TREND_EPSILON = 0.5;
+
+/** Mean rating rounded to one decimal, or null for an empty window. */
+export function averageMoodRating(checkins: { rating: number }[]): number | null {
+  if (checkins.length === 0) return null;
+  const sum = checkins.reduce((total, c) => total + c.rating, 0);
+  return Math.round((sum / checkins.length) * 10) / 10;
+}
+
+/**
+ * The one place a windowed mood average is turned into a direction, shared
+ * by `analyzeSessions` (./sessions) and `getCheckinTrend` below so the
+ * dashboard, the chat's trend card, and the insights engine never disagree
+ * about whether a user is "trending up".
+ */
+export function deriveMoodTrend(
+  current: number | null,
+  prior: number | null,
+): { delta: number | null; trend: MoodTrend } {
+  if (current === null || prior === null) return { delta: null, trend: "new" };
+  const delta = Math.round((current - prior) * 10) / 10;
+  if (delta > MOOD_TREND_EPSILON) return { delta, trend: "up" };
+  if (delta < -MOOD_TREND_EPSILON) return { delta, trend: "down" };
+  return { delta, trend: "steady" };
+}
+
 export type SaveMoodCheckinInput = {
   rating: number;
   note?: string;
@@ -164,4 +196,85 @@ export async function getCheckinStreak(userId: string): Promise<CheckinStreak> {
   }
 
   return { current, longest };
+}
+
+export const DEFAULT_CHECKIN_TREND_WINDOW_DAYS = 90;
+
+/** A year is as far back as any trend surface looks; beyond that the daily
+ * series stops being something a card can render. Matches
+ * STREAK_WINDOW_DAYS' reasoning about bounding the read. */
+export const MAX_CHECKIN_TREND_WINDOW_DAYS = 365;
+
+/** One UTC day's worth of check-ins, collapsed to an average. */
+export type CheckinTrendPoint = {
+  /** UTC calendar day, "YYYY-MM-DD". */
+  date: string;
+  avgRating: number;
+  checkinCount: number;
+};
+
+export type CheckinTrend = {
+  windowDays: number;
+  checkinCount: number;
+  averageRating: number | null;
+  /** Average over the equally long window immediately before this one — the
+   * baseline `delta`/`trend` are measured against. */
+  priorAverageRating: number | null;
+  delta: number | null;
+  trend: MoodTrend;
+  points: CheckinTrendPoint[];
+};
+
+/**
+ * A user's mood over a window, as both a summary (average, direction against
+ * the preceding window) and a per-day series to plot. Pure SQL + in-code
+ * aggregation, no LLM — the same shape `MoodNowPanel` reads out of
+ * `analyzeSessions`, plus the points that panel's chart needs, in one call.
+ */
+export async function getCheckinTrend(
+  userId: string,
+  windowDays: number = DEFAULT_CHECKIN_TREND_WINDOW_DAYS,
+): Promise<CheckinTrend> {
+  const span = Math.min(Math.max(windowDays, 1), MAX_CHECKIN_TREND_WINDOW_DAYS);
+  const profileId = await resolveProfileId(userId);
+  const now = Date.now();
+  const since = new Date(now - span * DAY_MS);
+  const priorSince = new Date(now - 2 * span * DAY_MS);
+
+  // Both windows in one read — the prior window only ever feeds the
+  // direction, so a second round-trip for it would be wasted.
+  const rows = await prisma.moodCheckin.findMany({
+    where: { profileId, createdAt: { gte: priorSince } },
+    orderBy: { createdAt: "asc" },
+    select: { rating: true, createdAt: true },
+  });
+  const current = rows.filter((r) => r.createdAt >= since);
+  const prior = rows.filter((r) => r.createdAt < since);
+
+  const byDay = new Map<string, { total: number; count: number }>();
+  for (const row of current) {
+    const date = row.createdAt.toISOString().slice(0, 10);
+    const bucket = byDay.get(date) ?? { total: 0, count: 0 };
+    bucket.total += row.rating;
+    bucket.count += 1;
+    byDay.set(date, bucket);
+  }
+
+  const averageRating = averageMoodRating(current);
+  const priorAverageRating = averageMoodRating(prior);
+  const { delta, trend } = deriveMoodTrend(averageRating, priorAverageRating);
+
+  return {
+    windowDays: span,
+    checkinCount: current.length,
+    averageRating,
+    priorAverageRating,
+    delta,
+    trend,
+    points: [...byDay.entries()].map(([date, { total, count }]) => ({
+      date,
+      avgRating: Math.round((total / count) * 10) / 10,
+      checkinCount: count,
+    })),
+  };
 }

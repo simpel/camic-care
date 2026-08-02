@@ -1,0 +1,27 @@
+import type { ComponentType } from "react";
+import type { ChatCardProps } from "./chat-card";
+import { CheckinsListCard } from "./checkins-list-card";
+import { CheckinsTrendCard } from "./checkins-trend-card";
+import { GoalsCard } from "./goals-card";
+import { InsightsCard } from "./insights-card";
+import { ReportsListCard } from "./reports-list-card";
+
+/**
+ * Tool-part type → the card that renders it (#116).
+ *
+ * The whole contract lives here: a read-only data tool draws itself from its
+ * own output, keyed by name, with **no paired UI-only render tool** and no
+ * more than one component per name. Adding a card means adding the tool in
+ * `packages/ai/src/chat/tools.ts` and one entry here — nothing else in
+ * `chat-client.tsx` changes. A tool absent from this map keeps the default
+ * behaviour (folded into the muted "used a tool" status line).
+ */
+export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
+	"tool-goals_list": GoalsCard,
+	"tool-checkins_trend": CheckinsTrendCard,
+	"tool-checkins_list": CheckinsListCard,
+	"tool-reports_list": ReportsListCard,
+	"tool-insights_get": InsightsCard,
+};
+
+export type { ChatCardProps } from "./chat-card";
