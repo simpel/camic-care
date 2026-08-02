@@ -45,7 +45,7 @@ import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { toast } from "sonner";
 import { consumePendingMessage } from "@/lib/pending-message";
-import { CHAT_CARDS, SessionWrapUp } from "./chat-cards";
+import { CHAT_CARDS, ChatCardGroup, DATA_CARD_TOOL_TYPES, SessionWrapUp } from "./chat-cards";
 import { completeSession } from "./session/session-actions";
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
@@ -689,7 +689,8 @@ type MessageGroup =
 	| { type: "choice"; part: UIMessage["parts"][number] }
 	| { type: "mood-scale"; part: UIMessage["parts"][number] }
 	| { type: "session-start"; part: UIMessage["parts"][number] }
-	| { type: "card"; part: UIMessage["parts"][number] };
+	| { type: "card"; part: UIMessage["parts"][number] }
+	| { type: "card-group"; parts: UIMessage["parts"][number][] };
 
 // The UI-only tools (packages/ai/src/chat/tools.ts) plus sessions_start: none
 // of these render as a "used a tool" status line — present_choices/
@@ -748,9 +749,23 @@ function ChatMessageRow({
 			groups.push({ type: uiToolGroup, part });
 			continue;
 		}
-		// A read-only data tool with a card of its own (see ./chat-cards):
-		// it renders its own result inline instead of folding into the muted
-		// "used a tool" status line, so it never joins a run of them.
+		// A read-only data tool with a card of its own (see ./chat-cards): it
+		// renders its own result inline instead of folding into the muted
+		// "used a tool" status line, so it never joins a run of them. Runs of
+		// these are folded into one "card-group", which draws as a single
+		// standalone panel for one call or a tabbed mini-dashboard for several
+		// (#122's dispatch-by-call-count rule) — session_complete is excluded
+		// from that fold (see DATA_CARD_TOOL_TYPES) and always keeps its own
+		// "card" group instead, since it ends a session on its own turn.
+		if (DATA_CARD_TOOL_TYPES.has(part.type)) {
+			const last = groups.at(-1);
+			if (last?.type === "card-group") {
+				last.parts.push(part);
+			} else {
+				groups.push({ type: "card-group", parts: [part] });
+			}
+			continue;
+		}
 		if (CHAT_CARDS[part.type]) {
 			groups.push({ type: "card", part });
 			continue;
@@ -778,6 +793,7 @@ function ChatMessageRow({
 					const Card = CHAT_CARDS[group.part.type];
 					return Card ? <Card key={i} part={group.part} /> : null;
 				}
+				if (group.type === "card-group") return <ChatCardGroup key={i} parts={group.parts} />;
 				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
 			})}
 		</div>

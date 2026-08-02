@@ -21,16 +21,17 @@ type ReportsListOutput = { reports?: ReportRow[] };
 
 /** Renders `reports_list` — progress reports that already exist. Read-only
  * by design: nothing on this card generates one, since generation is the
- * cron's (metered) job and an on-demand path is a separate feature (#116). */
-export function ReportsListCard({ part }: ChatCardProps) {
+ * cron's (metered) job and an on-demand path is a separate feature (#116).
+ * `mode` picks the shell (#122): see `ChatCardProps`. */
+export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<ReportsListOutput>(part);
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking your reports…" />;
 
 	const reports = output?.reports ?? [];
 
-	return (
-		<ChatCard>
+	const content = (
+		<>
 			<ChatCard.Header
 				title="Your progress reports"
 				meta={reports.length > 0 ? `${reports.length}` : undefined}
@@ -50,6 +51,13 @@ export function ReportsListCard({ part }: ChatCardProps) {
 					))}
 				</ChatCard.Body>
 			)}
+		</>
+	);
+
+	if (mode === "content") return content;
+	return (
+		<ChatCard>
+			{content}
 			<ChatCard.Footer href="/you/settings">Report settings</ChatCard.Footer>
 		</ChatCard>
 	);

@@ -3,23 +3,26 @@
 import type { ReactNode } from "react";
 import type { UIMessage } from "ai";
 import Link from "next/link";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
 
 /**
- * The shared shell every inline tool card renders into (#116).
+ * The shared shell every inline tool card renders into (#116), styled as a
+ * standalone narrative panel (#122): a single data-tool call in a turn gets
+ * this full treatment — headline, content, an explicit "view full" CTA.
+ * When more than one data-tool call folds into one turn, `ChatCardGroup`
+ * (./chat-card-group.tsx) takes over instead and mounts each card in
+ * `mode="content"`, which skips this wrapper and the footer so the group's
+ * own tab shell + single CTA own that chrome instead.
  *
  * Cards render straight off a data tool's own output — there is no paired
  * "render this" UI tool — so one component owns one tool name and reads that
  * tool's result shape directly. See `./index.ts` for the name → component
  * dispatch map, and `packages/ai/src/chat/tools.ts` for the output contract.
- *
- * Deliberately plain: the visual design of these cards is its own phase
- * (#122). What's fixed here is the structure — header, body, optional
- * footer link — not the look.
  */
 export function ChatCard({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-2 border-2 border-border bg-secondary/40 px-4 py-3 duration-300">
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3 border-2 border-border bg-secondary p-4 duration-300">
 			{children}
 		</div>
 	);
@@ -28,7 +31,7 @@ export function ChatCard({ children }: { children: ReactNode }) {
 function ChatCardHeader({ title, meta }: { title: ReactNode; meta?: ReactNode }) {
 	return (
 		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-			<p className="text-sm font-medium">{title}</p>
+			<p className="text-sm font-medium text-balance">{title}</p>
 			{meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
 		</div>
 	);
@@ -46,9 +49,11 @@ function ChatCardEmpty({ children }: { children: ReactNode }) {
 
 function ChatCardFooter({ href, children }: { href: string; children: ReactNode }) {
 	return (
-		<Link href={href} className="text-xs text-muted-foreground underline hover:no-underline">
-			{children}
-		</Link>
+		<div className="flex justify-end">
+			<Button variant="outline" size="sm" render={<Link href={href} />} nativeButton={false}>
+				{children}
+			</Button>
+		</div>
 	);
 }
 
@@ -57,8 +62,12 @@ ChatCard.Body = ChatCardBody;
 ChatCard.Empty = ChatCardEmpty;
 ChatCard.Footer = ChatCardFooter;
 
-/** Every card component takes exactly the tool part it renders. */
-export type ChatCardProps = { part: UIMessage["parts"][number] };
+/** Every card component takes the tool part it renders, plus which shell it's
+ * mounted in (#122): `"panel"` (default) draws itself as a full standalone
+ * `ChatCard` with a footer CTA — the single-call case. `"content"` draws just
+ * the header/body, no wrapper or footer, for embedding as one tab inside
+ * `ChatCardGroup`'s tabbed dashboard — the multi-call case. */
+export type ChatCardProps = { part: UIMessage["parts"][number]; mode?: "panel" | "content" };
 
 /**
  * Narrows a tool part to its output. A card is mounted the moment the model

@@ -101,15 +101,16 @@ function PatternsBody({ payload }: { payload: PatternsInsight }) {
 
 /** Renders `insights_get` — one component for the tool, switching on the
  * `kind` its result carries rather than one component per kind, so the
- * name → component dispatch in `./index.ts` stays one-to-one (#116). */
-export function InsightsCard({ part }: ChatCardProps) {
+ * name → component dispatch in `./index.ts` stays one-to-one (#116). `mode`
+ * picks the shell (#122): see `ChatCardProps`. */
+export function InsightsCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<InsightsGetOutput>(part);
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Looking at your insights…" />;
 	if (!output) return null;
 
-	return (
-		<ChatCard>
+	const content = (
+		<>
 			<ChatCard.Header
 				title={KIND_TITLE[output.kind] ?? "Insights"}
 				meta={!output.empty && output.stale ? "May be out of date" : undefined}
@@ -123,6 +124,13 @@ export function InsightsCard({ part }: ChatCardProps) {
 			) : (
 				<PatternsBody payload={output.payload} />
 			)}
+		</>
+	);
+
+	if (mode === "content") return content;
+	return (
+		<ChatCard>
+			{content}
 			<ChatCard.Footer href="/you/insights">All insights</ChatCard.Footer>
 		</ChatCard>
 	);

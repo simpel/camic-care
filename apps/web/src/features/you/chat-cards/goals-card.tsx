@@ -25,16 +25,17 @@ const STATUS_LABEL: Record<GoalRow["status"], string> = {
 };
 
 /** Renders `goals_list` (packages/ai/src/chat/tools.ts). Goals reuse the
- * existing tool as-is — no new one was added for the card (#116). */
-export function GoalsCard({ part }: ChatCardProps) {
+ * existing tool as-is — no new one was added for the card (#116). `mode`
+ * picks the shell (#122): see `ChatCardProps`. */
+export function GoalsCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<GoalsListOutput>(part);
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking your goals…" />;
 
 	const goals = output?.goals ?? [];
 
-	return (
-		<ChatCard>
+	const content = (
+		<>
 			<ChatCard.Header title="Your goals" meta={goals.length > 0 ? `${goals.length}` : undefined} />
 			{goals.length === 0 ? (
 				<ChatCard.Empty>No goals saved yet.</ChatCard.Empty>
@@ -50,6 +51,13 @@ export function GoalsCard({ part }: ChatCardProps) {
 					))}
 				</ChatCard.Body>
 			)}
+		</>
+	);
+
+	if (mode === "content") return content;
+	return (
+		<ChatCard>
+			{content}
 			<ChatCard.Footer href="/you/goals">All goals</ChatCard.Footer>
 		</ChatCard>
 	);

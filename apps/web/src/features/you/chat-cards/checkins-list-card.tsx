@@ -23,16 +23,17 @@ type CheckinsListOutput = { checkins?: CheckinRow[] };
 
 /** Renders `checkins_list` — the individual entries, newest first. Tags are
  * stored raw (possibly slug-shaped) and must go through `formatTagLabel`
- * on every surface that shows one. */
-export function CheckinsListCard({ part }: ChatCardProps) {
+ * on every surface that shows one. `mode` picks the shell (#122): see
+ * `ChatCardProps`. */
+export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<CheckinsListOutput>(part);
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking your check-ins…" />;
 
 	const checkins = output?.checkins ?? [];
 
-	return (
-		<ChatCard>
+	const content = (
+		<>
 			<ChatCard.Header
 				title="Your check-ins"
 				meta={checkins.length > 0 ? `${checkins.length}` : undefined}
@@ -61,6 +62,13 @@ export function CheckinsListCard({ part }: ChatCardProps) {
 					))}
 				</ChatCard.Body>
 			)}
+		</>
+	);
+
+	if (mode === "content") return content;
+	return (
+		<ChatCard>
+			{content}
 			<ChatCard.Footer href="/you/check-ins">All check-ins</ChatCard.Footer>
 		</ChatCard>
 	);
