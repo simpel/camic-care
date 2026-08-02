@@ -10,7 +10,7 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
  * Persistent top bar, mounted once in the root layout so it's on every page —
  * four slots in a row: the wordmark (far left), the breadcrumb trail and the
  * inline nav menu (both grouped in `SiteHeader.Content`, capped and centered
- * at the site's max content width — `max-w-5xl`, the `lg` breakpoint), and
+ * at the site's max content width — `container-standard`, the `lg` breakpoint), and
  * the menu trigger (far right). Below `lg` the menu hides and the breadcrumb
  * sits directly right of the wordmark; below `sm` the breadcrumb hides too,
  * leaving just the wordmark and the trigger. Fixed, no flow space reserved —
@@ -61,7 +61,7 @@ function SiteHeaderContent({
     <div
       data-slot="site-header-content"
       className={cn(
-        "mx-auto flex min-w-0 w-full max-w-5xl flex-1 items-center justify-between gap-4 px-6",
+        "mx-auto flex min-w-0 w-full container-standard flex-1 items-center justify-between gap-4 px-6",
         className,
       )}
       {...props}
@@ -85,7 +85,7 @@ function SiteHeaderBreadcrumb({
   );
 }
 
-/** Inline nav links — hidden below `lg` (the `max-w-5xl` breakpoint), where
+/** Inline nav links — hidden below `lg` (the `container-standard` breakpoint), where
  * there isn't room for them alongside the breadcrumb. */
 function SiteHeaderMenu({ className, ...props }: React.ComponentProps<"div">) {
   return (
