@@ -8,20 +8,20 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
 
 /**
  * Persistent top bar, mounted once in the root layout so it's on every page —
- * four slots in a row: the wordmark (far left), the breadcrumb trail and the
- * inline nav menu (both grouped in `SiteHeader.Content`), and the menu
- * trigger (far right). All three — brand, content, trigger — sit inside one
- * shared `container-standard` wrapper so the row's outer edges land at the
- * same x-position as every page's own body wrapper; `SiteHeader.Content`
- * itself only needs to fill the space between brand and trigger, not
- * re-apply the width cap. Below `lg` the menu hides and the breadcrumb sits
- * directly right of the wordmark; below `sm` the breadcrumb hides too,
- * leaving just the wordmark and the trigger. Fixed, no flow space reserved —
- * page content starts at the very top and scrolls underneath it. The
- * backdrop blur is a flat block with no soft edge of its own, so the
- * background is a vertical gradient — opaque at the top fading to fully
- * transparent at the bottom — to keep it from reading as a hard-edged bar
- * over whatever scrolls beneath.
+ * four slots in a row: the wordmark (far left) and the menu trigger (far
+ * right) sit in normal flow, pinned to the true viewport edges. The
+ * breadcrumb trail and inline nav menu (grouped in `SiteHeader.Content`) are
+ * absolutely positioned and centered at the site's standard content width —
+ * `container-standard`, matching every page's own body wrapper — so their
+ * left/right edges land at the same x-position as page content below,
+ * independent of the wordmark/trigger's own widths. Below `lg` the menu
+ * hides and the breadcrumb sits directly right of the wordmark; below `sm`
+ * the breadcrumb hides too, leaving just the wordmark and the trigger.
+ * Fixed, no flow space reserved — page content starts at the very top and
+ * scrolls underneath it. The backdrop blur is a flat block with no soft edge
+ * of its own, so the background is a vertical gradient — opaque at the top
+ * fading to fully transparent at the bottom — to keep it from reading as a
+ * hard-edged bar over whatever scrolls beneath.
  */
 function SiteHeader({
   className,
@@ -37,9 +37,7 @@ function SiteHeader({
       )}
       {...props}
     >
-      <div className="relative mx-auto flex w-full container-standard items-center px-4">
-        {children}
-      </div>
+      <div className="relative flex w-full items-center">{children}</div>
     </header>
   );
 }
@@ -48,15 +46,18 @@ function SiteHeaderBrand({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="site-header-brand"
-      className={cn("inline-flex items-center py-6", className)}
+      className={cn("inline-flex items-center p-6", className)}
       {...props}
     />
   );
 }
 
-/** Groups the breadcrumb and menu slots into one row, filling the space
- * between the brand and trigger slots (the outer `container-standard` on
- * `SiteHeader` itself sets the row's actual width cap). */
+/** Groups the breadcrumb and menu slots into one row, absolutely positioned
+ * and centered at `container-standard` so it aligns with page content below
+ * regardless of the brand/trigger slots' own widths. `pointer-events-none`
+ * on the wrapper (with `pointer-events-auto` restored on the actual slots)
+ * keeps its empty centering space from intercepting clicks meant for the
+ * wordmark or trigger when they'd otherwise overlap on narrow viewports. */
 function SiteHeaderContent({
   className,
   ...props
@@ -65,7 +66,7 @@ function SiteHeaderContent({
     <div
       data-slot="site-header-content"
       className={cn(
-        "flex min-w-0 flex-1 items-center justify-between gap-4",
+        "pointer-events-none absolute inset-x-0 mx-auto flex min-w-0 w-full container-standard items-center justify-between gap-4 px-6 [&>*]:pointer-events-auto",
         className,
       )}
       {...props}
@@ -116,7 +117,7 @@ function SiteHeaderMenuItem({
 }
 
 /** Far-right cell — the hamburger trigger (or logged-out sign-in/get-started
- * buttons), always visible. */
+ * buttons) — pinned to the viewport edge, always visible. */
 function SiteHeaderMenuTrigger({
   className,
   ...props
@@ -124,7 +125,7 @@ function SiteHeaderMenuTrigger({
   return (
     <div
       data-slot="site-header-menu-trigger"
-      className={cn("inline-flex items-center py-6", className)}
+      className={cn("inline-flex items-center p-6", className)}
       {...props}
     />
   );
