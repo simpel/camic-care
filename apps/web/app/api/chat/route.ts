@@ -4,7 +4,7 @@ import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool,
 import { runStreamText } from "@repo/ai";
 import { CHAT_SYSTEM_PROMPT, buildChatTools, buildSessionSystemPrompt } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
-import { UsageLimitError, assertLlmAllowed } from "@repo/billing";
+import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
@@ -96,21 +96,6 @@ export async function POST(req: Request) {
   }
   const userId = session.user.id;
 
-  // Every signed-in user can chat now (no free/paid feature split, see
-  // #113) — the only thing `assertLlmAllowed` can still reject on is
-  // credits.
-  try {
-    await assertLlmAllowed(userId);
-  } catch (err) {
-    if (err instanceof UsageLimitError) {
-      return NextResponse.json(
-        { error: "usage_limit", periodEnd: err.periodEnd },
-        { status: 402 },
-      );
-    }
-    throw err;
-  }
-
   // Only the newest message is ever sent by the client (see chat-client.tsx's
   // prepareSendMessagesRequest) — the server is the source of truth for
   // history, loaded fresh from the DB below. This is the pattern the AI SDK
@@ -152,6 +137,50 @@ export async function POST(req: Request) {
     role: m.role as UIMessage["role"],
     parts: m.parts as UIMessage["parts"],
   }));
+
+  // Every signed-in user can chat now (no free/paid feature split, see
+  // #113) — the only thing that can still block a turn is credits. The
+  // triggering user message is never persisted (nothing above this point
+  // has written it), and the response is a `tool-upgrade_required` part —
+  // the same card the model's own tools render through — rather than a
+  // stream, so a repeat send while at zero credits just gets it again.
+  // Storage is idempotent: only inserted on the transition into this state
+  // (the last stored message isn't already one of these), so 100 blocked
+  // sends in a row don't write 100 rows — the point of persisting it at all
+  // is so a reload still ends on it.
+  const entitlements = await getEntitlements(userId);
+  if (!entitlements.canUseLlm) {
+    const periodEnd = entitlements.periodEnd?.toISOString() ?? null;
+    const lastStored = previousMessages.at(-1);
+    const alreadyBlocked =
+      lastStored?.role === "assistant" &&
+      lastStored.parts.some((part) => part.type === "tool-upgrade_required");
+
+    if (thread && !alreadyBlocked) {
+      const returnPath =
+        thread.kind === "session" ? `/you/sessions/${thread.slug ?? thread.id}` : "/you/session";
+      await prisma.$transaction([
+        prisma.chatMessage.create({
+          data: {
+            threadId: thread.id,
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-upgrade_required",
+                toolCallId: `usage-limit-${thread.id}-${Date.now()}`,
+                state: "output-available",
+                input: {},
+                output: { periodEnd, returnPath },
+              },
+            ] as unknown as Prisma.InputJsonValue,
+          },
+        }),
+        prisma.chatThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } }),
+      ]);
+    }
+
+    return NextResponse.json({ error: "usage_limit", periodEnd }, { status: 402 });
+  }
 
   let activeThread =
     thread ??

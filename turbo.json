@@ -71,13 +71,16 @@
 			"persistent": true
 		},
 		"db:generate": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:migrate": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:deploy": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:studio": {
 			"cache": false,

@@ -34,9 +34,9 @@ export default async function WaitlistPage({
 	return (
 		<div className="flex flex-col">
 			<div className="bg-accent text-accent-foreground">
-				<div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
+				<div className="mx-auto flex w-full container-standard flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
 					<Link href="/waitlist">
-						<WordMark className="text-accent-foreground">{APP_NAME}</WordMark>
+						<WordMark>{APP_NAME}</WordMark>
 					</Link>
 
 					<div className="flex w-full max-w-xl flex-col gap-4">
@@ -60,7 +60,7 @@ export default async function WaitlistPage({
 				</div>
 			</div>
 
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-6 py-14 sm:px-12">
+			<div className="mx-auto flex w-full container-standard flex-col gap-12 px-6 py-14 sm:px-12">
 				<div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-3">
 					{WAITLIST_FEATURES.map((feature) => (
 						<div

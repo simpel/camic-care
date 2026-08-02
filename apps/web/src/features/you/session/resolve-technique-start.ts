@@ -8,8 +8,8 @@ export type TechniqueStart = {
 };
 
 /**
- * Resolves the /you/session `?technique=` query param (set by the "Start
- * session" button on /techniques/[slug]) into an opening line plus a
+ * Resolves the `?technique=` query param (set by the "Ask about this in
+ * chat" CTA on /techniques/[slug]) into an opening line plus a
  * prefilled, editable first message — so the click leads straight into that
  * technique instead of a generic greeting. Reads the technique directly
  * rather than through @repo/db/queries's getTechnique: that query

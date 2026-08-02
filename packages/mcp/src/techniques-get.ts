@@ -39,7 +39,10 @@ export async function getTechnique(
     name: technique.name,
     description: technique.description,
     prompt: technique.prompt,
-    category: technique.category,
+    // Field stays "category" in the wire contract even though the DB model
+    // is now Area — see @repo/mcp/CLAUDE.md: free-tool JSON keys are a
+    // compatibility contract, connected assistants already parse this key.
+    category: technique.area,
     school: technique.school,
     indications: technique.indications,
     contraindications: technique.contraindications,

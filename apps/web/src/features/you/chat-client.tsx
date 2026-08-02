@@ -45,7 +45,7 @@ import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { toast } from "sonner";
 import { consumePendingMessage } from "@/lib/pending-message";
-import { CHAT_CARDS, ChatCardGroup, DATA_CARD_TOOL_TYPES, SessionWrapUp } from "./chat-cards";
+import { CHAT_CARDS, ChatCardGroup, DATA_CARD_TOOL_TYPES, SessionWrapUp } from "@repo/ui/chat-cards";
 import { completeSession } from "./session/session-actions";
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
@@ -372,7 +372,7 @@ function ChoiceSheet({
 				if (!open) onDismiss();
 			}}
 		>
-			<SheetContent side="bottom" className="mx-auto max-w-3xl gap-0 pb-2">
+			<SheetContent side="bottom" className="mx-auto container-standard gap-0 pb-2">
 				<SheetHeader>
 					<SheetTitle>Where do you want to go next?</SheetTitle>
 					<SheetDescription>Pick one, or close this and write your own reply.</SheetDescription>
@@ -749,7 +749,7 @@ function ChatMessageRow({
 			groups.push({ type: uiToolGroup, part });
 			continue;
 		}
-		// A read-only data tool with a card of its own (see ./chat-cards): it
+		// A read-only data tool with a card of its own (see @repo/ui/chat-cards): it
 		// renders its own result inline instead of folding into the muted
 		// "used a tool" status line, so it never joins a run of them. Runs of
 		// these are folded into one "card-group", which draws as a single
@@ -1117,44 +1117,32 @@ export function ChatClient({
 
 	const pathname = usePathname();
 
-	// Paywall hard stop (#106): once a turn 402s with `usage_limit`, the
-	// composer stays disabled for the rest of this mount — sending again
-	// would just 402 again — until the user upgrades (a full navigation to
-	// `/upgrade` and back reloads this component, which re-derives entitlements
-	// server-side) or comes back once the period has actually rolled over.
-	const [creditsExhausted, setCreditsExhausted] = useState(false);
-	// Tracks whether the synthetic card has already been appended, keyed by
-	// toolCallId, so a second 402 on the same mount (e.g. the user tries to
-	// send again anyway) updates understanding rather than stacking a second
-	// card — in practice this only fires once, since the composer disables
-	// after the first hit.
-	const upgradeCardIdRef = useRef<string | null>(null);
-
+	// Out-of-credits hard stop (#106): a turn that 402s with `usage_limit`
+	// never reaches the model — the composer is never disabled for it, so the
+	// user can keep typing and sending. Each blocked send renders as a
+	// `tool-upgrade_required` card, the same one the server persists (see
+	// `/api/chat`) so a reload still ends on it.
 	useEffect(() => {
 		if (!error) return;
 		const info = parseError(error);
 		if (info.kind !== "usage_limit") return;
-		setCreditsExhausted(true);
-		if (!upgradeCardIdRef.current) {
-			const toolCallId = `synthetic-upgrade-required-${Date.now()}`;
-			upgradeCardIdRef.current = toolCallId;
-			setMessages((current) => [
-				...current,
-				{
-					id: toolCallId,
-					role: "assistant",
-					parts: [
-						{
-							type: "tool-upgrade_required",
-							toolCallId,
-							state: "output-available",
-							input: {},
-							output: { periodEnd: info.periodEnd, returnPath: pathname },
-						},
-					],
-				} as UIMessage,
-			]);
-		}
+		const toolCallId = `synthetic-upgrade-required-${Date.now()}`;
+		setMessages((current) => [
+			...current,
+			{
+				id: toolCallId,
+				role: "assistant",
+				parts: [
+					{
+						type: "tool-upgrade_required",
+						toolCallId,
+						state: "output-available",
+						input: {},
+						output: { periodEnd: info.periodEnd, returnPath: pathname },
+					},
+				],
+			} as UIMessage,
+		]);
 		// The synthetic card is now the record of this — clear the hook's own
 		// error so the generic error banner below doesn't also render for the
 		// same 402.
@@ -1215,7 +1203,7 @@ export function ChatClient({
 
 	function submit() {
 		const text = input.trim();
-		if (!text || isBusy || creditsExhausted) return;
+		if (!text || isBusy) return;
 		setInput("");
 		sendMessage({ text });
 	}
@@ -1223,7 +1211,7 @@ export function ChatClient({
 	// Sends a button's label (a present_choices option, or a mood rating from
 	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
-		if (isBusy || creditsExhausted) return;
+		if (isBusy) return;
 		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		sendMessage({ text: option });
 	}
@@ -1270,7 +1258,7 @@ export function ChatClient({
 	// sheet sliding up over a half-written reply reads as an interruption).
 	const newestChoice = choiceFrom(lastMessage);
 	const activeChoice =
-		!isBusy && !creditsExhausted && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
+		!isBusy && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
 			? newestChoice
 			: null;
 
@@ -1279,7 +1267,7 @@ export function ChatClient({
 	// older SessionStartRow (that always wins, regardless of isBusy/handled).
 	const newestSessionStart = sessionStartFrom(lastMessage);
 	const activeSessionStart =
-		!isBusy && !creditsExhausted && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
+		!isBusy && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
 			? newestSessionStart
 			: null;
 	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
@@ -1323,13 +1311,13 @@ export function ChatClient({
 					<ChatMessageRow
 						key={message.id}
 						message={message}
-						interactive={!isBusy && !creditsExhausted && message.id === messages.at(-1)?.id}
+						interactive={!isBusy && message.id === messages.at(-1)?.id}
 						onSelectOption={selectOption}
 						onOpenSession={setManualSessionStart}
 					/>
 				))}
 				{lastWasTruncated && (
-					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy || creditsExhausted} />
+					<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />
 				)}
 				{isThinking && <ThinkingIndicator />}
 				<div ref={bottomRef} />
@@ -1370,18 +1358,14 @@ export function ChatClient({
 					value={input}
 					onChange={(e) => setInput(e.target.value)}
 					onKeyDown={handleKeyDown}
-					placeholder={
-						creditsExhausted
-							? "Out of AI credits — upgrade above to keep chatting"
-							: "Type a message… (Enter to send, Shift+Enter for a new line)"
-					}
-					disabled={isBusy || creditsExhausted}
+					placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
+					disabled={isBusy}
 					className="min-h-11 flex-1 resize-none border-none bg-transparent shadow-none focus-visible:ring-0"
 				/>
 				<Button
 					type="button"
 					size="icon"
-					disabled={isBusy || creditsExhausted || input.trim().length === 0}
+					disabled={isBusy || input.trim().length === 0}
 					onClick={submit}
 					aria-label="Send message"
 				>

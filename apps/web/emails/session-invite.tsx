@@ -14,7 +14,7 @@ export type SessionInviteEmailProps = {
   emailBody: string;
   /** Absolute, single-use URL for the one CTA button — clicking it logs the
    * recipient in via a magic link, stamps this invite's `clickedAt`, and
-   * lands on /you/session with this invite's opening line ready, never a
+   * lands on `/` with this invite's opening line ready, never a
    * ChatThread created automatically (see
    * docs/decisions/checkin-vs-session.md). */
   ctaUrl: string;

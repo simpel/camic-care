@@ -1,4 +1,3 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -16,10 +15,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
+import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { PageIntro } from "@repo/ui/components/page-intro";
 import { auth } from "@/lib/auth";
-import { HeaderNav } from "../../../src/components/header-nav";
 import { UsersTable } from "../../../src/features/admin/users/users-table";
 
 export const metadata: Metadata = {
@@ -54,7 +52,9 @@ export default async function AdminUsersPage() {
     getUsageCostByProfile({ from: monthStart(now), to: now }),
   ]);
 
-  const costByProfileId = new Map(costByProfile.map((row) => [row.profileId, row.costMicroUsd]));
+  const costByProfileId = new Map(
+    costByProfile.map((row) => [row.profileId, row.costMicroUsd]),
+  );
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
   // Whether a paying user's subscription is actually an admin comp — checked
@@ -67,7 +67,9 @@ export default async function AdminUsersPage() {
   const compByProfileId = await getCompStatusByProfileId(users);
 
   const usersWithFreePaidTier = users.map((user) => {
-    const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
+    const isPaid =
+      !!user.profile.subscription &&
+      PAID_STATUSES.includes(user.profile.subscription.status);
     const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
@@ -83,55 +85,48 @@ export default async function AdminUsersPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader>
-        <PageHeader.Breadcrumb>
-          <PageHeader.Brand>
-            <Link href="/admin">
-              <WordMark>{APP_NAME}</WordMark>
-            </Link>
-          </PageHeader.Brand>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Home
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/admin" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Admin
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-accent-foreground">Users</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <PageHeader.BreadcrumbActions>
-            <HeaderNav loggedIn />
-          </PageHeader.BreadcrumbActions>
-        </PageHeader.Breadcrumb>
+      <BreadcrumbPortal>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/" />}
+                className="text-accent-foreground/70 hover:text-accent-foreground"
+              >
+                Home
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-accent-foreground/50" />
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/admin" />}
+                className="text-accent-foreground/70 hover:text-accent-foreground"
+              >
+                Admin
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-accent-foreground/50" />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="text-accent-foreground">
+                Users
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbPortal>
 
-        <PageHeader.Body>
-          <PageHeader.Main>
-            <PageHeader.Eyebrow>Admin</PageHeader.Eyebrow>
-            <PageHeader.Title>Users</PageHeader.Title>
-            <PageHeader.Description>
-              Right-click on a row to manage free paid tier access or view AI usage.
-            </PageHeader.Description>
-          </PageHeader.Main>
-        </PageHeader.Body>
-      </PageHeader>
+      <PageIntro>
+        <PageIntro.Main>
+          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
+          <PageIntro.Title>Users</PageIntro.Title>
+          <PageIntro.Description>
+            Right-click on a row to manage free paid tier access or view AI
+            usage.
+          </PageIntro.Description>
+        </PageIntro.Main>
+      </PageIntro>
 
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
         <UsersTable
           initialUsers={usersWithFreePaidTier}
           currentUserId={session!.user.id}

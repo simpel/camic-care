@@ -61,7 +61,7 @@ const BASE_OPTIONS = ["Log how I'm feeling", "Suggest a technique"] as const;
  * theme are combined (highest priority first) up to the cap. Deliberately
  * read-only — the insight checks go through `getCachedInsight` (never
  * `getInsight`) and the session check is a plain indexed query — so this
- * never triggers an LLM compute. `/you/session` renders on every
+ * never triggers an LLM compute. `/` renders on every
  * start-a-session click, and the insight cache's fingerprint changes on
  * nearly every new chat message, so anything that could recompute here would
  * mean a real model call (and real latency) most times — this only ever

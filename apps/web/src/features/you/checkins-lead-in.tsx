@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCheckinStreak, listRecentCheckins, MAX_MOOD_RATING } from "@repo/db/queries";
 import { relativeTime } from "@/lib/relative-time";
-import { CheckinsChart } from "./checkins-chart";
+import { CheckinsChart } from "@repo/ui/chat-cards/checkins-chart";
 
 function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
 	return (

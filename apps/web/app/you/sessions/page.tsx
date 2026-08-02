@@ -68,7 +68,7 @@ export default async function SessionsPage() {
 	const completed = sessions.filter((s) => s.status === "completed");
 
 	return (
-		<div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
 			<BackRow label="Sessions" />
 
 			{sessions.length === 0 ? (

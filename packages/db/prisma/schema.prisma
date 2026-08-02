@@ -212,15 +212,24 @@ model School {
   @@map("school")
 }
 
-model Category {
+/// A user-facing therapeutic area (Anxiety, Depression, Stress & Relaxation,
+/// etc) — the public entry point into the technique catalog. `slug` routes
+/// its editorial landing page (apps/web/app/areas/[slug]/page.tsx), which
+/// weaves `heroBody` together with the area's own techniques rather than
+/// just listing them. Distinct from `School` (therapy modality — CBT/DBT/
+/// ACT), which stays admin/internal metadata and isn't shown publicly.
+model Area {
   id          String      @id @default(cuid())
   name        String      @unique
+  slug        String      @unique
   description String
+  heroBody    String      @db.Text
+  icon        String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   techniques  Technique[]
 
-  @@map("category")
+  @@map("area")
 }
 
 model Technique {
@@ -246,8 +255,8 @@ model Technique {
   usageCount         Int                 @default(0)
   schoolId           String
   school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  categoryId         String
-  category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  areaId             String
+  area               Area                @relation(fields: [areaId], references: [id], onDelete: Restrict)
   variables          TechniqueVariable[]
   usages             TechniqueUsage[]
   chatThreads        ChatThread[]
@@ -256,7 +265,7 @@ model Technique {
   updatedAt          DateTime            @updatedAt
 
   @@index([schoolId])
-  @@index([categoryId])
+  @@index([areaId])
   @@map("technique")
 }
 

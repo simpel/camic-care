@@ -9,8 +9,8 @@
    design-sync bundle sources real self-hosted font files separately (see
    .design-sync/NOTES.md) rather than a runtime CDN import. */
 :root {
-	--font-sans: "Poppins", sans-serif;
-	--font-mono: "Roboto Mono", monospace;
-	--font-heading: "Instrument Serif", serif;
-	--font-wordmark: "Mr Bedfort", cursive;
+	--font-sans: "Inter", sans-serif;
+	--font-mono: "Inter", sans-serif;
+	--font-heading: "Inter", sans-serif;
+	--font-wordmark: "Inter", sans-serif;
 }

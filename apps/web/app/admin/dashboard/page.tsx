@@ -1,4 +1,3 @@
-import { APP_NAME } from "@/lib/app-name";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -11,7 +10,11 @@ import {
   listInviteCodes,
   listWaitlistEntries,
 } from "@repo/db/queries";
-import { BASE_PRICE_USD_CENTS, formatCents, formatUsageUsd } from "@repo/billing/plans";
+import {
+  BASE_PRICE_USD_CENTS,
+  formatCents,
+  formatUsageUsd,
+} from "@repo/billing/plans";
 import { PAID_STATUSES } from "@repo/billing";
 import { formatMicroUsd } from "@repo/ai";
 import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
@@ -24,11 +27,10 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
+import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { PageIntro } from "@repo/ui/components/page-intro";
 import { StatTile } from "@repo/ui/components/stat-tile";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
-import { HeaderNav } from "../../../src/components/header-nav";
 import { StatsPeriodSelector } from "../../../src/components/stats-period-selector";
 import { UsersTable } from "../../../src/features/admin/users/users-table";
 import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
@@ -51,7 +53,9 @@ export const metadata: Metadata = {
  * equivalent of the cron's cursor-based one (see app/api/cron/admin-digest),
  * just anchored to the calendar day instead of "since the last run". */
 function todayStart(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
 }
 
 /** Start of the current calendar month, UTC — matches LlmCostPanel's window
@@ -109,7 +113,9 @@ export default async function AdminDashboardPage() {
     getUsageCostByProfile({ from: monthStart(now), to: now }),
   ]);
 
-  const costByProfileId = new Map(monthCostByProfile.map((row) => [row.profileId, row.costMicroUsd]));
+  const costByProfileId = new Map(
+    monthCostByProfile.map((row) => [row.profileId, row.costMicroUsd]),
+  );
   const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
 
   // Whether a paying user's subscription is actually an admin comp — checked
@@ -123,7 +129,9 @@ export default async function AdminDashboardPage() {
     // `FreePaidTier` no longer exists — a comp is a real subscription (see
     // docs/plans/credits-billing-migration.md), so "paid" is just "has a
     // subscription in a paid status", same predicate as `paidProfileWhere`.
-    const isPaid = !!user.profile.subscription && PAID_STATUSES.includes(user.profile.subscription.status);
+    const isPaid =
+      !!user.profile.subscription &&
+      PAID_STATUSES.includes(user.profile.subscription.status);
     const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
     const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
     return {
@@ -166,12 +174,18 @@ export default async function AdminDashboardPage() {
     {
       label: "LLM cost",
       value: formatMicroUsd(usageSummary.costMicroUsd),
-      trend: computeTrend(usageSummary.costMicroUsd, prevUsageSummary.costMicroUsd),
+      trend: computeTrend(
+        usageSummary.costMicroUsd,
+        prevUsageSummary.costMicroUsd,
+      ),
     },
     {
       label: "Tokens",
       value: formatTokens(usageSummary.totalTokens),
-      trend: computeTrend(usageSummary.totalTokens, prevUsageSummary.totalTokens),
+      trend: computeTrend(
+        usageSummary.totalTokens,
+        prevUsageSummary.totalTokens,
+      ),
     },
     {
       label: "Calls",
@@ -182,66 +196,59 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader>
-        <PageHeader.Breadcrumb>
-          <PageHeader.Brand>
-            <Link href="/admin">
-              <WordMark>{APP_NAME}</WordMark>
+      <BreadcrumbPortal>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/" />}
+                className="text-accent-foreground/70 hover:text-accent-foreground"
+              >
+                Home
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-accent-foreground/50" />
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/admin" />}
+                className="text-accent-foreground/70 hover:text-accent-foreground"
+              >
+                Admin
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-accent-foreground/50" />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="text-accent-foreground">
+                Dashboard
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbPortal>
+
+      <PageIntro>
+        <PageIntro.Main>
+          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
+          <PageIntro.Title>Dashboard</PageIntro.Title>
+          <PageIntro.Description>
+            Today&rsquo;s activity and business totals — the live version of the
+            daily admin digest email — plus Users, Invite codes, and Billing
+            management in one place. For usage analytics (techniques, tool
+            activity), see{" "}
+            <Link href="/admin/statistics" className="underline">
+              Statistics
             </Link>
-          </PageHeader.Brand>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Home
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/admin" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Admin
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-accent-foreground">Dashboard</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <PageHeader.BreadcrumbActions>
-            <HeaderNav loggedIn />
-          </PageHeader.BreadcrumbActions>
-        </PageHeader.Breadcrumb>
+            .
+          </PageIntro.Description>
+        </PageIntro.Main>
+      </PageIntro>
 
-        <PageHeader.Body>
-          <PageHeader.Main>
-            <PageHeader.Eyebrow>Admin</PageHeader.Eyebrow>
-            <PageHeader.Title>Dashboard</PageHeader.Title>
-            <PageHeader.Description>
-              Today&rsquo;s activity and business totals — the live version of the
-              daily admin digest email — plus Users, Invite codes, and Billing
-              management in one place. For usage analytics (techniques, tool
-              activity), see{" "}
-              <Link href="/admin/statistics" className="underline">
-                Statistics
-              </Link>
-              .
-            </PageHeader.Description>
-          </PageHeader.Main>
-        </PageHeader.Body>
-      </PageHeader>
-
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 py-16">
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">
-            Totals and Billing trends compare against the prior {STATS_PERIOD_LABELS[period]}{" "}
-            period. Today stays fixed to the calendar day.
+            Totals and Billing trends compare against the prior{" "}
+            {STATS_PERIOD_LABELS[period]} period. Today stays fixed to the
+            calendar day.
           </p>
           <StatsPeriodSelector value={period} />
         </div>
@@ -251,8 +258,12 @@ export default async function AdminDashboardPage() {
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
             {activityStats.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1">
-                <span className="text-3xl font-semibold tabular-nums">{stat.value}</span>
-                <span className="text-sm text-muted-foreground">{stat.label}</span>
+                <span className="text-3xl font-semibold tabular-nums">
+                  {stat.value}
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  {stat.label}
+                </span>
               </div>
             ))}
           </div>
@@ -262,7 +273,12 @@ export default async function AdminDashboardPage() {
           <Heading>Totals</Heading>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
             {totalsStats.map((stat) => (
-              <StatTile key={stat.label} label={stat.label} value={stat.value} trend={stat.trend} />
+              <StatTile
+                key={stat.label}
+                label={stat.label}
+                value={stat.value}
+                trend={stat.trend}
+              />
             ))}
           </div>
         </section>
@@ -271,7 +287,12 @@ export default async function AdminDashboardPage() {
           <Heading>Billing ({STATS_PERIOD_LABELS[period]})</Heading>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-5">
             {billingStats.map((stat) => (
-              <StatTile key={stat.label} label={stat.label} value={stat.value} trend={stat.trend} />
+              <StatTile
+                key={stat.label}
+                label={stat.label}
+                value={stat.value}
+                trend={stat.trend}
+              />
             ))}
           </div>
           <LlmCostPanel className="ring-0" hideSummary />
@@ -279,7 +300,10 @@ export default async function AdminDashboardPage() {
 
         <section className="flex flex-col gap-6">
           <Heading>Users</Heading>
-          <UsersTable initialUsers={usersWithFreePaidTier} currentUserId={session!.user.id} />
+          <UsersTable
+            initialUsers={usersWithFreePaidTier}
+            currentUserId={session!.user.id}
+          />
         </section>
 
         <section className="flex flex-col gap-6">

@@ -158,7 +158,7 @@ export function buildChatTools(
   const tools: ToolSet = {
     techniques_search: tool({
       description:
-        "Find therapy techniques by keyword, client situation, category, or school. " +
+        "Find therapy techniques by keyword, client situation, area, or school. " +
         "`query` matches against name, description, and trigger example phrases " +
         "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
         "trigger example is phrased differently). Returns a short list — call " +
@@ -170,11 +170,11 @@ export function buildChatTools(
           .string()
           .optional()
           .describe("Keyword or client situation to match, e.g. 'rumination after conflict'"),
-        category: z.string().optional().describe("Filter by category name"),
+        area: z.string().optional().describe("Filter by area name"),
         school: z.string().optional().describe("Filter by school name"),
       }),
-      execute: async ({ query, category, school }) => {
-        const results = await searchTechniques({ query, category, school });
+      execute: async ({ query, area, school }) => {
+        const results = await searchTechniques({ query, area, school });
         return results.map((r) => ({ ...r, url: techniqueUrl(r.slug) }));
       },
     }),

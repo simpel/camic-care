@@ -67,25 +67,22 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Mint a fresh Profile for every new User (anonymous guest, Google, or
-        // magic-link alike) and attach it at creation time. All user-owned
-        // data hangs off Profile, so this is what makes a User ownable. Seed
-        // the profile's contact identity from the user's own email/name (a
-        // social login gives us both up front — prefilling onboarding); an
-        // anonymous guest's placeholder values get overwritten from the real
-        // user on conversion (onLinkAccount below).
+        // Mint a fresh Profile for every new User (Google or magic-link
+        // alike) and attach it at creation time. All user-owned data hangs
+        // off Profile, so this is what makes a User ownable. Seed the
+        // profile's contact identity from the user's own email/name (a
+        // social login gives us both up front — prefilling onboarding).
         before: async (user) => {
           const profile = await prisma.profile.create({
             data: { email: user.email ?? null, name: user.name ?? null },
           });
-          // Auto-enroll every new profile in the $0/mo free tier — guest and
-          // real alike, since this hook is the one chokepoint every Profile
-          // is minted through. Deferred to `after()` (post-response) rather
-          // than awaited here: this fires on *every* anonymous page load
-          // (a guest session is a User+Profile creation), so Stripe's
-          // request latency must never gate that request. `enrollFreeTier`
-          // never throws — a profile that fails enrollment is simply
-          // unpaid/empty, which every downstream check already handles.
+          // Auto-enroll every new profile in the $0/mo free tier, since this
+          // hook is the one chokepoint every Profile is minted through.
+          // Deferred to `after()` (post-response) rather than awaited here
+          // so Stripe's request latency never gates the request that created
+          // the account. `enrollFreeTier` never throws — a profile that
+          // fails enrollment is simply unpaid/empty, which every downstream
+          // check already handles.
           after(async () => {
             await enrollFreeTier(profile.id, user.email ?? null);
           });

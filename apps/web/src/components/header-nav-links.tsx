@@ -4,8 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarCheck, LineChart, Menu, MessagesSquare, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { UnifiedSessionListItem } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import {
+	NavigationMenu,
+	NavigationMenuItem,
+	NavigationMenuLink,
+	NavigationMenuList,
+} from "@repo/ui/shadcn/components/ui/navigation-menu";
 import {
 	Sheet,
 	SheetClose,
@@ -15,9 +20,10 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "@repo/ui/shadcn/components/ui/sheet";
-import { PageHeader } from "@repo/ui/components/page-header";
+import { SiteHeader } from "@repo/ui/components/site-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { APP_NAME } from "@/lib/app-name";
+import type { AccountData } from "./header-nav";
 import { AccountMenu } from "./account-menu";
 
 /** Primary destinations in the drawer when logged in. */
@@ -29,6 +35,7 @@ const PRIMARY_LINKS = [
 
 /** Lower-hierarchy group under the primary links. */
 const SECONDARY_LINKS = [
+	{ href: "/areas", label: "Areas" },
 	{ href: "/techniques", label: "Techniques" },
 	{ href: "/learn", label: "Learn" },
 ] as const;
@@ -37,7 +44,7 @@ const SECONDARY_LINKS = [
 const CONTENT_ADMIN_LINKS = [
 	{ href: "/admin/techniques", label: "Techniques" },
 	{ href: "/admin/schools", label: "Schools" },
-	{ href: "/admin/categories", label: "Categories" },
+	{ href: "/admin/areas", label: "Areas" },
 ] as const;
 
 /** Operational admin links. */
@@ -51,6 +58,7 @@ const ADMIN_LINKS = [
 
 /** Public links shown in the drawer when logged out. */
 const PUBLIC_LINKS = [
+	{ href: "/areas", label: "Areas" },
 	{ href: "/techniques", label: "Techniques" },
 	{ href: "/learn", label: "Learn" },
 	{ href: "/pricing", label: "Pricing" },
@@ -58,14 +66,11 @@ const PUBLIC_LINKS = [
 
 /** Prominent logged-in links doubled inline on desktop. */
 const INLINE_LINKS = [
-	{ href: "/you/sessions", label: "Sessions", icon: MessagesSquare },
-	{ href: "/you/check-ins", label: "Check-ins", icon: CalendarCheck },
-	{ href: "/you/insights", label: "Insights", icon: LineChart },
+	{ href: "/you/sessions", label: "Sessions" },
+	{ href: "/you/check-ins", label: "Check-ins" },
+	{ href: "/you/insights", label: "Insights" },
 ] as const;
 
-// px-2 on the link + p-2 on its wrapping <nav> gives a 16px inset on each
-// side — the same gutter as the sheet header's p-4, so link text and the
-// wordmark line up.
 const linkClass =
 	"rounded-md px-2 py-2 text-base font-medium text-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground";
 
@@ -115,190 +120,188 @@ function SheetLink({
 	);
 }
 
-export type AccountData = {
-	name: string;
-	email: string;
-	image: string | null;
-	isAdmin: boolean;
-	sessions: UnifiedSessionListItem[];
-};
+/**
+ * Inline nav links for logged-in users — renders into `SiteHeader.Menu`
+ * (#124), grouped with the breadcrumb and capped at the site's max content
+ * width. Renders nothing when logged out; `SiteHeader.Menu` itself hides it
+ * below the `lg` breakpoint.
+ */
+export function HeaderNavMenu({ account }: { account: AccountData | null }) {
+	const pathname = usePathname();
+	if (!account) return null;
+
+	return (
+		<SiteHeader.MenuItem>
+			<NavigationMenu>
+				<NavigationMenuList>
+					{INLINE_LINKS.map(({ href, label }) => (
+						<NavigationMenuItem key={href}>
+							<NavigationMenuLink
+								render={<Link href={href} />}
+								data-active={isCurrent(pathname, href)}
+							>
+								{label}
+							</NavigationMenuLink>
+						</NavigationMenuItem>
+					))}
+				</NavigationMenuList>
+			</NavigationMenu>
+		</SiteHeader.MenuItem>
+	);
+}
 
 /**
- * Client half of `HeaderNav` — everything that needs `usePathname` to mark
- * the current section active. The server half (`header-nav.tsx`) fetches
- * `account` and passes it down.
- *
- * The hamburger trigger lives in `PageHeader.BreadcrumbActions` alongside
- * the inline links, so it scrolls away with the rest of the header instead
- * of floating over the page content.
+ * The far-right `SiteHeader.MenuTrigger` (#124) — the hamburger trigger and
+ * its drawer when logged in, or the sign-in/get-started buttons when logged
+ * out. Always visible, at every breakpoint.
  */
-export function HeaderNavLinks({ account }: { account: AccountData | null }) {
+export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 	const pathname = usePathname();
 
 	return (
-		<>
-			{account &&
-				INLINE_LINKS.map(({ href, label, icon: Icon }) => (
-					<PageHeader.BreadcrumbAction key={href} className="hidden sm:inline-flex">
-						<Button
-							variant="outline"
-							render={<Link href={href} aria-current={isCurrent(pathname, href) ? "page" : undefined} />}
-							nativeButton={false}
-							className="aria-[current=page]:bg-foreground aria-[current=page]:text-background border-background hover:border-muted aria-[current=page]:border-foreground hover:underline"
-						>
-							<Icon /> {label}
-						</Button>
-					</PageHeader.BreadcrumbAction>
-				))}
+		<Sheet>
+			{account ? (
+				<SheetTrigger render={<Button variant="ghost" />}>
+					<Menu /> Menu
+				</SheetTrigger>
+			) : (
+				<div className="gap-3 flex">
+					<Button variant="secondary" render={<Link href="/sign-in" />} nativeButton={false}>
+						Sign in
+					</Button>
+					<Button render={<Link href="/sign-in" />} nativeButton={false}>
+						Get started
+					</Button>
+				</div>
+			)}
 
-			<Sheet>
-				<PageHeader.BreadcrumbAction>
-
-					{account ? (
-						<SheetTrigger >
-							<Menu /> Menu
-						</SheetTrigger>
-					) : (
-						<div className="gap-3 flex">
-
-							<Button variant="secondary" render={<Link href="/sign-in" />} nativeButton={false}>
-								Sign in
-							</Button>
-							<Button render={<Link href="/sign-in" />} nativeButton={false}>
-								Get started
-							</Button>
-						</div>
-					)}
-
-				</PageHeader.BreadcrumbAction>
-				<SheetContent className="flex flex-col gap-0 p-0">
-					{account ? (
-						<>
-							<SheetHeader>
-								<SheetTitle>
-									<SheetClose nativeButton={false} render={<Link href="/you" />}>
-										<WordMark>{APP_NAME}</WordMark>
-									</SheetClose>
-								</SheetTitle>
-							</SheetHeader>
-
-							<nav className="flex flex-col gap-1 p-2">
-								{PRIMARY_LINKS.map((l) => (
-									<SheetLink key={l.href} {...l} pathname={pathname} />
-								))}
-							</nav>
-
-							<nav className="flex flex-col gap-0.5 px-2 pt-3 pb-2">
-								{SECONDARY_LINKS.map((l) => (
-									<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
-								))}
-							</nav>
-
-							{account.isAdmin && (
-								<div className="relative mx-4 mt-3 rounded-lg border border-border px-2 pt-4 pb-2">
-									<span className="absolute -top-2.5 left-3 bg-popover px-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-										Content
-									</span>
-									<nav className="flex flex-col gap-0.5">
-										{CONTENT_ADMIN_LINKS.map((l) => (
-											<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
-										))}
-									</nav>
-								</div>
-							)}
-
-							{account.isAdmin && (
-								<div className="relative mx-4 mt-3 rounded-lg border border-border px-2 pt-4 pb-2">
-									<span className="absolute -top-2.5 left-3 bg-popover px-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-										Admin
-									</span>
-									<nav className="flex flex-col gap-0.5">
-										{ADMIN_LINKS.map((l) => (
-											<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
-										))}
-									</nav>
-								</div>
-							)}
-
-							<div className="flex min-h-0 flex-1 flex-col">
-								<p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-									Recents
-								</p>
-								<div className="flex-1 overflow-y-auto px-2 pb-2">
-									{account.sessions.length > 0 ? (
-										account.sessions.map((s) => (
-											<SheetClose
-												key={`${s.source}-${s.id}`}
-												nativeButton={false}
-												render={
-													<Link href={`/you/sessions/${s.slug ?? s.id}`} />
-												}
-												className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
-											>
-												<span className="truncate text-sm font-medium">
-													{s.title}
-												</span>
-											</SheetClose>
-										))
-									) : (
-										<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
-											Nothing here yet — start a conversation to see it show
-											up.
-										</p>
-									)}
-								</div>
-							</div>
-
-							<div className="mt-auto flex items-center gap-2 p-4">
-								<SheetClose nativeButton={false} render={<Link href="/you/session" />} className="flex-1">
-									<Button className="w-full">
-										<Plus /> New session
-									</Button>
+			<SheetContent className="flex flex-col gap-0 p-0">
+				{account ? (
+					<>
+						<SheetHeader>
+							<SheetTitle>
+								<SheetClose nativeButton={false} render={<Link href="/you" />}>
+									<WordMark>{APP_NAME}</WordMark>
 								</SheetClose>
-								<AccountMenu name={account.name} email={account.email} image={account.image} />
+							</SheetTitle>
+						</SheetHeader>
+
+						<nav className="flex flex-col gap-1 p-2">
+							{PRIMARY_LINKS.map((l) => (
+								<SheetLink key={l.href} {...l} pathname={pathname} />
+							))}
+						</nav>
+
+						<nav className="flex flex-col gap-0.5 px-2 pt-3 pb-2">
+							{SECONDARY_LINKS.map((l) => (
+								<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
+							))}
+						</nav>
+
+						{account.isAdmin && (
+							<div className="relative mx-4 mt-3 rounded-lg border border-border px-2 pt-4 pb-2">
+								<span className="absolute -top-2.5 left-3 bg-popover px-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+									Content
+								</span>
+								<nav className="flex flex-col gap-0.5">
+									{CONTENT_ADMIN_LINKS.map((l) => (
+										<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
+									))}
+								</nav>
 							</div>
-						</>
-					) : (
-						<>
-							<SheetHeader>
-								<SheetTitle>
-									<SheetClose nativeButton={false} render={<Link href="/" />}>
-										<WordMark>{APP_NAME}</WordMark>
-									</SheetClose>
-								</SheetTitle>
-							</SheetHeader>
+						)}
 
-							<nav className="flex min-h-0 flex-1 flex-col gap-1 p-2">
-								{PUBLIC_LINKS.map((l) => (
-									<SheetLink key={l.href} {...l} pathname={pathname} />
-								))}
-							</nav>
+						{account.isAdmin && (
+							<div className="relative mx-4 mt-3 rounded-lg border border-border px-2 pt-4 pb-2">
+								<span className="absolute -top-2.5 left-3 bg-popover px-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+									Admin
+								</span>
+								<nav className="flex flex-col gap-0.5">
+									{ADMIN_LINKS.map((l) => (
+										<SheetLink key={l.href} {...l} pathname={pathname} className={secondaryLinkClass} />
+									))}
+								</nav>
+							</div>
+						)}
 
-							<SheetFooter>
-								<SheetClose
-									render={
-										<Button render={<Link href="/sign-in" />} nativeButton={false} className="w-full" />
-									}
-								>
-									Get started
-								</SheetClose>
-								<SheetClose
-									render={
-										<Button
-											variant="secondary"
-											render={<Link href="/sign-in" />}
+						<div className="flex min-h-0 flex-1 flex-col">
+							<p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+								Recents
+							</p>
+							<div className="flex-1 overflow-y-auto px-2 pb-2">
+								{account.sessions.length > 0 ? (
+									account.sessions.map((s) => (
+										<SheetClose
+											key={`${s.source}-${s.id}`}
 											nativeButton={false}
-											className="w-full"
-										/>
-									}
-								>
-									Sign in
+											render={
+												<Link href={`/you/sessions/${s.slug ?? s.id}`} />
+											}
+											className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
+										>
+											<span className="truncate text-sm font-medium">
+												{s.title}
+											</span>
+										</SheetClose>
+									))
+								) : (
+									<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
+										Nothing here yet — start a conversation to see it show
+										up.
+									</p>
+								)}
+							</div>
+						</div>
+
+						<div className="mt-auto flex items-center gap-2 p-4">
+							<SheetClose nativeButton={false} render={<Link href="/" />} className="flex-1">
+								<Button className="w-full">
+									<Plus /> New session
+								</Button>
+							</SheetClose>
+							<AccountMenu name={account.name} email={account.email} image={account.image} />
+						</div>
+					</>
+				) : (
+					<>
+						<SheetHeader>
+							<SheetTitle>
+								<SheetClose nativeButton={false} render={<Link href="/" />}>
+									<WordMark>{APP_NAME}</WordMark>
 								</SheetClose>
-							</SheetFooter>
-						</>
-					)}
-				</SheetContent>
-			</Sheet>
-		</>
+							</SheetTitle>
+						</SheetHeader>
+
+						<nav className="flex min-h-0 flex-1 flex-col gap-1 p-2">
+							{PUBLIC_LINKS.map((l) => (
+								<SheetLink key={l.href} {...l} pathname={pathname} />
+							))}
+						</nav>
+
+						<SheetFooter>
+							<SheetClose
+								render={
+									<Button render={<Link href="/sign-in" />} nativeButton={false} className="w-full" />
+								}
+							>
+								Get started
+							</SheetClose>
+							<SheetClose
+								render={
+									<Button
+										variant="secondary"
+										render={<Link href="/sign-in" />}
+										nativeButton={false}
+										className="w-full"
+									/>
+								}
+							>
+								Sign in
+							</SheetClose>
+						</SheetFooter>
+					</>
+				)}
+			</SheetContent>
+		</Sheet>
 	);
 }

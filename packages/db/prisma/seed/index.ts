@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { seedDevUsers } from "./dev-users";
-import { seedSchoolsAndCategories } from "./schools-and-categories";
+import { seedSchoolsAndAreas } from "./schools-and-areas";
 import { seedTechniques } from "./techniques";
 import { seedTechniqueUsage } from "./technique-usage";
 import { seedConversationSummaries } from "./conversation-summaries";
@@ -12,7 +12,7 @@ async function main() {
   }
 
   await seedDevUsers();
-  await seedSchoolsAndCategories();
+  await seedSchoolsAndAreas();
   await seedTechniques();
   await seedTechniqueUsage();
   await seedConversationSummaries();

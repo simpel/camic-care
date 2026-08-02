@@ -16,7 +16,7 @@ type TechniqueSeed = {
   name: string;
   description: string;
   school: string;
-  category: string;
+  area: string;
   prompt: string;
   evidenceSource: string;
   indications: string;
@@ -43,7 +43,7 @@ const TECHNIQUES: TechniqueSeed[] = [
     name: "Cognitive Restructuring",
     description: "Identify and challenge distorted automatic thoughts to reduce their emotional impact.",
     school: "Cognitive Behavioral Therapy (CBT)",
-    category: "Anxiety",
+    area: "Anxiety",
     icon: "brain",
     usageCount: 389,
     evidenceSource:
@@ -107,7 +107,7 @@ Keep your tone warm, curious, and collaborative (Socratic, not lecturing). If at
     name: "Behavioral Activation",
     description: "Rebuild engagement with valued, reinforcing activities to lift depressed mood.",
     school: "Cognitive Behavioral Therapy (CBT)",
-    category: "Depression",
+    area: "Depression",
     icon: "zap",
     usageCount: 142,
     evidenceSource:
@@ -170,7 +170,7 @@ Keep steps concrete and small. If the user describes an activity that is unsafe 
     name: "Graded Exposure Hierarchy",
     description: "Face a feared situation gradually, in manageable steps, to reduce avoidance and fear.",
     school: "Cognitive Behavioral Therapy (CBT)",
-    category: "Anxiety",
+    area: "Anxiety",
     icon: "ladder",
     usageCount: 63,
     evidenceSource:
@@ -234,7 +234,7 @@ If the described situation involves real danger, self-harm, or content suggestin
     name: "Progressive Muscle Relaxation",
     description: "Systematically tense and release muscle groups to lower physical tension and anxiety.",
     school: "Relaxation & Somatic Training",
-    category: "Stress & Relaxation",
+    area: "Stress & Relaxation",
     icon: "muscle",
     usageCount: 201,
     evidenceSource:
@@ -288,7 +288,7 @@ If the user reports pain, dizziness, or a medical condition that makes muscle te
     name: "Diaphragmatic Breathing",
     description: "Slow, deep belly breathing that counters the physical symptoms of acute anxiety.",
     school: "Relaxation & Somatic Training",
-    category: "Stress & Relaxation",
+    area: "Stress & Relaxation",
     icon: "wind",
     usageCount: 417,
     evidenceSource:
@@ -342,7 +342,7 @@ If the user reports dizziness, tingling, or worsening symptoms, have them stop, 
     name: "5-4-3-2-1 Grounding",
     description: "A sensory-based grounding exercise that anchors attention in the present moment.",
     school: "Mindfulness-Based Interventions",
-    category: "Trauma & Grounding",
+    area: "Trauma & Grounding",
     icon: "focus",
     usageCount: 482,
     evidenceSource:
@@ -400,7 +400,7 @@ If at any point the user indicates they are unsafe, in danger, or having thought
     name: "STOPP Skill",
     description: "A brief in-the-moment skill to interrupt an impulsive emotional reaction.",
     school: "Cognitive Behavioral Therapy (CBT)",
-    category: "Emotion Regulation",
+    area: "Emotion Regulation",
     icon: "pause-circle",
     usageCount: 256,
     evidenceSource:
@@ -455,7 +455,7 @@ Keep the pace unhurried even though the skill itself is brief — the point is t
     name: "Cognitive Defusion",
     description: "Create distance from a 'sticky' thought so it has less power over behavior.",
     school: "Acceptance & Commitment Therapy (ACT)",
-    category: "Emotion Regulation",
+    area: "Emotion Regulation",
     icon: "cloud-off",
     usageCount: 97,
     evidenceSource:
@@ -512,7 +512,7 @@ If the thought content reveals active risk (self-harm, suicidal ideation, harm t
     name: "TIPP Skill",
     description: "Rapidly lower extreme emotional arousal using body-based crisis survival skills.",
     school: "Dialectical Behavior Therapy (DBT)",
-    category: "Distress Tolerance",
+    area: "Distress Tolerance",
     icon: "alert-circle",
     usageCount: 174,
     evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
@@ -565,7 +565,7 @@ Offer these in order but let the user pick which ones are accessible to them rig
     name: "Self-Compassion Break",
     description: "A brief practice offering kindness to oneself in a moment of suffering.",
     school: "Compassion-Focused Therapy (CFT)",
-    category: "Self-Criticism & Shame",
+    area: "Self-Criticism & Shame",
     icon: "heart",
     usageCount: 118,
     evidenceSource:
@@ -619,7 +619,7 @@ If the user reports that this practice intensifies distress rather than soothing
 export async function seedTechniques() {
   for (const technique of TECHNIQUES) {
     const school = await prisma.school.findUniqueOrThrow({ where: { name: technique.school } });
-    const category = await prisma.category.findUniqueOrThrow({ where: { name: technique.category } });
+    const area = await prisma.area.findUniqueOrThrow({ where: { name: technique.area } });
 
     const record = await prisma.technique.upsert({
       where: { name: technique.name },
@@ -638,7 +638,7 @@ export async function seedTechniques() {
         icon: technique.icon,
         usageCount: technique.usageCount,
         schoolId: school.id,
-        categoryId: category.id,
+        areaId: area.id,
       },
       create: {
         name: technique.name,
@@ -656,7 +656,7 @@ export async function seedTechniques() {
         icon: technique.icon,
         usageCount: technique.usageCount,
         schoolId: school.id,
-        categoryId: category.id,
+        areaId: area.id,
       },
     });
 

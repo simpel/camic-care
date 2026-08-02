@@ -7,7 +7,7 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
 const headingVariants = cva("font-light text-balance", {
 	variants: {
 		size: {
-			h1: "text-7xl leading-2",
+			h1: "text-7xl leading-24",
 			h2: "text-5xl leading-16",
 			h3: "text-2xl ",
 			h4: "text-lg",

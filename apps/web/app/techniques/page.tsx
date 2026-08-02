@@ -1,5 +1,3 @@
-import { APP_NAME } from "@/lib/app-name";
-import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -12,11 +10,9 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
-import { auth } from "@/lib/auth";
+import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { PageIntro } from "@repo/ui/components/page-intro";
 import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../../src/components/header-nav";
 import { FeaturedTechniqueCard } from "../../src/features/techniques/featured-technique-card";
 import { TechniqueMiniCard } from "../../src/features/techniques/technique-mini-card";
 
@@ -30,9 +26,8 @@ export const metadata: Metadata = publicPageMetadata({
 const FEATURED_COUNT = 3;
 
 export default async function TechniquesPage() {
-  const session = await auth.api.getSession({ headers: await headers() });
   const techniques = await prisma.technique.findMany({
-    include: { school: true, category: true },
+    include: { school: true, area: true },
     orderBy: { name: "asc" },
   });
 
@@ -44,47 +39,38 @@ export default async function TechniquesPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader>
-        <PageHeader.Breadcrumb>
-          <PageHeader.Brand>
-            <Link href="/"><WordMark>{APP_NAME}</WordMark></Link>
-          </PageHeader.Brand>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Home
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-accent-foreground">
-                  Techniques
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <PageHeader.BreadcrumbActions>
-            <HeaderNav loggedIn={!!session} />
-          </PageHeader.BreadcrumbActions>
-        </PageHeader.Breadcrumb>
+      <BreadcrumbPortal>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={<Link href="/" />}
+                className="text-accent-foreground/70 hover:text-accent-foreground"
+              >
+                Home
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="text-accent-foreground/50" />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="text-accent-foreground">
+                Techniques
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbPortal>
 
-        <PageHeader.Body>
-          <PageHeader.Main>
-            <PageHeader.Title>A technique for every moment</PageHeader.Title>
-            <PageHeader.Description>
-              A library of evidence-based techniques from CBT, ACT, DBT and
-              beyond &mdash; each one guides a real conversation, not just a
-              worksheet.
-            </PageHeader.Description>
-          </PageHeader.Main>
-        </PageHeader.Body>
-      </PageHeader>
+      <PageIntro>
+        <PageIntro.Main>
+          <PageIntro.Title>A technique for every moment</PageIntro.Title>
+          <PageIntro.Description>
+            A library of evidence-based techniques from CBT, ACT, DBT and beyond
+            &mdash; each one guides a real conversation, not just a worksheet.
+          </PageIntro.Description>
+        </PageIntro.Main>
+      </PageIntro>
 
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 py-16">
         {featured.length > 0 && (
           <section className="flex flex-col gap-6">
             <Heading>Most used</Heading>

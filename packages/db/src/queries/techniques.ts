@@ -9,7 +9,7 @@ type TechniqueSearchRow = {
   slug: string;
   name: string;
   description: string;
-  category: string;
+  area: string;
   school: string;
   matchedTrigger: string | null;
   score: number | null;
@@ -19,7 +19,7 @@ export type TechniqueSearchResult = TechniqueSearchRow;
 
 export type SearchTechniquesInput = {
   query?: string;
-  category?: string;
+  area?: string;
   school?: string;
 };
 
@@ -31,11 +31,11 @@ export type SearchTechniquesInput = {
  */
 export async function searchTechniques({
   query,
-  category,
+  area,
   school,
 }: SearchTechniquesInput): Promise<TechniqueSearchResult[]> {
   const filters: Prisma.Sql[] = [];
-  if (category) filters.push(Prisma.sql`c.name ILIKE ${category}`);
+  if (area) filters.push(Prisma.sql`a.name ILIKE ${area}`);
   if (school) filters.push(Prisma.sql`s.name ILIKE ${school}`);
 
   let rows: TechniqueSearchRow[];
@@ -45,10 +45,10 @@ export async function searchTechniques({
       : Prisma.empty;
 
     rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.id, t.slug, t.name, t.description, c.name AS category, s.name AS school,
+      SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school,
              NULL::text AS "matchedTrigger", NULL::float AS score
       FROM technique t
-      JOIN category c ON c.id = t."categoryId"
+      JOIN area a ON a.id = t."areaId"
       JOIN school s ON s.id = t."schoolId"
       ${where}
       ORDER BY t.name ASC
@@ -63,7 +63,7 @@ export async function searchTechniques({
     const where = Prisma.sql`WHERE ${Prisma.join([matchesQuery, ...filters], " AND ")}`;
 
     rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.id, t.slug, t.name, t.description, c.name AS category, s.name AS school,
+      SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school,
              (
                SELECT te FROM unnest(t."triggerExamples") AS te
                ORDER BY similarity(te, ${query}) DESC
@@ -75,7 +75,7 @@ export async function searchTechniques({
                similarity(technique_trigger_examples_to_text(t."triggerExamples"), ${query})
              ) AS score
       FROM technique t
-      JOIN category c ON c.id = t."categoryId"
+      JOIN area a ON a.id = t."areaId"
       JOIN school s ON s.id = t."schoolId"
       ${where}
       ORDER BY score DESC
@@ -105,7 +105,7 @@ export type TechniqueDetail = {
   name: string;
   description: string;
   prompt: string;
-  category: string;
+  area: string;
   school: string;
   indications: string | null;
   contraindications: string | null;
@@ -133,7 +133,7 @@ export async function getTechnique(
   const technique = await prisma.technique.findUnique({
     where: { slug },
     include: {
-      category: true,
+      area: true,
       school: true,
       variables: { orderBy: { order: "asc" } },
     },
@@ -157,7 +157,7 @@ export async function getTechnique(
     name: technique.name,
     description: technique.description,
     prompt: technique.prompt,
-    category: technique.category.name,
+    area: technique.area.name,
     school: technique.school.name,
     indications: technique.indications,
     contraindications: technique.contraindications,

@@ -56,7 +56,7 @@ export default async function GoalsPage() {
 			: `${goals.length} goal${goals.length === 1 ? "" : "s"} you're working toward.`;
 
 	return (
-		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
 			<BackRow label="Goals" />
 			<p className="text-sm text-muted-foreground">{description}</p>
 

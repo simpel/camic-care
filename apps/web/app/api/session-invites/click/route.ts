@@ -24,8 +24,8 @@ function redirectTo(path: string, request: Request): NextResponse {
  * for that technique, via `createInviteSession` (reuses createSessionThread's
  * #101 resume semantics — no parallel creation path) with the invite's
  * stored opener persisted as the session's first message. An invite whose
- * pattern matched no technique falls back to the legacy `/you/session
- * ?invite={id}` main-thread landing instead of guessing one.
+ * pattern matched no technique falls back to the legacy `/?invite={id}`
+ * main-thread landing instead of guessing one.
  *
  * Every failure mode redirects to /you rather than rendering an error
  * page, same convention as the check-in click route (an expired/reused
@@ -71,5 +71,5 @@ export async function GET(request: Request) {
     return redirectTo(`/you/sessions/${started.slug ?? started.id}`, request);
   }
 
-  return redirectTo(`/you/session?invite=${encodeURIComponent(invite.id)}`, request);
+  return redirectTo(`/?invite=${encodeURIComponent(invite.id)}`, request);
 }

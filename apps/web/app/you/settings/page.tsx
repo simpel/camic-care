@@ -60,7 +60,7 @@ export default async function SettingsPage() {
 		: DEFAULT_CHECKIN_EMAIL_SETTING;
 
 	return (
-		<div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
 			<BackRow label="Settings" />
 
 			<div className="flex flex-col">

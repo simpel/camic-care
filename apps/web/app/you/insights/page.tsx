@@ -33,7 +33,7 @@ export default async function InsightsPage() {
 	const user = session.user;
 
 	return (
-		<div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-8 px-4 py-8">
 			<BackRow label="Insights" />
 			<PaidInsights userId={user.id} />
 		</div>
@@ -66,7 +66,7 @@ async function ActivitySection({ userId }: { userId: string }) {
 	const profileId = await resolveProfileId(userId);
 	const usages = await prisma.techniqueUsage.findMany({
 		where: { profileId },
-		include: { technique: { include: { category: true, school: true } } },
+		include: { technique: { include: { area: true, school: true } } },
 		orderBy: { createdAt: "desc" },
 	});
 
@@ -111,7 +111,7 @@ async function ActivitySection({ userId }: { userId: string }) {
 						>
 							<div className="flex flex-col gap-1">
 								<span className="font-heading text-xs font-normal text-muted-foreground">
-									{usage.technique.category.name}
+									{usage.technique.area.name}
 								</span>
 								<span className="text-base font-medium group-hover:underline">
 									{usage.technique.name}

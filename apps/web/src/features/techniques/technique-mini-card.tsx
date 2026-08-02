@@ -1,9 +1,9 @@
 import Link from "next/link";
-import type { Category, School, Technique } from "@repo/db";
+import type { Area, School, Technique } from "@repo/db";
 
 type TechniqueWithRelations = Technique & {
 	school: School;
-	category: Category;
+	area: Area;
 };
 
 export function TechniqueMiniCard({
@@ -17,7 +17,7 @@ export function TechniqueMiniCard({
 			className="group flex flex-col gap-1.5"
 		>
 			<span className="font-heading text-xs font-normal text-muted-foreground">
-				{technique.category.name}
+				{technique.area.name}
 			</span>
 			<h3 className="text-base leading-snug font-medium text-balance group-hover:underline">
 				{technique.name}

@@ -75,7 +75,7 @@ export async function SessionLeadIn({ userId, paid }: { userId: string; paid: bo
 						Nothing yet — whenever there&rsquo;s something on your mind, start here.
 					</p>
 				)}
-				<Button render={<Link href="/you/session" />} nativeButton={false} className="self-start">
+				<Button render={<Link href="/" />} nativeButton={false} className="self-start">
 					<MessageCircle /> Start a session
 				</Button>
 			</CardContent>

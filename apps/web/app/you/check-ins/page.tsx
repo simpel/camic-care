@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { BackRow } from "@/src/components/back-row";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { CheckinsChart } from "../../../src/features/you/checkins-chart";
+import { CheckinsChart } from "@repo/ui/chat-cards/checkins-chart";
 import { Heading } from "@repo/ui/components/heading";
 import { CheckinsTable } from "../../../src/features/check-ins/checkins-table";
 
@@ -41,7 +41,7 @@ export default async function CheckinsPage() {
 				}.`;
 
 	return (
-		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
 			<BackRow label="Check-ins" />
 			<p className="text-sm text-muted-foreground">{description}</p>
 

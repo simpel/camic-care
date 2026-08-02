@@ -109,7 +109,7 @@ export default async function BillingPage() {
 		tierCredits > 0 ? Math.min(100, Math.round((entitlements.creditsBalance / tierCredits) * 100)) : 0;
 
 	return (
-		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
+		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
 			<CheckoutUpgradeToast />
 			<BackRow label="Billing" />
 			<p className="text-sm text-muted-foreground">

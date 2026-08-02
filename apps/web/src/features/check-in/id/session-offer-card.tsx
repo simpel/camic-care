@@ -15,7 +15,7 @@ import { UpgradeButton } from "../../../components/upgrade-button";
  * docs/decisions/checkin-vs-session.md: "a check-in must never silently
  * become a session." Templated, code-only copy: no LLM call on this path,
  * ever. A session is offered, not entered — paid users get a plain link to
- * /you/session (an ephemeral, template-based greeting waits there; nothing
+ * / (an ephemeral, template-based greeting waits there; nothing
  * happens until they send a first message themselves), free users get the
  * same upgrade pitch used by the dashboard's PaidLock panels, reusing
  * PAID_PLAN_NAME/PAID_PLAN_PRICE_USD from @/lib/pricing.
@@ -36,7 +36,7 @@ export function SessionOfferCard({ paid, returnPath }: { paid: boolean; returnPa
 						: `Your check-in is already saved — there's nothing else to do here. If you ever want to talk something through, ${PAID_PLAN_NAME} adds real sessions and in-app chat.`}
 				</p>
 				{paid ? (
-					<Button render={<Link href="/you/session" />} nativeButton={false} className="self-start">
+					<Button render={<Link href="/" />} nativeButton={false} className="self-start">
 						Start a session
 					</Button>
 				) : (

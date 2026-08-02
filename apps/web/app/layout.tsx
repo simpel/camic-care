@@ -1,35 +1,23 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
-import { Instrument_Serif, Poppins, Roboto_Mono, Zalando_Sans_Expanded } from "next/font/google";
+import { Inter } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
+import { SiteHeader } from "@repo/ui/components/site-header";
+import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
 import { DevUserSwitcher } from "../src/components/dev-user-switcher";
-import { StartSessionButton } from "../src/components/start-session-button";
+import { getHeaderAccountData } from "../src/components/header-nav";
+import { HeaderNavMenu, HeaderNavTrigger } from "../src/components/header-nav-links";
 import "./globals.css";
 
-const poppins = Poppins({
+const inter = Inter({
 	subsets: ["latin"],
 	weight: ["400", "500", "600", "700"],
 	variable: "--font-sans",
-});
-const robotoMono = Roboto_Mono({
-	subsets: ["latin"],
-	weight: ["400", "500"],
-	variable: "--font-mono",
-});
-const instrumentSerif = Instrument_Serif({
-	subsets: ["latin"],
-	weight: ["400"],
-	variable: "--font-heading",
-});
-const zalandoSans = Zalando_Sans_Expanded({
-	subsets: ["latin"],
-	weight: ["200"],
-	variable: "--font-wordmark",
-	adjustFontFallback: false,
 });
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -109,27 +97,34 @@ export default async function RootLayout({
 }>) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
-	// Every signed-in user can start a session now — no free/paid split (#113).
-	const showStartSession = !!session;
+	const account = await getHeaderAccountData(!!session);
 
 	return (
-		<html
-			lang="en"
-			className={cn(
-				poppins.variable,
-				robotoMono.variable,
-				instrumentSerif.variable,
-				zalandoSans.variable
-			)}
-		>
+		<html lang="en" className={cn(inter.variable, "font-sans")}>
 			<body className="font-sans">
 				<script
 					type="application/ld+json"
 					// Static, server-authored data — no user input reaches this.
 					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
 				/>
+				<SiteHeader>
+					<SiteHeader.Brand>
+						<Link href={session ? "/you" : "/"}>
+							<WordMark>{APP_NAME}</WordMark>
+						</Link>
+					</SiteHeader.Brand>
+					<SiteHeader.Content>
+						<SiteHeader.Breadcrumb />
+						<SiteHeader.Menu>
+							<HeaderNavMenu account={account} />
+						</SiteHeader.Menu>
+					</SiteHeader.Content>
+					<SiteHeader.MenuTrigger>
+						<HeaderNavTrigger account={account} />
+					</SiteHeader.MenuTrigger>
+				</SiteHeader>
+
 				{children}
-				{showStartSession && <StartSessionButton />}
 				<Toaster />
 				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
 				<Analytics />

@@ -288,7 +288,7 @@ function CheckedInPanel({
  * The session offer here is the same shape as
  * app/you/check-in/[id]/session-offer-card.tsx and follows the same rule — a
  * session is *offered*, never entered (docs/decisions/checkin-vs-session.md).
- * The button is a plain link to /you/session; nothing on this path creates a
+ * The button is a plain link to /; nothing on this path creates a
  * thread or spends a token. Free users get the upgrade pitch instead, since
  * sessions are what they'd be upgrading for.
  *
@@ -331,7 +331,7 @@ function SavedPanel({
 			</p>
 
 			{paid ? (
-				<Button render={<Link href="/you/session" />} nativeButton={false} className="self-start">
+				<Button render={<Link href="/" />} nativeButton={false} className="self-start">
 					<MessageCircle /> Start a session
 				</Button>
 			) : (

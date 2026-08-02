@@ -8,6 +8,7 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Heading } from "@repo/ui/components/heading";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Label } from "@repo/ui/shadcn/components/ui/label";
+import { Separator } from "@repo/ui/shadcn/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
 import { safeRedirectPath } from "@/lib/redirect";
 
@@ -116,11 +117,10 @@ export function SignInForm({ variant = "page" }: { variant?: "page" | "dialog" }
               </Button>
             </form>
 
-            <div className="relative">
-              <div className="border-border absolute inset-0 flex items-center border-t" />
-              <div className="relative flex justify-center">
-                <span className="bg-background text-muted-foreground px-2 text-xs">or</span>
-              </div>
+            <div className="relative flex items-center">
+              <Separator className="flex-1" />
+              <span className="text-muted-foreground px-2 text-xs">or</span>
+              <Separator className="flex-1" />
             </div>
 
             <div className="flex flex-col gap-2">

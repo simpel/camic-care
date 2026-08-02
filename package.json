@@ -8,7 +8,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
     "db:generate": "turbo run db:generate",
-    "db:migrate": "turbo run db:migrate",
+    "db:migrate": "pnpm --filter db exec prisma migrate dev",
     "db:deploy": "turbo run db:deploy",
     "db:studio": "turbo run db:studio",
     "db:seed": "turbo run db:seed",
