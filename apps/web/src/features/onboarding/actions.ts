@@ -1,25 +1,25 @@
 "use server";
 
 import { headers } from "next/headers";
-import { completeOnboarding, type ReportCadenceChoice, type CheckinCadenceChoice } from "@repo/db/queries";
+import { completeOnboarding } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
-const REPORT_CADENCES: ReportCadenceChoice[] = ["weekly", "monthly", "off"];
-const CHECKIN_CADENCE_CHOICES: CheckinCadenceChoice[] = ["off", "daily", "weekly"];
+// Fixed defaults written at onboarding completion — the wizard no longer asks
+// for cadences (nobody has an opinion on them before they've used the app).
+// Both stay editable from /you/settings. See issue #120.
+const DEFAULT_REPORT_CADENCE = "weekly" as const;
+const DEFAULT_CHECKIN_CADENCE = "off" as const;
 
 export type OnboardingActionState = { error: string } | null;
 
 export type CompleteOnboardingArgs = {
   name: string;
-  reportCadence: ReportCadenceChoice;
-  checkinCadence: CheckinCadenceChoice;
 };
 
 /**
  * Persist the on-site onboarding for the current user. Server-authoritative:
- * re-checks the session and re-validates every field rather than trusting
- * the client. Returns an error string on failure; the caller redirects on
- * success.
+ * re-checks the session and re-validates the name rather than trusting the
+ * client. Returns an error string on failure; the caller redirects on success.
  */
 export async function submitOnboarding(
   args: CompleteOnboardingArgs,
@@ -31,18 +31,10 @@ export async function submitOnboarding(
   if (!name) return { error: "Please enter your name." };
   if (name.length > 100) return { error: "That name is too long." };
 
-  if (!REPORT_CADENCES.includes(args.reportCadence)) {
-    return { error: "Pick a valid report frequency." };
-  }
-
-  if (!CHECKIN_CADENCE_CHOICES.includes(args.checkinCadence)) {
-    return { error: "Pick a valid check-in email frequency." };
-  }
-
   await completeOnboarding(session.user.id, {
     name,
-    reportCadence: args.reportCadence,
-    checkinCadence: args.checkinCadence,
+    reportCadence: DEFAULT_REPORT_CADENCE,
+    checkinCadence: DEFAULT_CHECKIN_CADENCE,
   });
 
   return null;

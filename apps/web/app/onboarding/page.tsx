@@ -23,7 +23,7 @@ export default async function OnboardingPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <OnboardingForm defaultName={state.name ?? ""} email={state.email} />
+        <OnboardingForm defaultName={state.name ?? ""} />
       </div>
     </main>
   );
