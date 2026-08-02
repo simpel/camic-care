@@ -24,7 +24,6 @@ import {
 } from "@repo/ui/shadcn/components/ui/card";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -109,9 +108,6 @@ export default async function CheckinDetailPage({
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
-					<PageHeader.BreadcrumbActions>
-						<HeaderNav loggedIn />
-					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
 				<PageHeader.Body>

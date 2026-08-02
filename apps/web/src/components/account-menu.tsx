@@ -34,10 +34,17 @@ export function AccountMenu({
 	name,
 	email,
 	image,
+	side = "top",
+	align = "start",
 }: {
 	name: string;
 	email: string;
 	image: string | null;
+	/** Popover placement — defaults to the drawer-footer usage (menu opens
+	 * upward). The top bar (#104) passes `side="bottom" align="end"` since it
+	 * sits at the top of the screen. */
+	side?: "top" | "bottom";
+	align?: "start" | "end";
 }) {
 	const [signingOut, setSigningOut] = useState(false);
 	const pathname = usePathname();
@@ -66,7 +73,7 @@ export function AccountMenu({
 					</Button>
 				}
 			/>
-			<DropdownMenuContent side="top" align="start" className="w-48">
+			<DropdownMenuContent side={side} align={align} className="w-48">
 				<DropdownMenuItem
 					render={
 						<Link

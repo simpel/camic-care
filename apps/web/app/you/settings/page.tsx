@@ -17,7 +17,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo
 import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { McpUrlCopy } from "../../../src/components/mcp-url-copy";
@@ -96,9 +95,6 @@ export default async function SettingsPage() {
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
-					<PageHeader.BreadcrumbActions>
-						<HeaderNav loggedIn />
-					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
 				<PageHeader.Body>

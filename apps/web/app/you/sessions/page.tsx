@@ -25,7 +25,6 @@ import {
 import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../src/components/header-nav";
 import { SessionSourceBadge } from "../../../src/features/you/session-source-badge";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
@@ -82,9 +81,6 @@ export default async function SessionsPage() {
 							</BreadcrumbItem>
 						</BreadcrumbList>
 					</Breadcrumb>
-					<PageHeader.BreadcrumbActions>
-						<HeaderNav loggedIn />
-					</PageHeader.BreadcrumbActions>
 				</PageHeader.Breadcrumb>
 
 				<PageHeader.Body>

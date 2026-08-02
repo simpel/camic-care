@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getOnboardingState } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
+import { TopBar } from "@/src/components/top-bar";
 
 // Applies to every /you page unless it overrides `title` with its own
 // `export const metadata` — all of them are authenticated account surfaces,
@@ -26,5 +27,10 @@ export default async function YouLayout({ children }: { children: React.ReactNod
       redirect("/onboarding");
     }
   }
-  return <>{children}</>;
+  return (
+    <>
+      <TopBar />
+      {children}
+    </>
+  );
 }

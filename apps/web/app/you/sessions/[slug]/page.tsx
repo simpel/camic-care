@@ -19,7 +19,6 @@ import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
-import { HeaderNav } from "../../../../src/components/header-nav";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
@@ -75,9 +74,6 @@ function Crumb({ title }: { title: string }) {
 					</BreadcrumbItem>
 				</BreadcrumbList>
 			</Breadcrumb>
-			<PageHeader.BreadcrumbActions>
-				<HeaderNav loggedIn />
-			</PageHeader.BreadcrumbActions>
 		</PageHeader.Breadcrumb>
 	);
 }
