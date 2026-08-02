@@ -15,6 +15,8 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { cn } from "@repo/ui/shadcn/lib/utils";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { HeaderNav } from "../../../../src/components/header-nav";
@@ -107,7 +109,10 @@ export default async function SessionDetailPage({
 	const profileId = await resolveProfileId(user.id);
 	const thread = await prisma.chatThread.findFirst({
 		where: { profileId, OR: [{ slug }, { id: slug }] },
-		include: { messages: { orderBy: { createdAt: "asc" } } },
+		include: {
+			messages: { orderBy: { createdAt: "asc" } },
+			technique: { select: { name: true } },
+		},
 	});
 
 	if (thread) {
@@ -117,18 +122,46 @@ export default async function SessionDetailPage({
 			parts: m.parts as UIMessage["parts"],
 		}));
 
+		// A session thread (#105) is a fully distinct screen: technique name,
+		// an in-progress/completed indicator, and a border accent — everything
+		// else (main threads, and "app" ConversationSummary rows below) stays
+		// the plain conversation view. "Back to main thread" is navigation
+		// only for now; actual completion (#117's session_complete) is later.
+		const isSession = thread.kind === "session";
+
 		return (
 			<div className="flex flex-col">
 				<PageHeader>
 					<Crumb title={thread.title ?? "Untitled conversation"} />
 					<PageHeader.Body>
 						<PageHeader.Main>
+							{isSession && thread.technique && (
+								<PageHeader.Eyebrow className="flex items-center gap-2">
+									{thread.technique.name}
+									<Badge variant={thread.status === "completed" ? "secondary" : "default"}>
+										{thread.status === "completed" ? "Completed" : "In progress"}
+									</Badge>
+								</PageHeader.Eyebrow>
+							)}
 							<PageHeader.Title>{thread.title ?? "Untitled conversation"}</PageHeader.Title>
+							{isSession && (
+								<Link
+									href="/you"
+									className="text-sm text-accent-foreground/70 underline hover:no-underline"
+								>
+									Back to main thread
+								</Link>
+							)}
 						</PageHeader.Main>
 					</PageHeader.Body>
 				</PageHeader>
 
-				<div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4">
+				<div
+					className={cn(
+						"mx-auto flex w-full max-w-7xl flex-1 flex-col px-4",
+						isSession && "border-2 border-accent"
+					)}
+				>
 					<ChatClient threadId={thread.id} initialMessages={initialMessages} />
 				</div>
 			</div>

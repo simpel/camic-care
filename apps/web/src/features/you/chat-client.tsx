@@ -252,6 +252,48 @@ function choiceIdsIn(messages: UIMessage[]): string[] {
 		.filter((id): id is string => id !== undefined);
 }
 
+/** A sessions_start call the UI can act on: enough to link/open the newly
+ * spawned session thread (see packages/ai/src/chat/tools.ts's tool output). */
+type SessionStart = {
+	toolCallId: string;
+	threadId: string;
+	slug: string | null;
+	techniqueName: string;
+	url: string;
+};
+
+/** The sessions_start call a message ends on, if any. Mirrors choiceFrom:
+ * only an already-finished call (state "output-available") has anything to
+ * act on. */
+function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
+	if (!message || message.role !== "assistant") return null;
+	for (const part of [...message.parts].reverse()) {
+		if (part.type !== "tool-sessions_start") continue;
+		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
+		if (toolPart.state !== "output-available") return null;
+		const output = toolPart.output as
+			| { threadId?: string; slug?: string | null; techniqueName?: string; url?: string }
+			| undefined;
+		if (!output?.threadId || !output.techniqueName || !output.url || !toolPart.toolCallId) return null;
+		return {
+			toolCallId: toolPart.toolCallId,
+			threadId: output.threadId,
+			slug: output.slug ?? null,
+			techniqueName: output.techniqueName,
+			url: output.url,
+		};
+	}
+	return null;
+}
+
+/** Every sessions_start id already in a message list — a resumed thread that
+ * already opened this session once shouldn't reopen the sheet on load. */
+function sessionStartIdsIn(messages: UIMessage[]): string[] {
+	return messages
+		.map((message) => sessionStartFrom(message)?.toolCallId)
+		.filter((id): id is string => id !== undefined);
+}
+
 // The foreground half of present_choices: when the assistant finishes a turn
 // by offering next steps, they come up as a bottom sheet, so picking one is a
 // thumb-reachable tap instead of a hunt back up the transcript. The inline
@@ -360,6 +402,99 @@ function MoodScaleButtons({
 	);
 }
 
+// The inline record of a sessions_start call: what technique the session is
+// for, and a way back into it if the sheet (below) was dismissed or this is
+// old history being scrolled back through. Always clickable — unlike
+// present_choices/request_mood_rating, reopening a past session isn't a
+// stale offer, it's the session's own permanent entry point.
+function SessionStartRow({
+	part,
+	onOpen,
+}: {
+	part: UIMessage["parts"][number];
+	onOpen: (session: SessionStart) => void;
+}) {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		toolCallId?: string;
+		state?: string;
+		output?: unknown;
+	};
+	if (toolPart.state === "output-error") return null;
+
+	const isPending = toolPart.state !== "output-available";
+	const output = toolPart.output as
+		| { threadId?: string; slug?: string | null; techniqueName?: string; url?: string }
+		| undefined;
+
+	if (isPending) {
+		return (
+			<div className="py-1">
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Starting a session…
+				</Shimmer>
+			</div>
+		);
+	}
+	if (!output?.threadId || !output.techniqueName || !toolPart.toolCallId) return null;
+
+	const session: SessionStart = {
+		toolCallId: toolPart.toolCallId,
+		threadId: output.threadId,
+		slug: output.slug ?? null,
+		techniqueName: output.techniqueName,
+		url: output.url ?? "",
+	};
+
+	return (
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 border-2 border-accent bg-accent/10 px-4 py-3 duration-300">
+			<p className="text-sm">
+				Session started: <span className="font-medium">{session.techniqueName}</span>
+			</p>
+			<Button type="button" variant="outline" size="sm" onClick={() => onOpen(session)}>
+				Open session
+			</Button>
+		</div>
+	);
+}
+
+// A session lives in a fully distinct screen (#105): technique name, an
+// in-progress indicator, and its own accent — a bottom ChoiceSheet reads as
+// "pick one and keep talking here", but a session is its own place, hence the
+// wide side sheet with a nested, independently-scoped ChatClient rather than
+// folding its messages into the main thread's own transcript. "End session"
+// only leaves the sheet for now — the actual completion mechanics
+// (session_complete, outcomeSummary) are a later phase.
+function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: () => void }) {
+	return (
+		<Sheet
+			open
+			onOpenChange={(open) => {
+				if (!open) onDismiss();
+			}}
+		>
+			<SheetContent side="right" className="w-[90%] gap-0 sm:max-w-none">
+				<SheetHeader className="border-b-2 border-accent">
+					<SheetTitle>{session.techniqueName}</SheetTitle>
+					<SheetDescription>In progress</SheetDescription>
+				</SheetHeader>
+				<div className="flex flex-1 flex-col overflow-y-auto px-4">
+					<ChatClient
+						threadId={session.threadId}
+						initialMessages={[]}
+						initialInput={`I'd like to try the ${session.techniqueName} technique.`}
+						basePath="/you/sessions"
+					/>
+				</div>
+				<SheetFooter>
+					<Button type="button" variant="outline" onClick={onDismiss}>
+						End session
+					</Button>
+				</SheetFooter>
+			</SheetContent>
+		</Sheet>
+	);
+}
+
 // The assistant's reply stopped because it ran out of output budget, not
 // because it was done (finishReason "length" — see /api/chat's
 // messageMetadata). The partial text is already persisted, so the honest fix
@@ -421,26 +556,32 @@ type MessageGroup =
 	| { type: "text"; text: string }
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
 	| { type: "choice"; part: UIMessage["parts"][number] }
-	| { type: "mood-scale"; part: UIMessage["parts"][number] };
+	| { type: "mood-scale"; part: UIMessage["parts"][number] }
+	| { type: "session-start"; part: UIMessage["parts"][number] };
 
-// The two UI-only tools (packages/ai/src/chat/tools.ts): they fetch nothing,
-// and render as their own interactive row rather than as a "used a tool"
-// status line, so they're never folded into one.
-const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale"> = {
+// The UI-only tools (packages/ai/src/chat/tools.ts) plus sessions_start: none
+// of these render as a "used a tool" status line — present_choices/
+// request_mood_rating fetch nothing at all, and sessions_start does a real
+// write but its result is a session to open, not background activity — so
+// all three get their own interactive row instead of folding into one.
+const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale" | "session-start"> = {
 	"tool-present_choices": "choice",
 	"tool-request_mood_rating": "mood-scale",
+	"tool-sessions_start": "session-start",
 };
 
 function ChatMessageRow({
 	message,
 	interactive,
 	onSelectOption,
+	onOpenSession,
 }: {
 	message: UIMessage;
 	/** Whether this is the latest, not-yet-superseded turn — controls
 	 * whether any present_choices buttons in it are still clickable. */
 	interactive: boolean;
 	onSelectOption: (option: string) => void;
+	onOpenSession: (session: SessionStart) => void;
 }) {
 	const isUser = message.role === "user";
 	// Rendered in original order (not grouped by role) so a tool call that
@@ -492,6 +633,8 @@ function ChatMessageRow({
 					return (
 						<MoodScaleButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />
 					);
+				if (group.type === "session-start")
+					return <SessionStartRow key={i} part={group.part} onOpen={onOpenSession} />;
 				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
 			})}
 		</div>
@@ -546,6 +689,15 @@ export function ChatClient({
 	const [handledChoiceIds, setHandledChoiceIds] = useState<string[]>(() =>
 		choiceIdsIn(initialMessages)
 	);
+
+	// Same "not on arrival" rule as handledChoiceIds, plus manualSessionStart
+	// for reopening an older sessions_start row explicitly (see
+	// SessionStartRow) — that one's allowed to bypass the auto-open gating
+	// entirely, since a deliberate click is never a surprise modal.
+	const [handledSessionStartIds, setHandledSessionStartIds] = useState<string[]>(() =>
+		sessionStartIdsIn(initialMessages)
+	);
+	const [manualSessionStart, setManualSessionStart] = useState<SessionStart | null>(null);
 
 	const [transport] = useState(
 		() =>
@@ -611,6 +763,12 @@ export function ChatClient({
 		sendMessage({ text: option });
 	}
 
+	function markSessionStartHandled(toolCallId: string) {
+		setHandledSessionStartIds((handled) =>
+			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
+		);
+	}
+
 	function markChoiceHandled(toolCallId: string) {
 		setHandledChoiceIds((handled) =>
 			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
@@ -647,6 +805,24 @@ export function ChatClient({
 			? newestChoice
 			: null;
 
+	// Same pattern as activeChoice, for a session the model just started —
+	// plus manualSessionStart, set when the user taps "Open session" on an
+	// older SessionStartRow (that always wins, regardless of isBusy/handled).
+	const newestSessionStart = sessionStartFrom(lastMessage);
+	const activeSessionStart =
+		!isBusy && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
+			? newestSessionStart
+			: null;
+	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
+
+	function dismissSessionSheet() {
+		if (manualSessionStart) {
+			setManualSessionStart(null);
+		} else if (activeSessionStart) {
+			markSessionStartHandled(activeSessionStart.toolCallId);
+		}
+	}
+
 	return (
 		<div className="flex min-h-[70vh] flex-col">
 			<div className="flex flex-1 flex-col gap-4 overflow-y-auto py-8">
@@ -661,6 +837,7 @@ export function ChatClient({
 						message={message}
 						interactive={!isBusy && message.id === messages.at(-1)?.id}
 						onSelectOption={selectOption}
+						onOpenSession={setManualSessionStart}
 					/>
 				))}
 				{lastWasTruncated && (
@@ -706,6 +883,10 @@ export function ChatClient({
 					onSelect={selectOption}
 					onDismiss={() => markChoiceHandled(activeChoice.toolCallId)}
 				/>
+			)}
+
+			{sessionStartToShow && (
+				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
 			)}
 
 			<div className="flex items-end gap-2 border-2 border-border bg-secondary p-2">
