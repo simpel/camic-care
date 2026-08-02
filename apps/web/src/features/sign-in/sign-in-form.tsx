@@ -13,7 +13,7 @@ import { safeRedirectPath } from "@/lib/redirect";
 
 type Pending = "magic-link" | "google" | null;
 
-export function SignInForm() {
+export function SignInForm({ variant = "page" }: { variant?: "page" | "dialog" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
@@ -80,12 +80,13 @@ export function SignInForm() {
     }
   }
 
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4">
-      <div className="flex w-full max-w-sm flex-col gap-8">
-        <Heading as="h1">Sign in</Heading>
-
-        {sent ? (
+  // The homepage composer's sign-in dialog (#118) reuses this form's fields
+  // and logic wholesale rather than a bespoke modal — the dialog wrapper
+  // supplies its own DialogTitle, so the page-only <main>/<Heading> chrome
+  // is skipped for that variant to avoid a duplicated "Sign in" heading.
+  const content = (
+    <>
+      {sent ? (
           <p className="text-muted-foreground text-sm">
             Check <span className="text-foreground font-medium">{email}</span> for a link to sign
             in.
@@ -130,6 +131,18 @@ export function SignInForm() {
             </div>
           </>
         )}
+    </>
+  );
+
+  if (variant === "dialog") {
+    return <div className="flex w-full flex-col gap-8">{content}</div>;
+  }
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center px-4">
+      <div className="flex w-full max-w-sm flex-col gap-8">
+        <Heading as="h1">Sign in</Heading>
+        {content}
       </div>
     </main>
   );

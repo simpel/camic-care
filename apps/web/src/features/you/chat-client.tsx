@@ -44,6 +44,7 @@ import {
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { toast } from "sonner";
+import { consumePendingMessage } from "@/lib/pending-message";
 import { CHAT_CARDS, SessionWrapUp } from "./chat-cards";
 import { completeSession } from "./session/session-actions";
 
@@ -1014,6 +1015,7 @@ export function ChatClient({
 	basePath = "/you/sessions",
 	history,
 	onSessionComplete,
+	autoSendPendingMessage = false,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -1033,6 +1035,13 @@ export function ChatClient({
 	 * can switch to its completed state. Only meaningful for a session
 	 * thread; the tool doesn't exist on a main thread. */
 	onSessionComplete?: (outcome: SessionOutcome) => void;
+	/** Main-thread landing only (#118): on mount, check `sessionStorage` for a
+	 * message the logged-out homepage composer stashed before sending the
+	 * visitor through sign-in (and onboarding, if any), and — unlike
+	 * `initialInput` — send it immediately rather than just prefilling the
+	 * composer, since it's a message the user already committed to sending
+	 * once. A no-op when nothing is stashed, which is the common case. */
+	autoSendPendingMessage?: boolean;
 }) {
 	const [input, setInput] = useState(initialInput ?? "");
 	const currentThreadId = useRef(threadId);
@@ -1117,6 +1126,16 @@ export function ChatClient({
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
 	}, [messages]);
+
+	// Sends a message stashed before sign-in (#118), if this is the main
+	// thread landing and one is waiting. `consumePendingMessage` clears the
+	// stash on the very first read, so this is safe to run twice under
+	// StrictMode's dev double-invoke without sending the message twice.
+	useEffect(() => {
+		if (!autoSendPendingMessage) return;
+		const text = consumePendingMessage();
+		if (text) sendMessage({ text });
+	}, [autoSendPendingMessage, sendMessage]);
 
 	// Report a session the model just closed to whoever is hosting this chat
 	// (the session sheet). Keyed on the tool call id so a re-render, or the

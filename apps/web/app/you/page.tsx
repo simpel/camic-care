@@ -22,6 +22,7 @@ import { greetingForHour } from "@/lib/greeting";
 import { CheckinWidget } from "../../src/features/you/checkin-widget";
 import { CheckinsLeadIn } from "../../src/features/you/checkins-lead-in";
 import { MoodNowPanel } from "../../src/features/you/mood-now-panel";
+import { PendingMessageRedirect } from "../../src/features/you/pending-message-redirect";
 import { SessionLeadIn } from "../../src/features/you/session-lead-in";
 import { UpgradeButton } from "../../src/components/upgrade-button";
 
@@ -66,6 +67,7 @@ export default async function YouPage() {
 
 	return (
 		<div className="flex flex-col">
+			<PendingMessageRedirect />
 			<PageHeader>
 				<PageHeader.Breadcrumb>
 					<PageHeader.Brand>

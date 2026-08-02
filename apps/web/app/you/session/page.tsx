@@ -218,6 +218,11 @@ async function PaidChat({
 				// messages are behind the "Show earlier messages" control, paged in
 				// from the newest one that existed when this page rendered.
 				history={mainThread?.latestMessageId ? { anchorId: mainThread.latestMessageId } : undefined}
+				// A message the logged-out homepage composer stashed before sign-in
+				// (#118) is sent here, once, if one is waiting in sessionStorage —
+				// this is the main thread's own return landing, the one surface
+				// that flow always funnels back to via /you's redirect.
+				autoSendPendingMessage
 			/>
 		</div>
 	);
