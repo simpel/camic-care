@@ -1,23 +1,10 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/shadcn/components/ui/card";
-import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { BackRow } from "@/src/components/back-row";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { McpUrlCopy } from "../../../src/components/mcp-url-copy";
 import { CadencePicker } from "../../../src/features/you/settings/cadence-picker";
@@ -29,6 +16,15 @@ import { SessionInviteToggle } from "../../../src/features/you/settings/session-
 export const metadata: Metadata = {
 	title: "Settings",
 };
+
+function SettingsRow({ label, children }: { label: string; children: React.ReactNode }) {
+	return (
+		<div className="flex flex-col gap-2 border-b border-border py-4 last:border-none sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+			<span className="text-sm font-medium">{label}</span>
+			{children}
+		</div>
+	);
+}
 
 export default async function SettingsPage() {
 	const h = await headers();
@@ -64,101 +60,31 @@ export default async function SettingsPage() {
 		: DEFAULT_CHECKIN_EMAIL_SETTING;
 
 	return (
-		<div className="flex flex-col">
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/you" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									You
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">Settings</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				</PageHeader.Breadcrumb>
+		<div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-8">
+			<BackRow label="Settings" />
 
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Title>Settings</PageHeader.Title>
-						<PageHeader.Description>
-							Account preferences, including how often you hear from us.
-						</PageHeader.Description>
-					</PageHeader.Main>
-				</PageHeader.Body>
-			</PageHeader>
+			<div className="flex flex-col">
+				<SettingsRow label="Progress report emails">
+					<CadencePicker initialCadence={cadence} />
+				</SettingsRow>
 
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
-				<section className="flex flex-col gap-4">
-					<Heading>Progress reports</Heading>
-					<Card>
-						<CardHeader>
-							<CardDescription>Email cadence</CardDescription>
-							<CardTitle className="text-lg font-medium">How often you hear from us</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<CadencePicker initialCadence={cadence} />
-						</CardContent>
-					</Card>
-				</section>
+				<SettingsRow label="Check-in reminders">
+					<CheckinEmailPicker initialSetting={checkinEmailSetting} />
+				</SettingsRow>
 
-				<section className="flex flex-col gap-4">
-					<Heading>Check-in emails</Heading>
-					<Card>
-						<CardHeader>
-							<CardDescription>Check-in email</CardDescription>
-							<CardTitle className="text-lg font-medium">A quick mood check-in by email</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<CheckinEmailPicker initialSetting={checkinEmailSetting} />
-						</CardContent>
-					</Card>
-				</section>
+				<SettingsRow label="Session invites">
+					<SessionInviteToggle initialEnabled={sessionInvitePreference?.enabled ?? false} />
+				</SettingsRow>
 
-				<section className="flex flex-col gap-4">
-					<Heading>Session invites</Heading>
-					<p className="text-sm text-muted-foreground text-balance">
-						Occasionally, a real pattern in your check-ins &mdash; not a schedule &mdash; may
-						earn an email inviting you to start a session. Off by default.
-					</p>
-					<Card>
-						<CardHeader>
-							<CardDescription>Session-invite email</CardDescription>
-							<CardTitle className="text-lg font-medium">Let a real pattern ask, not a schedule</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<SessionInviteToggle initialEnabled={sessionInvitePreference?.enabled ?? false} />
-						</CardContent>
-					</Card>
-				</section>
-
-				<section className="flex flex-col gap-4">
-					<Heading>Connect to Claude</Heading>
-					<p className="text-sm text-muted-foreground text-balance">
-						Copy this link into Claude (Settings &rarr; Connectors) to talk
-						through techniques with Claude &mdash; free, forever.
-					</p>
-					<McpUrlCopy url={mcpUrl} />
-				</section>
+				<SettingsRow label="Connect to Claude">
+					<div className="flex w-full flex-col gap-2 sm:max-w-sm">
+						<McpUrlCopy url={mcpUrl} />
+						<p className="text-xs text-muted-foreground text-balance">
+							Copy this link into Claude (Settings &rarr; Connectors) to talk through
+							techniques with Claude &mdash; free, forever.
+						</p>
+					</div>
+				</SettingsRow>
 			</div>
 		</div>
 	);

@@ -1,19 +1,9 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
 import {
 	Card,
 	CardContent,
@@ -23,9 +13,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/card";
 import { AlertTriangle } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { BackRow } from "@/src/components/back-row";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { CheckoutUpgradeToast } from "../../../src/components/checkout-upgrade-toast";
 import { UpgradeCard } from "../../../src/features/billing/upgrade-card";
@@ -120,56 +109,16 @@ export default async function BillingPage() {
 		tierCredits > 0 ? Math.min(100, Math.round((entitlements.creditsBalance / tierCredits) * 100)) : 0;
 
 	return (
-		<div className="flex flex-col">
+		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
 			<CheckoutUpgradeToast />
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/you" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									You
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">
-									Billing
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				</PageHeader.Breadcrumb>
+			<BackRow label="Billing" />
+			<p className="text-sm text-muted-foreground">
+				{hasSubscription
+					? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
+					: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
+			</p>
 
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Title>Billing</PageHeader.Title>
-						<PageHeader.Description>
-							{hasSubscription
-								? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
-								: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
-						</PageHeader.Description>
-					</PageHeader.Main>
-				</PageHeader.Body>
-			</PageHeader>
-
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-12 sm:py-16">
-
+			<div className="flex flex-col gap-10">
 				{!hasSubscription ? (
 					<section className="mx-auto flex w-full max-w-md flex-col gap-6">
 						<UpgradeCard tiers={tiers} currentTierId={null} returnPath="/you/billing" />

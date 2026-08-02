@@ -1,20 +1,10 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getCheckinStreak, listRecentCheckins, MAX_CHECKINS_LIST_LIMIT } from "@repo/db/queries";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { BackRow } from "@/src/components/back-row";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { CheckinsChart } from "../../../src/features/you/checkins-chart";
@@ -51,40 +41,11 @@ export default async function CheckinsPage() {
 				}.`;
 
 	return (
-		<div className="flex flex-col">
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">Check-ins</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				</PageHeader.Breadcrumb>
+		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
+			<BackRow label="Check-ins" />
+			<p className="text-sm text-muted-foreground">{description}</p>
 
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
-						<PageHeader.Title>Check-ins</PageHeader.Title>
-						<PageHeader.Description>{description}</PageHeader.Description>
-					</PageHeader.Main>
-				</PageHeader.Body>
-			</PageHeader>
-
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-16">
+			<div className="flex flex-col gap-10">
 				{checkins.length === 0 ? (
 					<section className="flex flex-col items-start gap-4">
 						<Heading>Nothing here yet</Heading>

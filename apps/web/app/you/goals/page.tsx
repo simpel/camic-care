@@ -1,18 +1,9 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { MessageCircle } from "lucide-react";
 import { listGoals, MAX_GOALS_LIST_LIMIT, type GoalStatus } from "@repo/db/queries";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
@@ -24,9 +15,8 @@ import {
 	TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
 import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { BackRow } from "@/src/components/back-row";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -66,51 +56,11 @@ export default async function GoalsPage() {
 			: `${goals.length} goal${goals.length === 1 ? "" : "s"} you're working toward.`;
 
 	return (
-		<div className="flex flex-col">
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/you" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									You
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">
-									Goals
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				</PageHeader.Breadcrumb>
+		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
+			<BackRow label="Goals" />
+			<p className="text-sm text-muted-foreground">{description}</p>
 
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Eyebrow>Your data</PageHeader.Eyebrow>
-						<PageHeader.Title>Your goals</PageHeader.Title>
-						<PageHeader.Description>{description}</PageHeader.Description>
-					</PageHeader.Main>
-				</PageHeader.Body>
-			</PageHeader>
-
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-16">
+			<div className="flex flex-col gap-16">
 				{goals.length === 0 ? (
 					<section className="flex flex-col items-start gap-4">
 						<Heading>Nothing here yet</Heading>

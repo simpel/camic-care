@@ -539,6 +539,18 @@ export type UnifiedSessionListItem = {
   source: SessionSource;
   title: string;
   date: Date;
+  /** Resumable vs. wrapped-up. A "claude" summary is always a finished,
+   * read-only record, so it reports "completed"; an "app" entry mirrors its
+   * ChatThread's own status. */
+  status: "in_progress" | "completed";
+  /** The session's own wrap-up line — ChatThread.outcomeSummary for an
+   * "app" entry, the ConversationSummary text for a "claude" one. Null for
+   * an in-progress "app" session, which has no outcome yet. */
+  outcomeSummary: string | null;
+  /** Technique name, when the entry is a technique-driven session — null
+   * for a "claude" summary (no technique relation) and for a legacy "app"
+   * thread saved without one. */
+  technique: string | null;
 };
 
 /** Upper bound for the human-facing session history page (which asks for
@@ -547,9 +559,10 @@ export const MAX_UNIFIED_SESSIONS = 200;
 
 /**
  * The user's sessions across every surface, most recent first: Claude
- * conversations (saved ConversationSummary rows) merged with in-app chat
- * threads (ChatThread rows). In-app-saved summaries are excluded so an
- * in-app conversation shows up once (as its thread), not twice.
+ * conversations (saved ConversationSummary rows) merged with in-app
+ * technique sessions (`kind: "session"` ChatThread rows — **not** the one
+ * persistent `kind: "main"` thread, which is the ongoing chat itself and
+ * has no place in a session history).
  *
  * Fetches up to `limit` from each side, then merges and trims — so the
  * combined result is the true `limit` most-recent across both.
@@ -566,13 +579,21 @@ export async function listUnifiedSessions(
       where: { profileId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, title: true, slug: true, createdAt: true },
+      select: { id: true, title: true, slug: true, createdAt: true, summary: true },
     }),
     prisma.chatThread.findMany({
-      where: { profileId, kind: "main" },
+      where: { profileId, kind: "session" },
       orderBy: { updatedAt: "desc" },
       take,
-      select: { id: true, title: true, slug: true, updatedAt: true },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        updatedAt: true,
+        status: true,
+        outcomeSummary: true,
+        technique: { select: { name: true } },
+      },
     }),
   ]);
 
@@ -583,6 +604,9 @@ export async function listUnifiedSessions(
       source: "claude" as const,
       title: s.title,
       date: s.createdAt,
+      status: "completed" as const,
+      outcomeSummary: s.summary,
+      technique: null,
     })),
     ...threads.map((t) => ({
       id: t.id,
@@ -590,6 +614,9 @@ export async function listUnifiedSessions(
       source: "app" as const,
       title: t.title ?? UNTITLED_CHAT_TITLE,
       date: t.updatedAt,
+      status: t.status === "completed" ? ("completed" as const) : ("in_progress" as const),
+      outcomeSummary: t.outcomeSummary,
+      technique: t.technique?.name ?? null,
     })),
   ];
 
@@ -599,15 +626,14 @@ export async function listUnifiedSessions(
 
 /**
  * Total number of sessions across both surfaces — Claude conversation
- * summaries plus in-app chat threads. Mirrors the de-duplication in
- * listUnifiedSessions (in-app-saved summaries aren't counted, their thread
- * is).
+ * summaries plus in-app technique sessions. Mirrors listUnifiedSessions'
+ * `kind: "session"` scoping (the persistent main thread isn't a session).
  */
 export async function countUnifiedSessions(userId: string): Promise<number> {
   const profileId = await resolveProfileId(userId);
   const [summaryCount, threadCount] = await Promise.all([
     prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
-    prisma.chatThread.count({ where: { profileId, kind: "main" } }),
+    prisma.chatThread.count({ where: { profileId, kind: "session" } }),
   ]);
   return summaryCount + threadCount;
 }

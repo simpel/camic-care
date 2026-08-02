@@ -1,4 +1,3 @@
-import { APP_NAME } from "@/lib/app-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -6,20 +5,10 @@ import type { Metadata } from "next";
 import { getInsight } from "@repo/ai/insights";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { Heading } from "@repo/ui/components/heading";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
+import { BackRow } from "@/src/components/back-row";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 import { relativeTime } from "@/lib/relative-time";
 import { EffectivenessCard } from "../../../src/features/you/insights/effectiveness-card";
 import { PatternsCard } from "../../../src/features/you/insights/patterns-card";
@@ -44,55 +33,9 @@ export default async function InsightsPage() {
 	const user = session.user;
 
 	return (
-		<div className="flex flex-col">
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/you"><WordMark>{APP_NAME}</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/you" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									You
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">Insights</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-				</PageHeader.Breadcrumb>
-
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Eyebrow>{PAID_PLAN_NAME}</PageHeader.Eyebrow>
-						<PageHeader.Title>Insights</PageHeader.Title>
-						<PageHeader.Description>
-							Recurring themes, which techniques actually help, and patterns in how
-							you&rsquo;re feeling over time — computed from your saved sessions and
-							mood check-ins.
-						</PageHeader.Description>
-					</PageHeader.Main>
-				</PageHeader.Body>
-			</PageHeader>
-
-			<div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-16">
-				<PaidInsights userId={user.id} />
-			</div>
+		<div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8">
+			<BackRow label="Insights" />
+			<PaidInsights userId={user.id} />
 		</div>
 	);
 }
