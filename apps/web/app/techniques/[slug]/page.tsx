@@ -13,13 +13,13 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Heading } from "@repo/ui/components/heading";
 import { PageHeader } from "@repo/ui/components/page-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
 import { HeaderNav } from "../../../src/components/header-nav";
+import { TechniqueCta } from "../../../src/features/techniques/technique-cta";
 
 // Shared between generateMetadata and the page body so a request only ever
 // does the lookup once (React dedupes calls with identical arguments within
@@ -132,14 +132,7 @@ export default async function TechniqueDetailPage({
 						<PageHeader.Description>
 							{technique.tagline ?? technique.description}
 						</PageHeader.Description>
-						{session && (
-							<Button
-								render={<Link href={`/you/session?technique=${technique.slug}`} />}
-								nativeButton={false}
-							>
-								Start a session with this technique
-							</Button>
-						)}
+						<TechniqueCta techniqueSlug={technique.slug} loggedIn={!!session} />
 					</PageHeader.Main>
 
 					{technique.triggerExamples.length > 0 && (

@@ -26,8 +26,13 @@ export const metadata: Metadata = {
 // the techniques grid, "Why it works", the learn-articles list) isn't lost —
 // it lives at /pricing and /techniques as their own routes — just no longer
 // duplicated on the landing page.
-export default async function Home() {
+export default async function Home({
+	searchParams,
+}: {
+	searchParams: Promise<{ technique?: string }>;
+}) {
 	const session = await auth.api.getSession({ headers: await headers() });
+	const { technique: techniqueSlug } = await searchParams;
 
 	return (
 		<div className="flex min-h-screen flex-col">
@@ -42,7 +47,7 @@ export default async function Home() {
 				</PageHeader.Breadcrumb>
 			</PageHeader>
 
-			<HomepageComposer loggedIn={!!session} />
+			<HomepageComposer loggedIn={!!session} techniqueSlug={techniqueSlug} />
 
 			<footer className="border-t border-foreground/20 px-4 py-12 text-center text-sm text-muted-foreground">
 				<Link href="/pricing" className="underline">

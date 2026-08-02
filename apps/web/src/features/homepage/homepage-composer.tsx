@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -24,11 +24,42 @@ const GREETING =
  * onboarding, if any) via `sessionStorage`, consumed once at the main
  * thread's mount (`/you/session`). A visitor who already has a session skips
  * the dialog and is sent straight there instead, same stash-and-consume path.
+ *
+ * When visited from a technique detail page (via ?technique=), the composer
+ * is prefilled with a starter message about that technique (#121).
  */
-export function HomepageComposer({ loggedIn }: { loggedIn: boolean }) {
+export function HomepageComposer({
+	loggedIn,
+	techniqueSlug,
+}: {
+	loggedIn: boolean;
+	techniqueSlug?: string;
+}) {
 	const router = useRouter();
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
+
+	useEffect(() => {
+		if (!techniqueSlug) {
+			return;
+		}
+
+		(async () => {
+			try {
+				const response = await fetch(
+					`/api/techniques/${encodeURIComponent(techniqueSlug)}`
+				);
+				if (response.ok) {
+					const data = (await response.json()) as {
+						name: string;
+					};
+					setInput(`I'd like to try the ${data.name} technique.`);
+				}
+			} catch {
+				// Silently fail — if the API call fails, fall back to empty composer
+			}
+		})();
+	}, [techniqueSlug]);
 
 	function submit() {
 		const text = input.trim();
