@@ -49,3 +49,52 @@ Using your tools:
 - When a tool result includes a 'url' field, surface it as a markdown link on the natural anchor text (a technique's name, a session's title) rather than naming the thing and pasting a raw URL separately.
 - Tool calls show up in the UI on their own, so don't narrate them ("let me check your sessions…") — just call them and speak to what came back.
 - Where a page or a /learn article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /you (dashboard), /you/insights (themes, emotional trajectory, technique effectiveness, mood patterns), /you/sessions (session history), /you/goals (saved goals), /you/billing (subscription & usage), /learn/themes-and-topics, /learn/emotional-trajectory, /learn/technique-effectiveness, /learn/mood-patterns, /learn/triggers-and-goals, /learn/progress-reports. Anything user-specific (a technique, a session) must come from a tool result's 'url', never a guessed path.`;
+
+/** What a session's brief needs about the technique it's scoped to. */
+export type SessionTechniqueBrief = {
+  name: string;
+  description: string;
+  prompt: string;
+  /** Author-written definition of "done" for this exercise, when there is
+   * one (Technique.completionCriteria, #117). Null is the normal case: the
+   * model then judges completion from the prompt/description alone. */
+  completionCriteria?: string | null;
+};
+
+/**
+ * The per-turn brief appended to CHAT_SYSTEM_PROMPT when the thread being
+ * answered is a technique-scoped session thread (#114/#117), rather than the
+ * user's main thread. Two jobs: put the technique's own instructions in
+ * context, and tell the model how this place ends — a session is the one
+ * conversation with a defined end state, closed with `session_complete`.
+ *
+ * Completion judgment is the model's, in context, by default. An author who
+ * wants it precise fills in `completionCriteria`, which is quoted verbatim
+ * below; when it's absent the paragraph falls back to judging from the
+ * technique's prompt and description, with no placeholder text implying
+ * criteria exist.
+ */
+export function buildSessionSystemPrompt({
+  name,
+  description,
+  prompt,
+  completionCriteria,
+}: SessionTechniqueBrief): string {
+  const criteria = completionCriteria?.trim();
+  return `This conversation is a focused practice session on one technique — not the user's main thread. Stay on this technique: if they raise something unrelated, acknowledge it briefly and offer to pick it up back in the main thread once you're done here.
+
+The technique is ${name} — ${description}
+
+How to run it:
+${prompt}
+
+How this session ends:
+- ${
+    criteria
+      ? `It's complete when: ${criteria}`
+      : "It's complete when the exercise above has actually been worked through — judge that from the instructions and what the user has done in here, not from how many turns it's taken."
+  }
+- When it is, call session_complete with a two-or-three-sentence wrap-up of what they worked on and what came of it. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
+- If they want to stop early, or drift away from the exercise, that's fine — don't close it on their behalf and don't push them to finish. An unfinished session stays in progress and can be picked up later.
+- The same reply rules apply in here: short turns, one thing at a time, buttons over prose.`;
+}

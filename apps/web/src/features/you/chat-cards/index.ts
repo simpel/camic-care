@@ -5,6 +5,7 @@ import { CheckinsTrendCard } from "./checkins-trend-card";
 import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
+import { SessionCompleteCard } from "./session-complete-card";
 
 /**
  * Tool-part type → the card that renders it (#116).
@@ -22,6 +23,12 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	"tool-checkins_list": CheckinsListCard,
 	"tool-reports_list": ReportsListCard,
 	"tool-insights_get": InsightsCard,
+	// Not read-only, unlike the five above: session_complete writes the
+	// session's end state (#117). It's dispatched here anyway because the
+	// contract is the same one — one tool, one card, rendered straight off
+	// the tool's own output.
+	"tool-session_complete": SessionCompleteCard,
 };
 
 export type { ChatCardProps } from "./chat-card";
+export { SessionWrapUp } from "./session-complete-card";

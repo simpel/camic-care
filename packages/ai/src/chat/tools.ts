@@ -19,6 +19,7 @@ import {
   listConversationSummaries,
   saveGoal,
   listGoals,
+  completeSessionThread,
   listRecentCheckins,
   getCheckinTrend,
   listNarrativeReports,
@@ -80,6 +81,11 @@ function sessionUrlFor(session: {
     : sessionUrl(session.id, session.slug);
 }
 
+/** The main thread's own page — where a completed session hands back to. */
+function mainThreadUrl(): string {
+  return siteUrl("/you");
+}
+
 function insightsUrl(): string {
   return siteUrl("/you/insights");
 }
@@ -125,12 +131,31 @@ const INSIGHT_KIND_VALUES = [
  * changing its card. There's no per-tool paid gating here either — usage is
  * enforced by credits-based billing, not by flags on individual tools.
  *
+ * `threadKind` gates the session-only surface: `session_complete` (#117) is
+ * only built for a `kind: "session"` thread, so the model can never close a
+ * conversation that has no end state. Its output is a UI contract too — the
+ * wrap-up card renders straight off it, same as the read-only cards.
+ *
  * Unlike the MCP handler (stateless, userId threaded through
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
  * that already knows the caller, so `userId` is just a closure variable.
  */
-export function buildChatTools(userId: string, threadId: string, threadSlug: string | null): ToolSet {
-  return {
+/** Which thread this turn is running against. Mirrors ChatThreadKind
+ * without importing Prisma's enum — the only thing the tool set does with
+ * it is decide whether the session-only tools are on the table. */
+export type ChatThreadKindName = "main" | "session";
+
+/** Maximum length of a session's wrap-up (`session_complete`'s
+ * `outcomeSummary`) — a couple of sentences, not a report. */
+export const MAX_OUTCOME_SUMMARY_LENGTH = 400;
+
+export function buildChatTools(
+  userId: string,
+  threadId: string,
+  threadSlug: string | null,
+  threadKind: ChatThreadKindName = "main",
+): ToolSet {
+  const tools: ToolSet = {
     techniques_search: tool({
       description:
         "Find therapy techniques by keyword, client situation, category, or school. " +
@@ -604,6 +629,58 @@ export function buildChatTools(userId: string, threadId: string, threadSlug: str
           createdAt: s.createdAt.toISOString(),
           url: sessionUrlFor(s),
         }));
+      },
+    }),
+  };
+
+  // Session-only (#117). Offering session_complete inside the main thread
+  // would let the model "complete" a conversation that has no end state, so
+  // the tool simply isn't on the table there.
+  if (threadKind !== "session") return tools;
+
+  return {
+    ...tools,
+
+    session_complete: tool({
+      description:
+        "Close this practice session once its exercise has run its course — the " +
+        "user has worked through the technique and there's nothing left to do in " +
+        "here, or they say they're done. Judge that from the technique's own " +
+        "instructions (and its completion criteria, if the session brief lists " +
+        "any), not from turn count. `outcomeSummary` is the wrap-up the user sees " +
+        "and what gets recorded on this session: two or three sentences, in your " +
+        "own voice, saying what they worked on and what came out of it — never a " +
+        "heading, a list, or a promise about what happens next. Call it once, as " +
+        "the last thing in your reply; the UI shows the wrap-up and hands the user " +
+        "back to the main thread, so don't also say goodbye in prose. Don't call " +
+        "it to pause — a session the user leaves mid-way stays in progress and can " +
+        "be picked up again.",
+      inputSchema: z.object({
+        outcomeSummary: z
+          .string()
+          .min(1)
+          .max(MAX_OUTCOME_SUMMARY_LENGTH)
+          .describe(
+            "Two or three plain sentences on what the user worked on in this session and what came of it, in your own voice",
+          ),
+      }),
+      execute: async ({ outcomeSummary }) => {
+        try {
+          const completed = await completeSessionThread(userId, {
+            threadId,
+            outcomeSummary,
+          });
+          return {
+            techniqueName: completed.techniqueName,
+            title: completed.title,
+            outcomeSummary: completed.outcomeSummary,
+            url: threadUrl(completed.id, completed.slug),
+            mainThreadUrl: mainThreadUrl(),
+          };
+        } catch (err) {
+          console.error("[chat] failed to complete session thread", err);
+          return { error: "Could not close this session right now." };
+        }
       },
     }),
   };

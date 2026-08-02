@@ -224,30 +224,35 @@ model Category {
 }
 
 model Technique {
-  id                String              @id @default(cuid())
-  name              String              @unique
-  slug              String              @unique
-  description       String
-  prompt            String              @db.Text
-  evidenceSource    String?             @db.Text
-  indications       String?             @db.Text
-  contraindications String?             @db.Text
-  triggerExamples   String[]            @default([])
-  tagline           String?
-  benefitSummary    String?             @db.Text
-  bestForSummary    String?             @db.Text
-  safetyNote        String?             @db.Text
-  icon              String?
-  usageCount        Int                 @default(0)
-  schoolId          String
-  school            School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  categoryId        String
-  category          Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  variables         TechniqueVariable[]
-  usages            TechniqueUsage[]
-  chatThreads       ChatThread[]
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  id                 String              @id @default(cuid())
+  name               String              @unique
+  slug               String              @unique
+  description        String
+  prompt             String              @db.Text
+  evidenceSource     String?             @db.Text
+  indications        String?             @db.Text
+  contraindications  String?             @db.Text
+  /// Optional author-written description of what "done" looks like for this
+  /// technique's exercise (#117). When set, the session system prompt quotes
+  /// it so the model's session_complete judgment is precise and repeatable;
+  /// when null, the model judges from `prompt` + `description` alone.
+  completionCriteria String?             @db.Text
+  triggerExamples    String[]            @default([])
+  tagline            String?
+  benefitSummary     String?             @db.Text
+  bestForSummary     String?             @db.Text
+  safetyNote         String?             @db.Text
+  icon               String?
+  usageCount         Int                 @default(0)
+  schoolId           String
+  school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  categoryId         String
+  category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variables          TechniqueVariable[]
+  usages             TechniqueUsage[]
+  chatThreads        ChatThread[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([schoolId])
   @@index([categoryId])
@@ -657,29 +662,35 @@ enum ChatThreadStatus {
 }
 
 model ChatThread {
-  id            String               @id @default(cuid())
-  profileId     String
-  profile       Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
-  kind          ChatThreadKind
-  parentId      String?
-  parent        ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  children      ChatThread[]         @relation("ChatThreadHierarchy")
-  techniqueId   String?
-  technique     Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
+  id             String               @id @default(cuid())
+  profileId      String
+  profile        Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
+  kind           ChatThreadKind
+  parentId       String?
+  parent         ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children       ChatThread[]         @relation("ChatThreadHierarchy")
+  techniqueId    String?
+  technique      Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
   /// Session-only lifecycle state; always null for kind: main threads, no
   /// separate "abandoned" state — an incomplete session just stays
   /// in_progress until resumed or explicitly completed.
-  status        ChatThreadStatus?
-  title         String?
+  status         ChatThreadStatus?
+  /// The session's own wrap-up, written once when `status` flips to
+  /// completed (#117) — by the model via session_complete, or left null when
+  /// the user ended the session manually with nothing to record. Deliberately
+  /// *not* a ConversationSummary: that stays a separate, thread-agnostic
+  /// recall mechanism, unrelated to a session's outcome record.
+  outcomeSummary String?              @db.Text
+  title          String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug          String?              @unique
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-  messages      ChatMessage[]
-  summary       ConversationSummary?
-  mainOfProfile Profile?             @relation("ProfileMainThread")
+  slug           String?              @unique
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  messages       ChatMessage[]
+  summary        ConversationSummary?
+  mainOfProfile  Profile?             @relation("ProfileMainThread")
 
   @@index([profileId, updatedAt])
   @@index([parentId])

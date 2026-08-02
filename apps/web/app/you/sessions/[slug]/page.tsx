@@ -25,10 +25,24 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 import { ChatClient } from "../../../../src/features/you/chat-client";
 import { ChatPaywall } from "../../../../src/features/you/chat-paywall";
+import { SessionWrapUp } from "../../../../src/features/you/chat-cards";
 
 // A generic, static title — this page renders the user's own private
 // conversation, which must never end up in a <title> or shared metadata.
 export const metadata: Metadata = { title: "Session" };
+
+/** Whether the model's own session_complete card is already sitting in this
+ * transcript (#117). When it is, the page must not draw a second wrap-up
+ * under the chat — it would repeat the same outcome text twice. A session
+ * ended with the manual control has no such part, so that one gets the
+ * page-level wrap-up instead. */
+function hasCompletionCard(messages: { parts: unknown }[]): boolean {
+	return messages.some((message) =>
+		(Array.isArray(message.parts) ? message.parts : []).some(
+			(part) => (part as { type?: string } | null)?.type === "tool-session_complete"
+		)
+	);
+}
 
 function Crumb({ title }: { title: string }) {
 	return (
@@ -125,8 +139,9 @@ export default async function SessionDetailPage({
 		// A session thread (#105) is a fully distinct screen: technique name,
 		// an in-progress/completed indicator, and a border accent — everything
 		// else (main threads, and "app" ConversationSummary rows below) stays
-		// the plain conversation view. "Back to main thread" is navigation
-		// only for now; actual completion (#117's session_complete) is later.
+		// the plain conversation view. A completed session also shows its
+		// wrap-up (#117) under the transcript — unless the model's own
+		// session_complete card is already in it.
 		const isSession = thread.kind === "session";
 
 		return (
@@ -163,6 +178,15 @@ export default async function SessionDetailPage({
 					)}
 				>
 					<ChatClient threadId={thread.id} initialMessages={initialMessages} />
+					{isSession && thread.status === "completed" && !hasCompletionCard(thread.messages) && (
+						<div className="pb-8">
+							<SessionWrapUp
+								techniqueName={thread.technique?.name}
+								outcomeSummary={thread.outcomeSummary}
+								backHref={null}
+							/>
+						</div>
+					)}
 				</div>
 			</div>
 		);

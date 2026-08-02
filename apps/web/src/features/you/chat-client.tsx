@@ -35,7 +35,9 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
 import { cn } from "@repo/ui/shadcn/lib/utils";
-import { CHAT_CARDS } from "./chat-cards";
+import { toast } from "sonner";
+import { CHAT_CARDS, SessionWrapUp } from "./chat-cards";
+import { completeSession } from "./session/session-actions";
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
 // names in packages/ai/src/chat/tools.ts. Anything not listed here (there
@@ -287,6 +289,38 @@ function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
 	return null;
 }
 
+/** What the session sheet needs once a session has been closed (#117):
+ * enough to draw the wrap-up, plus the call id so one completion is only
+ * ever reacted to once. */
+type SessionOutcome = {
+	toolCallId: string;
+	techniqueName: string | null;
+	outcomeSummary: string | null;
+};
+
+/** The session_complete call a message ends on, if any — the model closing
+ * the session it's in. Same shape of check as sessionStartFrom: only a
+ * finished call that actually wrote the row (an `error` output means it
+ * didn't) has anything to act on. */
+function sessionCompleteFrom(message: UIMessage | undefined): SessionOutcome | null {
+	if (!message || message.role !== "assistant") return null;
+	for (const part of [...message.parts].reverse()) {
+		if (part.type !== "tool-session_complete") continue;
+		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
+		if (toolPart.state !== "output-available" || !toolPart.toolCallId) return null;
+		const output = toolPart.output as
+			| { techniqueName?: string | null; outcomeSummary?: string | null; error?: string }
+			| undefined;
+		if (output?.error) return null;
+		return {
+			toolCallId: toolPart.toolCallId,
+			techniqueName: output?.techniqueName ?? null,
+			outcomeSummary: output?.outcomeSummary ?? null,
+		};
+	}
+	return null;
+}
+
 /** Every sessions_start id already in a message list — a resumed thread that
  * already opened this session once shouldn't reopen the sheet on load. */
 function sessionStartIdsIn(messages: UIMessage[]): string[] {
@@ -458,14 +492,54 @@ function SessionStartRow({
 	);
 }
 
+/** One toast id for the whole end-session flow (apps/web/CLAUDE.md save-state
+ * rule 3) — tapping End session twice replaces its own toast. */
+const END_SESSION_TOAST = "end-session";
+
 // A session lives in a fully distinct screen (#105): technique name, an
 // in-progress indicator, and its own accent — a bottom ChoiceSheet reads as
 // "pick one and keep talking here", but a session is its own place, hence the
 // wide side sheet with a nested, independently-scoped ChatClient rather than
-// folding its messages into the main thread's own transcript. "End session"
-// only leaves the sheet for now — the actual completion mechanics
-// (session_complete, outcomeSummary) are a later phase.
+// folding its messages into the main thread's own transcript.
+//
+// Ending it (#117) has two triggers and one path: the model calling
+// session_complete (which the nested ChatClient reports back via
+// onSessionComplete) and this footer's End session control (the
+// completeSession server action). Both flip the thread to completed; both end
+// on the same wrap-up, then a hand-back to the main thread. The difference is
+// only where the wrap-up is drawn: the model's own call already renders its
+// card inline in the transcript, so re-drawing it in the footer would show
+// the same text twice — a manual end has no such card, so the footer draws
+// one.
 function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: () => void }) {
+	const [outcome, setOutcome] = useState<SessionOutcome | null>(null);
+	const [drawWrapUp, setDrawWrapUp] = useState(false);
+	const [ending, setEnding] = useState(false);
+
+	async function endSession() {
+		if (ending || outcome) return;
+		setEnding(true);
+		toast.loading("Ending session…", { id: END_SESSION_TOAST });
+		try {
+			const result = await completeSession(session.threadId);
+			if (!result.ok) {
+				toast.error("Couldn’t end this session", { id: END_SESSION_TOAST });
+				return;
+			}
+			toast.success("Session ended", { id: END_SESSION_TOAST });
+			setOutcome({
+				toolCallId: `manual:${session.threadId}`,
+				techniqueName: result.techniqueName ?? session.techniqueName,
+				outcomeSummary: result.outcomeSummary,
+			});
+			setDrawWrapUp(true);
+		} catch {
+			toast.error("Couldn’t end this session", { id: END_SESSION_TOAST });
+		} finally {
+			setEnding(false);
+		}
+	}
+
 	return (
 		<Sheet
 			open
@@ -476,7 +550,7 @@ function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss
 			<SheetContent side="right" className="w-[90%] gap-0 sm:max-w-none">
 				<SheetHeader className="border-b-2 border-accent">
 					<SheetTitle>{session.techniqueName}</SheetTitle>
-					<SheetDescription>In progress</SheetDescription>
+					<SheetDescription>{outcome ? "Completed" : "In progress"}</SheetDescription>
 				</SheetHeader>
 				<div className="flex flex-1 flex-col overflow-y-auto px-4">
 					<ChatClient
@@ -484,12 +558,32 @@ function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss
 						initialMessages={[]}
 						initialInput={`I'd like to try the ${session.techniqueName} technique.`}
 						basePath="/you/sessions"
+						onSessionComplete={(completed) => {
+							setOutcome(completed);
+							setDrawWrapUp(false);
+						}}
 					/>
 				</div>
 				<SheetFooter>
-					<Button type="button" variant="outline" onClick={onDismiss}>
-						End session
-					</Button>
+					{outcome ? (
+						<>
+							{drawWrapUp && (
+								<SessionWrapUp
+									techniqueName={outcome.techniqueName}
+									outcomeSummary={outcome.outcomeSummary}
+									backHref={null}
+								/>
+							)}
+							<Button type="button" variant="outline" onClick={onDismiss}>
+								Back to main thread
+							</Button>
+						</>
+					) : (
+						<Button type="button" variant="outline" disabled={ending} onClick={endSession}>
+							{ending && <Loader2 className="animate-spin" />}
+							End session
+						</Button>
+					)}
 				</SheetFooter>
 			</SheetContent>
 		</Sheet>
@@ -678,6 +772,7 @@ export function ChatClient({
 	initialMessages,
 	initialInput,
 	basePath = "/you/sessions",
+	onSessionComplete,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -688,6 +783,11 @@ export function ChatClient({
 	/** Permalink prefix a brand-new chat's URL is soft-navigated to once the
 	 * server assigns a thread id + slug (see the effect below). */
 	basePath?: string;
+	/** Fired once when the model closes this session with session_complete
+	 * (#117), so the surface hosting the chat — today the session sheet —
+	 * can switch to its completed state. Only meaningful for a session
+	 * thread; the tool doesn't exist on a main thread. */
+	onSessionComplete?: (outcome: SessionOutcome) => void;
 }) {
 	const [input, setInput] = useState(initialInput ?? "");
 	const currentThreadId = useRef(threadId);
@@ -760,6 +860,20 @@ export function ChatClient({
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
 	}, [messages]);
+
+	// Report a session the model just closed to whoever is hosting this chat
+	// (the session sheet). Keyed on the tool call id so a re-render, or the
+	// same completed call still sitting at the end of the transcript, only
+	// ever reports once — and so a thread reopened after completion doesn't
+	// re-announce an ending the user already saw.
+	const reportedCompletionId = useRef<string | null>(null);
+	useEffect(() => {
+		if (!onSessionComplete) return;
+		const completed = sessionCompleteFrom(messages.at(-1));
+		if (!completed || reportedCompletionId.current === completed.toolCallId) return;
+		reportedCompletionId.current = completed.toolCallId;
+		onSessionComplete(completed);
+	}, [messages, onSessionComplete]);
 
 	function submit() {
 		const text = input.trim();

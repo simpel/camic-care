@@ -270,6 +270,80 @@ export async function createSessionThread(
   });
 }
 
+export type CompleteSessionThreadInput = {
+  threadId: string;
+  /** The session's wrap-up in the model's words. Omitted (or blank) for a
+   * manual "End session" with nothing recorded — the column stays null and
+   * the wrap-up card falls back to its own copy. */
+  outcomeSummary?: string;
+};
+
+export type CompletedSessionThread = {
+  id: string;
+  slug: string | null;
+  title: string | null;
+  techniqueName: string | null;
+  outcomeSummary: string | null;
+  /** True when this call is what flipped the status — false when the session
+   * was already completed (a second End session tap, or the model calling
+   * session_complete twice). Either way the row ends up completed. */
+  justCompleted: boolean;
+};
+
+/**
+ * Closes a session thread (#117): flips `status` to "completed" and records
+ * the wrap-up on `outcomeSummary`. One path for both triggers — the model's
+ * `session_complete` chat tool and the user's manual "End session" control —
+ * since there's no third outcome to encode (no separate abandoned state, see
+ * #114).
+ *
+ * Idempotent: completing an already-completed session doesn't overwrite the
+ * outcome that was recorded the first time, so a stray second call can't
+ * blank out a real wrap-up. Ownership and kind are re-checked here rather
+ * than trusted from the caller, exactly like createSessionThread.
+ */
+export async function completeSessionThread(
+  userId: string,
+  { threadId, outcomeSummary }: CompleteSessionThreadInput,
+): Promise<CompletedSessionThread> {
+  const profileId = await resolveProfileId(userId);
+
+  const thread = await prisma.chatThread.findUnique({
+    where: { id: threadId },
+    select: {
+      profileId: true,
+      kind: true,
+      status: true,
+      outcomeSummary: true,
+      technique: { select: { name: true } },
+    },
+  });
+  if (!thread || thread.profileId !== profileId) {
+    throw new Error("completeSessionThread: session not found for this profile");
+  }
+  if (thread.kind !== "session") {
+    throw new Error("completeSessionThread: only a session thread can be completed");
+  }
+
+  const alreadyCompleted = thread.status === "completed";
+  const trimmed = outcomeSummary?.trim();
+  const nextOutcome = alreadyCompleted
+    ? (thread.outcomeSummary ?? (trimmed || null))
+    : (trimmed || null);
+
+  const updated = await prisma.chatThread.update({
+    where: { id: threadId },
+    data: { status: "completed", outcomeSummary: nextOutcome },
+    select: { id: true, slug: true, title: true, outcomeSummary: true },
+  });
+
+  return {
+    ...updated,
+    techniqueName: thread.technique?.name ?? null,
+    justCompleted: !alreadyCompleted,
+  };
+}
+
 const UNTITLED_CHAT_TITLE = "Untitled conversation";
 
 /**

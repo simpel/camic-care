@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse, after } from "next/server";
 import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool, type UIMessage } from "ai";
 import { runStreamText } from "@repo/ai";
-import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
+import { CHAT_SYSTEM_PROMPT, buildChatTools, buildSessionSystemPrompt } from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { UsageLimitError, assertLlmAllowed } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
@@ -126,7 +126,15 @@ export async function POST(req: Request) {
   const thread = body.threadId
     ? await prisma.chatThread.findUnique({
         where: { id: body.threadId },
-        include: { messages: { orderBy: { createdAt: "asc" } } },
+        include: {
+          messages: { orderBy: { createdAt: "asc" } },
+          // Session threads answer against the technique's own brief (#117),
+          // so it's loaded with the thread rather than in a second round
+          // trip. Null for a main thread, which has no technique.
+          technique: {
+            select: { name: true, description: true, prompt: true, completionCriteria: true },
+          },
+        },
       })
     : null;
 
@@ -173,7 +181,19 @@ export async function POST(req: Request) {
     activeThread = updatedThread;
   }
 
-  const tools = buildChatTools(userId, activeThread.id, activeThread.slug);
+  // A brand-new thread is always a main thread (a session is only ever
+  // spawned by sessions_start, which creates the row itself), so the session
+  // surface keys off the *loaded* thread — the only one that can be a
+  // session. `session_complete` is built only for those (#117).
+  const sessionTechnique =
+    thread?.kind === "session" && thread.technique ? thread.technique : null;
+
+  const tools = buildChatTools(
+    userId,
+    activeThread.id,
+    activeThread.slug,
+    thread?.kind === "session" ? "session" : "main",
+  );
 
   // Crisis-safety backstop: run the deterministic detector against the raw,
   // unredacted text of the latest user message (the same message we persist
@@ -195,9 +215,14 @@ export async function POST(req: Request) {
     });
   }
 
-  const system = crisisSignal
-    ? `${CHAT_SYSTEM_PROMPT}\n\n${CRISIS_SYSTEM_DIRECTIVE}`
-    : CHAT_SYSTEM_PROMPT;
+  // Order matters: the persona first, then the session brief (what this
+  // technique is and how it ends), then the crisis directive last so it
+  // always wins the turn it fires on.
+  const system = [
+    CHAT_SYSTEM_PROMPT,
+    ...(sessionTechnique ? [buildSessionSystemPrompt(sessionTechnique)] : []),
+    ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
+  ].join("\n\n");
 
   // Validates (and, on failure, discards) the DB-loaded history rather than
   // trusting it blindly — a defensive net against a stored row that
