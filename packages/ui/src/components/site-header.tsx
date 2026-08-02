@@ -8,20 +8,20 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
 
 /**
  * Persistent top bar, mounted once in the root layout so it's on every page —
- * four slots in a row: the wordmark (far left) and the menu trigger (far
- * right) sit in normal flow, pinned to the true viewport edges. The
- * breadcrumb trail and inline nav menu (grouped in `SiteHeader.Content`) are
- * absolutely positioned and centered at the site's standard content width —
- * `container-standard`, matching every page's own body wrapper — so their
- * left/right edges land at the same x-position as page content below,
- * independent of the wordmark/trigger's own widths. Below `lg` the menu
- * hides and the breadcrumb sits directly right of the wordmark; below `sm`
- * the breadcrumb hides too, leaving just the wordmark and the trigger.
- * Fixed, no flow space reserved — page content starts at the very top and
- * scrolls underneath it. The backdrop blur is a flat block with no soft edge
- * of its own, so the background is a vertical gradient — opaque at the top
- * fading to fully transparent at the bottom — to keep it from reading as a
- * hard-edged bar over whatever scrolls beneath.
+ * three grid columns: the wordmark (far left) and the menu trigger (far
+ * right) are `auto`-sized and pinned to the true viewport edges; the middle
+ * `1fr` column holds the breadcrumb trail and inline nav menu (grouped in
+ * `SiteHeader.Content`), which centers itself within that column and caps
+ * its own width at `container-standard` — the same width-capping convention
+ * every page's own body wrapper uses — so its edges land at the same
+ * x-position as page content below. Below `lg` the menu hides and the
+ * breadcrumb sits directly right of the wordmark; below `sm` the breadcrumb
+ * hides too, leaving just the wordmark and the trigger. Fixed, no flow space
+ * reserved — page content starts at the very top and scrolls underneath it.
+ * The backdrop blur is a flat block with no soft edge of its own, so the
+ * background is a vertical gradient — opaque at the top fading to fully
+ * transparent at the bottom — to keep it from reading as a hard-edged bar
+ * over whatever scrolls beneath.
  */
 function SiteHeader({
   className,
@@ -37,7 +37,9 @@ function SiteHeader({
       )}
       {...props}
     >
-      <div className="relative flex w-full items-center">{children}</div>
+      <div className="relative grid w-full grid-cols-[auto_1fr_auto] items-center">
+        {children}
+      </div>
     </header>
   );
 }
@@ -52,12 +54,9 @@ function SiteHeaderBrand({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-/** Groups the breadcrumb and menu slots into one row, absolutely positioned
- * and centered at `container-standard` so it aligns with page content below
- * regardless of the brand/trigger slots' own widths. `pointer-events-none`
- * on the wrapper (with `pointer-events-auto` restored on the actual slots)
- * keeps its empty centering space from intercepting clicks meant for the
- * wordmark or trigger when they'd otherwise overlap on narrow viewports. */
+/** Groups the breadcrumb and menu slots into one row, centered in the grid's
+ * middle column and capped at `container-standard` — same convention as
+ * every page's body wrapper — so it aligns with page content below. */
 function SiteHeaderContent({
   className,
   ...props
@@ -66,7 +65,7 @@ function SiteHeaderContent({
     <div
       data-slot="site-header-content"
       className={cn(
-        "pointer-events-none absolute inset-x-0 mx-auto flex min-w-0 w-full container-standard items-center justify-between gap-4 px-6 [&>*]:pointer-events-auto",
+        "mx-auto flex min-w-0 w-full container-standard items-center justify-between gap-4 px-6",
         className,
       )}
       {...props}
