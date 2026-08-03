@@ -2,14 +2,28 @@ import { headers } from "next/headers";
 import { NextResponse, after } from "next/server";
 import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool, type UIMessage } from "ai";
 import { runStreamText } from "@repo/ai";
-import { CHAT_SYSTEM_PROMPT, buildChatTools, buildSessionSystemPrompt } from "@repo/ai/chat";
+import {
+  CHAT_SYSTEM_PROMPT,
+  buildChatTools,
+  buildClientContextPrompt,
+  buildIntakeSystemPrompt,
+  buildSessionSystemPrompt,
+} from "@repo/ai/chat";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
-import { resolveProfileId } from "@repo/db/queries";
+import { getIntakeState, resolveProfileId } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 
 export const maxDuration = 120;
+
+/** Age from a stored birth year, to the nearest year. Coarse on purpose:
+ * the preface says "34", never a birthday, and a year is all that ever
+ * reaches a model. */
+function ageFromBirthYear(birthYear: number | null): number | null {
+  if (birthYear === null) return null;
+  return new Date().getFullYear() - birthYear;
+}
 
 function textFromParts(message: UIMessage): string {
   return message.parts
@@ -217,12 +231,20 @@ export async function POST(req: Request) {
   const sessionTechnique =
     thread?.kind === "session" && thread.technique ? thread.technique : null;
 
-  const tools = buildChatTools(
+  // Who this person is, and how far the getting-to-know-you conversation has
+  // got. One read, used for three things: gating the intake tools, prefacing
+  // the turn with what they've already said, and deciding afterwards whether
+  // the formulation needs regenerating.
+  const intake = await getIntakeState(userId);
+  const intakeOpen = intake.status !== "complete";
+
+  const tools = buildChatTools({
     userId,
-    activeThread.id,
-    activeThread.slug,
-    thread?.kind === "session" ? "session" : "main",
-  );
+    threadId: activeThread.id,
+    threadSlug: activeThread.slug,
+    threadKind: thread?.kind === "session" ? "session" : "main",
+    intakeOpen,
+  });
 
   // Crisis-safety backstop: run the deterministic detector against the raw,
   // unredacted text of the latest user message (the same message we persist
@@ -244,12 +266,39 @@ export async function POST(req: Request) {
     });
   }
 
-  // Order matters: the persona first, then the session brief (what this
-  // technique is and how it ends), then the crisis directive last so it
-  // always wins the turn it fires on.
+  // Order matters: the persona first, then who this person is, then where
+  // this particular conversation is (a technique session, or an intake still
+  // in progress), then the crisis directive last so it always wins the turn
+  // it fires on.
+  //
+  // The client context goes into *every* thread, sessions included — the
+  // point of asking someone about their history once is that they never have
+  // to introduce themselves again, and a practice session is exactly where
+  // that would otherwise happen.
   const system = [
     CHAT_SYSTEM_PROMPT,
+    ...(intake.formulation
+      ? [
+          buildClientContextPrompt({
+            name: intake.name,
+            age: ageFromBirthYear(intake.birthYear),
+            pronouns: intake.pronouns,
+            occupation: intake.occupation,
+            formulation: intake.formulation,
+          }),
+        ]
+      : []),
     ...(sessionTechnique ? [buildSessionSystemPrompt(sessionTechnique)] : []),
+    // Intake belongs to the main thread only: someone who opened a session to
+    // practise one technique didn't come to be interviewed.
+    ...(intakeOpen && !sessionTechnique
+      ? [
+          buildIntakeSystemPrompt({
+            covered: intake.notes.map((note) => note.topic),
+            name: intake.name,
+          }),
+        ]
+      : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
   ].join("\n\n");
 

@@ -29,7 +29,17 @@ import {
   MAX_CHECKIN_TREND_WINDOW_DAYS,
   DEFAULT_REPORTS_LIST_LIMIT,
   MAX_REPORTS_LIST_LIMIT,
+  saveProfileFacts,
+  saveIntakeNote,
+  getCoveredIntakeTopics,
+  completeIntake,
 } from "@repo/db/queries";
+import {
+  INTAKE_TOPICS,
+  INTAKE_TOPIC_SLUGS,
+  isIntakeComplete,
+  remainingIntakeTopics,
+} from "./intake-topics";
 // Imported from the module rather than @repo/ai/insights' barrel: the barrel
 // also pulls in the compute pipeline, and this only ever reads the cache.
 import { getInsight } from "../insights/get-insight";
@@ -95,6 +105,36 @@ const INSIGHT_KIND_VALUES = [
   "patterns",
 ] as const satisfies readonly InsightKind[];
 
+/** The literal tuple z.enum needs for `intake_note_save`'s topic. Kept in
+ * step with INTAKE_TOPICS by the assertion below rather than by eye: adding a
+ * topic to the vocabulary without listing it here fails the build. */
+const INTAKE_TOPIC_SLUG_VALUES = [
+  "presenting",
+  "history",
+  "care",
+  "risk",
+  "context",
+  "support",
+  "coping",
+  "goals",
+] as const;
+
+if (
+  INTAKE_TOPIC_SLUG_VALUES.length !== INTAKE_TOPIC_SLUGS.length ||
+  !INTAKE_TOPIC_SLUGS.every((slug) =>
+    (INTAKE_TOPIC_SLUG_VALUES as readonly string[]).includes(slug),
+  )
+) {
+  throw new Error(
+    "intake topic vocabulary and the chat tool's enum have drifted — update INTAKE_TOPIC_SLUG_VALUES in tools.ts",
+  );
+}
+
+/** Cap on one intake note. A few sentences per topic is the shape asked for;
+ * the limit is what stops a model from pasting the whole conversation back
+ * into a field that gets read on every future turn. */
+const MAX_INTAKE_NOTE_LENGTH = 1200;
+
 /**
  * The in-app chat's tool surface, mirroring packages/mcp/src/server.ts's
  * tool registrations (same zod input shapes, same delegation to
@@ -116,10 +156,20 @@ const INSIGHT_KIND_VALUES = [
  * changing its card. There's no per-tool paid gating here either — usage is
  * enforced by credits-based billing, not by flags on individual tools.
  *
- * `threadKind` gates the session-only surface: `session_complete` (#117) is
+ * `threadKind` gates the surface at both ends. `session_complete` (#117) is
  * only built for a `kind: "session"` thread, so the model can never close a
- * conversation that has no end state. Its output is a UI contract too — the
- * wrap-up card renders straight off it, same as the read-only cards.
+ * conversation that has no end state; its output is a UI contract too — the
+ * wrap-up card renders straight off it, same as the read-only cards. The
+ * intake tools (`profile_save`, `intake_note_save`, `intake_complete`) are
+ * the mirror image, built only for the main thread: getting to know someone
+ * belongs in the ongoing conversation, not inside a focused exercise they
+ * opened to practise one technique.
+ *
+ * The intake tools have no MCP counterpart, and that's deliberate rather
+ * than an oversight in the parity @repo/mcp otherwise keeps: the intake is a
+ * first-run moment of *this app's* main thread, with a page here where
+ * someone can read and correct what it recorded. An external MCP client has
+ * neither.
  *
  * Unlike the MCP handler (stateless, userId threaded through
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
@@ -134,12 +184,25 @@ export type ChatThreadKindName = "main" | "session";
  * `outcomeSummary`) — a couple of sentences, not a report. */
 export const MAX_OUTCOME_SUMMARY_LENGTH = 400;
 
-export function buildChatTools(
-  userId: string,
-  threadId: string,
-  threadSlug: string | null,
-  threadKind: ChatThreadKindName = "main",
-): ToolSet {
+export type BuildChatToolsOptions = {
+  userId: string;
+  threadId: string;
+  threadSlug: string | null;
+  threadKind?: ChatThreadKindName;
+  /** Whether this person's intake is still open. Gates `intake_complete`
+   * alone — the two saving tools stay available for good, since a fact
+   * volunteered in month three deserves to land as much as one given on
+   * day one. */
+  intakeOpen?: boolean;
+};
+
+export function buildChatTools({
+  userId,
+  threadId,
+  threadSlug,
+  threadKind = "main",
+  intakeOpen = false,
+}: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
       description:
@@ -626,7 +689,129 @@ export function buildChatTools(
   // Session-only (#117). Offering session_complete inside the main thread
   // would let the model "complete" a conversation that has no end state, so
   // the tool simply isn't on the table there.
-  if (threadKind !== "session") return tools;
+  if (threadKind !== "session") {
+    Object.assign(tools, {
+      profile_save: tool({
+        description:
+          "Record a plain fact about the user that they've just told you: what " +
+          "they're called, how old they are, their pronouns, what they do. Call " +
+          "it as soon as they say one, in the same turn — these carry into every " +
+          "future conversation, so a fact left unsaved is one you'll have to ask " +
+          "for twice. Pass only the fields they actually stated; leave the rest " +
+          "out rather than guessing, and never infer age, pronouns, or occupation " +
+          "from how someone writes or what they talk about. Pass `birthYear` (a " +
+          "four-digit year), not an age — if they told you an age, subtract it " +
+          "from the current year. This is not intake-only: call it any time one " +
+          "of these comes up or is corrected, however long they've been here.",
+        inputSchema: z.object({
+          name: z
+            .string()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe("What the user wants to be called"),
+          birthYear: z
+            .number()
+            .int()
+            .optional()
+            .describe("Four-digit year of birth, e.g. 1991 — never an age"),
+          pronouns: z
+            .string()
+            .max(40)
+            .optional()
+            .describe("The user's pronouns, in their own words, e.g. 'she/her'"),
+          occupation: z
+            .string()
+            .max(120)
+            .optional()
+            .describe("What the user does — job, studies, caring, retired, looking"),
+        }),
+        execute: async (facts) => {
+          try {
+            await saveProfileFacts(userId, facts);
+            return { saved: Object.keys(facts) };
+          } catch (err) {
+            console.error("[chat] failed to save profile facts", err);
+            return { error: "Could not save that just now." };
+          }
+        },
+      }),
+
+      intake_note_save: tool({
+        description:
+          "Record what the user has told you about one topic of their history, so " +
+          "it prefaces every future conversation instead of being re-asked. Topics: " +
+          INTAKE_TOPICS.map((t) => `'${t.slug}' (${t.hint})`).join("; ") +
+          ". Call it right after they answer — never batch several at the end of " +
+          "the conversation, since a visit that stops halfway should still keep " +
+          "what was said in it. `content` is a few plain sentences in your own " +
+          "words, close to theirs, holding what they actually said and no " +
+          "conclusion they didn't draw: no diagnosis, no severity judgment, no " +
+          "guess at a cause. Saving a topic again replaces what's there, so when " +
+          "they add to something later, pass the fuller picture rather than only " +
+          "the new part.",
+        inputSchema: z.object({
+          topic: z
+            .enum(INTAKE_TOPIC_SLUG_VALUES)
+            .describe("Which topic this is about"),
+          content: z
+            .string()
+            .min(1)
+            .max(MAX_INTAKE_NOTE_LENGTH)
+            .describe("A few plain sentences of what the user said about this topic"),
+        }),
+        execute: async ({ topic, content }) => {
+          try {
+            await saveIntakeNote(userId, { topic, content, source: "model" });
+            const covered = await getCoveredIntakeTopics(userId);
+            return {
+              saved: topic,
+              remaining: remainingIntakeTopics(covered).map((t) => t.slug),
+              readyToComplete: isIntakeComplete(covered),
+            };
+          } catch (err) {
+            console.error("[chat] failed to save intake note", err);
+            return { error: "Could not save that just now." };
+          }
+        },
+      }),
+
+      ...(intakeOpen
+        ? {
+            intake_complete: tool({
+              description:
+                "Mark the getting-to-know-you part as done, once you have a real " +
+                "answer saved for each of the topics that matter most — what " +
+                "brought them here, their history with it, safety, and what " +
+                "they're hoping for. Call it quietly as part of an ordinary reply: " +
+                "don't announce it, don't thank them for completing anything, and " +
+                "don't mark the moment. Nothing about the conversation changes " +
+                "afterwards; it just means you stop working through the topics. " +
+                "If a required topic is still empty, this returns an error " +
+                "instead — keep talking, and come back to it when it fits.",
+              inputSchema: z.object({}),
+              execute: async () => {
+                try {
+                  const covered = await getCoveredIntakeTopics(userId);
+                  if (!isIntakeComplete(covered)) {
+                    return {
+                      error: "Not everything essential has been covered yet.",
+                      remaining: remainingIntakeTopics(covered).map((t) => t.slug),
+                    };
+                  }
+                  await completeIntake(userId);
+                  return { complete: true };
+                } catch (err) {
+                  console.error("[chat] failed to complete intake", err);
+                  return { error: "Could not do that just now." };
+                }
+              },
+            }),
+          }
+        : {}),
+    });
+    return tools;
+  }
 
   return {
     ...tools,

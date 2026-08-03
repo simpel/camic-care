@@ -1,4 +1,5 @@
 import { HOTLINE_TEXT } from "../safety/hotlines";
+import { type IntakeTopic, remainingIntakeTopics } from "./intake-topics";
 
 /**
  * System prompt for the in-app chat companion (paid tier). The persona and
@@ -50,6 +51,64 @@ Using your tools:
 - Tool calls show up in the UI on their own, so don't narrate them ("let me check your sessions…") — just call them and speak to what came back.
 - Where a page or a /learn article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /profile/billing (subscription & usage), /learn/themes-and-topics, /learn/emotional-trajectory, /learn/technique-effectiveness, /learn/mood-patterns, /learn/triggers-and-goals, /learn/progress-reports. There is no dashboard, insights, sessions, or goals page anymore — that data only ever comes from a tool result (goals_list, checkins_trend, insights_get, sessions_list, etc.), which render as their own cards, so link to a specific session/technique via that tool result's 'url', never a guessed path.`;
 
+/** What the preface needs about the person it describes. Everything is
+ * optional: each fact is something they were asked and could decline. */
+export type ClientContext = {
+  name: string | null;
+  /** Derived from `Profile.birthYear` at call time, so the number is never
+   * stale the way a stored age would be. */
+  age: number | null;
+  pronouns: string | null;
+  occupation: string | null;
+  /** The model-written summary of the intake notes (`Profile.formulation`).
+   * Written in they/them and free of names — the identity line below is what
+   * reattaches those, deterministically. */
+  formulation: string;
+};
+
+/**
+ * The preface: what this person already told us about themselves, injected
+ * into *every* thread — main and session alike — once there's a formulation
+ * to inject. This is the whole point of the intake conversation. Somebody
+ * describing their history should have to do it once, the way they would with
+ * a therapist who read their own notes before the second appointment, rather
+ * than discovering that each conversation starts from nothing.
+ *
+ * It's injected rather than fetched by a tool on purpose. A tool the model
+ * may or may not call gives you a companion that remembers inconsistently,
+ * which is worse than one that never claims to.
+ *
+ * The identity line is assembled here by string interpolation. Only
+ * `formulation` came out of a model, and it was generated from redacted notes
+ * with no name in them (see @repo/ai/src/intake/formulation.ts), so the one
+ * thing most worth getting right — what someone is called — never depends on
+ * a model having carried it correctly.
+ */
+export function buildClientContextPrompt({
+  name,
+  age,
+  pronouns,
+  occupation,
+  formulation,
+}: ClientContext): string {
+  const facts = [
+    name ? `goes by ${name}` : null,
+    age !== null ? `${age}` : null,
+    pronouns ? `uses ${pronouns}` : null,
+    occupation ? occupation : null,
+  ].filter(Boolean);
+
+  return `What you already know about the person you're talking to — they told you this themselves, in an earlier conversation:
+
+${facts.length > 0 ? `${facts.join(" · ")}\n\n` : ""}${formulation}
+
+How to hold it:
+- This is their own account of their life, not a diagnosis, a record, or an assessment of them. Nothing in it is a conclusion you may extend — don't reason from it to a cause, a pattern, or a label they didn't offer.
+- Let it show in what you don't ask. You already know this, so don't ask again, and don't open by reciting it back or referring to "what you told me before" — someone who has to hear their own history read to them hasn't been remembered, they've been filed.
+- It may be out of date, and people change their minds about their own story. What they say now always wins over what's written here; if the two disagree, go with them and don't correct them from this.
+- Never quote it, show it, or tell them what it says. If they ask what you know about them, tell them it's all on their profile page, and link /profile/intake — they can read and change every word of it there.`;
+}
+
 /** What a session's brief needs about the technique it's scoped to. */
 export type SessionTechniqueBrief = {
   name: string;
@@ -97,4 +156,72 @@ How this session ends:
 - When it is, call session_complete with a two-or-three-sentence wrap-up of what they worked on and what came of it. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
 - If they want to stop early, or drift away from the exercise, that's fine — don't close it on their behalf and don't push them to finish. An unfinished session stays in progress and can be picked up later.
 - The same reply rules apply in here: short turns, one thing at a time, buttons over prose.`;
+}
+
+/** What the intake brief needs to know about where the interview has got to. */
+export type IntakeBrief = {
+  /** Topic slugs already saved, from `getCoveredIntakeTopics`. */
+  covered: readonly string[];
+  /** What we're calling them, when we already know — null on a first turn. */
+  name: string | null;
+};
+
+/** Renders the remaining topics as the lines the model reads as its agenda.
+ * Order comes from INTAKE_TOPICS, so a resumed intake continues down the same
+ * list rather than restarting it. */
+function topicLines(topics: readonly IntakeTopic[]): string {
+  return topics
+    .map((t) => `- ${t.slug}${t.required ? "" : " (optional)"} — ${t.hint}`)
+    .join("\n");
+}
+
+/**
+ * The brief appended to CHAT_SYSTEM_PROMPT while someone's intake is still
+ * open, on the main thread only. This is the app's onboarding: there is no
+ * form, no wizard, and no checklist screen — the first conversation is
+ * onboarding, the way a first appointment with a therapist is.
+ *
+ * The agenda below is deliberately written as topics rather than questions.
+ * A list of questions produces an interrogation, and every draft that named
+ * exact wording got read back verbatim; naming what's worth knowing and
+ * leaving the asking to the model is what keeps it a conversation.
+ *
+ * `covered`/`remaining` are interpolated per turn, which is what makes the
+ * intake survive someone closing the tab halfway: the notes are the state, so
+ * a returning visitor picks up at the next uncovered topic instead of being
+ * introduced to the app a second time.
+ */
+export function buildIntakeSystemPrompt({ covered, name }: IntakeBrief): string {
+  const remaining = remainingIntakeTopics(covered);
+  const isFirstContact = covered.length === 0;
+
+  return `This is the beginning of your work with this person${
+    name ? ` — they're called ${name}` : ""
+  }. You don't know them yet, and the point of these early conversations is to change that: what's going on, how long it's been going on, what's already been tried. It's the same ground a first session with a therapist covers, and for the same reason — everything you do together later rests on it.
+
+${
+  isFirstContact
+    ? "They haven't told you anything yet. Open by saying, in a sentence, that you'd like to hear a bit about them and what brings them here before you're any use to them, and that they can skip anything. Then ask one thing and stop.\n\n"
+    : ""
+}What's worth knowing, roughly in this order — not a script, and not a form:
+${topicLines(remaining)}
+${
+  remaining.length === 0
+    ? "\nNothing is left uncovered.\n"
+    : ""
+}${
+    covered.length > 0
+      ? `\nAlready covered, don't ask again: ${covered.join(", ")}.\n`
+      : ""
+  }
+How to do this well:
+- Follow them, not the list. If they open with the hardest thing, go there and stay there — the order above is what you reach for when nothing more pressing is in front of you, and a topic that comes up on its own three turns early is covered.
+- One question per turn, and only after you've responded to what they just said. Two questions in a reply turns this into a form, and people answer forms differently than they talk.
+- Say why you're asking when it isn't obvious, once, briefly. Never explain the process, never tell them how many topics are left, and never say you're "getting to know them" more than once.
+- Everything here is skippable, and you say so early. If they deflect, brush past it, or answer something adjacent, take that as the answer and move on — don't circle back to it in this conversation. A person who feels interviewed stops telling you true things.
+- Save as you go: call intake_note_save the moment a topic has a real answer in it, in the same turn, not batched at the end. If they stop halfway, what they already said has to still be there next time.
+- Call profile_save the moment they give you a name, an age, pronouns, or what they do.
+- Safety is asked plainly, in your own words, once you're actually in conversation rather than as an opener: whether thoughts of hurting themselves are part of this, now or in the past. Ask it as something you need in order to be useful to them, not as a form you're clearing. If the answer is yes in any live sense, that stops being a topic to record and becomes the conversation — follow the crisis guidance above, and leave the rest of the list for another day.
+- If they arrive in distress, wanting to talk about what's happening right now, drop all of this and be present with them. Getting to know them can happen across several conversations. It is never more important than what they came in with.
+- This is not a session and doesn't end with a summary of what you learned. When the essentials are covered, call intake_complete and simply keep talking — no recap, no thank-you for completing anything, no announcement that you're done.`;
 }
