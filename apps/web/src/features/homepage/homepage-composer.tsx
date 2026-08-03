@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import {
 	PromptInput,
 	PromptInputBody,
@@ -15,12 +17,15 @@ import { stashPendingMessage } from "@/lib/pending-message";
 import { QuickActionCards } from "../chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
+gsap.registerPlugin(useGSAP);
+
 // A single non-LLM, code-only assistant-styled line — the same
 // ephemeral-template approach as the old return landing's greeting (#102) —
 // frames what this is without reintroducing the marketing prose that used
 // to live below the fold here.
 const DEFAULT_GREETING =
 	"I can guide you through evidence-based therapy techniques — CBT, ACT, DBT and more. What's on your mind?";
+const GREETING_WORDS = DEFAULT_GREETING.split(" ");
 
 /**
  * The start-a-visit landing (#118, later split into `/`/`/you`/`/history`):
@@ -53,6 +58,21 @@ export function HomepageComposer({
 	const router = useRouter();
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
+	const greetingRef = useRef<HTMLParagraphElement>(null);
+
+	useGSAP(
+		() => {
+			if (!greetingRef.current) return;
+			gsap.from(greetingRef.current.children, {
+				opacity: 0,
+				y: 12,
+				duration: 0.5,
+				stagger: 0.06,
+				ease: "power2.out",
+			});
+		},
+		{ scope: greetingRef }
+	);
 
 	useEffect(() => {
 		if (!techniqueSlug) {
@@ -104,7 +124,14 @@ export function HomepageComposer({
 	return (
 		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-center gap-6 px-4 py-24">
 			<div className="flex flex-col gap-6">
-				<p className="text-lg text-muted-foreground text-balance">{DEFAULT_GREETING}</p>
+				<p ref={greetingRef} className="text-lg text-muted-foreground text-balance">
+					{GREETING_WORDS.map((word, i) => (
+						<span key={i} className="inline-block">
+							{word}
+							{i < GREETING_WORDS.length - 1 ? " " : ""}
+						</span>
+					))}
+				</p>
 				<QuickActionCards onAction={sendText} />
 			</div>
 

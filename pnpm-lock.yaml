@@ -29,6 +29,9 @@ importers:
       '@ai-sdk/react':
         specifier: ^4.0.35
         version: 4.0.35(react@19.2.0)(zod@4.4.3)
+      '@gsap/react':
+        specifier: ^2.1.2
+        version: 2.1.2(gsap@3.15.0)(react@19.2.0)
       '@hookform/resolvers':
         specifier: ^5.4.0
         version: 5.4.0(react-hook-form@7.81.0(react@19.2.0))
@@ -80,6 +83,9 @@ importers:
       better-auth:
         specifier: ^1.6.25
         version: 1.6.25(c10b4103c5d06e7055ddfd6028821eb9)
+      gsap:
+        specifier: ^3.15.0
+        version: 3.15.0
       lucide-react:
         specifier: ^1.23.0
         version: 1.23.0(react@19.2.0)
