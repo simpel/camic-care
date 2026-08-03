@@ -170,6 +170,26 @@ export async function saveIntakeNote(
   ]);
 }
 
+/**
+ * Remove the note for one topic entirely — what emptying a field on
+ * /profile/intake does.
+ *
+ * Deleting rather than storing an empty string is the point: a note's
+ * *existence* is what marks a topic covered, so a blank one would leave the
+ * intake looking answered while telling the model nothing. Cleared this way,
+ * the topic goes back on the agenda and gets asked about again.
+ */
+export async function deleteIntakeNote(userId: string, topic: string): Promise<void> {
+  const profileId = await resolveProfileId(userId);
+  await prisma.$transaction([
+    prisma.intakeNote.deleteMany({ where: { profileId, topic } }),
+    prisma.profile.update({
+      where: { id: profileId },
+      data: { formulationStale: true },
+    }),
+  ]);
+}
+
 /** The topic slugs this person already has a note for — what
  * `isIntakeComplete` / `remainingIntakeTopics` (@repo/ai) are asked about. */
 export async function getCoveredIntakeTopics(userId: string): Promise<string[]> {

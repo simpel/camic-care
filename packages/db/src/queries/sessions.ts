@@ -327,6 +327,26 @@ async function ensureMainThreadId(userId: string): Promise<string> {
   return threadId;
 }
 
+/**
+ * Starts (or resumes, #101) a technique session directly from a deliberate
+ * click — the page-agnostic "open this technique's session sheet" entry
+ * point (any page can offer one, not just the main thread's own quick-start
+ * row). Same shape as a mid-conversation `sessions_start` tool call: ensures
+ * a main thread exists to spawn off of (a technique page can be the very
+ * first thing a brand-new account ever does), then defers to
+ * createSessionThread for the actual resume-or-create decision. No opener
+ * message is persisted here — the session sheet prefills its own starter
+ * text client-side, same as a model-started session, rather than writing a
+ * ChatMessage before the user has said anything.
+ */
+export async function startTechniqueSession(
+  userId: string,
+  { techniqueId, techniqueName }: { techniqueId: string; techniqueName: string },
+): Promise<CreatedSessionThread> {
+  const parentThreadId = await ensureMainThreadId(userId);
+  return createSessionThread(userId, { parentThreadId, techniqueId, techniqueName });
+}
+
 export type CreateInviteSessionInput = {
   techniqueId: string;
   techniqueName: string;

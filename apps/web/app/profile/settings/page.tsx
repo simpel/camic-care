@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -64,6 +65,21 @@ export default async function SettingsPage() {
 			<BackRow label="Settings" />
 
 			<div className="flex flex-col">
+				<SettingsRow label="About you">
+					<div className="flex w-full flex-col gap-2 sm:max-w-sm">
+						<Link
+							href="/profile/intake"
+							className="text-sm font-medium underline underline-offset-4 hover:text-accent-foreground"
+						>
+							Read and edit what I know about you
+						</Link>
+						<p className="text-xs text-muted-foreground text-balance">
+							What you&rsquo;ve told me about yourself, and the summary I read
+							before every conversation.
+						</p>
+					</div>
+				</SettingsRow>
+
 				<SettingsRow label="Progress report emails">
 					<CadencePicker initialCadence={cadence} />
 				</SettingsRow>
