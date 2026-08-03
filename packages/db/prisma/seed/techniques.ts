@@ -508,6 +508,172 @@ If at any point the user indicates they are unsafe, in danger, or having thought
     ],
   },
   {
+    name: "EMDR Resource Installation",
+    description: "Build and reinforce a calming internal resource using bilateral stimulation, a stabilization step drawn from EMDR therapy.",
+    school: "Trauma-Focused Therapy",
+    area: "Trauma & Grounding",
+    icon: "waves",
+    usageCount: 22,
+    evidenceSource:
+      "Shapiro, F. (2001, 2018). Eye Movement Desensitization and Reprocessing (EMDR) Therapy: Basic Principles, Protocols, and Procedures (3rd ed.). Guilford Press. de Jongh, A. et al. (2024). State of the science: Eye movement desensitization and reprocessing (EMDR) therapy. Journal of Traumatic Stress. EMDR is recommended as a first-line PTSD treatment by the WHO, APA, and VA/DoD clinical practice guidelines, backed by more than 30 randomized controlled trials.",
+    indications:
+      "Trauma-related distress where the person needs a stabilizing, calming resource before or between deeper trauma processing work — this is the resourcing/stabilization component of EMDR, not the full reprocessing protocol (full trauma memory reprocessing requires a trained EMDR clinician and is out of scope for self-guided use). Useful when someone feels destabilized by trauma-related material and needs a concrete way to access a felt sense of calm or strength on demand.",
+    contraindications:
+      "Full EMDR trauma memory reprocessing (the 8-phase protocol targeting a specific traumatic memory) requires a trained clinician and is not appropriate to self-guide — this technique is limited to the resourcing/stabilization component only. Not appropriate during active dissociation (ground first with 5-4-3-2-1) or for someone in acute crisis. Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "I need something to hold onto when the trauma memories feel too close.",
+      "I want a way to feel calm or strong that I can access on my own.",
+      "My therapist mentioned EMDR and I want to understand the resourcing part.",
+    ],
+    tagline: "Build a calm you can call on when it's needed.",
+    benefitSummary:
+      "You'll identify a real memory or image of feeling calm, safe, or strong, and pair it with slow left-right tapping to reinforce it — so you have something concrete to reach for when trauma-related distress spikes.",
+    bestForSummary:
+      "Needing a stabilizing resource to access on demand when trauma-related material feels overwhelming — this is EMDR's resourcing step, not full memory reprocessing, which needs a trained EMDR clinician.",
+    safetyNote:
+      "This is stabilization only, not full trauma processing — that requires a trained EMDR clinician. Not for active dissociation (ground first) or acute crisis. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through EMDR Resource Installation, the stabilization/resourcing component of EMDR therapy that uses bilateral stimulation to reinforce a calming internal resource. This is NOT full trauma memory reprocessing, which requires a trained EMDR clinician — stay within resourcing only. Resource type: {{resourceType}}. Brief description: "{{resourceDescription}}".
+
+1. Explain the scope clearly: this builds a calming resource, it does not process a traumatic memory directly — that work should happen with a trained EMDR clinician.
+2. Help them identify a specific {{resourceType}}: "{{resourceDescription}}" — a real or imagined memory, place, or figure that evokes a genuine felt sense of calm, safety, or strength. Ask for sensory detail (what they see, hear, feel) to make it vivid.
+3. Ask them to notice where in their body the calm/strength shows up as they hold this image, and rate its intensity (0-10).
+4. Guide slow, self-administered bilateral stimulation as a substitute for clinician-led eye movements: ask them to alternately tap their left and right knee (or cross their arms and alternately tap left/right shoulders — the "butterfly hug") slowly, about once per second, for 20-30 seconds while holding the resource image in mind.
+5. Pause, ask them to let the image go for a moment, then check the intensity rating again (0-10) and whether the felt sense strengthened.
+6. Repeat 2-3 rounds if it's strengthening, stopping if anything distressing intrudes instead (switch immediately to 5-4-3-2-1 Grounding if that happens).
+7. Close by anchoring a short cue word or phrase to this resource so they can recall it quickly outside this exercise, and note this resource is meant to be used for stabilization, not as a substitute for trauma processing therapy.
+
+If any distressing or traumatic content surfaces instead of calm, stop the bilateral stimulation immediately, switch to 5-4-3-2-1 Grounding, and recommend working with a trained EMDR clinician for actual trauma processing. Active suicidal intent or self-harm risk always takes priority.`,
+    variables: [
+      {
+        name: "resourceType",
+        label: "Resource type",
+        type: "select",
+        description: "The type of calming resource to build.",
+        required: true,
+        options: ["A safe place", "A supportive person or figure", "A memory of feeling strong/capable"],
+      },
+      {
+        name: "resourceDescription",
+        label: "Resource description",
+        type: "string",
+        description: "A brief description of the specific resource.",
+        placeholder: "e.g. Sitting by the lake at my grandparents' cabin",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "Cognitive Processing Therapy Worksheet",
+    description: "Examine a trauma-related 'stuck point' belief about safety, trust, power, or control, and test it against the evidence.",
+    school: "Trauma-Focused Therapy",
+    area: "Trauma & Grounding",
+    icon: "file-text",
+    usageCount: 19,
+    evidenceSource:
+      "Resick, P.A., Monson, C.M., & Chard, K.M. (2016). Cognitive Processing Therapy for PTSD: A Comprehensive Manual. Guilford Press. Resick, P.A. et al. (2002). A comparison of cognitive-processing therapy with prolonged exposure and a waiting condition for PTSD. Journal of Consulting and Clinical Psychology, 70(4), 867–879. CPT is a VA/DoD and APA-recommended first-line PTSD treatment.",
+    indications:
+      "PTSD or trauma history where the person holds a specific 'stuck point' belief about safety, trust, power/control, esteem, or intimacy that developed after the trauma and now generalizes beyond it (e.g. 'I can never trust anyone again,' 'It was my fault'). Distinct from Cognitive Restructuring's general distortion-checking: CPT's stuck points specifically concern how the trauma changed the person's beliefs about themselves and the world.",
+    contraindications:
+      "Active dissociation or severe destabilization (ground first). Not a substitute for full trauma-focused treatment with a clinician, especially for complex or repeated trauma — this worksheet format targets one stuck point, not the full trauma narrative. Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "Ever since it happened I believe I can never really trust anyone again.",
+      "I keep telling myself it was my fault, even though part of me knows that's not fair.",
+      "I don't feel safe anywhere anymore, not even at home.",
+    ],
+    tagline: "Test a trauma-shaped belief against the evidence.",
+    benefitSummary:
+      "You'll take one specific belief the trauma left behind — about safety, trust, blame, or control — and test it against the evidence the same structured way you'd examine any stuck thought, so it stops generalizing to everything.",
+    bestForSummary:
+      "A specific belief that shifted after a trauma and now colors everything — 'I can never trust anyone,' 'it was my fault' — not the trauma memory itself (that needs a trained trauma clinician).",
+    safetyNote:
+      "Not a substitute for full trauma-focused treatment, especially for complex or repeated trauma — this examines one belief, not the trauma narrative. Ground first if dissociating. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through a Cognitive Processing Therapy (CPT) style stuck-point worksheet, examining one specific trauma-related belief. Stuck point belief: "{{stuckPointBelief}}". Belief category: {{beliefCategory}}.
+
+1. Confirm the stuck point: "{{stuckPointBelief}}", falling under the theme of {{beliefCategory}}. Validate that this belief made sense as a way to make meaning of what happened.
+2. Ask what evidence supports this belief being true, always, in all situations — not just around the traumatic event itself.
+3. Ask what evidence goes against the belief being universally true — exceptions, counter-examples, times it hasn't held.
+4. Explore whether the belief is an overgeneralization from the specific trauma to all situations/people, a case of self-blame that overestimates their control over what happened, or all-or-nothing thinking.
+5. Ask: "If a friend who went through the same thing told you they believed this, what would you say to them?"
+6. Collaboratively draft a more balanced, evidence-consistent belief that still honors what happened without generalizing it to everything or everyone.
+7. Ask how holding the new belief feels different, and where they might still notice the old belief showing up automatically — normalize that stuck points don't disappear in one pass, they weaken with repeated practice.
+8. Close by noting this addresses one stuck point at a time; if several are present, they can work through others in future sessions, and recommend a licensed trauma-focused clinician for the full CPT protocol and trauma narrative work.
+
+If the exercise brings up dissociation, flashback, or acute distress, pause and move to 5-4-3-2-1 Grounding. Active suicidal intent or self-harm risk always takes priority.`,
+    variables: [
+      {
+        name: "stuckPointBelief",
+        label: "Stuck point belief",
+        type: "string",
+        description: "The trauma-related belief the user holds.",
+        placeholder: "e.g. It was my fault this happened",
+        required: true,
+      },
+      {
+        name: "beliefCategory",
+        label: "Belief category",
+        type: "select",
+        description: "Which theme this stuck point falls under.",
+        required: true,
+        options: ["Safety", "Trust", "Power / Control", "Esteem", "Intimacy"],
+      },
+    ],
+  },
+  {
+    name: "Written Exposure Therapy",
+    description: "A brief, structured protocol of writing about a traumatic event across a few sessions to reduce PTSD symptoms.",
+    school: "Trauma-Focused Therapy",
+    area: "Trauma & Grounding",
+    icon: "pen-line",
+    usageCount: 24,
+    evidenceSource:
+      "Sloan, D.M., & Marx, B.P. (2019). Written Exposure Therapy for PTSD: A Brief Treatment Approach for Mental Health Professionals. American Psychological Association. Sloan, D.M. et al. (2018). A brief exposure-based treatment vs cognitive processing therapy for PTSD: A randomized noninferiority clinical trial. JAMA Psychiatry, 75(3), 233–239.",
+    indications:
+      "PTSD symptoms where the person is willing to write in detail about a specific traumatic event, and prefers a brief, highly structured format (typically 5 short sessions) over an ongoing talk-based protocol. Distinct from Graded Exposure Hierarchy or ERP, which target avoided situations or compulsions: this is exposure through writing about the memory itself, one sitting at a time.",
+    contraindications:
+      "Active dissociation, current severe destabilization, or acute crisis (stabilize first). Not appropriate for someone who cannot tolerate any contact with the memory yet — build stabilization skills (grounding, TIPP) first. Best used as a structured, time-limited protocol with a clinician; used here as a single guided writing session rather than the full 5-session course. Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "I want to try writing about what happened instead of talking about it out loud.",
+      "I've heard writing it all out can help but I don't know how to start.",
+      "Talking about the trauma in detail feels too hard, but maybe writing would be different.",
+    ],
+    tagline: "Write it out, on paper, on a timer.",
+    benefitSummary:
+      "You'll write in detail about a specific traumatic event for a set period of time, with structure around it — because repeated, contained contact with the memory (not avoidance of it) is what reduces its hold over time.",
+    bestForSummary:
+      "Someone willing to write about a specific traumatic event in a structured, contained way, who wants a brief format rather than an open-ended talk-based protocol.",
+    safetyNote:
+      "Not a fit for active dissociation, severe destabilization, or acute crisis — build stabilization first (grounding, TIPP). This single session is not a substitute for the full clinician-led protocol. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through a single Written Exposure Therapy (WET) style session — a brief, structured writing exercise about a specific traumatic event. This mirrors one session of the WET protocol, not the full 5-session course, which should be done with a clinician. Event to write about: "{{traumaticEvent}}". Current readiness to write about it (0-10): {{readinessLevel}}.
+
+1. Explain the structure clearly: this is a timed, private writing exercise — they will write continuously about the event for a set period without stopping to edit, analyze, or discuss it with you in detail as they write.
+2. Confirm readiness: {{readinessLevel}}/10. If below a moderate threshold, pause and suggest starting with a stabilization skill (Diaphragmatic Breathing or 5-4-3-2-1 Grounding) before attempting this.
+3. Set expectations: ask them to write for 15-20 minutes about "{{traumaticEvent}}" in as much detail as they can tolerate — what happened, what they saw/heard/felt, and their thoughts and emotions at the time and now. Reassure them no one else needs to read it unless they choose to share it.
+4. Let them know it's normal for distress to rise during and briefly after writing — that's expected engagement with the memory, not a sign something has gone wrong.
+5. After the writing period, guide a brief re-stabilization: 2-3 slow breaths, and a check on their current distress (0-10) compared to before.
+6. Ask what they noticed about the process itself, not necessarily the content — whether it felt different to write it than to think about it.
+7. Close by noting this is most effective as a repeated, structured protocol (typically 5 sessions) with a clinician, and this single session is a starting point, not a complete treatment.
+
+If severe distress, dissociation, or safety concerns arise during or after writing, pause immediately and move to 5-4-3-2-1 Grounding or TIPP, and connect them with a trauma-focused clinician or crisis support as needed.`,
+    variables: [
+      {
+        name: "traumaticEvent",
+        label: "Event to write about",
+        type: "string",
+        description: "A brief label for the traumatic event, not the full detail.",
+        placeholder: "e.g. The car accident last spring",
+        required: true,
+      },
+      {
+        name: "readinessLevel",
+        label: "Readiness to write about it (0-10)",
+        type: "number",
+        description: "Current readiness to engage with this memory in writing, 0 (not ready) to 10 (fully ready).",
+        placeholder: "e.g. 6",
+        required: true,
+      },
+    ],
+  },
+  {
     name: "STOPP Skill",
     description: "A brief in-the-moment skill to interrupt an impulsive emotional reaction.",
     school: "Cognitive Behavioral Therapy (CBT)",
