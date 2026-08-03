@@ -15,7 +15,6 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { publicPageMetadata } from "@/lib/metadata";
 import { AreaIcon } from "@/src/features/areas/area-icon";
-import { FeaturedTechniqueCard } from "@/src/features/techniques/featured-technique-card";
 import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
 async function getArea(slug: string) {
@@ -58,8 +57,6 @@ export default async function AreaDetailPage({
     notFound();
   }
 
-  const featured = area.techniques[0];
-  const rest = area.techniques.slice(1);
   const heroParagraphs = area.heroBody.split("\n\n");
 
   return (
@@ -105,7 +102,7 @@ export default async function AreaDetailPage({
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 pb-16">
         {heroParagraphs.map((paragraph, index) => (
           <p
             // eslint-disable-next-line react/no-array-index-key
@@ -122,19 +119,11 @@ export default async function AreaDetailPage({
           <section className="flex flex-col gap-6">
             <Heading>Techniques for {area.name.toLowerCase()}</Heading>
 
-            {featured && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <FeaturedTechniqueCard technique={featured} />
-              </div>
-            )}
-
-            {rest.length > 0 && (
-              <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-                {rest.map((technique) => (
-                  <TechniqueMiniCard key={technique.id} technique={technique} />
-                ))}
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+              {area.techniques.map((technique) => (
+                <TechniqueMiniCard key={technique.id} technique={technique} />
+              ))}
+            </div>
           </section>
         </div>
       )}

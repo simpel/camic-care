@@ -146,7 +146,7 @@ export default async function TechniqueDetailPage({
         )}
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 pb-16">
         {technique.indications && (
           <section className="flex flex-col gap-4">
             <Heading>When it helps most</Heading>
@@ -191,7 +191,7 @@ export default async function TechniqueDetailPage({
         </div>
       )}
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 py-16">
+      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 pb-16">
         {technique.bestForSummary && (
           <section className="flex flex-col gap-4">
             <Heading>Good for</Heading>
