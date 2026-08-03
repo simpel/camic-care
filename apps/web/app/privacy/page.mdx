@@ -28,9 +28,11 @@ tool Claude called, whether it succeeded, how long it took, and — for
 technique-related calls — which technique. Never the conversation itself,
 never your prompt, never Claude's reply.
 
-The paid tier adds a second surface: an in-app AI chat and generated
-insights/reports that run on {APP_NAME}'s own servers, not inside Claude.
-Those are covered in more detail below.
+Every signed-up account also gets a second surface — every account,
+free or paid, since there's no feature gate, only a monthly AI-credit
+allowance: an in-app AI chat and generated insights/reports that run on
+{APP_NAME}'s own servers, not inside Claude. Those are covered in more
+detail below.
 
 ## What we collect
 
@@ -51,23 +53,25 @@ summaries — a short recap, not a transcript. For an MCP session, Claude
 writes this recap at the end; the actual conversation happens inside
 Claude and never reaches our servers at all. For an in-app chat, we
 distill the same kind of recap from the thread afterward. This is the
-data the free tier and most insights are built from. The in-app chat
-feature (paid tier) also keeps its own full history — see the next
-paragraph.
+data most insights are built from. In-app chat also keeps its own full
+history — see the next paragraph.
 
-**Paid-tier extras.** If you're on With Insights: cached AI-generated
-insights (themes, technique effectiveness, patterns), sent progress
-reports, your report cadence preference, and — unlike the session
-summaries above — the full message history of any in-app chat you use,
-stored as-is so the conversation can pick back up later.
+**AI-feature data.** Every account, free or paid, can use these: cached
+AI-generated insights (themes, technique effectiveness, patterns), sent
+progress reports, your report cadence preference, and — unlike the
+session summaries above — the full message history of any in-app chat
+you use, stored as-is so the conversation can pick back up later.
 
-**Billing.** A Stripe customer ID and a mirror of your subscription —
-plan, status, and renewal dates — not your card number. It's a flat-rate
-plan; there's no billed overage. See [Payments](#payments) below.
+**Billing.** Every account, including the free ($0) tier, has a real
+subscription so this always exists: a Stripe customer ID and a mirror
+of your subscription — plan, status, and renewal dates — not your card
+number. It's a flat-rate plan; there's no billed overage. See
+[Payments](#payments) below.
 
-**Usage metering.** For paid AI features, we record how many tokens each
-call used — never the prompt or the response, just the count, so usage
-can be billed accurately.
+**Usage metering.** For AI features that call a model on our own
+servers, we record how many tokens each call used — never the prompt or
+the response, just the count, so usage (and your remaining monthly AI
+credits) can be tracked accurately.
 
 We run no advertising or behavioral-tracking script. The one exception
 is [Vercel Web Analytics](https://vercel.com/docs/analytics), which
@@ -78,8 +82,8 @@ cookies used during the sign-in flow itself — nothing for tracking.
 
 ## How the AI features handle your data
 
-These paid features call a language model on our own servers (not
-inside Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
+These features call a language model on our own servers (not inside
+Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
 We pick a model per feature mainly for cost and capability, and that
 choice — including which company's model it is — can change over time.
 Rather than name a specific provider here and risk this page going
@@ -141,10 +145,10 @@ sees only what it needs to do its job:
 - **Vercel** — hosts the app itself, routes AI model calls through the
   AI Gateway described above, and provides the cookie-less page-view
   analytics mentioned above.
-- **Anthropic** — the free tier runs inside Claude, Anthropic's product;
-  see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
-- **Whichever model provider(s) are configured for paid AI features** —
-  see the live list in
+- **Anthropic** — the MCP connector runs inside Claude, Anthropic's
+  product; see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Whichever model provider(s) are configured for the AI features that
+  run on our own servers** — see the live list in
   [How the AI features handle your data](#how-the-ai-features-handle-your-data),
   which is the one place on this page that names a specific model, kept
   accurate automatically rather than hardcoded here.
@@ -163,27 +167,26 @@ app knows what you're entitled to.
 ## Emails we send
 
 A sign-in link when you log in without a password, a weekly or monthly
-progress report (paid tier, opt-in), a daily or weekly check-in reminder
-(paid tier, opt-in), and a pattern-triggered session-invite email (paid
-tier) if your check-ins suggest a technique might help right now. Every
-recurring one of these has a one-click unsubscribe link that works
-without logging in, and the same toggling is in your account settings.
-Turning off any of these doesn't touch any saved session or check-in
-data — it only stops those specific emails.
+progress report (opt-in), a daily or weekly check-in reminder (opt-in),
+and a pattern-triggered session-invite email if your check-ins suggest
+a technique might help right now — all available to any signed-up
+account, free or paid. Every recurring one of these has a one-click
+unsubscribe link that works without logging in, and the same toggling
+is in your account settings. Turning off any of these doesn't touch any
+saved session or check-in data — it only stops those specific emails.
 
 **Check-in reminders** — an optional email that nudges you if you haven't
 logged a mood check-in yet during the current day (if you picked daily)
 or the current week (if you picked weekly). It's off by default, and only
-runs for paid subscribers who've explicitly enabled it. If you've already
+runs for accounts that have explicitly enabled it. If you've already
 checked in that period, the reminder won't send — it's meant to gently help
 a habit form, not add pressure. Like progress reports, each reminder carries
 a one-click unsubscribe link that works without logging in.
 
-**Usage-limit notice** — a paid-tier subscriber gets one email per
-billing period if their AI usage passes 80% of what's included in the
-plan. This one's transactional (it's about the plan you're paying for,
-not a habit or content nudge), so it has no unsubscribe link or
-preference toggle.
+**Usage-limit notice** — any account gets one email per billing period
+if their AI usage passes 80% of what's included in their plan. This
+one's transactional (it's about the plan itself, not a habit or content
+nudge), so it has no unsubscribe link or preference toggle.
 
 ## Retention and deletion
 
