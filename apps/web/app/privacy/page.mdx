@@ -1,16 +1,16 @@
 import { ModelsUsed } from "../../src/features/privacy/models-used";
+import { APP_NAME } from "../../lib/app-name";
 
 export const metadata = {
 	title: "Privacy",
-	description:
-		"What Sinne collects, why, who it's shared with, and how to get it deleted.",
+	description: `What ${APP_NAME} collects, why, who it's shared with, and how to get it deleted.`,
 };
 
 # Privacy
 
-_Last updated July 21, 2026._
+_Last updated August 3, 2026._
 
-Sinne is a one-person project, built and run by
+{APP_NAME} is a one-person project, built and run by
 [Joel Sandén](mailto:me@joelsanden.se). This page describes, in plain
 language, what data the app collects, what it's used for, who else sees
 it, and what to do if you want it gone. If anything here is unclear,
@@ -19,28 +19,26 @@ not a form that goes nowhere.
 
 ## Two very different ways you might use this
 
-Most of what Sinne offers — the technique library, session history,
+Most of what {APP_NAME} offers — the technique library, session history,
 mood check-ins — works as an MCP connector **inside Claude**. When you
 use it that way, your actual conversation happens inside Claude, and is
 governed by [Anthropic's own privacy policy](https://www.anthropic.com/legal/privacy),
-not this one. What Sinne's own servers see from that is narrow: which
+not this one. What {APP_NAME}'s own servers see from that is narrow: which
 tool Claude called, whether it succeeded, how long it took, and — for
 technique-related calls — which technique. Never the conversation itself,
 never your prompt, never Claude's reply.
 
 The paid tier adds a second surface: an in-app AI chat and generated
-insights/reports that run on Sinne's own servers, not inside Claude.
+insights/reports that run on {APP_NAME}'s own servers, not inside Claude.
 Those are covered in more detail below.
 
 ## What we collect
 
 **Account.** Email, and optionally a name/avatar if you sign in with
-Google. You can also use the app as an anonymous guest without an email
-at all. If you later sign in for real, your guest data is merged into
-the new account and the anonymous one is removed. If you never convert
-it, it isn't automatically deleted — it just sits there like any other
-account until you ask us to remove it (see
-[Retention and deletion](#retention-and-deletion)).
+Google. There's no guest/anonymous mode — every account is created via
+a magic sign-in link or a social login. An unused account isn't
+automatically deleted — it just sits there until you ask us to remove
+it (see [Retention and deletion](#retention-and-deletion)).
 
 **Sessions.** Signing in creates a session record: a session token, an
 expiry, and — standard for most web sessions — the IP address and browser
@@ -49,11 +47,13 @@ used for tracking beyond that.
 
 **What you actually log.** Mood check-ins (a 1-10 rating plus an optional
 note), technique usage (which technique, when), and conversation
-summaries — a short recap Claude writes at the end of an MCP session,
-not a transcript; the actual conversation happens inside Claude and
-never reaches our servers at all. This is the data the free tier and
-most insights are built from. The in-app chat feature (paid tier) works
-differently — see the next paragraph.
+summaries — a short recap, not a transcript. For an MCP session, Claude
+writes this recap at the end; the actual conversation happens inside
+Claude and never reaches our servers at all. For an in-app chat, we
+distill the same kind of recap from the thread afterward. This is the
+data the free tier and most insights are built from. The in-app chat
+feature (paid tier) also keeps its own full history — see the next
+paragraph.
 
 **Paid-tier extras.** If you're on With Insights: cached AI-generated
 insights (themes, technique effectiveness, patterns), sent progress
@@ -62,17 +62,19 @@ summaries above — the full message history of any in-app chat you use,
 stored as-is so the conversation can pick back up later.
 
 **Billing.** A Stripe customer ID and a mirror of your subscription —
-plan, status, renewal dates, and whether you've opted into overage
-billing — not your card number. See [Payments](#payments) below.
+plan, status, and renewal dates — not your card number. It's a flat-rate
+plan; there's no billed overage. See [Payments](#payments) below.
 
 **Usage metering.** For paid AI features, we record how many tokens each
 call used — never the prompt or the response, just the count, so usage
 can be billed accurately.
 
-We do not run any analytics, advertising, or behavioral-tracking script
-on this site. The only cookies we set are our sign-in system's own —
-a session cookie plus a couple of short-lived helper cookies used
-during the sign-in flow itself — nothing for tracking.
+We run no advertising or behavioral-tracking script. The one exception
+is [Vercel Web Analytics](https://vercel.com/docs/analytics), which
+gives us aggregate, cookie-less page-view counts — it doesn't identify
+you or track you across sites. The only cookies we set are our sign-in
+system's own — a session cookie plus a couple of short-lived helper
+cookies used during the sign-in flow itself — nothing for tracking.
 
 ## How the AI features handle your data
 
@@ -136,8 +138,9 @@ below are the outside services this app relies on to run at all — each
 sees only what it needs to do its job:
 
 - **Neon** — hosts the Postgres database everything above lives in.
-- **Vercel** — hosts the app itself, and routes AI model calls through
-  the AI Gateway described above.
+- **Vercel** — hosts the app itself, routes AI model calls through the
+  AI Gateway described above, and provides the cookie-less page-view
+  analytics mentioned above.
 - **Anthropic** — the free tier runs inside Claude, Anthropic's product;
   see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
 - **Whichever model provider(s) are configured for paid AI features** —
@@ -145,8 +148,8 @@ sees only what it needs to do its job:
   [How the AI features handle your data](#how-the-ai-features-handle-your-data),
   which is the one place on this page that names a specific model, kept
   accurate automatically rather than hardcoded here.
-- **Resend** — sends the three kinds of email this app sends: a sign-in
-  link when you log in, (paid tier, opt-in) progress report emails, and (paid tier, opt-in) check-in reminder emails.
+- **Resend** — sends every email this app sends to users; see
+  [Emails we send](#emails-we-send) for the full list.
 - **Stripe** — handles all payment processing for the paid tier.
 - **Google** — if you choose to sign in with Google rather than email.
 
@@ -159,13 +162,14 @@ app knows what you're entitled to.
 
 ## Emails we send
 
-Three types: a sign-in link when you log in without a password, a weekly
-or monthly progress report (paid tier, opt-in), and a daily or weekly
-check-in reminder (paid tier, opt-in). Every email that's recurring has
-a one-click unsubscribe link that works without logging in, and the same
-toggling is in your account settings. Turning off any of these doesn't
-touch any saved session or check-in data — it only stops those specific
-emails.
+A sign-in link when you log in without a password, a weekly or monthly
+progress report (paid tier, opt-in), a daily or weekly check-in reminder
+(paid tier, opt-in), and a pattern-triggered session-invite email (paid
+tier) if your check-ins suggest a technique might help right now. Every
+recurring one of these has a one-click unsubscribe link that works
+without logging in, and the same toggling is in your account settings.
+Turning off any of these doesn't touch any saved session or check-in
+data — it only stops those specific emails.
 
 **Check-in reminders** — an optional email that nudges you if you haven't
 logged a mood check-in yet during the current day (if you picked daily)
@@ -174,6 +178,12 @@ runs for paid subscribers who've explicitly enabled it. If you've already
 checked in that period, the reminder won't send — it's meant to gently help
 a habit form, not add pressure. Like progress reports, each reminder carries
 a one-click unsubscribe link that works without logging in.
+
+**Usage-limit notice** — a paid-tier subscriber gets one email per
+billing period if their AI usage passes 80% of what's included in the
+plan. This one's transactional (it's about the plan you're paying for,
+not a habit or content nudge), so it has no unsubscribe link or
+preference toggle.
 
 ## Retention and deletion
 
@@ -191,8 +201,6 @@ anything else.
 
 ## Your choices
 
-- **Use it anonymously.** You don't need to hand over an email to try
-  the free tier.
 - **Ask what we have.** Email us and we'll tell you.
 - **Ask us to delete it.** See [Retention and deletion](#retention-and-deletion).
 - **Turn off emails.** See [Emails we send](#emails-we-send).
@@ -205,7 +213,7 @@ please be patient with us.
 
 ## Not a clinical service
 
-Sinne — the app and this policy both — is reflection tooling, not
+{APP_NAME} — the app and this policy both — is reflection tooling, not
 clinical assessment, diagnosis, or treatment, and using it doesn't create
 a relationship with a healthcare provider. If you're struggling, please
 consider reaching out to a qualified mental health professional, or, if

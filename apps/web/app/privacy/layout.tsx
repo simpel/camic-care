@@ -8,12 +8,12 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPageMetadata({
   title: "Privacy",
-  description:
-    "What Camic Health collects, why, who it's shared with, and how to get it deleted.",
+  description: `What ${APP_NAME} collects, why, who it's shared with, and how to get it deleted.`,
   path: "/privacy",
 });
 
