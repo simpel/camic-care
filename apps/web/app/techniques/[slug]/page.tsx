@@ -1,5 +1,6 @@
 import { APP_NAME } from "@/lib/app-name";
 import { cache } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -16,6 +17,7 @@ import { Heading } from "@repo/ui/components/heading";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { publicPageMetadata } from "@/lib/metadata";
+import { auth } from "@/lib/auth";
 import { TechniqueCta } from "../../../src/features/techniques/technique-cta";
 
 // Shared between generateMetadata and the page body so a request only ever
@@ -54,7 +56,10 @@ export default async function TechniqueDetailPage({
 }) {
   const { slug } = await params;
 
-  const technique = await getTechnique(slug);
+  const [technique, session] = await Promise.all([
+    getTechnique(slug),
+    auth.api.getSession({ headers: await headers() }),
+  ]);
 
   if (!technique) {
     notFound();
@@ -127,7 +132,7 @@ export default async function TechniqueDetailPage({
           <PageIntro.Description>
             {technique.tagline ?? technique.description}
           </PageIntro.Description>
-          <TechniqueCta techniqueSlug={technique.slug} />
+          <TechniqueCta techniqueSlug={technique.slug} loggedIn={Boolean(session)} />
         </PageIntro.Main>
 
         {technique.triggerExamples.length > 0 && (
