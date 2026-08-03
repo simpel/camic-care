@@ -15,5 +15,10 @@ export {
   type ClientContext,
   type IntakeBrief,
 } from "./system-prompt";
-export { getOpening, INVITE_OPENING_OPTIONS, type Opening } from "./opening";
+export {
+  getOpening,
+  INTAKE_OPENING,
+  INVITE_OPENING_OPTIONS,
+  type Opening,
+} from "./opening";
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";

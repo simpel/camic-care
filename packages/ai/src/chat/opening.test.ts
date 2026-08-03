@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const findResumableSession = vi.fn();
 const getCheckinTrend = vi.fn();
 const getCachedInsight = vi.fn();
+const getIntakeState = vi.fn();
 const runGenerateObject = vi.fn();
 
 class FakeUsageLimitError extends Error {}
@@ -10,12 +11,13 @@ class FakeUsageLimitError extends Error {}
 vi.mock("@repo/db/queries", () => ({
   findResumableSession,
   getCheckinTrend,
+  getIntakeState,
 }));
 vi.mock("@repo/billing", () => ({ UsageLimitError: FakeUsageLimitError }));
 vi.mock("../insights", () => ({ getCachedInsight }));
 vi.mock("../run-llm", () => ({ runGenerateObject }));
 
-const { getOpening } = await import("./opening");
+const { getOpening, INTAKE_OPENING } = await import("./opening");
 
 /** No history at all: no cached insights, no check-ins, no unfinished
  * session. */
@@ -31,6 +33,9 @@ function emptyState() {
     points: [],
   });
   findResumableSession.mockResolvedValue(null);
+  // Default to an intake that's already been done: the greeting's other
+  // branches only exist for someone the app already knows.
+  getIntakeState.mockResolvedValue({ status: "complete", notes: [{ topic: "presenting" }] });
 }
 
 beforeEach(() => {
@@ -187,4 +192,56 @@ describe("getOpening", () => {
 
     expect(opening.resume).toBeNull();
   });
+});
+
+describe("a brand-new account", () => {
+	it("is greeted with the intake opening", async () => {
+		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
+
+		const opening = await getOpening("user-1");
+
+		expect(opening.sentence).toBe(INTAKE_OPENING);
+	});
+
+	// There is nothing to reflect on before anyone has said anything, and the
+	// greeting is the one place a new account has no reason to be spending a
+	// model call.
+	it("costs no model call", async () => {
+		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
+
+		await getOpening("user-1");
+
+		expect(runGenerateObject).not.toHaveBeenCalled();
+	});
+
+	// An early warning can't exist yet for someone with no history, but the
+	// ordering matters if one ever did: being told about a worrying pattern
+	// before being asked your name would be backwards.
+	it("takes precedence over an early warning", async () => {
+		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
+		getCachedInsight.mockResolvedValue({
+			earlyWarning: { active: true, message: "Things look like they've dipped." },
+		});
+
+		const opening = await getOpening("user-1");
+
+		expect(opening.sentence).toBe(INTAKE_OPENING);
+	});
+});
+
+describe("an intake that was started and abandoned", () => {
+	// Someone who told us one thing and left shouldn't be greeted as a
+	// stranger on the way back in — the intake brief resumes them mid-list,
+	// and the greeting shouldn't contradict that by starting over.
+	it("is not greeted as a new account", async () => {
+		getIntakeState.mockResolvedValue({
+			status: "in_progress",
+			notes: [{ topic: "presenting" }],
+		});
+		runGenerateObject.mockResolvedValue({ line: "Good to see you again" });
+
+		const opening = await getOpening("user-1");
+
+		expect(opening.sentence).not.toBe(INTAKE_OPENING);
+	});
 });

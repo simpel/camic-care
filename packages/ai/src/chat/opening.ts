@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   findResumableSession,
   getCheckinTrend,
+  getIntakeState,
   type CheckinTrend,
   type ResumableSession,
 } from "@repo/db/queries";
@@ -102,11 +103,20 @@ async function generateActivityLine(userId: string, activity: CheckinTrend): Pro
  * regardless of which sentence greets the visitor.
  */
 export async function getOpening(userId: string): Promise<Opening> {
-  const [resume, patterns, activity] = await Promise.all([
+  const [resume, patterns, activity, intake] = await Promise.all([
     findResumableSession(userId),
     getCachedInsight(userId, "patterns", DEFAULT_WINDOW_DAYS),
     getCheckinTrend(userId, RECENT_ACTIVITY_WINDOW_DAYS),
+    getIntakeState(userId),
   ]);
+
+  // Nobody has said anything yet, so there is nothing to reflect back and no
+  // model call worth making — the first thing this person sees is an offer to
+  // tell you about themselves, and the intake brief in the system prompt
+  // takes it from there once they reply.
+  if (intake.status === "not_started" && intake.notes.length === 0) {
+    return { sentence: INTAKE_OPENING, resume };
+  }
 
   if (patterns?.earlyWarning?.active) {
     return { sentence: patterns.earlyWarning.message, resume };
@@ -117,6 +127,21 @@ export async function getOpening(userId: string): Promise<Opening> {
 
   return { sentence, resume };
 }
+
+/**
+ * What a brand-new account is greeted with, before a single thing is known
+ * about them. Fixed text rather than a model call: there's no history to
+ * reflect on, and the one greeting that has to land is the one nobody has any
+ * reason to trust yet.
+ *
+ * It says what's about to happen and that none of it is compulsory, then asks
+ * one open question — the same three things the intake brief tells the model
+ * to keep doing for the rest of the conversation.
+ */
+export const INTAKE_OPENING =
+  "Before we get going, I'd like to hear a bit about you — what's brought you " +
+  "here, and what things have been like. Skip anything you'd rather not answer. " +
+  "So: what's going on at the moment?";
 
 /** Quick-start buttons for an opening line that came from somewhere else — a
  * clicked session invite, whose line is already about one specific pattern.
