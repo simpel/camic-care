@@ -1156,7 +1156,12 @@ export const PromptInputButton = ({
 
   return (
     <Tooltip>
-      <TooltipTrigger>{button}</TooltipTrigger>
+      {/* `render` merges the trigger's props onto `button` directly instead
+          of wrapping it in Base UI's own default-rendered element — passing
+          `button` as children here would nest a real <button> inside that
+          wrapper (itself a button), which is invalid HTML and a hydration
+          error. */}
+      <TooltipTrigger render={button} />
       <TooltipContent side={side}>
         {tooltipContent}
         {shortcut && (

@@ -3,8 +3,8 @@ import { listUnifiedSessions, type UnifiedSessionListItem } from "@repo/db/queri
 import { auth } from "@/lib/auth";
 import { isAdminSession } from "@/lib/require-admin";
 
-/** How many recent sessions to preview in the drawer (the full list lives
- * at /you/sessions). */
+/** How many recent sessions to preview in the drawer (the full list is
+ * available via the chat's sessions_list tool). */
 const RECENTS_LIMIT = 8;
 
 export type AccountData = {

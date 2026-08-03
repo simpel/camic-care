@@ -104,7 +104,7 @@ export default async function SessionDetailPage({
             </PageIntro.Title>
             {isSession && (
               <Link
-                href="/"
+                href="/you"
                 className="text-sm text-muted-foreground underline hover:no-underline"
               >
                 Back to main thread
@@ -115,7 +115,7 @@ export default async function SessionDetailPage({
 
         <div
           className={cn(
-            "mx-auto flex w-full container-standard flex-1 flex-col px-4",
+            "mx-auto flex w-full container-chat flex-1 flex-col px-4",
             isSession && "border-2 border-accent",
           )}
         >

@@ -9,9 +9,9 @@ export type UsageAlertEmailProps = {
 	tierCredits: number;
 	/** When credits top back up, already formatted for a reader. */
 	periodEndLabel: string;
-	/** Absolute URL to /you/billing. */
+	/** Absolute URL to /profile/billing. */
 	billingUrl: string;
-	/** Absolute URL to /you/settings (email preferences). */
+	/** Absolute URL to /profile/settings (email preferences). */
 	settingsUrl: string;
 };
 

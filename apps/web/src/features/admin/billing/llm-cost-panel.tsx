@@ -17,7 +17,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 
-/** Tokens as a compact count, matching /you/billing's phrasing. */
+/** Tokens as a compact count, matching /profile/billing's phrasing. */
 function formatTokens(tokens: number): string {
 	if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
 	if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}k`;
@@ -37,7 +37,7 @@ function monthStart(now: Date): Date {
  * cost recorded on every `LlmUsage` row (see packages/ai/src/model-pricing.ts).
  *
  * This is the operator view of the same numbers subscribers see on
- * /you/billing: the plan sells a cost budget (60% of the fee, at provider
+ * /profile/billing: the plan sells a cost budget (60% of the fee, at provider
  * cost — see @repo/billing's plans.ts), so what a user spends and what we pay
  * are the same figure, and the margin is the rest of the fee. Per-model rows
  * are what token totals can't tell you: which model the spend actually went

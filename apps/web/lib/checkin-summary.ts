@@ -4,8 +4,7 @@ const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 
 /**
  * One sentence describing what a check-in now holds, shown as the result of
- * a save on both check-in surfaces (the /you widget and the /you/check-in/[id]
- * form) in place of a bare "Saved" label.
+ * a save via the checkins_save chat tool, in place of a bare "Saved" label.
  *
  * Deliberately a templated string builder and not generated copy: nothing on
  * the check-in path calls a model, and that is a rule rather than an

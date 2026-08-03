@@ -9,9 +9,8 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 const DISALLOWED_PATHS = [
 	"/admin",
 	"/api",
-	"/you",
-	"/you/check-in",
-	"/you/check-ins",
+	"/sessions",
+	"/profile",
 	"/claim",
 	"/invite",
 	"/onboarding",

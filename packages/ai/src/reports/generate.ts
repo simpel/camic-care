@@ -12,7 +12,7 @@ import { runGenerateObject, type Defer } from "../run-llm";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Same 90-day window used by /you/insights (apps/web/app/you/insights/
+ * Same 90-day window used by the insights_get chat tool (packages/ai/src/insights/
  * page.tsx). Reports read the same cached Insight rows that page
  * reads rather than recomputing on a report-period-specific window, so a
  * dashboard view and a report generated the same week are grounded in the
@@ -80,7 +80,7 @@ type GroundingData = {
   effectiveness: unknown;
   patterns: unknown;
   /** The single best-supported technique to actively suggest again (same
-   * "not low-confidence, actually helped" filter as the /you chat opening
+   * "not low-confidence, actually helped" filter as the chat opening
    * line — see `topRecommendedTechniques`), so the report's lead can
    * surface it without re-deriving it from the raw `effectiveness` stats
    * itself. Null when nothing currently qualifies. */

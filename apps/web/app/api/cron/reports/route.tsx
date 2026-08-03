@@ -236,8 +236,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     }
 
     const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const settingsUrl = `${appBase}/you/settings`;
-    const dashboardUrl = `${appBase}/you/insights`;
+    const settingsUrl = `${appBase}/profile/settings`;
+    const dashboardUrl = `${appBase}/`;
     const periodLabel = formatPeriodLabel(candidate.cadence, candidate.periodStart, candidate.periodEnd);
 
     const html = await render(

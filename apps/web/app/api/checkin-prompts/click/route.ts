@@ -18,11 +18,11 @@ function redirectTo(path: string, request: Request): NextResponse {
  *
  * Logs the score and stops there — see docs/decisions/checkin-vs-session.md:
  * a check-in must never silently become a session, so this path never
- * creates a ChatThread and never spends an LLM call. Every tier lands on
- * the same /you/check-in/{id} confirm page, where a session is offered (never
- * entered) alongside the score.
+ * creates a ChatThread and never spends an LLM call. Every tier lands back
+ * on the main thread, where checkins_list/checkins_trend surface the score
+ * through the chat rather than a dedicated confirm page.
  *
- * Every failure mode redirects to /you rather than rendering an error
+ * Every failure mode redirects to / rather than rendering an error
  * page: an expired/reused link (e.g. an email security scanner
  * pre-fetching all 10 buttons before the user ever clicks one — a known
  * failure mode of one-click GET links, already accepted for this app's
@@ -37,12 +37,12 @@ export async function GET(request: Request) {
   const score = scoreRaw ? Number(scoreRaw) : NaN;
 
   if (!promptId || !token || !Number.isInteger(score) || !verifyCheckinPromptClickToken(promptId, score, token)) {
-    return redirectTo("/you", request);
+    return redirectTo("/", request);
   }
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
-    return redirectTo("/sign-in?redirect=%2Fyou", request);
+    return redirectTo("/sign-in", request);
   }
   const userId = session.user.id;
   const profileId = await resolveProfileId(userId);
@@ -53,14 +53,14 @@ export async function GET(request: Request) {
   // IDOR guard: a prompt id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!prompt || prompt.profileId !== profileId) {
-    return redirectTo("/you", request);
+    return redirectTo("/", request);
   }
 
   // Idempotent: a second click of the same (or another) button on an
-  // already-answered prompt just returns to the confirm page rather than
+  // already-answered prompt just returns to the thread rather than
   // recording a second score.
   if (prompt.clickedAt) {
-    return redirectTo(prompt.checkinId ? `/you/check-in/${prompt.checkinId}` : "/you", request);
+    return redirectTo("/you", request);
   }
 
   const checkin = await saveMoodCheckin(userId, { rating: score });
@@ -70,5 +70,5 @@ export async function GET(request: Request) {
     data: { clickedAt: new Date(), score, checkinId: checkin.id },
   });
 
-  return redirectTo(`/you/check-in/${checkin.id}`, request);
+  return redirectTo("/you", request);
 }

@@ -1,4 +1,4 @@
-import { paidProfileWhere } from "@repo/billing";
+import { getBasePriceUsdCents, paidProfileWhere } from "@repo/billing";
 import { formatMicroUsd } from "@repo/ai";
 import { getUsageCostSummary } from "@repo/db/queries";
 import { prisma } from "@repo/db";
@@ -10,7 +10,6 @@ import {
 	CardTitle,
 } from "@repo/ui/shadcn/components/ui/card";
 import { cn } from "@repo/ui/shadcn/lib/utils";
-import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 
 /** Start of the current calendar month, UTC — same window `LlmCostPanel` uses. */
 function monthStart(now: Date): Date {
@@ -33,12 +32,14 @@ export async function MarginPanel({ className }: { className?: string } = {}) {
 	const now = new Date();
 	const from = monthStart(now);
 
-	const [paidCount, summary] = await Promise.all([
+	const [paidCount, summary, basePriceUsdCents] = await Promise.all([
 		prisma.profile.count({ where: paidProfileWhere() }),
 		getUsageCostSummary({ from, to: now }),
+		getBasePriceUsdCents(),
 	]);
 
-	const revenue = paidCount * PAID_PLAN_PRICE_USD;
+	const paidPlanPriceUsd = basePriceUsdCents / 100;
+	const revenue = paidCount * paidPlanPriceUsd;
 	const cost = summary.costMicroUsd / 1_000_000;
 	const margin = revenue - cost;
 	const negative = margin < 0;
@@ -54,7 +55,7 @@ export async function MarginPanel({ className }: { className?: string } = {}) {
 				</CardTitle>
 			</CardHeader>
 			<CardContent className="text-sm text-muted-foreground">
-				{paidCount} paid subscriber{paidCount === 1 ? "" : "s"} &times; {formatUsd(PAID_PLAN_PRICE_USD)}
+				{paidCount} paid subscriber{paidCount === 1 ? "" : "s"} &times; {formatUsd(paidPlanPriceUsd)}
 				/month = {formatUsd(revenue)} revenue, against {formatMicroUsd(summary.costMicroUsd)} of AI
 				cost.
 				{negative && (

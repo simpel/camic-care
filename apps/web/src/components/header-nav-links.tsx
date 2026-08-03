@@ -2,15 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, LineChart, Menu, MessagesSquare, Plus } from "lucide-react";
+import { Menu, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import {
-	NavigationMenu,
-	NavigationMenuItem,
-	NavigationMenuLink,
-	NavigationMenuList,
-} from "@repo/ui/shadcn/components/ui/navigation-menu";
 import {
 	Sheet,
 	SheetClose,
@@ -20,20 +14,12 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "@repo/ui/shadcn/components/ui/sheet";
-import { SiteHeader } from "@repo/ui/components/site-header";
 import { WordMark } from "@repo/ui/components/word-mark";
 import { APP_NAME } from "@/lib/app-name";
 import type { AccountData } from "./header-nav";
 import { AccountMenu } from "./account-menu";
 
-/** Primary destinations in the drawer when logged in. */
-const PRIMARY_LINKS = [
-	{ href: "/you/sessions", label: "Sessions", icon: MessagesSquare },
-	{ href: "/you/check-ins", label: "Check-ins", icon: CalendarCheck },
-	{ href: "/you/insights", label: "Insights", icon: LineChart },
-] as const;
-
-/** Lower-hierarchy group under the primary links. */
+/** Lower-hierarchy group of links in the drawer when logged in. */
 const SECONDARY_LINKS = [
 	{ href: "/areas", label: "Areas" },
 	{ href: "/techniques", label: "Techniques" },
@@ -64,13 +50,6 @@ const PUBLIC_LINKS = [
 	{ href: "/pricing", label: "Pricing" },
 ] as const;
 
-/** Prominent logged-in links doubled inline on desktop. */
-const INLINE_LINKS = [
-	{ href: "/you/sessions", label: "Sessions" },
-	{ href: "/you/check-ins", label: "Check-ins" },
-	{ href: "/you/insights", label: "Insights" },
-] as const;
-
 const linkClass =
 	"rounded-md px-2 py-2 text-base font-medium text-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground";
 
@@ -78,8 +57,7 @@ const secondaryLinkClass =
 	"rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground aria-[current=page]:font-medium";
 
 /** True when `pathname` is `href` itself or a route nested under it, so a
- * link to a section (e.g. `/you/sessions`) stays marked current on its
- * detail pages (`/you/sessions/[slug]`) too. */
+ * link to a section stays marked current on its detail pages too. */
 function isCurrent(pathname: string, href: string): boolean {
 	return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -123,31 +101,14 @@ function SheetLink({
 /**
  * Inline nav links for logged-in users — renders into `SiteHeader.Menu`
  * (#124), grouped with the breadcrumb and capped at the site's max content
- * width. Renders nothing when logged out; `SiteHeader.Menu` itself hides it
- * below the `lg` breakpoint.
+ * width. There are no inline destinations left now that Sessions/Check-ins/
+ * Insights are chat-tool-driven rather than pages, so this renders nothing;
+ * kept as a named export since `app/layout.tsx` still wires it into the
+ * `SiteHeader.Menu` slot alongside the breadcrumb.
  */
 export function HeaderNavMenu({ account }: { account: AccountData | null }) {
-	const pathname = usePathname();
 	if (!account) return null;
-
-	return (
-		<SiteHeader.MenuItem>
-			<NavigationMenu>
-				<NavigationMenuList>
-					{INLINE_LINKS.map(({ href, label }) => (
-						<NavigationMenuItem key={href}>
-							<NavigationMenuLink
-								render={<Link href={href} />}
-								data-active={isCurrent(pathname, href)}
-							>
-								{label}
-							</NavigationMenuLink>
-						</NavigationMenuItem>
-					))}
-				</NavigationMenuList>
-			</NavigationMenu>
-		</SiteHeader.MenuItem>
-	);
+	return null;
 }
 
 /**
@@ -180,17 +141,11 @@ export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 					<>
 						<SheetHeader>
 							<SheetTitle>
-								<SheetClose nativeButton={false} render={<Link href="/you" />}>
+								<SheetClose nativeButton={false} render={<Link href="/" />}>
 									<WordMark>{APP_NAME}</WordMark>
 								</SheetClose>
 							</SheetTitle>
 						</SheetHeader>
-
-						<nav className="flex flex-col gap-1 p-2">
-							{PRIMARY_LINKS.map((l) => (
-								<SheetLink key={l.href} {...l} pathname={pathname} />
-							))}
-						</nav>
 
 						<nav className="flex flex-col gap-0.5 px-2 pt-3 pb-2">
 							{SECONDARY_LINKS.map((l) => (
@@ -235,7 +190,7 @@ export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 											key={`${s.source}-${s.id}`}
 											nativeButton={false}
 											render={
-												<Link href={`/you/sessions/${s.slug ?? s.id}`} />
+												<Link href={`/sessions/${s.slug ?? s.id}`} />
 											}
 											className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
 										>

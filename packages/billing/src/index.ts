@@ -1,9 +1,8 @@
 export {
-  BASE_PRICE_USD_CENTS,
   CREDIT_COST_MICRO_USD,
-  INCLUDED_USAGE_MICRO_USD,
   INCLUDED_USAGE_SHARE,
   formatUsageUsd,
+  includedUsageMicroUsd,
 } from "./plans";
 export { UsageLimitError } from "./errors";
 export { getStripe, resetStripeClient } from "./stripe";
@@ -19,7 +18,7 @@ export {
 export { pruneWebhookEventLog } from "./meter";
 export { COMP_COUPON_ID, isCompSubscription } from "./comp";
 export { enrollFreeTier } from "./free-tier";
-export { CATALOG_SYNC_EVENTS, handleCatalogEvent } from "./catalog-sync";
+export { CATALOG_SYNC_EVENTS, getBasePriceUsdCents, handleCatalogEvent } from "./catalog-sync";
 export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {
   encodeClientReferenceId,

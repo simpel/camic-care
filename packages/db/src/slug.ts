@@ -18,7 +18,7 @@ function slugify(text: string): string {
 }
 
 /**
- * Builds a session slug for /you/sessions/{slug}: a readable prefix from the
+ * Builds a session slug for /sessions/{slug}: a readable prefix from the
  * title plus a suffix taken from the record's own (already-unique) id, so
  * collisions are practically impossible without needing a retry-on-conflict
  * loop — the `@unique` column constraint is a safety net, not a mechanism

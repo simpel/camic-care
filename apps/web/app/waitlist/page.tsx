@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Check } from "lucide-react";
 import { prisma } from "@repo/db";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { PageIntro } from "@repo/ui/components/page-intro";
 import { Heading } from "@repo/ui/components/heading";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
@@ -33,50 +43,57 @@ export default async function WaitlistPage({
 
 	return (
 		<div className="flex flex-col">
-			<div className="bg-accent text-accent-foreground">
-				<div className="mx-auto flex w-full container-standard flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
-					<Link href="/waitlist">
-						<WordMark>{APP_NAME}</WordMark>
-					</Link>
+			<BreadcrumbPortal>
+				<Breadcrumb>
+					<BreadcrumbList>
+						<BreadcrumbItem>
+							<BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink>
+						</BreadcrumbItem>
+						<BreadcrumbSeparator />
+						<BreadcrumbItem>
+							<BreadcrumbPage>Waiting list</BreadcrumbPage>
+						</BreadcrumbItem>
+					</BreadcrumbList>
+				</Breadcrumb>
+			</BreadcrumbPortal>
 
-					<div className="flex w-full max-w-xl flex-col gap-4">
-						<Heading as="h1" size="h1">
-							{APP_NAME} techniques, guided through real conversation
-						</Heading>
-						<p className="text-accent-foreground/80 text-base text-balance">
-							Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
-							forever.
-						</p>
+			<PageIntro>
+				<PageIntro.Main>
+					<PageIntro.Title>
+						{APP_NAME} techniques, guided through real conversation
+					</PageIntro.Title>
+					<PageIntro.Description>
+						Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
+						forever.
+					</PageIntro.Description>
+				</PageIntro.Main>
+			</PageIntro>
 
-						<JoinWaitlistForm />
-
-						<p className="text-accent-foreground/70 text-sm">
-							Already have a code?{" "}
-							<Link href={inviteHref} className="underline underline-offset-2">
-								Enter it here
-							</Link>
-						</p>
-					</div>
+			<div className="mx-auto flex w-full container-standard flex-col gap-12 px-4 py-12 sm:py-16">
+				<div className="flex w-full max-w-md flex-col gap-4">
+					<JoinWaitlistForm />
+					<p className="text-muted-foreground text-sm">
+						Already have a code?{" "}
+						<Link href={inviteHref} className="underline underline-offset-2">
+							Enter it here
+						</Link>
+					</p>
 				</div>
-			</div>
 
-			<div className="mx-auto flex w-full container-standard flex-col gap-12 px-6 py-14 sm:px-12">
-				<div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-3">
+				<ul className="flex flex-col gap-3">
 					{WAITLIST_FEATURES.map((feature) => (
-						<div
-							key={feature.title}
-							className="relative border-2 border-border bg-secondary p-5 pt-7 shadow-sm"
-						>
-							<h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
-								{feature.title}
-							</h2>
-							<p className="text-muted-foreground text-base text-balance">{feature.description}</p>
-						</div>
+						<li key={feature.title} className="flex items-start gap-3 text-sm">
+							<Check className="mt-0.5 size-4 shrink-0 text-accent-foreground" aria-hidden />
+							<span className="text-balance">
+								<span className="font-medium text-foreground">{feature.title}.</span>{" "}
+								<span className="text-muted-foreground">{feature.description}</span>
+							</span>
+						</li>
 					))}
-				</div>
+				</ul>
 
 				{techniques.length > 0 && (
-					<div className="flex flex-col gap-6 border-t border-foreground/20 pt-8">
+					<div className="flex flex-col gap-6 pt-4">
 						<Heading size="h4">Available techniques</Heading>
 						<div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
 							{techniques.map((technique) => (
@@ -85,7 +102,9 @@ export default async function WaitlistPage({
 									href={`/techniques/${technique.slug}`}
 									className="group flex flex-col gap-1.5"
 								>
-									<h3 className="text-base font-semibold group-hover:underline">{technique.name}</h3>
+									<h3 className="text-base font-semibold group-hover:underline">
+										{technique.name}
+									</h3>
 									<p className="text-muted-foreground text-sm text-balance">
 										{technique.description}
 									</p>

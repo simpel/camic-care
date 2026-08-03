@@ -27,10 +27,10 @@ export async function POST(request: Request) {
   }
   const body = await request.json().catch(() => null);
   const tierId = typeof body?.tierId === "string" ? body.tierId : null;
-  const returnPathInput = typeof body?.returnPath === "string" ? body.returnPath : "/you/billing";
+  const returnPathInput = typeof body?.returnPath === "string" ? body.returnPath : "/profile/billing";
   const returnPath: CheckoutReturnPath = isSafeReturnPath(returnPathInput)
     ? returnPathInput
-    : "/you/billing";
+    : "/profile/billing";
 
   if (!tierId) {
     return NextResponse.json({ error: "missing_tier_id" }, { status: 400 });

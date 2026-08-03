@@ -68,7 +68,7 @@ from — `encodeClientReferenceId(profileId, returnPath)` packs it as
 not a per-checkout `success_url`. `apps/web/app/checkout/return/route.ts` is
 that fixed target: it reconciles the subscription, then redirects on to
 `returnPath` (one of `CHECKOUT_RETURN_PATHS` — `parseClientReferenceId` falls
-back to `/you/billing` for anything else, so a malformed value can only ever
+back to `/profile/billing` for anything else, so a malformed value can only ever
 redirect *within* the app) with `?upgraded=1`, which
 `CheckoutUpgradeToast` (`apps/web/src/components/`) turns into a success
 toast on landing.
@@ -171,24 +171,27 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
   `subscription` branch with no special case (see
   `apps/web/app/api/admin/users/[userId]/free-paid-tier/route.ts`).
 - Included allowance and pricing knobs live in `src/plans.ts`
-  (`BASE_PRICE_USD_CENTS`, `INCLUDED_USAGE_SHARE`) — everything else,
+  (`INCLUDED_USAGE_SHARE`, `includedUsageMicroUsd`) — everything else,
   including the marketing copy, derives from them. It's also exported as the
   pure subpath `@repo/billing/plans` so the pricing pages can read those
-  numbers without pulling Prisma into a client bundle; the only import it
-  carries is the generated price JSON below, which is pure data and doesn't
-  pull either Prisma or the Stripe SDK in.
-- `BASE_PRICE_USD_CENTS` is **not** a literal — it's read from
-  `src/generated/price.json`, written by `scripts/fetch-price.mjs`
-  (`pnpm --filter @repo/billing fetch-price`), which fetches `STRIPE_PRICE_ID`
-  via the Stripe API. This runs at **build time**, not on the request hot
-  path — it's wired as its own turbo task (`fetch-price`) that `apps/web`'s
-  `build` task depends on, so a price change made in the Stripe Dashboard
-  reaches the site on the next deploy with no code change. `price.json` is
-  committed with a fallback value so the package still builds without Stripe
-  creds (the script warns and leaves it alone rather than failing); never
-  hand-edit it or `BASE_PRICE_USD_CENTS` — change the price in Stripe.
+  numbers without pulling Prisma into a client bundle; the file carries no
+  imports at all, since the actual plan price is no longer a constant it
+  could hold.
+- The flat plan price is **not** a literal or a build-time value anywhere —
+  it's `catalog-sync.ts`'s `getBasePriceUsdCents()`, a plain DB read (the
+  lowest-priced active paid `PriceTier`). The `PriceTier` table is
+  webhook-synced from Stripe (`price.*`/`product.*` events, see the module
+  doc comment above) — that webhook is the *only* source of truth for price,
+  so a change in the Stripe Dashboard reaches every caller the moment the
+  webhook lands, no build or deploy involved. There used to be a separate
+  build-time fetch (`scripts/fetch-price.mjs` writing a committed
+  `generated/price.json`) feeding a `BASE_PRICE_USD_CENTS` constant in
+  `plans.ts`; it was removed because it was a second, out-of-band price
+  source that could drift from the `PriceTier` catalog the rest of the
+  package already trusted. Never reintroduce a cached/literal copy of the
+  price — always call `getBasePriceUsdCents()`.
 - **`canUseLlm` gates purely on `BillingAccount.creditsBalance > 0` —
-  `INCLUDED_USAGE_MICRO_USD` no longer feeds it.** `INCLUDED_USAGE_MICRO_USD`
+  `includedUsageMicroUsd` no longer feeds it.** `includedUsageMicroUsd(basePriceUsdCents)`
   (60% of the plan price, measured at provider cost) is now informational
   only, used by admin cost/margin views and legacy copy that hasn't migrated
   to the tier catalog's per-tier `credits` figure — it exists so a single
@@ -206,7 +209,7 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
   Every `LlmUsage` row carries `costMicroUsd` — what the call cost at the
   rates of the model that served it, priced at write time by @repo/ai's
   `usageCost` and frozen there. That single number is what the included
-  allowance is measured against and what `/you/billing`, `/admin/billing`,
+  allowance is measured against and what `/profile/billing`, `/admin/billing`,
   and `/admin/users/[userId]` display. Tokens are still recorded and shown,
   but they gate nothing: the same 2M tokens is worth 8 cents of work on the
   extraction tier and $7 on a conversation-tier model, so a token is not a
@@ -247,7 +250,7 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
   failure permanent, and a dropped `customer.subscription.deleted` leaves a
   cancelled customer with paid access indefinitely.
 - All `Subscription` writes go through `src/sync.ts`, shared by the webhook and
-  the post-checkout return page (`/you/billing?session_id=…`, the only
+  the post-checkout return page (`/profile/billing?session_id=…`, the only
   recovery path when a webhook is dropped). Re-fetching guards against a stale
   *payload*; the `stripeCreatedAt` comparison guards against a stale
   *subject* — a late event for a subscription the profile has already replaced

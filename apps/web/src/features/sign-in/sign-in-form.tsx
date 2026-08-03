@@ -31,7 +31,7 @@ export function SignInForm({ variant = "page" }: { variant?: "page" | "dialog" }
   //      a normal sign-in into the authorize endpoint.
   //   2. A `redirect` param — set by an authed page that bounced an
   //      unauthenticated visitor here; return them to where they were going.
-  //   3. Otherwise /you, the chat-first home.
+  //   3. Otherwise /you, the active thread.
   const isOAuthFlow =
     searchParams.has("client_id") && searchParams.get("response_type") === "code";
   const callbackURL = isOAuthFlow

@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 
 // Fixed defaults written at onboarding completion — the wizard no longer asks
 // for cadences (nobody has an opinion on them before they've used the app).
-// Both stay editable from /you/settings. See issue #120.
+// Both stay editable from /profile/settings. See issue #120.
 const DEFAULT_REPORT_CADENCE = "weekly" as const;
 const DEFAULT_CHECKIN_CADENCE = "off" as const;
 

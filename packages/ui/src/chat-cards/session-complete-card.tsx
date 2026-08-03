@@ -24,7 +24,7 @@ type SessionCompleteOutput = {
 export function SessionWrapUp({
 	techniqueName,
 	outcomeSummary,
-	backHref = "/you",
+	backHref = "/",
 }: {
 	techniqueName?: string | null;
 	outcomeSummary?: string | null;
@@ -65,7 +65,7 @@ export function SessionCompleteCard({ part }: ChatCardProps) {
 		<SessionWrapUp
 			techniqueName={output?.techniqueName}
 			outcomeSummary={output?.outcomeSummary}
-			backHref="/you"
+			backHref="/"
 		/>
 	);
 }

@@ -34,6 +34,7 @@ import {
 // also pulls in the compute pipeline, and this only ever reads the cache.
 import { getInsight } from "../insights/get-insight";
 import type { InsightKind } from "../insights/kinds";
+import { refreshCheckinTagVocabulary } from "../insights/checkin-tags";
 
 const DEFAULT_APP_URL = "http://localhost:3000";
 
@@ -57,15 +58,15 @@ function techniqueUrl(slug: string): string {
 
 /** Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
 function sessionUrl(id: string, slug?: string | null): string {
-  return siteUrl(`/you/sessions/${slug ?? id}`);
+  return siteUrl(`/sessions/${slug ?? id}`);
 }
 
 function threadUrl(threadId: string, slug?: string | null): string {
-  return siteUrl(`/you/sessions/${slug ?? threadId}`);
+  return siteUrl(`/sessions/${slug ?? threadId}`);
 }
 
 /** Canonical link for a session: both "app" and "claude" sessions resolve
- * under the same unified /you/sessions/{slug} route — one identity per
+ * under the same unified /sessions/{slug} route — one identity per
  * conversation across every surface. An "app" session's own `slug`
  * describes the summary row, not the live thread, so `threadSlug` (the
  * linked ChatThread's own slug) is used there instead. Mirrors @repo/mcp's
@@ -83,23 +84,7 @@ function sessionUrlFor(session: {
 
 /** The main thread's own page — where a completed session hands back to. */
 function mainThreadUrl(): string {
-  return siteUrl("/you");
-}
-
-function insightsUrl(): string {
-  return siteUrl("/you/insights");
-}
-
-function goalsUrl(): string {
-  return siteUrl("/you/goals");
-}
-
-function checkinsUrl(): string {
-  return siteUrl("/you/check-ins");
-}
-
-function checkinUrl(id: string): string {
-  return siteUrl(`/you/check-in/${id}`);
+  return siteUrl("/");
 }
 
 /** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
@@ -302,9 +287,7 @@ export function buildChatTools(
         "whenever they spontaneously report their current mood. This is a " +
         "lightweight outcome signal tracked over time, so prefer capturing it in " +
         "the moment over batching. Only save a rating the user actually gave — " +
-        "don't infer or invent one. The saved result includes a `url` to the mood " +
-        "chart on the website, worth mentioning occasionally so the user knows " +
-        "their check-ins are visible there.",
+        "don't infer or invent one.",
       inputSchema: z.object({
         rating: z
           .number()
@@ -329,7 +312,16 @@ export function buildChatTools(
       }),
       execute: async ({ rating, note, tags }) => {
         const saved = await saveMoodCheckin(userId, { rating, note, tags });
-        return { ...saved, createdAt: saved.createdAt.toISOString(), url: insightsUrl() };
+        // Best-effort: keeps the tag chips checkins_save's own `tags` param
+        // draws from fresh as new material comes in. Its own fingerprint/TTL
+        // gate makes most calls a cheap no-op, so this runs inline rather
+        // than needing a page-view trigger the way it used to.
+        try {
+          await refreshCheckinTagVocabulary(userId);
+        } catch (err) {
+          console.error(`[chat] check-in tag vocabulary refresh failed for ${userId}`, err);
+        }
+        return { ...saved, createdAt: saved.createdAt.toISOString() };
       },
     }),
 
@@ -343,9 +335,7 @@ export function buildChatTools(
         "along it is: 'mentioned' (just stated, no visible progress yet — the " +
         "default), 'progressing' (some movement), or 'achieved' (they've reached " +
         "it). Only save a goal the user actually stated — never invent one or " +
-        "infer it from tone. The saved result includes a `url` to the goals page " +
-        "on the website, worth mentioning so the user knows their goals are " +
-        "tracked there.",
+        "infer it from tone.",
       inputSchema: z.object({
         label: z
           .string()
@@ -368,7 +358,6 @@ export function buildChatTools(
           firstMentioned: saved.firstMentioned.toISOString(),
           lastMentioned: saved.lastMentioned.toISOString(),
           createdAt: saved.createdAt.toISOString(),
-          url: goalsUrl(),
         };
       },
     }),
@@ -379,8 +368,7 @@ export function buildChatTools(
         "('mentioned'/'progressing'/'achieved'), and when each was first and " +
         "last mentioned. Call this when the user wants to review what they've " +
         "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
-        "on my goals?'. Each entry includes a `url` to the goals page on the " +
-        "website — link to it when you refer back to them.",
+        "on my goals?'.",
       inputSchema: z.object({
         limit: z
           .number()
@@ -399,7 +387,6 @@ export function buildChatTools(
             firstMentioned: g.firstMentioned.toISOString(),
             lastMentioned: g.lastMentioned.toISOString(),
             createdAt: g.createdAt.toISOString(),
-            url: goalsUrl(),
           })),
         };
       },
@@ -427,8 +414,7 @@ export function buildChatTools(
           ),
       }),
       execute: async ({ windowDays }) => {
-        const trend = await getCheckinTrend(userId, windowDays);
-        return { ...trend, url: checkinsUrl() };
+        return await getCheckinTrend(userId, windowDays);
       },
     }),
 
@@ -438,8 +424,7 @@ export function buildChatTools(
         "note they left, and the tags on it. Call this when the user wants to " +
         "look back at specific check-ins ('what did I log last week?', 'show me " +
         "my check-ins'); for the shape of the trend rather than the individual " +
-        "entries, use checkins_trend. Each entry includes a `url` to that " +
-        "check-in on the website.",
+        "entries, use checkins_trend.",
       inputSchema: z.object({
         limit: z
           .number()
@@ -457,7 +442,6 @@ export function buildChatTools(
           checkins: checkins.map((c) => ({
             ...c,
             createdAt: c.createdAt.toISOString(),
-            url: checkinUrl(c.id),
           })),
         };
       },
@@ -512,11 +496,10 @@ export function buildChatTools(
           .describe("Which insight to fetch: 'themes', 'effectiveness', or 'patterns'"),
       }),
       execute: async ({ kind }) => {
-        // Goes through the same cached `getInsight` the /you/insights page
-        // uses — this tool adds no new LLM path of its own.
+        // Cache-only read — this tool adds no new LLM path of its own.
         const result = await getInsight(userId, kind);
         if (!result) {
-          return { kind, empty: true as const, url: insightsUrl() };
+          return { kind, empty: true as const };
         }
         return {
           kind,
@@ -524,7 +507,6 @@ export function buildChatTools(
           payload: result.payload,
           computedAt: result.computedAt.toISOString(),
           stale: result.stale,
-          url: insightsUrl(),
         };
       },
     }),

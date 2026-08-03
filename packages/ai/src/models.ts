@@ -38,7 +38,8 @@ export type Feature =
   | "report"
   | "summary"
   | "session_invite"
-  | "checkin_tags";
+  | "checkin_tags"
+  | "opening_greeting";
 
 /**
  * What kind of work a call is, which is what actually decides the model:
@@ -70,6 +71,11 @@ export const FEATURE_TIERS: Record<Feature, ModelTier> = {
   // Naming a handful of recurring things from a redacted corpus. Runs at most
   // once a month per user.
   checkin_tags: "extraction",
+  // One sentence about the last 7 days of check-in activity, grounded in
+  // numbers a query already computed — the same bounded-extraction shape as
+  // the rest of this tier, just run on every plain landing instead of on a
+  // schedule.
+  opening_greeting: "extraction",
 };
 
 /**
@@ -113,6 +119,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   summary: 512,
   session_invite: 512,
   checkin_tags: 256,
+  opening_greeting: 256,
 };
 
 function envVarFor(feature: Feature): string {

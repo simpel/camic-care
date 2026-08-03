@@ -109,7 +109,7 @@ export default async function RootLayout({
 				/>
 				<SiteHeader>
 					<SiteHeader.Brand>
-						<Link href={session ? "/you" : "/"}>
+						<Link href="/">
 							<WordMark>{APP_NAME}</WordMark>
 						</Link>
 					</SiteHeader.Brand>

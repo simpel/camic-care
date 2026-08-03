@@ -4,7 +4,7 @@ import { prisma } from "@repo/db";
 import { resolveProfileId, createInviteSession } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
-import { resolveInviteSession } from "../../../../src/features/you/session/resolve-invite";
+import { resolveInviteSession } from "../../../../src/features/chat/resolve-invite";
 
 function redirectTo(path: string, request: Request): NextResponse {
   return NextResponse.redirect(new URL(path, request.url));
@@ -24,10 +24,10 @@ function redirectTo(path: string, request: Request): NextResponse {
  * for that technique, via `createInviteSession` (reuses createSessionThread's
  * #101 resume semantics — no parallel creation path) with the invite's
  * stored opener persisted as the session's first message. An invite whose
- * pattern matched no technique falls back to the legacy `/?invite={id}`
+ * pattern matched no technique falls back to the legacy `/you?invite={id}`
  * main-thread landing instead of guessing one.
  *
- * Every failure mode redirects to /you rather than rendering an error
+ * Every failure mode redirects to / rather than rendering an error
  * page, same convention as the check-in click route (an expired/reused
  * link — e.g. an email security scanner pre-fetching the link before the
  * user ever clicks it — is low-stakes here, so landing on the normal chat
@@ -39,12 +39,12 @@ export async function GET(request: Request) {
   const token = url.searchParams.get("t");
 
   if (!inviteId || !token || !verifySessionInviteClickToken(inviteId, token)) {
-    return redirectTo("/you", request);
+    return redirectTo("/", request);
   }
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
-    return redirectTo("/sign-in?redirect=%2Fyou", request);
+    return redirectTo("/sign-in", request);
   }
   const userId = session.user.id;
   const profileId = await resolveProfileId(userId);
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   // IDOR guard: an invite id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!invite || invite.profileId !== profileId) {
-    return redirectTo("/you", request);
+    return redirectTo("/", request);
   }
 
   // Idempotent: a second click of an already-clicked invite just redirects
@@ -68,8 +68,8 @@ export async function GET(request: Request) {
   const inviteSession = await resolveInviteSession(userId, invite.id);
   if (inviteSession) {
     const started = await createInviteSession(userId, inviteSession);
-    return redirectTo(`/you/sessions/${started.slug ?? started.id}`, request);
+    return redirectTo(`/sessions/${started.slug ?? started.id}`, request);
   }
 
-  return redirectTo(`/?invite=${encodeURIComponent(invite.id)}`, request);
+  return redirectTo(`/you?invite=${encodeURIComponent(invite.id)}`, request);
 }

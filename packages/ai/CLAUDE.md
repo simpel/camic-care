@@ -79,7 +79,7 @@ generation.
   bans multi-section plans, and `present_choices` / `request_mood_rating` in
   `tools.ts` exist only so the model can hand the UI something to render as
   buttons (they fetch nothing, and have no MCP counterpart — see
-  `apps/web/app/you/chat-client.tsx` for how each is drawn). When adding
+  `apps/web/src/features/chat/chat-client.tsx` for how each is drawn). When adding
   chat behaviour, prefer a tool the UI can render over another paragraph of
   prompt telling the model to describe something. Reply-shape rules are
   app-specific and deliberately *not* mirrored into `@repo/mcp`'s

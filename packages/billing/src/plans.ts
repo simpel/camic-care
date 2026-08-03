@@ -4,8 +4,10 @@
  * Exported as its own pure subpath (`@repo/billing/plans`) as well as via the
  * barrel: the pricing pages need these numbers for copy, and importing them
  * through the barrel would drag Prisma and the Stripe SDK into a client
- * bundle. The only import this file carries is the generated price JSON
- * below — pure data, so it doesn't pull either of those in.
+ * bundle. This file carries no imports, so it doesn't pull either of those
+ * in — the actual plan price is DB-backed (`catalog-sync.ts`'s
+ * `getBasePriceUsdCents`, webhook-synced from Stripe's `PriceTier` catalog),
+ * not a constant, so callers that need it go through the barrel instead.
  *
  * ## What the plan sells
  *
@@ -28,21 +30,6 @@
  * which model served it.
  */
 
-import generatedPrice from "./generated/price.json";
-
-/**
- * Flat monthly subscription price, in USD cents.
- *
- * The actual number comes from Stripe, not a literal here — see
- * `scripts/fetch-price.mjs`, which runs at build time (turbo.json's
- * "fetch-price" task) and writes `generated/price.json` from
- * `STRIPE_PRICE_ID`. That file is committed with a fallback value so the
- * package still builds without Stripe creds; a real build overwrites it with
- * the live price. Don't hand-edit `generated/price.json` — change the price
- * in Stripe instead.
- */
-export const BASE_PRICE_USD_CENTS = generatedPrice.unitAmountCents;
-
 /**
  * Share of the plan price treated as the "included" AI usage budget, measured
  * at provider cost. Purely an internal soft-cap dial now — see the file
@@ -59,11 +46,14 @@ const MICRO_USD_PER_CENT = 10_000;
  * AI usage included per billing period, in micro-USD of provider cost — the
  * internal soft cap. Not enforced as a hard stop on its own (see
  * `entitlements.ts`'s `canUseLlm`); it's what the usage-alerts email and the
- * admin margin views compare actual spend against.
+ * admin margin views compare actual spend against. Takes the plan price
+ * (cents) as a param rather than a module-level constant, since the price
+ * itself is now a DB read (`getBasePriceUsdCents`) — see the file doc
+ * comment.
  */
-export const INCLUDED_USAGE_MICRO_USD = Math.round(
-  BASE_PRICE_USD_CENTS * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE,
-);
+export function includedUsageMicroUsd(basePriceUsdCents: number): number {
+  return Math.round(basePriceUsdCents * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE);
+}
 
 /**
  * Micro-USD of provider cost that **one credit** is worth — the global

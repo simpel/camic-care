@@ -39,7 +39,7 @@ const UPGRADE_TOAST = "upgrade-tier";
  * ("Upgrade page UI"): a dropdown tier picker whose price/credits/features
  * update live on selection, a full-width primary Upgrade button, and a
  * feature checklist headed by "<credits> credits / month". Shared between
- * `/upgrade` (the canonical entry point) and `/you/billing`'s own upgrade/
+ * `/upgrade` (the canonical entry point) and `/profile/billing`'s own upgrade/
  * switch-plan section, so the two never drift.
  *
  * `currentTierId` decides which backend call the button makes: null/undefined

@@ -20,21 +20,23 @@ export default async function InvitePage({
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-8 px-4 py-12">
-      <div className="flex w-full max-w-sm flex-col gap-2">
-        <Heading as="h1">Enter your invite code</Heading>
+      <div className="flex w-full max-w-sm flex-col gap-8">
+        <div className="flex flex-col gap-2">
+          <Heading as="h1">Enter your invite code</Heading>
+          <p className="text-muted-foreground text-sm">
+            Paste the code from your email and you&apos;re in.
+          </p>
+        </div>
+
+        <InviteCodeForm redirectTarget={redirectTarget} prefillCode={code ?? null} />
+
         <p className="text-muted-foreground text-sm">
-          Paste the code from your email and you&apos;re in.
+          Don&apos;t have a code?{" "}
+          <Link href={waitlistHref} className="underline underline-offset-2">
+            Join the waiting list
+          </Link>
         </p>
       </div>
-
-      <InviteCodeForm redirectTarget={redirectTarget} prefillCode={code ?? null} />
-
-      <p className="text-muted-foreground text-sm">
-        Don&apos;t have a code?{" "}
-        <Link href={waitlistHref} className="underline underline-offset-2">
-          Join the waiting list
-        </Link>
-      </p>
     </main>
   );
 }

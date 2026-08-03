@@ -19,7 +19,7 @@ export const MAX_SESSIONS_LIST_LIMIT = 50;
 export type SessionListItem = {
   id: string;
   title: string;
-  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
+  /** URL-friendly identifier for /sessions/{slug}. Null only for a
    * pre-backfill legacy row — callers fall back to `id` in that case. Only
    * meaningful for a "claude" session — an "app" one links via `threadSlug`
    * instead (its own slug describes this summary row, not the live thread). */
@@ -351,7 +351,7 @@ export type InviteSessionResult = {
  *
  * A brand-new session gets the invite's stored opener persisted as its
  * first message — a real ChatMessage, not an ephemeral greeting like the
- * main thread's — since /you/sessions/[slug] renders a thread's saved
+ * main thread's — since /sessions/[slug] renders a thread's saved
  * messages directly with no ephemeral-greeting concept of its own. A
  * resumed session already has messages, so the opener is skipped rather
  * than appended a second time.
@@ -532,6 +532,76 @@ export async function listThreadMessagesPage(
   };
 }
 
+export type CurrentVisitMessage = {
+	id: string;
+	role: string;
+	parts: unknown;
+	createdAt: Date;
+};
+
+export type CurrentVisitMessages = {
+	/** Chronological, oldest-first — ready to hand straight to a chat client
+	 * as `initialMessages`. */
+	messages: CurrentVisitMessage[];
+	/** True when the scan hit `VISIT_SCAN_CAP` before finding a real gap —
+	 * this "visit" may actually run longer than what's returned. Not
+	 * surfaced as an error, just a known edge case of the cap. */
+	truncated: boolean;
+};
+
+// Mirrors apps/web/lib/visit-session.ts's IDLE_LIMIT_MS. packages/db can't
+// import from apps/web, so the default is redeclared here rather than
+// shared — keep the two in sync by hand if the idle window ever changes.
+const DEFAULT_IDLE_LIMIT_MS = 30 * 60 * 1000;
+
+// How far back to scan for the start of the current visit before giving up
+// and treating the whole scanned window as "this visit" (see `truncated`).
+const VISIT_SCAN_CAP = 250;
+
+/**
+ * The messages that belong to the thread's *current* visit (#118 follow-up):
+ * walking backwards from the newest message, everything since the last gap
+ * of `idleLimitMs` or more between consecutive messages. There's no stored
+ * visit/session marker — this is computed purely from `createdAt` gaps,
+ * using the same 30-minute idle rule the client-side visit cookie already
+ * applies (`apps/web/lib/visit-session.ts`).
+ *
+ * Scoped to the caller's own profile, same guard as `listThreadMessagesPage`.
+ */
+export async function getCurrentVisitMessages(
+	userId: string,
+	threadId: string,
+	idleLimitMs: number = DEFAULT_IDLE_LIMIT_MS,
+): Promise<CurrentVisitMessages> {
+	const profileId = await resolveProfileId(userId);
+	const thread = await prisma.chatThread.findFirst({
+		where: { id: threadId, profileId },
+		select: { id: true },
+	});
+	if (!thread) return { messages: [], truncated: false };
+
+	const rows = await prisma.chatMessage.findMany({
+		where: { threadId },
+		orderBy: { createdAt: "desc" },
+		take: VISIT_SCAN_CAP,
+		select: { id: true, role: true, parts: true, createdAt: true },
+	});
+
+	let cutoff = rows.length;
+	for (let i = 0; i < rows.length - 1; i++) {
+		const gap = rows[i]!.createdAt.getTime() - rows[i + 1]!.createdAt.getTime();
+		if (gap >= idleLimitMs) {
+			cutoff = i + 1;
+			break;
+		}
+	}
+
+	return {
+		messages: rows.slice(0, cutoff).reverse(),
+		truncated: cutoff === rows.length && rows.length === VISIT_SCAN_CAP,
+	};
+}
+
 export type CompleteSessionThreadInput = {
   threadId: string;
   /** The session's wrap-up in the model's words. Omitted (or blank) for a
@@ -617,7 +687,7 @@ const UNTITLED_CHAT_TITLE = "Untitled conversation";
  */
 export type UnifiedSessionListItem = {
   id: string;
-  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
+  /** URL-friendly identifier for /sessions/{slug}. Null only for a
    * pre-backfill legacy row — callers fall back to `id` in that case. */
   slug: string | null;
   source: SessionSource;

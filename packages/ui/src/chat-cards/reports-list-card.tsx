@@ -58,7 +58,7 @@ export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 	return (
 		<ChatCard>
 			{content}
-			<ChatCard.Footer href="/you/settings">Report settings</ChatCard.Footer>
+			<ChatCard.Footer href="/profile/settings">Report settings</ChatCard.Footer>
 		</ChatCard>
 	);
 }

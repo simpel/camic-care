@@ -20,23 +20,15 @@
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
 		"STRIPE_PAYMENT_LINK_URL",
-		"STRIPE_PRICE_ID",
 		"AI_GATEWAY",
 		"AI_GATEWAY_API_KEY",
 		"CRON_SECRET",
 		"REPORT_UNSUBSCRIBE_SECRET"
 	],
 	"tasks": {
-		"fetch-price": {
-			"cache": false,
-			"outputs": [
-				"src/generated/price.json"
-			]
-		},
 		"build": {
 			"dependsOn": [
-				"^build",
-				"@repo/billing#fetch-price"
+				"^build"
 			],
 			"inputs": [
 				"$TURBO_DEFAULT$",
@@ -45,8 +37,7 @@
 			"outputs": [
 				".next/**",
 				"!.next/cache/**",
-				"!.next/dev/**",
-				"generated/**"
+				"!.next/dev/**"
 			]
 		},
 		"lint": {

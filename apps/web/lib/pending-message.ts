@@ -1,15 +1,13 @@
 /**
- * Carries a logged-out visitor's typed message across the sign-in round trip
- * (#118). Both magic-link (email click) and Google (OAuth redirect) involve a
- * full navigation away and back, so in-memory React state can't survive it —
- * `sessionStorage` is the only thing that does. Stashed right before
- * `authClient.signIn.*` is called on the homepage composer; consumed exactly
- * once by `/`'s own mount effect (#102/#114 — `/` is the one persistent main
- * thread), whether or not onboarding ran in between. `callbackURL` always
- * resolves to `/you` (the dashboard, unchanged from today's sign-in flow), so
- * `/you` itself peeks for a pending message on mount and bounces straight to
- * `/` without consuming it — `/`'s own mount effect is the one and only
- * consumer.
+ * Carries a visitor's typed message from the `/` landing composer to `/you`,
+ * the active-thread surface. For a logged-in visitor that's a plain
+ * navigation; for a logged-out one it also crosses the sign-in round trip
+ * (#118) — magic-link (email click) and Google (OAuth redirect) both
+ * involve a full navigation away and back, so in-memory React state can't
+ * survive it, `sessionStorage` is the only thing that does. Stashed right
+ * before the navigation/`authClient.signIn.*` call on the landing composer;
+ * consumed exactly once by `/you`'s own mount effect, whether or not
+ * onboarding ran in between.
  */
 const PENDING_MESSAGE_KEY = "camic:pending-message";
 
@@ -21,16 +19,6 @@ export function stashPendingMessage(text: string): void {
 		sessionStorage.setItem(PENDING_MESSAGE_KEY, text);
 	} catch {
 		// See above.
-	}
-}
-
-/** Non-destructive check used by `/you`'s dashboard to decide whether to
- * redirect into `/` instead of rendering itself. */
-export function hasPendingMessage(): boolean {
-	try {
-		return sessionStorage.getItem(PENDING_MESSAGE_KEY) !== null;
-	} catch {
-		return false;
 	}
 }
 

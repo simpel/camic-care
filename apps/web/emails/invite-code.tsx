@@ -9,9 +9,11 @@ export type InviteCodeEmailProps = {
   code: string;
   /** Absolute URL to /invite?code=..., prefilling the redeem form. */
   redeemUrl: string;
-  /** Absolute URL to /privacy — stands in for the usual /you/settings
+  /** Absolute URL to /privacy — stands in for the usual /profile/settings
    * footer link, since a waitlist recipient has no account yet. */
   privacyUrl: string;
+  /** Optional personal note the admin wrote at send time. */
+  note?: string;
 };
 
 /**
@@ -20,7 +22,7 @@ export type InviteCodeEmailProps = {
  * opt-out-able — same reasoning as usage-alert.tsx's transactional emails —
  * since it's the thing that lets the recipient in, not an ongoing mailing.
  */
-export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmailProps) {
+export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCodeEmailProps) {
   return (
     <EmailLayout
       previewText="You're in — here's your invite code"
@@ -34,6 +36,21 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl }: InviteCodeEmail
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
         A spot opened up. Use the code below to unlock {APP_NAME}.
       </Text>
+      {note && (
+        <Text
+          style={{
+            fontSize: 14,
+            color: EMAIL_COLORS.foreground,
+            backgroundColor: EMAIL_COLORS.background,
+            border: `2px solid ${EMAIL_COLORS.border}`,
+            padding: "16px",
+            margin: "0 0 24px",
+            fontStyle: "italic",
+          }}
+        >
+          {note}
+        </Text>
+      )}
       <Text
         style={{
           fontFamily: "monospace",

@@ -3,15 +3,15 @@ import { resolveProfileId } from "@repo/db/queries";
 
 /**
  * Resolves a clicked session invite's stored `sessionOpener` for the main
- * thread's greeting at `/` — the legacy landing for an invite whose pattern
- * matched no technique (see resolveInviteSession below,
+ * thread's greeting at `/you` — the legacy landing for an invite whose
+ * pattern matched no technique (see resolveInviteSession below,
  * which is what a normal, technique-matched invite now goes through
  * instead, #108). Kept only as that degrade path — never regenerated
  * here. Returns `null` on any mismatch: no such invite, or one that
  * belongs to a different profile than `userId`'s — the same IDOR guard the
  * click route (apps/web/app/api/session-invites/click/route.ts) applies,
  * repeated here since the ?invite= query param survives the redirect and
- * is just as attacker-controlled as it was there. `PaidChat` falls back to
+ * is just as attacker-controlled as it was there. `/you` falls back to
  * `getOpening(userId)` whenever this returns `null`, so a
  * bad/foreign id degrades to the normal greeting rather than an error.
  */

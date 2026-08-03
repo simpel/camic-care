@@ -7,13 +7,13 @@ export type CheckinEmailProps = {
    * "this week" — matched to the user's cadence by the cron route. */
   periodLabel: string;
   /** One absolute, single-use URL per score 1-10 — clicking it logs the
-   * recipient in, records that score, and lands on a confirm page
-   * (/you/checkin/{promptId}) where a session can be offered but is never
-   * entered automatically. Built by the cron route
+   * recipient in, records that score, and lands back on the main thread,
+   * where the score is available via the checkins_list/checkins_trend chat
+   * tools rather than a dedicated confirm page. Built by the cron route
    * (apps/web/app/api/cron/checkin-prompts/route.tsx) from a Better Auth
    * magic-link token plus a signed callback (apps/web/lib/checkin-prompt.ts). */
   scoreUrls: Record<number, string>;
-  /** Absolute URL to /you/settings (email preferences). */
+  /** Absolute URL to /profile/settings (email preferences). */
   settingsUrl: string;
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;

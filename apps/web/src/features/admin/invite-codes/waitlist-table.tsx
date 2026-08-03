@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, MessageSquarePlus, Send } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
 import {
   ColumnDef,
@@ -23,6 +23,12 @@ import {
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Checkbox } from "@repo/ui/shadcn/components/ui/checkbox";
+import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@repo/ui/shadcn/components/ui/popover";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,8 +41,12 @@ import {
 
 type WaitlistEntry = Awaited<ReturnType<typeof listWaitlistEntries>>[number];
 
-async function sendInvite(id: string): Promise<{ code: string }> {
-  const response = await fetch(`/api/admin/waitlist/${id}/invite`, { method: "POST" });
+async function sendInvite(id: string, note?: string): Promise<{ code: string }> {
+  const response = await fetch(`/api/admin/waitlist/${id}/invite`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note }),
+  });
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error || "Failed to send invite");
@@ -54,6 +64,8 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
   const [bulkSending, setBulkSending] = useState(false);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [bulkNote, setBulkNote] = useState("");
 
   const isInvited = useCallback(
     (entry: WaitlistEntry) => Boolean(entry.invitedAt) || Boolean(sentCodes[entry.id]),
@@ -63,7 +75,7 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
   async function handleSendOne(id: string, email: string) {
     setPendingIds((prev) => new Set(prev).add(id));
     try {
-      const { code } = await sendInvite(id);
+      const { code } = await sendInvite(id, notes[id]);
       setSentCodes((prev) => ({ ...prev, [id]: code }));
       toast.success(`Invite sent to ${email}`);
     } catch (error) {
@@ -84,7 +96,7 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
     const results = await Promise.allSettled(
       ids.map(async (id) => {
         const entry = entries.find((e) => e.id === id);
-        const { code } = await sendInvite(id);
+        const { code } = await sendInvite(id, notes[id] ?? bulkNote);
         return { id, email: entry?.email ?? id, code };
       }),
     );
@@ -107,6 +119,7 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
     });
     setRowSelection({});
     setBulkSending(false);
+    setBulkNote("");
 
     if (succeeded.length > 0) {
       toast.success(
@@ -174,8 +187,35 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
           const entry = row.original;
           const invited = isInvited(entry);
           const pending = pendingIds.has(entry.id);
+          const hasNote = Boolean(notes[entry.id]?.trim());
           return (
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-1">
+              {!invited && (
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending}
+                        aria-label="Add a personal note"
+                      >
+                        <MessageSquarePlus className={hasNote ? "text-accent" : undefined} />
+                      </Button>
+                    }
+                  />
+                  <PopoverContent align="end" className="w-72">
+                    <Textarea
+                      placeholder="Optional personal note…"
+                      value={notes[entry.id] ?? ""}
+                      onChange={(e) =>
+                        setNotes((prev) => ({ ...prev, [entry.id]: e.target.value }))
+                      }
+                      rows={3}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -190,7 +230,7 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
         },
       },
     ],
-    [sentCodes, pendingIds, isInvited],
+    [sentCodes, pendingIds, isInvited, notes],
   );
 
   const table = useReactTable({
@@ -216,14 +256,24 @@ export function WaitlistTable({ initialEntries }: { initialEntries: WaitlistEntr
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="flex items-center gap-4">
-          <span className="text-muted-foreground text-sm">{selectedIds.length} selected</span>
-          <Button size="sm" disabled={bulkSending} onClick={() => handleSendSelected(selectedIds)}>
-            {bulkSending ? <Loader2 className="animate-spin" /> : <Send />}
-            {bulkSending
-              ? "Sending…"
-              : `Send ${selectedIds.length} invite${selectedIds.length === 1 ? "" : "s"}`}
-          </Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-4">
+            <span className="text-muted-foreground text-sm">{selectedIds.length} selected</span>
+            <Button size="sm" disabled={bulkSending} onClick={() => handleSendSelected(selectedIds)}>
+              {bulkSending ? <Loader2 className="animate-spin" /> : <Send />}
+              {bulkSending
+                ? "Sending…"
+                : `Send ${selectedIds.length} invite${selectedIds.length === 1 ? "" : "s"}`}
+            </Button>
+          </div>
+          <Textarea
+            placeholder="Optional personal note for all selected (rows with their own note keep it instead)…"
+            value={bulkNote}
+            onChange={(e) => setBulkNote(e.target.value)}
+            disabled={bulkSending}
+            rows={2}
+            className="max-w-md"
+          />
         </div>
       )}
 

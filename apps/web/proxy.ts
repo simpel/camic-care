@@ -18,6 +18,13 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // bypasses the gate (covers admins, paid/free users, and guests), so this
 // only affects visitors who have neither a session nor the cookie.
 //
+// `/` is also open to logged-out, code-less visitors now: instead of a
+// server redirect to /waitlist, the startpage composer itself shows
+// `JoinWaitlistDialog` (waitlist / invite-code / login) the moment they try
+// to send — same gate, but the message they typed survives it instead of
+// being lost to a full navigation. Exact-match only (`pathname === "/"`),
+// so every other route stays gated.
+//
 // /learn is also open to logged-out visitors: it's public educational
 // content (shared by the homepage, pricing page, and report emails — see
 // lib/learn.ts) rather than product surface, so gating it behind the
@@ -31,6 +38,7 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // the visitors who need them most — search crawlers and social-media
 // unfurl bots, which never carry a session or the site-access cookie.
 const GATE_BYPASS_PATHS = [
+  "/",
   "/waitlist",
   "/invite",
   "/privacy",

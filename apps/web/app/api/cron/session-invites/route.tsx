@@ -324,7 +324,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     }
 
     const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const settingsUrl = `${appBase}/you/settings`;
+    const settingsUrl = `${appBase}/profile/settings`;
 
     const clickPath = sessionInviteClickPath(claim.id);
     if (!clickPath) {

@@ -152,8 +152,10 @@ export async function getCheckinTagVocabulary(
  * empty vocabulary against the current fingerprint, so the user is offered no
  * tags and nothing retries the call until their history actually grows.
  *
- * Intended to be called *off* the render path — `/you` defers it via
- * `after()` — so a page never waits on a model to draw its tag chips.
+ * Its own fingerprint/TTL gate makes most calls a cheap no-op, so callers
+ * (the checkins_save chat tool) can call it inline after a save rather than
+ * needing to defer it off a render path the way an earlier page-driven
+ * version of this used to.
  */
 export async function refreshCheckinTagVocabulary(
   userId: string,

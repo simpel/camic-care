@@ -10,14 +10,9 @@ import {
   listInviteCodes,
   listWaitlistEntries,
 } from "@repo/db/queries";
-import {
-  BASE_PRICE_USD_CENTS,
-  formatCents,
-  formatUsageUsd,
-} from "@repo/billing/plans";
-import { PAID_STATUSES } from "@repo/billing";
+import { formatCents, formatUsageUsd } from "@repo/billing/plans";
+import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
 import { formatMicroUsd } from "@repo/ai";
-import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -65,7 +60,7 @@ function monthStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
-/** Tokens as a compact count, matching LlmCostPanel/you/billing's phrasing. */
+/** Tokens as a compact count, matching LlmCostPanel/profile/billing's phrasing. */
 function formatTokens(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
   if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}k`;
@@ -84,7 +79,7 @@ export default async function AdminDashboardPage() {
     inviteCodes,
     waitlistEntries,
     activity,
-    snapshot,
+    basePriceUsdCents,
     prevUserCount,
     usageSummary,
     prevUsageSummary,
@@ -106,17 +101,18 @@ export default async function AdminDashboardPage() {
     listInviteCodes(),
     listWaitlistEntries(),
     getAdminDigestWindowMetrics(todayStart(now), now),
-    getAdminDigestSnapshot(BASE_PRICE_USD_CENTS),
+    getBasePriceUsdCents(),
     prisma.user.count({ where: { createdAt: { lt: from } } }),
     getUsageCostSummary({ from, to }),
     getUsageCostSummary({ from: prevFrom, to: prevTo }),
     getUsageCostByProfile({ from: monthStart(now), to: now }),
   ]);
+  const snapshot = await getAdminDigestSnapshot(basePriceUsdCents);
 
   const costByProfileId = new Map(
     monthCostByProfile.map((row) => [row.profileId, row.costMicroUsd]),
   );
-  const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
+  const planPriceMicroUsd = basePriceUsdCents * 10_000;
 
   // Whether a paying user's subscription is actually an admin comp — checked
   // against Stripe, not the local DB (see apps/web/app/admin/users/page.tsx

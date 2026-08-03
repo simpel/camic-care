@@ -20,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }
   if (!isAdminSession(session)) {
-    redirect("/you");
+    redirect("/");
   }
 
   return <>{children}</>;

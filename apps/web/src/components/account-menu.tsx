@@ -77,8 +77,8 @@ export function AccountMenu({
 				<DropdownMenuItem
 					render={
 						<Link
-							href="/you/settings"
-							aria-current={pathname.startsWith("/you/settings") ? "page" : undefined}
+							href="/profile/settings"
+							aria-current={pathname.startsWith("/profile/settings") ? "page" : undefined}
 						/>
 					}
 					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
@@ -88,8 +88,8 @@ export function AccountMenu({
 				<DropdownMenuItem
 					render={
 						<Link
-							href="/you/billing"
-							aria-current={pathname.startsWith("/you/billing") ? "page" : undefined}
+							href="/profile/billing"
+							aria-current={pathname.startsWith("/profile/billing") ? "page" : undefined}
 						/>
 					}
 					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"

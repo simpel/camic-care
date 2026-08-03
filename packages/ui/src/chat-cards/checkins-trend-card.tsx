@@ -22,8 +22,8 @@ const TREND_LABEL: Record<NonNullable<CheckinsTrendOutput["trend"]>, string> = {
 };
 
 /** Renders `checkins_trend` — the windowed summary as a headline sentence
- * plus the existing `CheckinsChart` (also used on `/you/check-ins`) over the
- * full per-day series. Distinct from `checkins_list`, which is the
+ * plus the `CheckinsChart` over the full per-day series. Distinct from
+ * `checkins_list`, which is the
  * individual check-ins rather than the shape of them (#116). `mode` picks
  * the shell (#122): see `ChatCardProps`. */
 export function CheckinsTrendCard({ part, mode = "panel" }: ChatCardProps) {
@@ -62,10 +62,5 @@ export function CheckinsTrendCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return (
-		<ChatCard>
-			{content}
-			<ChatCard.Footer href="/you/check-ins">All check-ins</ChatCard.Footer>
-		</ChatCard>
-	);
+	return <ChatCard>{content}</ChatCard>;
 }

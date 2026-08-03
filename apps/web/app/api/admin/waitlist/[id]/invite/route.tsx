@@ -9,6 +9,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const session = await requireAdmin();
     const { id } = await params;
+    const body = await req.json().catch(() => ({}));
+    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : undefined;
 
     const { code, email } = await inviteWaitlistEntry(id, { createdByUserId: session.user.id });
 
@@ -21,6 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         code={code}
         redeemUrl={`${appBase}/invite?code=${encodeURIComponent(code)}`}
         privacyUrl={`${appBase}/privacy`}
+        note={note}
       />,
     );
 

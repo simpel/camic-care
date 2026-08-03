@@ -12,7 +12,7 @@ import { handleUnsubscribeRequest } from "@/lib/email-unsubscribe";
  */
 export async function GET(request: Request) {
   const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const settingsUrl = `${appBase}/you/settings`;
+  const settingsUrl = `${appBase}/profile/settings`;
 
   return handleUnsubscribeRequest(request, {
     settingsUrl,

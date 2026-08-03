@@ -11,7 +11,7 @@ export const INSIGHT_KINDS: InsightKind[] = ["themes", "effectiveness", "pattern
 /**
  * Maps each insight kind to the /learn article slug(s) that explain how it's
  * computed — surfaced as "How this works" links next to the insight cards
- * (apps/web/app/you/insights/**) and usable anywhere else that needs
+ * (the insights_get chat tool) and usable anywhere else that needs
  * to link an insight back to its explainer without hard-coding slugs.
  */
 export const INSIGHT_LEARN_SLUGS: Record<InsightKind, string[]> = {

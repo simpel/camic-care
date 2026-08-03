@@ -42,7 +42,7 @@ export default async function UpgradePage({
 }) {
   const [h, params] = await Promise.all([headers(), searchParams]);
   const session = await auth.api.getSession({ headers: h });
-  const returnPath = safeRedirectPath(params.returnPath) ?? "/you/billing";
+  const returnPath = safeRedirectPath(params.returnPath) ?? "/profile/billing";
 
   if (!session) {
     redirect(

@@ -2,23 +2,21 @@
 
 import { useState } from "react";
 import type { UIMessage } from "ai";
-import Link from "next/link";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { CHAT_CARDS } from "./card-registry";
 
 /**
- * Per-tool tab label and "view full" CTA for the tabbed dashboard (#122).
- * Deliberately separate from each card's own `ChatCard.Header` title (which
- * carries dynamic counts/meta) — a tab label has to stay short and static
- * regardless of the result, and the CTA needs a plain string label rather
- * than the `ReactNode` children `ChatCard.Footer` otherwise takes.
+ * Per-tool tab label for the tabbed dashboard (#122). Deliberately separate
+ * from each card's own `ChatCard.Header` title (which carries dynamic
+ * counts/meta) — a tab label has to stay short and static regardless of the
+ * result. There's no "view full" CTA anymore: none of these tools have a
+ * dedicated page to link to, the card itself is the only surface for them.
  */
-const CARD_META: Record<string, { tabLabel: string; ctaLabel: string; href: string }> = {
-	"tool-checkins_trend": { tabLabel: "Mood", ctaLabel: "View full history", href: "/you/check-ins" },
-	"tool-checkins_list": { tabLabel: "Check-ins", ctaLabel: "All check-ins", href: "/you/check-ins" },
-	"tool-reports_list": { tabLabel: "Reports", ctaLabel: "All reports", href: "/you/insights" },
-	"tool-insights_get": { tabLabel: "Insights", ctaLabel: "All insights", href: "/you/insights" },
-	"tool-goals_list": { tabLabel: "Goals", ctaLabel: "All goals", href: "/you/goals" },
+const CARD_META: Record<string, { tabLabel: string }> = {
+	"tool-checkins_trend": { tabLabel: "Mood" },
+	"tool-checkins_list": { tabLabel: "Check-ins" },
+	"tool-reports_list": { tabLabel: "Reports" },
+	"tool-insights_get": { tabLabel: "Insights" },
+	"tool-goals_list": { tabLabel: "Goals" },
 };
 
 /**
@@ -42,7 +40,6 @@ export function ChatCardGroup({ parts }: { parts: UIMessage["parts"][number][] }
 
 	const activePart = parts[active] ?? parts[0]!;
 	const ActiveCard = CHAT_CARDS[activePart.type];
-	const meta = CARD_META[activePart.type];
 
 	return (
 		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col border-2 border-border bg-surface-raised duration-300">
@@ -69,14 +66,6 @@ export function ChatCardGroup({ parts }: { parts: UIMessage["parts"][number][] }
 			<div className="flex flex-col gap-1.5 p-4">
 				{ActiveCard ? <ActiveCard part={activePart} mode="content" /> : null}
 			</div>
-
-			{meta ? (
-				<div className="flex justify-end border-t-2 border-border p-2">
-					<Button variant="outline" size="sm" render={<Link href={meta.href} />} nativeButton={false}>
-						{meta.ctaLabel}
-					</Button>
-				</div>
-			) : null}
 		</div>
 	);
 }

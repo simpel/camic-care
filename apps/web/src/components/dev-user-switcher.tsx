@@ -64,7 +64,7 @@ export function DevUserSwitcher() {
       });
       if (res.ok) {
         setOpen(false);
-        router.push("/");
+        router.push("/you");
       }
     });
   }

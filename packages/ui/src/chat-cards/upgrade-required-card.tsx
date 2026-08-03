@@ -27,7 +27,7 @@ export type UpgradeRequiredOutput = {
  */
 export function UpgradeRequiredCard({ part }: ChatCardProps) {
 	const { output } = readToolOutput<UpgradeRequiredOutput>(part);
-	const returnPath = output?.returnPath || "/you";
+	const returnPath = output?.returnPath || "/";
 
 	return (
 		<ChatCard>

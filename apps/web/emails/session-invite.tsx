@@ -18,7 +18,7 @@ export type SessionInviteEmailProps = {
    * ChatThread created automatically (see
    * docs/decisions/checkin-vs-session.md). */
   ctaUrl: string;
-  /** Absolute URL to /you/settings (email preferences). */
+  /** Absolute URL to /profile/settings (email preferences). */
   settingsUrl: string;
   /** Absolute, HMAC-signed one-click unsubscribe URL for this recipient. */
   unsubscribeUrl: string;

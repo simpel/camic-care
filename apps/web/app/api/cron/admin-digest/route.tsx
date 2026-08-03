@@ -1,7 +1,8 @@
 import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
-import { BASE_PRICE_USD_CENTS, formatCents } from "@repo/billing/plans";
+import { formatCents } from "@repo/billing/plans";
+import { getBasePriceUsdCents } from "@repo/billing";
 import {
   createAdminDigestLog,
   getAdminDigestSnapshot,
@@ -43,10 +44,11 @@ export async function GET(request: Request) {
   // dawn of time.
   const windowStart = lastLog?.windowEnd ?? new Date(windowEnd.getTime() - DAY_MS);
 
-  const [activity, snapshot] = await Promise.all([
+  const [activity, basePriceUsdCents] = await Promise.all([
     getAdminDigestWindowMetrics(windowStart, windowEnd),
-    getAdminDigestSnapshot(BASE_PRICE_USD_CENTS),
+    getBasePriceUsdCents(),
   ]);
+  const snapshot = await getAdminDigestSnapshot(basePriceUsdCents);
 
   const rows: AdminDigestRow[] = [];
   if (activity.newSignups > 0) rows.push({ label: "New signups", value: `${activity.newSignups}` });

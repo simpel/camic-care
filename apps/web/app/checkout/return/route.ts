@@ -22,7 +22,7 @@ function appUrl(): string {
  * prefer the query param when present, fall back to whatever
  * `reconcileCheckoutSession` resolves otherwise.
  *
- * Syncs the subscription inline (the same recovery path `/you/billing` used
+ * Syncs the subscription inline (the same recovery path `/profile/billing` used
  * to run itself) so the destination page's entitlements are already correct
  * on the redirect that follows — no flash of stale "upgrade" UI, and
  * `?upgraded=1` only gets added once the sync actually landed.
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 	const session = await auth.api.getSession({ headers: await headers() });
 
 	if (!session || !sessionId) {
-		return NextResponse.redirect(new URL("/you/billing", appUrl()));
+		return NextResponse.redirect(new URL("/profile/billing", appUrl()));
 	}
 
 	const profileId = await resolveProfileId(session.user.id);
@@ -52,6 +52,6 @@ export async function GET(request: Request) {
 		return NextResponse.redirect(destination);
 	} catch (err) {
 		console.error("[checkout-return] failed to reconcile checkout session", err);
-		return NextResponse.redirect(new URL("/you/billing", appUrl()));
+		return NextResponse.redirect(new URL("/profile/billing", appUrl()));
 	}
 }

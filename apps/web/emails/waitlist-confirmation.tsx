@@ -4,7 +4,7 @@ import { APP_NAME } from "@/lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type WaitlistConfirmationEmailProps = {
-  /** Absolute URL to /privacy — stands in for the usual /you/settings
+  /** Absolute URL to /privacy — stands in for the usual /profile/settings
    * footer link, since a waitlist signup has no account yet. */
   privacyUrl: string;
 };

@@ -18,7 +18,7 @@ function PageIntro({
     <div
       data-slot="page-intro"
       className={cn(
-        "mx-auto grid w-full max-w-7xl grid-cols-1 gap-x-16 gap-y-4 px-4 pt-20 pb-8 has-[[data-slot=page-intro-aside]]:sm:grid-cols-2",
+        "mx-auto grid w-full container-standard grid-cols-1 gap-x-16 gap-y-4 px-4 pt-20 pb-8 has-[[data-slot=page-intro-aside]]:sm:grid-cols-2",
         className,
       )}
       {...props}

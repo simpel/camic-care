@@ -544,18 +544,18 @@ describe("reconcileCheckoutSession", () => {
     checkoutSessionsRetrieve.mockResolvedValue({
       id: "cs_1",
       status: "complete",
-      client_reference_id: encodeClientReferenceId("prof_1", "/you/sessions/some-slug"),
+      client_reference_id: encodeClientReferenceId("prof_1", "/sessions/some-slug"),
       customer: "cus_1",
       subscription: stripeSubscription(),
     });
 
     await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
       outcome: "synced",
-      returnPath: "/you/sessions/some-slug",
+      returnPath: "/sessions/some-slug",
     });
   });
 
-  it("falls back to /you/billing for a malformed return path", async () => {
+  it("falls back to /profile/billing for a malformed return path", async () => {
     checkoutSessionsRetrieve.mockResolvedValue({
       id: "cs_1",
       status: "complete",
@@ -566,11 +566,11 @@ describe("reconcileCheckoutSession", () => {
 
     await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
       outcome: "synced",
-      returnPath: "/you/billing",
+      returnPath: "/profile/billing",
     });
   });
 
-  it("falls back to /you/billing rather than following an off-site return path", async () => {
+  it("falls back to /profile/billing rather than following an off-site return path", async () => {
     checkoutSessionsRetrieve.mockResolvedValue({
       id: "cs_1",
       status: "complete",
@@ -581,7 +581,7 @@ describe("reconcileCheckoutSession", () => {
 
     await expect(reconcileCheckoutSession("cs_1", "prof_1")).resolves.toMatchObject({
       outcome: "synced",
-      returnPath: "/you/billing",
+      returnPath: "/profile/billing",
     });
   });
 

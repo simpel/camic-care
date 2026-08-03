@@ -14,6 +14,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	summary: "Summaries of your in-app chat conversations",
 	session_invite: "Pattern-triggered session-invite emails",
 	checkin_tags: "Your personal check-in tag suggestions",
+	opening_greeting: "Your homepage greeting's check-in activity line",
 };
 
 /**

@@ -29,6 +29,8 @@ const config: StorybookConfig = {
   async viteFinal(viteConfig) {
     viteConfig.plugins ??= [];
     viteConfig.plugins.push(tailwindcss());
+    viteConfig.define ??= {};
+    viteConfig.define["process.env"] = {};
     return viteConfig;
   }
 };

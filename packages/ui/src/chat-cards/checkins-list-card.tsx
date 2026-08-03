@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { formatTagLabel } from "@repo/db/constants";
 import {
 	ChatCard,
@@ -45,9 +44,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 					{checkins.map((checkin) => (
 						<div key={checkin.id} className="flex flex-col gap-0.5">
 							<div className="flex items-baseline justify-between gap-3">
-								<Link href={`/you/check-in/${checkin.id}`} className="underline hover:no-underline">
-									<span className="tabular-nums">{checkin.rating}</span>
-								</Link>
+								<span className="tabular-nums">{checkin.rating}</span>
 								<span className="text-xs text-muted-foreground">
 									{shortDate(checkin.createdAt)}
 								</span>
@@ -66,10 +63,5 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return (
-		<ChatCard>
-			{content}
-			<ChatCard.Footer href="/you/check-ins">All check-ins</ChatCard.Footer>
-		</ChatCard>
-	);
+	return <ChatCard>{content}</ChatCard>;
 }

@@ -4,26 +4,26 @@ function appUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL;
 }
 
-/** Absolute URL for `path` on the web app, e.g. `/you`. */
+/** Absolute URL for `path` on the web app, e.g. `/sessions/abc`. */
 export function siteUrl(path: string): string {
   return `${appUrl()}${path}`;
 }
 
-/** Deep link to one saved session/conversation summary at /you/sessions.
+/** Deep link to one saved session/conversation summary at /sessions.
  * Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
 export function sessionUrl(id: string, slug?: string | null): string {
-  return siteUrl(`/you/sessions/${slug ?? id}`);
+  return siteUrl(`/sessions/${slug ?? id}`);
 }
 
-/** Deep link to one in-app chat thread at /you/sessions. */
+/** Deep link to one in-app chat thread at /sessions. */
 export function threadUrl(threadId: string, slug?: string | null): string {
-  return siteUrl(`/you/sessions/${slug ?? threadId}`);
+  return siteUrl(`/sessions/${slug ?? threadId}`);
 }
 
 /**
  * The canonical deep link for a session, whichever surface it came from —
  * both "app" (in-app chat thread) and "claude" (a saved summary) sessions
- * resolve under the same unified /you/sessions/{slug} route. An "app"
+ * resolve under the same unified /sessions/{slug} route. An "app"
  * session's own `slug` describes the *summary* row, not the live thread —
  * `threadSlug` (the linked ChatThread's own slug) is what the link actually
  * needs there.
@@ -39,21 +39,16 @@ export function sessionUrlFor(session: {
     : sessionUrl(session.id, session.slug);
 }
 
-/** The full list of the user's saved sessions. */
-export function sessionsListUrl(): string {
-  return siteUrl("/you/sessions");
-}
-
-/** The user's chat-first home. */
+/** The user's chat-first home — also the fallback link for insights/goals/
+ * check-ins, which have no dedicated pages: the model surfaces that data
+ * itself via the equivalent MCP tools, so their `url` fields just point
+ * back here. */
 export function youUrl(): string {
-  return siteUrl("/you");
+  return siteUrl("/");
 }
 
-/** The paid-tier deep insights page — themes/trajectory, technique
- * effectiveness, mood patterns/triggers/goals, and technique usage, with
- * charts. */
 export function insightsUrl(): string {
-  return siteUrl("/you/insights");
+  return youUrl();
 }
 
 /** The public pricing page, for upselling paid-only tools/features. */
@@ -61,9 +56,8 @@ export function pricingUrl(): string {
   return siteUrl("/pricing");
 }
 
-/** The user's saved goals page. */
 export function goalsUrl(): string {
-  return siteUrl("/you/goals");
+  return youUrl();
 }
 
 /** A technique's detail page. */

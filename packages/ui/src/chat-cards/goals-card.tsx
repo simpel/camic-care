@@ -55,10 +55,5 @@ export function GoalsCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return (
-		<ChatCard>
-			{content}
-			<ChatCard.Footer href="/you/goals">All goals</ChatCard.Footer>
-		</ChatCard>
-	);
+	return <ChatCard>{content}</ChatCard>;
 }

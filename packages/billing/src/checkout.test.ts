@@ -44,7 +44,7 @@ describe("createCheckoutSession", () => {
       fallbackEmail: "a@example.com",
       priceId: "price_200",
       successUrl: "https://app.example.com/checkout/return",
-      cancelUrl: "https://app.example.com/you/billing",
+      cancelUrl: "https://app.example.com/profile/billing",
     });
 
     expect(checkoutSessionsCreate).toHaveBeenCalledWith(
@@ -66,7 +66,7 @@ describe("createCheckoutSession", () => {
       fallbackEmail: "a@example.com",
       priceId: "price_200",
       successUrl: "https://app.example.com/checkout/return",
-      cancelUrl: "https://app.example.com/you/billing",
+      cancelUrl: "https://app.example.com/profile/billing",
     });
 
     const call = checkoutSessionsCreate.mock.calls[0]![0];
@@ -83,7 +83,7 @@ describe("createCheckoutSession", () => {
       fallbackEmail: "a@example.com",
       priceId: "price_200",
       successUrl: "https://app.example.com/checkout/return",
-      cancelUrl: "https://app.example.com/you/billing",
+      cancelUrl: "https://app.example.com/profile/billing",
     });
 
     const call = checkoutSessionsCreate.mock.calls[0]![0];
@@ -157,12 +157,12 @@ describe("createPortalSession", () => {
     });
     billingPortalSessionsCreate.mockResolvedValue({ id: "bps_1", url: "https://billing.stripe.com/bps_1" });
 
-    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/you/billing" });
+    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/profile/billing" });
 
     expect(billingPortalConfigurationsCreate).not.toHaveBeenCalled();
     expect(billingPortalSessionsCreate).toHaveBeenCalledWith({
       customer: "cus_1",
-      return_url: "https://app.example.com/you/billing",
+      return_url: "https://app.example.com/profile/billing",
       configuration: "bpc_1",
     });
   });
@@ -172,7 +172,7 @@ describe("createPortalSession", () => {
     billingPortalConfigurationsCreate.mockResolvedValue({ id: "bpc_new" });
     billingPortalSessionsCreate.mockResolvedValue({ id: "bps_1", url: "https://billing.stripe.com/bps_1" });
 
-    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/you/billing" });
+    await createPortalSession({ stripeCustomerId: "cus_1", returnUrl: "https://app.example.com/profile/billing" });
 
     expect(billingPortalConfigurationsCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -193,7 +193,7 @@ describe("createPortalSession", () => {
 
     const result = await createPortalSession({
       stripeCustomerId: "cus_1",
-      returnUrl: "https://app.example.com/you/billing",
+      returnUrl: "https://app.example.com/profile/billing",
     });
 
     expect(result.url).toBe("https://billing.stripe.com/bps_1");

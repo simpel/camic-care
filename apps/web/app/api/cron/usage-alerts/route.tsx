@@ -144,8 +144,8 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
         creditsBalance={profile.creditsBalance}
         tierCredits={profile.tierCredits}
         periodEndLabel={formatDate(profile.periodEnd)}
-        billingUrl={`${appBase}/you/billing`}
-        settingsUrl={`${appBase}/you/settings`}
+        billingUrl={`${appBase}/profile/billing`}
+        settingsUrl={`${appBase}/profile/settings`}
       />,
     );
 

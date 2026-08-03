@@ -163,6 +163,27 @@ export async function syncProductPrices(product: Stripe.Product): Promise<void> 
   }
 }
 
+/**
+ * Current flat monthly subscription price, in USD cents — the lowest-priced
+ * active paid (`unitAmountCents > 0`) `PriceTier`. Webhook-synced, not a
+ * build-time literal: a price change in the Stripe Dashboard reaches this
+ * the moment the `price.updated` webhook lands, no deploy needed. Throws if
+ * the catalog has no active paid tier yet (see the module doc comment —
+ * webhooks aren't retroactive, so this means the Price hasn't synced).
+ */
+export async function getBasePriceUsdCents(): Promise<number> {
+  const tier = await prisma.priceTier.findFirst({
+    where: { active: true, unitAmountCents: { gt: 0 } },
+    orderBy: { unitAmountCents: "asc" },
+  });
+  if (!tier) {
+    throw new Error(
+      "[billing] getBasePriceUsdCents: no active paid PriceTier found — has the price.* catalog sync run for it yet?",
+    );
+  }
+  return tier.unitAmountCents;
+}
+
 /** Webhook route entry point — dispatches one `price.*`/`product.*` event. */
 export async function handleCatalogEvent(event: Stripe.Event): Promise<void> {
   switch (event.type) {

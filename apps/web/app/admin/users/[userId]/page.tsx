@@ -31,7 +31,8 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { cn } from "@repo/ui/shadcn/lib/utils";
-import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { formatCents } from "@repo/billing/plans";
+import { getBasePriceUsdCents } from "@repo/billing";
 
 export const metadata: Metadata = {
   title: "Admin: User",
@@ -52,15 +53,16 @@ function formatMonth(date: Date): string {
   });
 }
 
-/** Plan price in micro-USD, for comparing directly against `costMicroUsd`. */
-const PAID_PLAN_PRICE_MICRO_USD = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
-
 export default async function AdminUserDetailPage({
   params,
 }: {
   params: Promise<{ userId: string }>;
 }) {
   const { userId } = await params;
+
+  const basePriceUsdCents = await getBasePriceUsdCents();
+  // Plan price in micro-USD, for comparing directly against `costMicroUsd`.
+  const paidPlanPriceMicroUsd = basePriceUsdCents * 10_000;
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -122,7 +124,7 @@ export default async function AdminUserDetailPage({
 
   const thisMonthCostMicroUsd = trend[trend.length - 1]!.costMicroUsd;
   const losingMoney =
-    isPaid && thisMonthCostMicroUsd > PAID_PLAN_PRICE_MICRO_USD;
+    isPaid && thisMonthCostMicroUsd > paidPlanPriceMicroUsd;
 
   return (
     <div className="flex flex-col">
@@ -194,7 +196,7 @@ export default async function AdminUserDetailPage({
               )}
             >
               {formatMicroUsd(thisMonthCostMicroUsd)}
-              {isPaid && ` / $${PAID_PLAN_PRICE_USD.toFixed(2)} paid`}
+              {isPaid && ` / ${formatCents(basePriceUsdCents)} paid`}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -223,7 +225,7 @@ export default async function AdminUserDetailPage({
                           className={cn(
                             "text-right tabular-nums",
                             isPaid &&
-                              row.costMicroUsd > PAID_PLAN_PRICE_MICRO_USD &&
+                              row.costMicroUsd > paidPlanPriceMicroUsd &&
                               "text-destructive",
                           )}
                         >

@@ -32,7 +32,7 @@ type GrantTransactionType = "grant" | "upgrade_grant" | "renewal_topup";
  * redirect the browser somewhere already inside the app, never off-site.
  */
 export type CheckoutReturnPath = string;
-const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/you/billing";
+const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/profile/billing";
 
 /**
  * Packs the profile id and the page the checkout was started from into the
@@ -55,7 +55,7 @@ const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/you/billing";
  * the session comes back with `client_reference_id: null`. Base64url's
  * alphabet (`A-Z a-z 0-9 - _`) is exactly that allowed set, so the return
  * path — which can be any in-app path, including dynamic routes like
- * `/you/sessions/{slug}` — is base64url-encoded before joining, with `__`
+ * `/sessions/{slug}` — is base64url-encoded before joining, with `__`
  * (profile ids are cuids and don't contain a double underscore, so splitting
  * on the last `__` reliably separates the two even if a single `_` shows up
  * in an id).
@@ -463,7 +463,7 @@ export type ReconcileResult = {
 
 /**
  * Sync from a completed Checkout Session — the recovery path used by
- * `/checkout/return` (and, as a fallback, `/you/billing?checkout=success`).
+ * `/checkout/return` (and, as a fallback, `/profile/billing?checkout=success`).
  *
  * Stripe's webhook is the primary mechanism and is usually faster than the
  * redirect, so this is normally a no-op that simply confirms what's already

@@ -128,10 +128,5 @@ export function InsightsCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return (
-		<ChatCard>
-			{content}
-			<ChatCard.Footer href="/you/insights">All insights</ChatCard.Footer>
-		</ChatCard>
-	);
+	return <ChatCard>{content}</ChatCard>;
 }

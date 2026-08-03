@@ -158,7 +158,7 @@ export async function POST(req: Request) {
 
     if (thread && !alreadyBlocked) {
       const returnPath =
-        thread.kind === "session" ? `/you/sessions/${thread.slug ?? thread.id}` : "/you/session";
+        thread.kind === "session" ? `/sessions/${thread.slug ?? thread.id}` : "/";
       await prisma.$transaction([
         prisma.chatMessage.create({
           data: {

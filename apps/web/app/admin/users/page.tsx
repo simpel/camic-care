@@ -4,8 +4,7 @@ import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { getUsageCostByProfile } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
-import { PAID_STATUSES } from "@repo/billing";
-import { PAID_PLAN_PRICE_USD } from "@/lib/pricing";
+import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
 import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
 import {
   Breadcrumb,
@@ -31,7 +30,7 @@ function monthStart(now: Date): Date {
 
 export default async function AdminUsersPage() {
   const now = new Date();
-  const [session, users, costByProfile] = await Promise.all([
+  const [session, users, costByProfile, basePriceUsdCents] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
     prisma.user.findMany({
       // techniqueUsages lives on the user's Profile now, so reach it through
@@ -50,12 +49,13 @@ export default async function AdminUsersPage() {
       orderBy: { createdAt: "desc" },
     }),
     getUsageCostByProfile({ from: monthStart(now), to: now }),
+    getBasePriceUsdCents(),
   ]);
 
   const costByProfileId = new Map(
     costByProfile.map((row) => [row.profileId, row.costMicroUsd]),
   );
-  const planPriceMicroUsd = Math.round(PAID_PLAN_PRICE_USD * 1_000_000);
+  const planPriceMicroUsd = basePriceUsdCents * 10_000;
 
   // Whether a paying user's subscription is actually an admin comp — checked
   // against Stripe, not the local DB, since `Subscription` carries no local

@@ -1,13 +1,13 @@
 /**
  * Copy + structured feature data for the pricing page(s) and the
- * /you/billing upgrade card (kept here, not in the pages, so all three stay
- * in sync automatically).
+ * /profile/billing upgrade card (kept here, not in the pages, so all three
+ * stay in sync automatically).
  *
  * There is no free/paid feature split anymore (see issue #113 — "Remove
  * gated-feature tiering"): every signed-up user, on the $0 tier or any paid
  * tier, gets every feature below. The only thing that differs between tiers
  * is how many AI credits/month they include (`PriceTier.credits` in the
- * database — see `apps/web/app/you/billing/page.tsx` and
+ * database — see `apps/web/app/profile/billing/page.tsx` and
  * `UpgradeCard`, which read the tier catalog directly rather than a
  * constant here). `ALL_FEATURES` is therefore a single list, not two
  * columns; `FREE_FEATURES`/`PAID_FEATURES` are kept as aliases of it so
@@ -17,15 +17,6 @@
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
 export const PAID_PLAN_NAME = "With Insights";
-/**
- * Legacy single-price figure from the pre-credits-migration flat-rate plan.
- * The product now sells multiple paid tiers at different prices (see the
- * `PriceTier` table, surfaced via `UpgradeCard`) — this constant is stale as
- * "the" price and is kept only for copy that hasn't been migrated to the
- * real tier catalog yet (e.g. admin margin estimates). Prefer fetching
- * `PriceTier` rows over this constant in new code.
- */
-export const PAID_PLAN_PRICE_USD = 1.99;
 
 export type PricingFeature = {
 	label: string;

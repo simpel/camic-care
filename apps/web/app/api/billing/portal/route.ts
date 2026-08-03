@@ -29,7 +29,7 @@ export async function POST() {
 
   const portalSession = await createPortalSession({
     stripeCustomerId: billingAccount.stripeCustomerId,
-    returnUrl: `${appUrl()}/you/billing`,
+    returnUrl: `${appUrl()}/profile/billing`,
   });
 
   return NextResponse.json({ url: portalSession.url });
