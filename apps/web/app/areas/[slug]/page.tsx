@@ -14,7 +14,7 @@ import { Heading } from "@repo/ui/components/heading";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { publicPageMetadata } from "@/lib/metadata";
-import { AreaIcon } from "@/src/features/areas/area-icon";
+import { AreaMarkdown } from "@/src/features/areas/area-markdown";
 import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
 async function getArea(slug: string) {
@@ -57,10 +57,35 @@ export default async function AreaDetailPage({
     notFound();
   }
 
-  const heroParagraphs = area.heroBody.split("\n\n");
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: area.name,
+    description: area.description,
+    url: `${baseUrl}/areas/${area.slug}`,
+    about: {
+      "@type": "ItemList",
+      itemListElement: area.techniques.map((technique, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: technique.name,
+        url: `${baseUrl}/techniques/${technique.slug}`,
+      })),
+    },
+  };
 
   return (
     <div className="flex flex-col">
+      <script
+        type="application/ld+json"
+        // Seed/admin-authored content only (lib/require-admin.ts's CMS gate),
+        // not public input — `<` is still escaped so a stray "</script>"
+        // can't break out of the tag.
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <BreadcrumbPortal>
         <Breadcrumb>
           <BreadcrumbList>
@@ -93,31 +118,19 @@ export default async function AreaDetailPage({
 
       <PageIntro>
         <PageIntro.Main>
-          <PageIntro.Eyebrow className="flex items-center gap-2">
-            <AreaIcon name={area.icon} className="size-4" />
-            Area
-          </PageIntro.Eyebrow>
           <PageIntro.Title>{area.name}</PageIntro.Title>
           <PageIntro.Description>{area.description}</PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 pb-16">
-        {heroParagraphs.map((paragraph, index) => (
-          <p
-            // eslint-disable-next-line react/no-array-index-key
-            key={index}
-            className="text-lg leading-relaxed text-muted-foreground"
-          >
-            {paragraph}
-          </p>
-        ))}
+      <div className="mx-auto w-full container-standard px-4 pb-16">
+        <AreaMarkdown content={area.heroBody} techniques={area.techniques} />
       </div>
 
       {area.techniques.length > 0 && (
         <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 pb-16">
-          <section className="flex flex-col gap-6">
-            <Heading>Techniques for {area.name.toLowerCase()}</Heading>
+          <section id="techniques" className="flex flex-col gap-6">
+            <Heading as="h2">All techniques for {area.name.toLowerCase()}</Heading>
 
             <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
               {area.techniques.map((technique) => (
