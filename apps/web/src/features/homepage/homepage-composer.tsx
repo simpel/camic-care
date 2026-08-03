@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -125,10 +125,10 @@ export function HomepageComposer({
 		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
 			<p ref={greetingRef} className="text-lg text-muted-foreground text-balance">
 				{GREETING_WORDS.map((word, i) => (
-					<span key={i} className="inline-block">
-						{word}
+					<Fragment key={i}>
+						<span className="inline-block">{word}</span>
 						{i < GREETING_WORDS.length - 1 ? " " : ""}
-					</span>
+					</Fragment>
 				))}
 			</p>
 

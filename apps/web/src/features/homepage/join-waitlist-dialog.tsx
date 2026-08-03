@@ -57,7 +57,14 @@ export function JoinWaitlistDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="overflow-hidden p-0 sm:max-w-prose">
+			<DialogContent
+				className="overflow-hidden p-0 sm:max-w-prose"
+				onOpenAutoFocus={(e) => {
+					if (window.matchMedia("(pointer: coarse)").matches) {
+						e.preventDefault();
+					}
+				}}
+			>
 				<div className="grid grid-cols-1 sm:grid-cols-2">
 					<div className="flex flex-col gap-4 bg-secondary p-6">
 						<WordMark>{APP_NAME}</WordMark>
@@ -190,7 +197,6 @@ function CodeView({ onBack, onRedeemed }: { onBack: () => void; onRedeemed: () =
 						value={code}
 						onChange={(e) => setCode(e.target.value)}
 						disabled={pending}
-						autoFocus
 						required
 					/>
 				</div>
