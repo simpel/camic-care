@@ -784,6 +784,170 @@ If the situation involves risk to self or others, do not treat this as a purely 
     ],
   },
   {
+    name: "Values Clarification",
+    description: "Identify what genuinely matters across life domains, to guide action instead of relying on mood or motivation.",
+    school: "Acceptance & Commitment Therapy (ACT)",
+    area: "Depression",
+    icon: "compass",
+    usageCount: 44,
+    evidenceSource:
+      "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press. Wilson, K.G., & Murrell, A.R. (2004). Values work in acceptance and commitment therapy. In Hayes et al. (Eds.), Mindfulness and Acceptance. Guilford Press.",
+    indications:
+      "A sense of drifting, low motivation, or being stuck in avoidance where the person can't articulate what they actually want their life to be about — distinct from Behavioral Activation, which schedules a specific previously-valued activity; this goes one layer deeper, clarifying the values underneath before an activity is chosen. Also useful when someone confuses a value (an ongoing direction, e.g. 'being a present parent') with a goal (a finishable outcome, e.g. 'attend the school play').",
+    contraindications:
+      "Not a fit for an acute crisis moment or severe depressive shutdown where reflection itself feels impossible — use Behavioral Activation's smallest first step or a grounding skill first. Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "I don't even know what I want anymore, everything feels pointless.",
+      "I'm going through the motions but I couldn't tell you what actually matters to me.",
+      "I keep doing things because I'm supposed to, not because they mean anything to me.",
+    ],
+    tagline: "Find the compass before picking the direction.",
+    benefitSummary:
+      "You'll sort out what actually matters to you across a few life domains — not goals to check off, but ongoing directions — so your next steps come from something real instead of obligation or autopilot.",
+    bestForSummary:
+      "A sense of drifting or doing things on autopilot, where you can't name what you actually want your life to be about — a layer deeper than picking one activity (see Behavioral Activation for that once values are clear).",
+    safetyNote:
+      "Not the place to start during acute crisis or a severe depressive shutdown where reflection feels impossible — try a smaller, more concrete step first. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through Values Clarification, an ACT exercise for identifying what genuinely matters to the user as an ongoing direction, distinct from goals or moods. Life domain to focus on: {{lifeDomain}}. Current sense of connection to this domain: "{{currentDisconnect}}".
+
+1. Explain the distinction clearly: a value is a direction you can always move toward (e.g. "being a curious learner"), not a destination you finish (a goal, e.g. "finish this course"). Values guide behavior even when motivation or mood is absent.
+2. Explore {{lifeDomain}} together: ask what actually matters to them here, not what they think they *should* say — use a prompt like "if this part of your life were exactly as you wanted, what would you be doing, and more importantly, how would you be showing up?"
+3. Gently note their current disconnect: "{{currentDisconnect}}" — without judgment, just as the gap between the value and current behavior.
+4. Ask them to state the value in a few words, as a direction rather than an outcome (watch for goal-language sneaking in, e.g. "get promoted" vs. the underlying value "growing and contributing").
+5. Ask for one small action this week that would move toward this value, however imperfectly — emphasize that acting on a value doesn't require motivation or certainty, just willingness to take the step.
+6. Close by distinguishing this small action (concrete, doable this week) from the value itself (an ongoing direction that never fully completes) — the action serves the value, it doesn't exhaust it.
+
+If the user describes pervasive hopelessness where no domain feels reachable, treat that as a signal to check in on safety and consider a smaller first step (Behavioral Activation) rather than pushing further into values work right now.`,
+    variables: [
+      {
+        name: "lifeDomain",
+        label: "Life domain",
+        type: "select",
+        description: "The life domain to explore values within.",
+        required: true,
+        options: ["Relationships", "Work / Career", "Health", "Personal Growth", "Leisure / Fun", "Family", "Community / Spirituality"],
+      },
+      {
+        name: "currentDisconnect",
+        label: "Current sense of disconnect",
+        type: "string",
+        description: "A brief description of how the user currently feels disconnected from this domain.",
+        placeholder: "e.g. I used to love painting but haven't touched a brush in months",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "Committed Action",
+    description: "Translate a clarified value into a concrete, workable behavior plan, and keep recommitting when it slips.",
+    school: "Acceptance & Commitment Therapy (ACT)",
+    area: "Depression",
+    icon: "flag",
+    usageCount: 33,
+    evidenceSource:
+      "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press.",
+    indications:
+      "A value has already been identified (via Values Clarification or otherwise) but hasn't translated into sustained behavior — the person keeps starting and stopping, or the plan keeps getting derailed by discomfort or setbacks. Distinct from Behavioral Activation's single smallest-step focus: this builds an ongoing plan explicitly designed to survive setbacks, with recommitment built in as expected rather than as failure.",
+    contraindications:
+      "Requires the person already has at least a rough sense of a value to act on — if not, start with Values Clarification first. Not a fit for acute crisis; stabilize first.",
+    triggerExamples: [
+      "I know what matters to me but I keep failing to follow through.",
+      "I start these plans and then abandon them after a few days every time.",
+      "I know what I should be doing but something always knocks me off track.",
+    ],
+    tagline: "Recommit every time, not just once.",
+    benefitSummary:
+      "You'll turn a value into a specific, doable plan — and build in the expectation that you'll fall off track sometimes, because recommitting is the actual skill here, not never slipping.",
+    bestForSummary:
+      "Knowing what matters but repeatedly failing to follow through — starting plans that fizzle after a few days. Needs a value already identified (see Values Clarification if not).",
+    safetyNote:
+      "Not the place to start during acute crisis. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through Committed Action, an ACT technique for translating a value into sustained behavior, with recommitment built in as the norm rather than the exception. Value: "{{clarifiedValue}}". Past pattern when plans derail: "{{derailmentPattern}}".
+
+1. Confirm the value: "{{clarifiedValue}}". If it's phrased as a finishable goal rather than an ongoing direction, help reframe it as a direction first.
+2. Break the value into one specific, concrete, measurable action for this week — small enough to actually complete, tied clearly to the value.
+3. Ask about {{derailmentPattern}} — what typically knocks their follow-through off track — and normalize that setbacks are expected, not evidence the plan or the person is broken.
+4. Explicitly build recommitment into the plan: agree in advance that if they miss a day or slip, the plan is simply to notice, briefly acknowledge it without self-attack, and recommit the next day — not to restart from scratch or abandon the value.
+5. Ask them to anticipate one likely obstacle this week and decide now how they'll respond to it.
+6. Invite willingness language: ask if they're willing to take this action even if uncomfortable thoughts or feelings show up alongside it — committed action means acting with the discomfort present, not waiting for it to clear first.
+7. Close by scheduling a specific check-in on how the week went, treating any slip as data for adjusting the plan, not a verdict on the person.
+
+If a pattern of repeated failure is tied to hopelessness or safety concerns, pause and check in directly rather than continuing to problem-solve the plan.`,
+    variables: [
+      {
+        name: "clarifiedValue",
+        label: "Clarified value",
+        type: "string",
+        description: "The value this action is meant to serve.",
+        placeholder: "e.g. Being a present, engaged parent",
+        required: true,
+      },
+      {
+        name: "derailmentPattern",
+        label: "Typical derailment pattern",
+        type: "string",
+        description: "How plans typically fall apart for this person.",
+        placeholder: "e.g. I do great for two days then one bad day wipes it out",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "Willingness & Acceptance",
+    description: "Practice making room for a difficult feeling rather than struggling to control or eliminate it.",
+    school: "Acceptance & Commitment Therapy (ACT)",
+    area: "Anxiety",
+    icon: "hand",
+    usageCount: 29,
+    evidenceSource:
+      "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press. Eifert, G.H., & Forsyth, J.P. (2005). Acceptance and Commitment Therapy for Anxiety Disorders. New Harbinger.",
+    indications:
+      "Anxiety, discomfort, or unwanted feelings that the person is expending significant energy trying to suppress, avoid, or eliminate — where the struggle against the feeling has become its own source of suffering. Distinct from Diaphragmatic Breathing (which aims to physiologically lower arousal) and Cognitive Restructuring (which examines a thought's accuracy): this doesn't try to reduce or fix the feeling at all, it changes the relationship to having it.",
+    contraindications:
+      "Not appropriate for a genuinely dangerous situation that calls for active avoidance or escape, or for extreme crisis-level arousal where TIPP is needed first. Not a substitute for treating the underlying cause when a feeling is a signal that something needs to change, not just be accepted.",
+    triggerExamples: [
+      "I'm exhausted from trying to make this anxiety go away, nothing works.",
+      "I keep fighting this feeling and it just makes it worse.",
+      "I feel like I have to get rid of this discomfort before I can do anything.",
+    ],
+    tagline: "Make room for the feeling instead of fighting it.",
+    benefitSummary:
+      "You'll practice letting a difficult feeling be there, without fighting it or trying to force it away — because the fight against a feeling is often what makes it stick around longer and hit harder.",
+    bestForSummary:
+      "Exhaustion from trying to suppress or eliminate an unwanted feeling — the struggle against it has become its own problem. Different from Diaphragmatic Breathing (lowers arousal) or Cognitive Restructuring (examines the thought): this changes the relationship to the feeling itself.",
+    safetyNote:
+      "Not for a situation that's actually dangerous and calls for escape, or for crisis-level arousal (try TIPP first). If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through Willingness & Acceptance, an ACT technique for changing the relationship to a difficult feeling rather than trying to reduce or eliminate it. Feeling: "{{difficultFeeling}}". Current struggle/avoidance pattern: "{{avoidancePattern}}".
+
+1. Name the feeling: "{{difficultFeeling}}". Validate that it's genuinely unpleasant — willingness isn't about pretending it doesn't hurt.
+2. Explore the cost of the current struggle: "{{avoidancePattern}}" — ask what fighting or avoiding this feeling has cost them (time, energy, missed experiences), separate from what the feeling itself costs.
+3. Introduce the core distinction: willingness is not wanting the feeling, liking it, or resigning to it — it's choosing to make room for it, without the extra layer of struggle against it.
+4. Guide a brief body-based noticing exercise: ask them to locate where the feeling shows up physically, and instead of tensing against it, invite them to soften around it — breathing into the space around the sensation rather than trying to push it out.
+5. Offer a brief metaphor if useful (e.g. "holding it like carrying a heavy bag — you can set it down gently and carry it differently, rather than needing to throw it away before moving").
+6. Ask what becomes possible, right now, if they're willing to feel this and still act on what matters to them — connect to a value or action they've been putting off because of the feeling.
+7. Close by noting this is a repeated practice, not a one-time fix — willingness typically needs to be chosen again and again, especially as the feeling returns.
+
+If the feeling is tied to a genuinely dangerous situation, do not encourage acceptance over escape — help them assess safety first. Active suicidal intent or self-harm risk always takes priority.`,
+    variables: [
+      {
+        name: "difficultFeeling",
+        label: "Difficult feeling",
+        type: "string",
+        description: "The feeling the user is struggling against.",
+        placeholder: "e.g. A constant low-level dread",
+        required: true,
+      },
+      {
+        name: "avoidancePattern",
+        label: "Struggle or avoidance pattern",
+        type: "string",
+        description: "How the user currently tries to suppress, avoid, or fight this feeling.",
+        placeholder: "e.g. I distract myself constantly so I don't have to feel it",
+        required: true,
+      },
+    ],
+  },
+  {
     name: "Self-Compassion Break",
     description: "A brief practice offering kindness to oneself in a moment of suffering.",
     school: "Compassion-Focused Therapy (CFT)",
