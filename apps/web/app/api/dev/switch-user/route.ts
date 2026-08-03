@@ -1,27 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth, DEV_MAGIC_LINK_HEADER } from "@/lib/auth";
-
-const DEV_USER_EMAILS = {
-  normal: "dev-user@local.test",
-  admin: "dev-admin@local.test",
-} as const;
-
-type DevUserKey = keyof typeof DEV_USER_EMAILS;
+import { prisma } from "@repo/db";
 
 export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "Not available in production" }, { status: 404 });
   }
 
-  const { user } = (await request.json()) as { user: DevUserKey };
+  const { user } = (await request.json()) as { user: string };
 
-  const email = DEV_USER_EMAILS[user];
-  if (!email) {
+  // Look up the dev user by their ID pattern
+  const devUser = await prisma.user.findUnique({
+    where: { id: user },
+    select: { email: true },
+  });
+
+  if (!devUser?.email) {
     return NextResponse.json({ error: "Unknown dev user" }, { status: 400 });
   }
 
   await auth.api.signInMagicLink({
-    body: { email },
+    body: { email: devUser.email },
     headers: new Headers({ [DEV_MAGIC_LINK_HEADER]: "1" }),
   });
 
