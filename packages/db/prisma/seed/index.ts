@@ -7,7 +7,13 @@ import { seedConversationSummaries } from "./conversation-summaries";
 import { seedMoodCheckins } from "./mood-checkins";
 
 async function main() {
-  if (process.env.NODE_ENV === "production") {
+  // On Vercel, NODE_ENV is "production" for both preview and production
+  // builds — VERCEL_ENV is what actually distinguishes them. Block real
+  // production outright; otherwise fall back to NODE_ENV for local runs
+  // (VERCEL_ENV is unset there).
+  const isVercelProduction = process.env.VERCEL_ENV === "production";
+  const isLocalProduction = !process.env.VERCEL_ENV && process.env.NODE_ENV === "production";
+  if (isVercelProduction || isLocalProduction) {
     throw new Error("Seeding is not allowed in production");
   }
 

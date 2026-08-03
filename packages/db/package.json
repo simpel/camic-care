@@ -10,7 +10,7 @@
     "./seed/techniques": "./prisma/seed/techniques.ts"
   },
   "scripts": {
-    "build": "prisma generate && prisma migrate deploy",
+    "build": "prisma generate && prisma migrate deploy && node scripts/seed-if-preview.mjs",
     "check-types": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
