@@ -23,13 +23,41 @@ model Profile {
   // The in-app identity, distinct from any single login credential. `email`
   // is the contact address used for all app-sent mail (reports, reminders,
   // weekly check-ins) — seeded from the User's email at creation. `name` is
-  // what we greet the person by (collected/confirmed during onboarding,
-  // prefilled from a social login when available). `onboardedAt` is null
-  // until the two-step on-site onboarding is completed; a null value is what
-  // the /you layout redirects to /onboarding.
+  // what we greet the person by, prefilled from a social login when
+  // available and otherwise learned in the intake conversation.
+  // `onboardedAt` is stamped alongside `intakeCompletedAt` — there is no
+  // separate onboarding form anymore, so the two always move together.
   name        String?
   email       String?
   onboardedAt DateTime?
+
+  // Structured facts the intake conversation collects, all optional because
+  // every one of them is skippable. `birthYear` rather than an age: an age
+  // is wrong within a year of writing it down, and only a coarse age ever
+  // reaches a model anyway (see @repo/ai's formulation prompt).
+  birthYear  Int?
+  pronouns   String?
+  occupation String?
+
+  // The intake interview's own state (#new). `not_started` until the first
+  // note lands, `complete` once the model has called intake_complete — which
+  // it only does when every required topic in @repo/ai/chat/intake-topics has
+  // something real in it.
+  intakeStatus      IntakeStatus @default(not_started)
+  intakeCompletedAt DateTime?
+  intakeNotes       IntakeNote[]
+
+  /// The compressed, model-written summary of the intake notes, injected into
+  /// the system prompt of *every* thread so what a person said once prefaces
+  /// everything after. Written in they/them and free of names: identity is
+  /// re-attached deterministically at injection time, so nothing here has to
+  /// be trusted to have kept a name straight. `formulationStale` is set by
+  /// any intake write (tool call or edit on /profile/intake) and cleared when
+  /// the regeneration lands, which is what keeps a mid-conversation edit from
+  /// triggering a regeneration per keystroke.
+  formulation        String?   @db.Text
+  formulationUpdatedAt DateTime?
+  formulationStale   Boolean   @default(false)
 
   users User[]
 
@@ -64,6 +92,43 @@ model Profile {
   sessionInvites          SessionInvite[]
 
   @@map("profile")
+}
+
+enum IntakeStatus {
+  not_started
+  in_progress
+  complete
+}
+
+/// One living note per intake topic — what the person said about their
+/// history, what brought them here, what's helped before. Written by the
+/// model during the intake conversation (`source: "model"`) and editable by
+/// the person themselves on /profile/intake (`source: "user"`), which is the
+/// point: this is the file they can read and correct, not one kept about
+/// them.
+///
+/// Upserted on (profileId, topic) rather than appended. A topic revisited six
+/// months in should replace what's there, not leave the model reading two
+/// contradictory accounts and picking one — the conversation history is
+/// already the append-only record.
+///
+/// `topic` is a plain String, not an enum: the vocabulary lives in
+/// @repo/ai/chat/intake-topics (where the prompt builder and the UI both read
+/// it) and adding a topic there shouldn't need a migration.
+model IntakeNote {
+  id        String   @id @default(cuid())
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  topic     String
+  content   String   @db.Text
+  /// "model" (captured in conversation) or "user" (edited on /profile/intake).
+  source    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([profileId, topic])
+  @@index([profileId])
+  @@map("intake_note")
 }
 
 model User {
