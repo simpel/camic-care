@@ -279,6 +279,43 @@ Defusion afterward, once the immediate intensity has dropped, to work through th
 triggered it.`,
   },
   {
+    name: "Interpersonal Effectiveness",
+    slug: "interpersonal-effectiveness",
+    icon: "Users",
+    description: "Techniques for asking for what you need or setting a boundary while keeping the relationship intact.",
+    heroBody: `Most difficult conversations fail for one of two opposite reasons: the request
+never actually gets made, or it gets made in a way that damages the relationship. A structured
+script fixes both at once.
+
+## Why the Default Options Both Fail
+
+Under interpersonal stress, people tend toward one of two patterns, and neither reliably gets
+the outcome they want:
+
+- **Staying silent or hinting.** The need goes unmet, and unspoken resentment tends to surface
+  somewhere else, later, worse.
+- **Escalating or over-explaining.** The request gets buried in justification, or delivered
+  with enough heat that the other person responds to the tone instead of the content.
+
+Both patterns come from the same root: no structure for separating the facts, the feeling, and
+the ask.
+
+## The Corrective Technique
+
+**DEAR MAN** replaces improvisation with a fixed sequence: Describe the facts objectively,
+Express the feeling with an "I" statement, Assert the request or refusal clearly, and Reinforce
+the benefit to the other person of agreeing — held together by staying Mindful of the one goal,
+Appearing confident, and being willing to Negotiate.
+
+{{technique:dear-man}}
+
+## Next Steps
+
+Draft the script before the actual conversation happens, not during it. Practice saying it out
+loud once beforehand — the goal is a request that's both clear and relationship-preserving, not
+a perfect outcome every time.`,
+  },
+  {
     name: "Distress Tolerance",
     slug: "distress-tolerance",
     icon: "LifeBuoy",

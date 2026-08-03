@@ -952,7 +952,7 @@ If the situation described involves genuine danger, do not suggest approaching o
     name: "DEAR MAN",
     description: "A structured script for asking for what you need or saying no, while keeping the relationship and your self-respect intact.",
     school: "Dialectical Behavior Therapy (DBT)",
-    area: "Emotion Regulation",
+    area: "Interpersonal Effectiveness",
     icon: "message-circle",
     usageCount: 48,
     evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
