@@ -1,0 +1,148 @@
+// The intake formulation (@repo/ai/intake).
+//
+// Condenses someone's intake notes into the short paragraph that gets
+// injected into the system prompt of every conversation they have from then
+// on (see chat/system-prompt.ts's buildClientContextPrompt). The notes
+// themselves are too long to carry on every turn and grow with every edit;
+// this is the version that's cheap enough to always be there.
+//
+// Privacy: this is a background call over stored text, so it follows the same
+// boundary the summaries pipeline does — every note is redacted before it
+// reaches the model, and the person is referred to only as "they". No name,
+// no email, no birth year (an age is passed instead, and only when it's
+// already known). The result is written in they/them precisely so it can be
+// stored without an identity in it; the name is reattached at injection time,
+// in code.
+import { z } from "zod";
+import { getIntakeState, saveFormulation, resolveProfileId } from "@repo/db/queries";
+import { UsageLimitError } from "@repo/billing";
+import { redactPii } from "../redact";
+import { runGenerateObject, type Defer } from "../run-llm";
+import { INTAKE_TOPICS, findIntakeTopic } from "../chat/intake-topics";
+
+const FormulationSchema = z.object({
+  formulation: z
+    .string()
+    .min(1)
+    .describe(
+      "One paragraph, under 150 words, in they/them, covering what brought " +
+        "them here, how long it's been going on, what support they've had, " +
+        "anything relevant about safety, and what they're hoping for",
+    ),
+});
+
+const SYSTEM_PROMPT = `You condense what a person told a mental-health companion about themselves into one short paragraph, which that companion will read before every future conversation with them.
+
+Write it so the companion arrives already knowing them — the way a therapist rereads their own notes before an appointment, not the way a file describes a case.
+
+Rules:
+- One paragraph. Under 150 words. No headings, no bullet points, no labels.
+- Refer to the person as "they" throughout. Never use a name, even if one appears in the notes.
+- Only what the notes say. Never add a cause, a diagnosis, a severity, a risk level, a pattern, or a prognosis — if it isn't in the notes, it doesn't go in.
+- Attribute rather than assert: "they describe months of trouble sleeping", not "they have insomnia". The distinction matters — this is their account of themselves, not a finding about them.
+- Plain language, the words they used. No clinical vocabulary they didn't use themselves, and nothing that reads as an assessment of them.
+- Anything they said about safety or self-harm goes in plainly and without alarm, in their own terms.
+- Nothing about the notes themselves. Don't mention topics, gaps, what wasn't covered, or that this is a summary — just say what's known.`;
+
+/** The corpus handed to the model: one labelled, redacted block per covered
+ * topic, in interview order so the paragraph tends to come out in a sensible
+ * order too. Topic labels are the hints from the vocabulary rather than the
+ * slugs, since the slugs mean nothing to a model. */
+function buildCorpus(notes: readonly { topic: string; content: string }[]): string {
+  const order = new Map(INTAKE_TOPICS.map((t, i) => [t.slug, i]));
+  return [...notes]
+    .sort((a, b) => (order.get(a.topic) ?? 99) - (order.get(b.topic) ?? 99))
+    .map((note) => {
+      const label = findIntakeTopic(note.topic)?.label ?? note.topic;
+      return `${label}:\n${redactPii(note.content)}`;
+    })
+    .join("\n\n");
+}
+
+function buildPrompt(corpus: string, age: number | null, occupation: string | null): string {
+  const facts = [
+    age !== null ? `They are ${age}.` : null,
+    occupation ? `They describe what they do as: ${occupation}.` : null,
+  ].filter(Boolean);
+
+  return [
+    "Here is what this person told the companion about themselves, grouped by topic.",
+    "",
+    corpus,
+    ...(facts.length > 0 ? ["", ...facts] : []),
+    "",
+    "Write the paragraph.",
+  ].join("\n");
+}
+
+/** Age from a birth year — the only form of it that reaches a model. */
+function ageFromBirthYear(birthYear: number | null): number | null {
+  return birthYear === null ? null : new Date().getFullYear() - birthYear;
+}
+
+/**
+ * Regenerate and store this person's formulation from their current intake
+ * notes. Returns the new text, or null when there was nothing to work from
+ * (no notes yet) — an empty formulation would be worse than none, since the
+ * absence of one is what tells the chat route not to inject a preface at all.
+ *
+ * Best-effort by construction. Every caller runs it in the background after a
+ * turn has already been answered, so a failure here must never surface: the
+ * previous formulation stays in place, `formulationStale` stays true, and the
+ * next intake write tries again.
+ */
+export async function generateFormulation(opts: {
+  userId: string;
+  defer?: Defer;
+}): Promise<string | null> {
+  const intake = await getIntakeState(opts.userId);
+  if (intake.notes.length === 0) return null;
+
+  const corpus = buildCorpus(intake.notes);
+  if (!corpus.trim()) return null;
+
+  const { formulation } = await runGenerateObject({
+    userId: opts.userId,
+    feature: "formulation",
+    schema: FormulationSchema,
+    system: SYSTEM_PROMPT,
+    prompt: buildPrompt(
+      corpus,
+      ageFromBirthYear(intake.birthYear),
+      intake.occupation,
+    ),
+    defer: opts.defer,
+  });
+
+  const profileId = await resolveProfileId(opts.userId);
+  await saveFormulation(profileId, formulation);
+  return formulation;
+}
+
+/**
+ * The background hook the chat route calls after answering a turn: regenerate
+ * only when something has actually changed.
+ *
+ * Staleness is a flag rather than a comparison because the trigger is spread
+ * across two surfaces — a tool call mid-conversation and an edit on
+ * /profile/intake — and because it collapses a flurry of writes into one
+ * regeneration. Someone editing four notes in a row costs one call on their
+ * next message, not four.
+ *
+ * Swallows everything, including a usage limit: this runs after the user has
+ * their reply, and there is no version of "your formulation could not be
+ * regenerated" worth showing anyone.
+ */
+export async function refreshFormulationIfStale(opts: {
+  userId: string;
+  defer?: Defer;
+}): Promise<void> {
+  try {
+    const intake = await getIntakeState(opts.userId);
+    if (!intake.formulationStale || intake.notes.length === 0) return;
+    await generateFormulation(opts);
+  } catch (err) {
+    if (err instanceof UsageLimitError) return;
+    console.error("[intake] failed to refresh formulation", err);
+  }
+}

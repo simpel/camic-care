@@ -15,6 +15,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	session_invite: "Pattern-triggered session-invite emails",
 	checkin_tags: "Your personal check-in tag suggestions",
 	opening_greeting: "Your homepage greeting's check-in activity line",
+	formulation: "The summary of what you shared about yourself",
 };
 
 /**

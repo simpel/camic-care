@@ -10,6 +10,7 @@
     "./insights/normative-notes": "./src/insights/normative-notes.ts",
     "./chat": "./src/chat/index.ts",
     "./chat/intake-topics": "./src/chat/intake-topics.ts",
+    "./intake": "./src/intake/index.ts",
     "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts"

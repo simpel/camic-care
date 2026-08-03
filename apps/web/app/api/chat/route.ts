@@ -9,6 +9,7 @@ import {
   buildIntakeSystemPrompt,
   buildSessionSystemPrompt,
 } from "@repo/ai/chat";
+import { refreshFormulationIfStale } from "@repo/ai/intake";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
@@ -370,6 +371,13 @@ export async function POST(req: Request) {
             console.error("[chat] failed to persist messages", err);
           }
         });
+
+        // Fold any intake writes this turn made into the preface the next
+        // conversation reads. Deferred and self-silencing: the user already
+        // has their reply, and a formulation that couldn't be regenerated
+        // just stays stale until the next message. Cheap when there's nothing
+        // to do — one flag read, no model call.
+        after(() => refreshFormulationIfStale({ userId }));
       },
     });
   } catch (err) {

@@ -39,7 +39,8 @@ export type Feature =
   | "summary"
   | "session_invite"
   | "checkin_tags"
-  | "opening_greeting";
+  | "opening_greeting"
+  | "formulation";
 
 /**
  * What kind of work a call is, which is what actually decides the model:
@@ -76,6 +77,12 @@ export const FEATURE_TIERS: Record<Feature, ModelTier> = {
   // the rest of this tier, just run on every plain landing instead of on a
   // schedule.
   opening_greeting: "extraction",
+  // Condensing a person's intake notes into the paragraph that prefaces
+  // every later conversation. Bounded extraction over supplied grounding —
+  // the notes are already written, this only compresses them — but it runs
+  // rarely (on completing an intake, and after an edit) and what it produces
+  // is read on every turn thereafter.
+  formulation: "extraction",
 };
 
 /**
@@ -120,6 +127,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   session_invite: 512,
   checkin_tags: 256,
   opening_greeting: 256,
+  formulation: 512,
 };
 
 function envVarFor(feature: Feature): string {
