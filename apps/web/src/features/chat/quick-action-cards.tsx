@@ -59,7 +59,7 @@ export function QuickActionCards({
 					type="button"
 					disabled={disabled}
 					onClick={() => onAction(message)}
-					className="flex flex-row items-center gap-2 border-2 border-border bg-secondary p-3 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2 sm:p-4"
+					className="flex flex-row items-center gap-2 rounded-lg bg-secondary p-3 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2 sm:p-4"
 				>
 					<Icon className="size-4 shrink-0 sm:size-5" />
 					<span className="text-sm font-medium">{label}</span>
