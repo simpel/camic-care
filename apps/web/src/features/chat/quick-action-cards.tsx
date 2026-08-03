@@ -51,7 +51,7 @@ export function QuickActionCards({
 	leading?: ReactNode;
 }) {
 	return (
-		<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+		<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
 			{leading}
 			{QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
 				<button
@@ -59,11 +59,11 @@ export function QuickActionCards({
 					type="button"
 					disabled={disabled}
 					onClick={() => onAction(message)}
-					className="flex flex-col items-start gap-2 border-2 border-border bg-secondary p-4 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+					className="flex flex-row items-center gap-2 border-2 border-border bg-secondary p-3 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2 sm:p-4"
 				>
-					<Icon className="size-5" />
+					<Icon className="size-4 shrink-0 sm:size-5" />
 					<span className="text-sm font-medium">{label}</span>
-					<span className="text-xs text-muted-foreground">{description}</span>
+					<span className="hidden text-xs text-muted-foreground sm:block">{description}</span>
 				</button>
 			))}
 		</div>
