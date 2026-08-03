@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check } from "lucide-react";
-import { prisma } from "@repo/db";
+import { CheckCircle2 } from "lucide-react";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -11,8 +10,6 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
-import { PageIntro } from "@repo/ui/components/page-intro";
-import { Heading } from "@repo/ui/components/heading";
 import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
@@ -25,6 +22,13 @@ export const metadata: Metadata = publicPageMetadata({
 	path: "/waitlist",
 });
 
+// Pure gate page (#118 follow-up): the techniques list this used to render
+// below the form is public on its own now (/techniques, /areas — see
+// proxy.ts), so this page has one job left — get an email, and give the
+// handful of reasons that make giving one worth it. No card chrome (the
+// design system reserves Card for a genuinely distinct object, not a form
+// wrapper); the reasons live directly on the page background like the
+// composer's own quick-action copy does.
 export default async function WaitlistPage({
 	searchParams,
 }: {
@@ -35,11 +39,6 @@ export default async function WaitlistPage({
 	const inviteHref = redirectTarget
 		? `/invite?redirect=${encodeURIComponent(redirectTarget)}`
 		: "/invite";
-
-	const techniques = await prisma.technique.findMany({
-		select: { name: true, description: true, slug: true },
-		orderBy: { name: "asc" },
-	});
 
 	return (
 		<div className="flex flex-col">
@@ -57,20 +56,19 @@ export default async function WaitlistPage({
 				</Breadcrumb>
 			</BreadcrumbPortal>
 
-			<PageIntro>
-				<PageIntro.Main>
-					<PageIntro.Title>
+			<div className="mx-auto flex min-h-[70vh] w-full flex-1 container-chat flex-col justify-center gap-10 px-4 py-24">
+				<div className="flex flex-col gap-3">
+					<h1 className="text-4xl font-medium text-balance sm:text-5xl">
 						{APP_NAME} techniques, guided through real conversation
-					</PageIntro.Title>
-					<PageIntro.Description>
+					</h1>
+					<p className="text-lg text-muted-foreground text-balance">
 						Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
-						forever.
-					</PageIntro.Description>
-				</PageIntro.Main>
-			</PageIntro>
+						forever. We&rsquo;re onboarding gradually; join the list and we&rsquo;ll email you
+						when it&rsquo;s your turn.
+					</p>
+				</div>
 
-			<div className="mx-auto flex w-full container-standard flex-col gap-12 px-4 py-12 sm:py-16">
-				<div className="flex w-full max-w-md flex-col gap-4">
+				<div className="flex flex-col gap-4">
 					<JoinWaitlistForm />
 					<p className="text-muted-foreground text-sm">
 						Already have a code?{" "}
@@ -83,7 +81,7 @@ export default async function WaitlistPage({
 				<ul className="flex flex-col gap-3">
 					{WAITLIST_FEATURES.map((feature) => (
 						<li key={feature.title} className="flex items-start gap-3 text-sm">
-							<Check className="mt-0.5 size-4 shrink-0 text-accent-foreground" aria-hidden />
+							<CheckCircle2 className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
 							<span className="text-balance">
 								<span className="font-medium text-foreground">{feature.title}.</span>{" "}
 								<span className="text-muted-foreground">{feature.description}</span>
@@ -91,28 +89,6 @@ export default async function WaitlistPage({
 						</li>
 					))}
 				</ul>
-
-				{techniques.length > 0 && (
-					<div className="flex flex-col gap-6 pt-4">
-						<Heading size="h4">Available techniques</Heading>
-						<div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-							{techniques.map((technique) => (
-								<Link
-									key={technique.name}
-									href={`/techniques/${technique.slug}`}
-									className="group flex flex-col gap-1.5"
-								>
-									<h3 className="text-base font-semibold group-hover:underline">
-										{technique.name}
-									</h3>
-									<p className="text-muted-foreground text-sm text-balance">
-										{technique.description}
-									</p>
-								</Link>
-							))}
-						</div>
-					</div>
-				)}
 			</div>
 		</div>
 	);

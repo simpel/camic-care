@@ -30,6 +30,12 @@ import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
 // lib/learn.ts) rather than product surface, so gating it behind the
 // waitlist only cost SEO/shareability for no access-control benefit.
 //
+// /areas and /techniques are open for the same reason: the technique
+// library (linked from the startpage's feature grid) is read-only
+// reference content, not product surface — gating it just hid it from
+// search/social and forced a waitlist detour on a link that promises to
+// be free to read.
+//
 // The dynamically-generated icon/OG/Twitter images (app/icon.tsx,
 // app/apple-icon.tsx, app/opengraph-image.tsx, app/twitter-image.tsx) are
 // also listed here: the matcher below only excludes paths containing a
@@ -43,6 +49,8 @@ const GATE_BYPASS_PATHS = [
   "/invite",
   "/privacy",
   "/learn",
+  "/areas",
+  "/techniques",
   "/icon",
   "/apple-icon",
   "/opengraph-image",
