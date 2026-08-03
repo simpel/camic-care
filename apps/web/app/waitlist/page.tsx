@@ -10,7 +10,6 @@ import {
 	BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
-import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
 import { JoinWaitlistForm } from "../../src/features/waitlist/join-waitlist-form";
@@ -59,7 +58,7 @@ export default async function WaitlistPage({
 			<div className="mx-auto flex min-h-[70vh] w-full flex-1 container-chat flex-col justify-center gap-10 px-4 py-24">
 				<div className="flex flex-col gap-3">
 					<h1 className="text-4xl font-medium text-balance sm:text-5xl">
-						{APP_NAME} techniques, guided through real conversation
+						Therapy techniques, guided through real conversation
 					</h1>
 					<p className="text-lg text-muted-foreground text-balance">
 						Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
