@@ -9,6 +9,7 @@
     "./insights/kinds": "./src/insights/kinds.ts",
     "./insights/normative-notes": "./src/insights/normative-notes.ts",
     "./chat": "./src/chat/index.ts",
+    "./chat/intake-topics": "./src/chat/intake-topics.ts",
     "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts"

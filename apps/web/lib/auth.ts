@@ -4,6 +4,7 @@ import { magicLink, mcp } from "better-auth/plugins";
 import { after } from "next/server";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
+import { seedProfileDefaults } from "@repo/db/queries";
 import { enrollFreeTier } from "@repo/billing";
 import { getEmailSender } from "@/lib/email-sender";
 
@@ -71,20 +72,31 @@ export const auth = betterAuth({
         // alike) and attach it at creation time. All user-owned data hangs
         // off Profile, so this is what makes a User ownable. Seed the
         // profile's contact identity from the user's own email/name (a
-        // social login gives us both up front — prefilling onboarding).
+        // social login gives us both up front; magic-link gives us only the
+        // email, and the name is one of the things the intake conversation
+        // asks for).
         before: async (user) => {
           const profile = await prisma.profile.create({
             data: { email: user.email ?? null, name: user.name ?? null },
           });
-          // Auto-enroll every new profile in the $0/mo free tier, since this
-          // hook is the one chokepoint every Profile is minted through.
+          // Auto-enroll every new profile in the $0/mo free tier and give it
+          // its notification-preference defaults, since this hook is the one
+          // chokepoint every Profile is minted through — there's no
+          // onboarding form to carry either of them anymore.
           // Deferred to `after()` (post-response) rather than awaited here
           // so Stripe's request latency never gates the request that created
           // the account. `enrollFreeTier` never throws — a profile that
           // fails enrollment is simply unpaid/empty, which every downstream
-          // check already handles.
+          // check already handles. `seedProfileDefaults` can, so it's caught:
+          // a missing preference row costs someone a weekly email, and is not
+          // worth failing a signup over.
           after(async () => {
             await enrollFreeTier(profile.id, user.email ?? null);
+            try {
+              await seedProfileDefaults(profile.id);
+            } catch (err) {
+              console.error("[auth] failed to seed profile defaults", err);
+            }
           });
           return { data: { ...user, profileId: profile.id } };
         },

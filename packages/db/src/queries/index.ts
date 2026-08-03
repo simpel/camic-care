@@ -1,4 +1,5 @@
 export * from "./profile";
+export * from "./intake";
 export * from "./sessions";
 export * from "./checkins";
 export * from "./techniques";

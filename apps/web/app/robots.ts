@@ -13,7 +13,6 @@ const DISALLOWED_PATHS = [
 	"/profile",
 	"/claim",
 	"/invite",
-	"/onboarding",
 	"/sign-in",
 	"/techniques/*/edit",
 ];

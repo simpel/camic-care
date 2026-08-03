@@ -6,8 +6,8 @@
  * involve a full navigation away and back, so in-memory React state can't
  * survive it, `sessionStorage` is the only thing that does. Stashed right
  * before the navigation/`authClient.signIn.*` call on the landing composer;
- * consumed exactly once by `/you`'s own mount effect, whether or not
- * onboarding ran in between.
+ * consumed exactly once by `/you`'s own mount effect — including on a brand
+ * new account, where what lands in the thread is the intake conversation.
  */
 const PENDING_MESSAGE_KEY = "camic:pending-message";
 
