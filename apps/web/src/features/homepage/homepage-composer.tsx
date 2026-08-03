@@ -66,8 +66,8 @@ export function HomepageComposer({
 			gsap.from(greetingRef.current.children, {
 				opacity: 0,
 				y: 12,
-				duration: 0.5,
-				stagger: 0.06,
+				duration: 0.8,
+				stagger: 0.14,
 				ease: "power2.out",
 			});
 		},
