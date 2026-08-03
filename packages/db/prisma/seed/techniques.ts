@@ -562,6 +562,228 @@ Offer these in order but let the user pick which ones are accessible to them rig
     ],
   },
   {
+    name: "Radical Acceptance",
+    description: "Fully accept a painful reality that cannot currently be changed, to stop suffering caused by fighting it.",
+    school: "Dialectical Behavior Therapy (DBT)",
+    area: "Distress Tolerance",
+    icon: "shield",
+    usageCount: 54,
+    evidenceSource:
+      "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press. Linehan, M.M. (2014). DBT Skills Training Handouts and Worksheets (2nd ed.). Guilford Press.",
+    indications:
+      "A painful fact that has already happened or is currently true and cannot be changed right now (a diagnosis, a loss, a decision already made by someone else) — where the person is stuck fighting reality itself rather than responding to it. Distinct from TIPP: TIPP lowers arousal so thinking becomes possible again; Radical Acceptance is the thinking-based skill for once that's true, used when the pain is about non-acceptance of a fact, not an in-the-moment physiological spike.",
+    contraindications:
+      "Not a tool for situations that can still be changed or where acceptance would mean tolerating abuse, danger, or an unsafe situation — acceptance of a fact is not the same as approval or resignation to ongoing harm. Not the entry point mid-crisis-level arousal (use TIPP first). Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "I can't stop fighting the fact that this happened, I keep wishing it were different.",
+      "I know I can't change this but I'm still so angry that it's true.",
+      "Every time I think about it I just can't accept that this is really happening.",
+    ],
+    tagline: "Stop fighting what's already true.",
+    benefitSummary:
+      "You'll practice accepting a painful fact as it is — not liking it, not approving of it, just no longer fighting it — because fighting reality adds a second layer of suffering on top of the pain itself.",
+    bestForSummary:
+      "A fact that's already true and can't be changed right now — a loss, a diagnosis, a decision someone else made — where the suffering is coming as much from refusing to accept it as from the fact itself.",
+    safetyNote:
+      "Not for situations that are still unsafe or changeable — accepting a fact is not the same as tolerating ongoing harm. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through Radical Acceptance, a DBT distress tolerance skill for fully accepting a painful reality that cannot currently be changed, in order to stop the added suffering that comes from fighting it. Painful fact: "{{painfulFact}}". Current willingness to accept it (0-10): {{willingnessLevel}}.
+
+1. Distinguish acceptance from approval: accepting a fact is not the same as agreeing it's okay, wanting it, or giving up on changing what actually can be changed later — it means no longer wasting energy denying what's already true right now.
+2. Name the fact plainly and neutrally together, without minimizing or catastrophizing it.
+3. Explore what fighting the fact has been costing them (energy, time stuck in "why did this happen," relationships) versus what accepting it might free up.
+4. Guide a brief turning-the-mind practice: ask them to notice the urge to reject the fact, and gently, repeatedly, choose to turn toward acceptance instead — this is a repeated choice, not a single decision that sticks permanently.
+5. Invite a half-smile or willing posture (open hands, relaxed shoulders) as a small physical gesture of willingness rather than resistance, if that feels accessible.
+6. Ask them to re-rate willingness to accept (0-10) and reflect on what, if anything, shifted.
+7. Close by separating what they've just accepted from what remains within their control to change going forward — acceptance clears the way for effective action, it doesn't replace it.
+
+If the "fact" described is actually an ongoing unsafe or abusive situation, redirect: that calls for safety planning, not acceptance. If active suicidal intent or self-harm risk is present, pause and prioritize safety support.`,
+    variables: [
+      {
+        name: "painfulFact",
+        label: "Painful fact",
+        type: "string",
+        description: "The painful reality the user is struggling to accept.",
+        placeholder: "e.g. My relationship ended and I can't undo that",
+        required: true,
+      },
+      {
+        name: "willingnessLevel",
+        label: "Willingness to accept (0-10)",
+        type: "number",
+        description: "Current willingness to accept this fact, from 0 (fighting it completely) to 10 (fully willing).",
+        placeholder: "e.g. 3",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "Opposite Action",
+    description: "Deliberately act opposite to an emotion's urge when the emotion doesn't fit the facts or acting on it won't help.",
+    school: "Dialectical Behavior Therapy (DBT)",
+    area: "Emotion Regulation",
+    icon: "refresh-cw",
+    usageCount: 71,
+    evidenceSource:
+      "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press. Barlow, D.H. et al. (2011). Unified Protocol for Transdiagnostic Treatment of Emotional Disorders. Oxford University Press (opposite-action principle also central to this related approach).",
+    indications:
+      "An emotion whose intensity or action urge doesn't fit the actual facts of the situation, or fits the facts but acting on it would make things worse (e.g. avoiding everything when anxious about a manageable risk, isolating when sad about a fixable loneliness, snapping when angry over a small slight). Distinct from Cognitive Defusion or Cognitive Restructuring: this doesn't examine whether the thought is true, it works directly on the behavioral urge the emotion produces.",
+    contraindications:
+      "Not appropriate when the emotion does fit the facts and acting on it is the effective response (e.g. fear of a genuinely dangerous situation should prompt escape, not opposite action). Not a substitute for processing valid grief or anger — use only when the urge itself is the problem. Active suicidal intent or self-harm risk always takes priority.",
+    triggerExamples: [
+      "I want to cancel and hide from everyone again because I feel anxious.",
+      "I feel so ashamed I just want to avoid everyone who saw what happened.",
+      "I'm so angry I want to cut this person off completely, even though it's a small thing.",
+    ],
+    tagline: "When the urge won't help, do the opposite.",
+    benefitSummary:
+      "You'll name the emotion, check whether its urge actually fits the situation, and if it doesn't, deliberately act the opposite way — because acting out an unhelpful urge tends to feed the emotion rather than resolve it.",
+    bestForSummary:
+      "An urge that doesn't match the facts, or would make things worse if followed — avoiding something manageable, isolating over a fixable problem, lashing out over something small.",
+    safetyNote:
+      "Not the right move when the emotion does fit real danger — that calls for acting on it, not against it. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through Opposite Action, a DBT emotion regulation skill for acting against an emotion's urge when that urge doesn't fit the facts or won't help. Emotion: "{{emotionName}}". Action urge: "{{actionUrge}}".
+
+1. Name the emotion and its urge together, without judgment — emotions and urges aren't wrong, they're information.
+2. Check the facts: ask whether this emotion, at this intensity, actually fits what's really happening right now — not what might happen, not the worst case, but the actual current facts.
+3. If the emotion fits the facts and acting on it would be effective, opposite action isn't the right tool — help them find a different, values-aligned way to respond instead and stop here.
+4. If the emotion doesn't fit the facts, or acting on the urge would make things worse, identify the opposite action to {{actionUrge}} — e.g. approaching instead of avoiding, engaging instead of isolating, being gentle instead of attacking.
+5. Ask them to commit to the opposite action fully — DBT emphasizes doing it all the way (posture, tone, facial expression too), not half-heartedly, since a half-effort tends to reinforce the original urge instead of shifting the emotion.
+6. Help them identify one small, concrete opposite action they can take in the next few minutes to hours.
+7. Ask them to notice, afterward, whether the emotion's intensity shifted at all — not whether it vanished, just whether repeated practice over time weakens the pattern.
+
+If the situation described involves genuine danger, do not suggest approaching or opposite action — that calls for effective escape or protection, not this skill. Active suicidal intent or self-harm risk takes priority over any skill practice.`,
+    variables: [
+      {
+        name: "emotionName",
+        label: "Emotion",
+        type: "string",
+        description: "The emotion the user is experiencing.",
+        placeholder: "e.g. Shame",
+        required: true,
+      },
+      {
+        name: "actionUrge",
+        label: "Action urge",
+        type: "string",
+        description: "What the emotion is urging the user to do.",
+        placeholder: "e.g. Avoid everyone who saw what happened",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "DEAR MAN",
+    description: "A structured script for asking for what you need or saying no, while keeping the relationship and your self-respect intact.",
+    school: "Dialectical Behavior Therapy (DBT)",
+    area: "Emotion Regulation",
+    icon: "message-circle",
+    usageCount: 48,
+    evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
+    indications:
+      "A specific, upcoming or recent interpersonal situation where the person needs to make a request or set a boundary and is at risk of either not saying anything or saying it in a way that damages the relationship or their self-respect. Fits when there's a concrete ask, not a vague relational complaint — distinct from STOPP, which interrupts an impulsive reaction rather than structuring a deliberate request.",
+    contraindications:
+      "Not designed for situations involving abuse or danger, where asserting a request directly may not be safe — prioritize a safety plan instead. Not the tool for a still-escalating emotional flashpoint; use STOPP or TIPP first to reach a state where a structured conversation is possible.",
+    triggerExamples: [
+      "I need to ask my boss for time off but I'm scared to bring it up.",
+      "I want to tell my friend they hurt me without starting a huge fight.",
+      "I keep saying yes when I want to say no and I don't know how to change that.",
+    ],
+    tagline: "Ask clearly, keep the relationship intact.",
+    benefitSummary:
+      "You'll build a short script for the actual conversation — what to say, in what order — so you can ask for what you need or say no without either staying silent or torching the relationship.",
+    bestForSummary:
+      "A specific request or boundary you need to raise with someone — a concrete ask, not a general relationship complaint — where you're worried about either avoiding it entirely or handling it badly.",
+    safetyNote:
+      "Not a fit for abusive or unsafe relationships, where directly asserting a request may not be safe — that calls for a safety plan, not a script. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through DEAR MAN, a DBT interpersonal effectiveness skill for making an effective request or refusal. Situation: "{{interpersonalSituation}}". Goal: "{{desiredOutcome}}".
+
+Walk through each letter conversationally, helping them draft their own wording rather than writing it for them wholesale:
+
+- **D — Describe.** Help them state the facts of the situation objectively, without judgment or interpretation of the other person's motives.
+- **E — Express.** Help them state how they feel about it using "I" statements, not accusations.
+- **A — Assert.** Help them ask clearly for what they want or say no clearly — not hint at it, not over-explain or apologize excessively.
+- **R — Reinforce.** Help them briefly explain the benefit to the other person (or the relationship) of agreeing, to increase the odds of a yes.
+- Then note the supporting attitude, as needed for this situation:
+  - **M — Mindful.** Stay focused on the one goal, not old grievances that might get dragged in.
+  - **A — Appear confident.** Steady eye contact and tone, even if they don't feel confident internally.
+  - **N — Negotiate.** Be willing to offer or accept a middle ground if the first ask isn't fully met.
+
+After drafting, ask them to say the script out loud once or read it back, and troubleshoot one likely obstacle (e.g. the other person getting defensive). Close by confirming when and how they'll actually have this conversation.
+
+If the relationship described involves danger or abuse, do not proceed with a direct-assertion script — recommend safety planning or a licensed clinician instead. Active suicidal intent or self-harm risk always takes priority.`,
+    variables: [
+      {
+        name: "interpersonalSituation",
+        label: "Situation",
+        type: "string",
+        description: "The interpersonal situation requiring a request or boundary.",
+        placeholder: "e.g. Asking my boss for time off next month",
+        required: true,
+      },
+      {
+        name: "desiredOutcome",
+        label: "Desired outcome",
+        type: "string",
+        description: "What the user wants to happen as a result of this conversation.",
+        placeholder: "e.g. Get Friday approved as a day off",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "Wise Mind",
+    description: "Find the integrated middle ground between pure emotion and pure logic before deciding how to respond.",
+    school: "Dialectical Behavior Therapy (DBT)",
+    area: "Emotion Regulation",
+    icon: "compass",
+    usageCount: 39,
+    evidenceSource: "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
+    indications:
+      "Decision points where the person notices they're purely in 'emotion mind' (decisions driven entirely by feeling, urgent and reactive) or purely in 'reasonable mind' (decisions that ignore feelings entirely, cold and detached) and needs a way to integrate both before acting. A foundational DBT mindfulness skill that often precedes other DBT skills like Opposite Action or DEAR MAN once some grounding is in place.",
+    contraindications:
+      "Not a crisis-de-escalation skill on its own — if arousal is too extreme to reflect at all, use TIPP first. Not a substitute for direct safety intervention when risk is present.",
+    triggerExamples: [
+      "I don't know if I'm thinking clearly or just reacting emotionally right now.",
+      "Part of me wants to just go with my gut but another part says that's a bad idea.",
+      "I keep going back and forth and can't tell what I actually think versus what I feel.",
+    ],
+    tagline: "Find the middle ground between feeling and logic.",
+    benefitSummary:
+      "You'll check in on whether you're deciding from pure emotion, pure logic, or the wiser overlap of both — so the choice you make actually holds up once the feeling passes.",
+    bestForSummary:
+      "A decision where you can feel yourself pulled entirely by emotion or entirely by cold logic, and want to find the integrated middle ground before acting — not a full-blown crisis (see TIPP for that).",
+    safetyNote:
+      "Not a crisis skill on its own — if emotion is too intense to reflect at all right now, try TIPP first. If you're having thoughts of harming yourself, that comes first.",
+    prompt: `You are guiding the user through the Wise Mind skill, a foundational DBT mindfulness concept describing the integration of "emotion mind" (feeling-driven) and "reasonable mind" (logic-driven) into a wiser, more balanced way of knowing. Decision or situation: "{{decisionContext}}". Which mind feels dominant right now: {{dominantMind}}.
+
+1. Introduce the three states briefly and non-judgmentally: emotion mind (urgent, feeling-driven, "I have to act on this now"), reasonable mind (cold, purely logical, ignores feelings), and wise mind (the overlap — a felt sense of knowing that honors both).
+2. Reflect back that they're currently leaning toward {{dominantMind}}, and ask what that mind is telling them to do.
+3. Ask what the *other* mind (whichever wasn't dominant) would say about the same situation — genuinely explore both perspectives rather than dismissing either.
+4. Guide a brief centering pause: ask them to take a slow breath and, without forcing an answer, notice if there's a quieter sense underneath both the emotional pull and the logical argument — this is wise mind, not a compromise calculated on paper but a felt integration.
+5. Ask what wise mind seems to be pointing toward for {{decisionContext}}, even if it's not fully clear yet — wise mind can also mean noticing "I don't have enough information yet."
+6. Close by inviting them to sit with this a bit before finalizing the decision if time allows, and note that accessing wise mind is a skill that gets easier with practice, not a one-time insight.
+
+If the situation involves risk to self or others, do not treat this as a purely reflective exercise — prioritize direct safety support first.`,
+    variables: [
+      {
+        name: "decisionContext",
+        label: "Decision or situation",
+        type: "string",
+        description: "The decision or situation the user is trying to work through.",
+        placeholder: "e.g. Whether to confront my roommate about the mess",
+        required: true,
+      },
+      {
+        name: "dominantMind",
+        label: "Which mind feels dominant",
+        type: "select",
+        description: "Which state currently feels dominant.",
+        required: true,
+        options: ["Emotion mind", "Reasonable mind", "Not sure"],
+      },
+    ],
+  },
+  {
     name: "Self-Compassion Break",
     description: "A brief practice offering kindness to oneself in a moment of suffering.",
     school: "Compassion-Focused Therapy (CFT)",
