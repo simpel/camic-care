@@ -122,38 +122,39 @@ export function HomepageComposer({
 	}
 
 	return (
-		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-center gap-6 px-4 py-24">
-			<div className="flex flex-col gap-6">
-				<p ref={greetingRef} className="text-lg text-muted-foreground text-balance">
-					{GREETING_WORDS.map((word, i) => (
-						<span key={i} className="inline-block">
-							{word}
-							{i < GREETING_WORDS.length - 1 ? " " : ""}
-						</span>
-					))}
-				</p>
-				<QuickActionCards onAction={sendText} />
-			</div>
-
-			<PromptInput onSubmit={handleSubmit}>
-				<PromptInputBody>
-					<PromptInputTextarea
-						value={input}
-						onChange={(e) => setInput(e.target.value)}
-						placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
-					/>
-				</PromptInputBody>
-				<PromptInputFooter className="justify-end">
-					<PromptInputSubmit
-						disabled={input.trim().length === 0}
-						aria-label="Send message"
-					/>
-				</PromptInputFooter>
-			</PromptInput>
-			<p className="text-center text-xs text-muted-foreground">
-				{APP_NAME} is AI and can make mistakes. It isn&rsquo;t a substitute for care from a
-				qualified professional.
+		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-between gap-6 px-4 py-12 sm:justify-center sm:py-24">
+			<p ref={greetingRef} className="text-lg text-muted-foreground text-balance">
+				{GREETING_WORDS.map((word, i) => (
+					<span key={i} className="inline-block">
+						{word}
+						{i < GREETING_WORDS.length - 1 ? " " : ""}
+					</span>
+				))}
 			</p>
+
+			<div className="flex flex-col gap-6">
+				<QuickActionCards onAction={sendText} />
+
+				<PromptInput onSubmit={handleSubmit}>
+					<PromptInputBody>
+						<PromptInputTextarea
+							value={input}
+							onChange={(e) => setInput(e.target.value)}
+							placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
+						/>
+					</PromptInputBody>
+					<PromptInputFooter className="justify-end">
+						<PromptInputSubmit
+							disabled={input.trim().length === 0}
+							aria-label="Send message"
+						/>
+					</PromptInputFooter>
+				</PromptInput>
+				<p className="text-center text-xs text-muted-foreground">
+					{APP_NAME} is AI and can make mistakes. It isn&rsquo;t a substitute for care from a
+					qualified professional.
+				</p>
+			</div>
 
 			<JoinWaitlistDialog open={dialogOpen} onOpenChange={setDialogOpen} />
 		</div>
