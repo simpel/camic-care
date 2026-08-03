@@ -72,8 +72,8 @@ export default async function Home({
 						<Link href="/privacy" className="underline">
 							Privacy
 						</Link>
-						<span>
-							Made with <Heart /> by
+						<span className="inline-flex flex-wrap items-center gap-x-1.5">
+							Made with <Heart className="size-4" /> by{" "}
 							<a href="mailto:me@joelsanden.se" className="underline">
 								Joel Sandén
 							</a>
