@@ -59,11 +59,7 @@ export function JoinWaitlistDialog({
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent
 				className="overflow-hidden p-0 sm:max-w-prose"
-				onOpenAutoFocus={(e) => {
-					if (window.matchMedia("(pointer: coarse)").matches) {
-						e.preventDefault();
-					}
-				}}
+				initialFocus={(interactionType) => interactionType !== "touch"}
 			>
 				<div className="grid grid-cols-1 sm:grid-cols-2">
 					<div className="flex flex-col gap-4 bg-secondary p-6">
