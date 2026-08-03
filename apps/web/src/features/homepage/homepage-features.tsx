@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -39,7 +40,7 @@ export async function HomepageFeatures() {
 						Everything you need, in one conversation.
 					</h2>
 
-					<div className="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2">
+					<div className="grid grid-cols-1 gap-x-8 gap-y-16 sm:grid-cols-2 sm:gap-y-12">
 						{FEATURES.map(({ title, description }) => (
 							<div key={title} className="flex flex-col gap-3">
 								<h3 className="text-xl font-medium text-accent-foreground">{title}</h3>
@@ -55,27 +56,28 @@ export async function HomepageFeatures() {
 			<section className="relative px-4 py-32">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<Link href="/areas" className="group container-standard text-accent-foreground">
-							<h2 className="text-4xl font-medium text-balance underline-offset-4 group-hover:underline sm:text-5xl">
-								A technique for every moment.
-							</h2>
-						</Link>
+						<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+							A technique for every moment.
+						</h2>
 						<p className="container-standard text-lg text-balance text-accent-foreground/70">
 							{areas.length} areas of evidence-based therapy, each one guiding
 							a real conversation instead of a worksheet.
 						</p>
 					</div>
 
-					<div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
 						{areas.map(({ id, slug, name, description }) => (
 							<Link
 								key={id}
 								href={`/areas/${slug}`}
 								className="group flex flex-col gap-2"
 							>
-								<h3 className="text-xl font-medium text-accent-foreground underline-offset-4 group-hover:underline">
-									{name}
-								</h3>
+								<div className="flex items-center justify-between gap-2">
+									<h3 className="text-xl font-medium text-accent-foreground underline-offset-4 group-hover:underline">
+										{name}
+									</h3>
+									<ArrowRight className="size-5 shrink-0 text-accent-foreground/50" />
+								</div>
 								<p className="text-base text-accent-foreground/70 text-balance">
 									{description}
 								</p>
