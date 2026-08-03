@@ -21,8 +21,11 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
  * The backdrop blur is a flat block with no soft edge of its own, so the
  * background is a vertical gradient — opaque at the top fading to fully
  * transparent at the bottom — to keep it from reading as a hard-edged bar
- * over whatever scrolls beneath.
+ * over whatever scrolls beneath. Fixed at `h-16` (not content-sized) so pages
+ * that need to clear it can offset by that exact value rather than guessing.
  */
+export const SITE_HEADER_HEIGHT = "4rem";
+
 function SiteHeader({
   className,
   children,
@@ -32,12 +35,12 @@ function SiteHeader({
     <header
       data-slot="site-header"
       className={cn(
-        "fixed inset-x-0 top-0 z-10 overflow-hidden text-accent-foreground",
+        "fixed inset-x-0 top-0 z-10 h-16 overflow-hidden text-accent-foreground",
         className,
       )}
       {...props}
     >
-      <div className="relative grid w-full grid-cols-[auto_1fr_auto] items-center">
+      <div className="relative grid h-full w-full grid-cols-[auto_1fr_auto] items-center">
         {children}
       </div>
     </header>
@@ -48,7 +51,7 @@ function SiteHeaderBrand({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="site-header-brand"
-      className={cn("inline-flex items-center p-6", className)}
+      className={cn("inline-flex items-center px-6", className)}
       {...props}
     />
   );
@@ -124,7 +127,7 @@ function SiteHeaderMenuTrigger({
   return (
     <div
       data-slot="site-header-menu-trigger"
-      className={cn("inline-flex items-center p-6", className)}
+      className={cn("inline-flex items-center px-6", className)}
       {...props}
     />
   );

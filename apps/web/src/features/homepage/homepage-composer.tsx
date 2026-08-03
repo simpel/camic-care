@@ -122,7 +122,7 @@ export function HomepageComposer({
 	}
 
 	return (
-		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-between gap-6 px-4 pt-24 pb-12 sm:justify-center sm:py-24">
+		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
 			<p ref={greetingRef} className="text-lg text-muted-foreground text-balance">
 				{GREETING_WORDS.map((word, i) => (
 					<span key={i} className="inline-block">
