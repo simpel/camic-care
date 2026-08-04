@@ -9,7 +9,6 @@ import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
-import { UpgradeRequiredCard } from "./upgrade-required-card";
 
 type ToolPart = UIMessage["parts"][number];
 
@@ -129,11 +128,6 @@ const sessionCompleteOutput = {
 	outcomeSummary: "Practiced 4-4-4 breathing for five minutes; reported feeling calmer afterward.",
 };
 
-const upgradeRequiredOutput = {
-	periodEnd: "2026-09-01T00:00:00.000Z",
-	returnPath: "/",
-};
-
 const meta = {
 	title: "Chat/Chat Tools",
 	component: ChatCard,
@@ -189,10 +183,6 @@ export const InsightsPatterns: Story = {
 
 export const SessionComplete: Story = {
 	render: () => <SessionCompleteCard part={toolPart("tool-session_complete", sessionCompleteOutput)} />,
-};
-
-export const UpgradeRequired: Story = {
-	render: () => <UpgradeRequiredCard part={toolPart("tool-upgrade_required", upgradeRequiredOutput)} />,
 };
 
 export const Pending: Story = {

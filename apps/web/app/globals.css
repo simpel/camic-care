@@ -163,6 +163,6 @@
 	}
 
 	.container-chat {
-		@apply max-w-prose;
+		@apply max-w-4xl;
 	}
 }

@@ -1,8 +1,6 @@
 "use client";
 
-import { type AnchorHTMLAttributes } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { type AnchorHTMLAttributes, type ComponentType } from "react";
 import type { UIMessage } from "ai";
 import {
 	AlertCircle,
@@ -19,9 +17,30 @@ import {
 	type LucideIcon,
 } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
+import { Message, MessageContent, MessageResponse } from "@repo/ui/components/ai-elements/message";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
-import { CHAT_CARDS, ChatCardGroup, DATA_CARD_TOOL_TYPES } from "@repo/ui/chat-cards";
+import {
+	CHAT_CARDS as SHARED_CHAT_CARDS,
+	ChatCardGroup,
+	DATA_CARD_TOOL_TYPES,
+	type ChatCardProps,
+} from "@repo/ui/chat-cards";
+import { UpgradeRequiredCard } from "./upgrade-required-card";
+
+// Same one-tool-one-card map as `@repo/ui`'s `CHAT_CARDS`, with
+// `tool-upgrade_required` added in — its card lives here, not in
+// `@repo/ui`, because its CTA is a dialog backed by app-only
+// `/api/billing/*` routes (see `upgrade-required-card.tsx`).
+const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
+	...SHARED_CHAT_CARDS,
+	"tool-upgrade_required": UpgradeRequiredCard,
+};
+
+// System-level notices, not assistant speech: a paywall stop and a session's
+// end-of-line receipt. Centered in the thread instead of sitting on the
+// assistant's left edge like the rest of its turn.
+const CENTERED_CARD_TOOL_TYPES = new Set<string>(["tool-upgrade_required", "tool-session_complete"]);
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
 // names in packages/ai/src/chat/tools.ts. Anything not listed here (there
@@ -425,7 +444,7 @@ function SessionStartRow({
 	};
 
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 border-2 border-accent bg-accent/10 px-4 py-3 duration-300">
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 rounded-2xl bg-accent/10 px-4 py-3 duration-300">
 			<p className="text-sm">
 				{session.resumed ? "Session in progress: " : "Session started: "}
 				<span className="font-medium">{session.techniqueName}</span>
@@ -444,7 +463,7 @@ function SessionStartRow({
 // mid-word with no explanation.
 export function TruncatedNotice({ onContinue, disabled }: { onContinue: () => void; disabled: boolean }) {
 	return (
-		<div className="flex animate-in fade-in-0 items-center gap-2 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
+		<div className="flex max-w-prose animate-in fade-in-0 items-center gap-2 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
 			<Scissors className="size-3.5 shrink-0" aria-hidden />
 			<span className="italic">That reply got cut off.</span>
 			<Button
@@ -469,28 +488,29 @@ const MARKDOWN_COMPONENTS = { a: MarkdownLink };
 
 function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 	return (
-		<div className={cn("flex animate-in fade-in-0 slide-in-from-bottom-1 duration-300", isUser ? "justify-end" : "justify-start")}>
-			<div
+		<Message
+			from={isUser ? "user" : "assistant"}
+			className="max-w-full animate-in fade-in-0 slide-in-from-bottom-1 duration-300"
+		>
+			<MessageContent
 				className={cn(
-					"max-w-[85%] px-4 py-3 sm:max-w-[75%]",
-					isUser
-						? "border-2 border-primary bg-primary text-primary-foreground"
-						: "border-2 border-border bg-secondary"
+					"max-w-prose rounded-2xl border-0 px-4 py-3 text-sm",
+					"group-[.is-user]:ml-auto group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground",
+					"group-[.is-assistant]:bg-secondary group-[.is-assistant]:text-foreground"
 				)}
 			>
-				<div
+				<MessageResponse
 					className={cn(
 						"break-words text-balance [&>*+*]:mt-2",
 						"[&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:no-underline",
 						"[&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li+li]:mt-1"
 					)}
+					components={MARKDOWN_COMPONENTS}
 				>
-					<Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-						{text}
-					</Markdown>
-				</div>
-			</div>
-		</div>
+					{text}
+				</MessageResponse>
+			</MessageContent>
+		</Message>
 	);
 }
 
@@ -499,7 +519,7 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 export function ThinkingIndicator() {
 	return (
 		<div className="flex animate-in fade-in-0 justify-start duration-300">
-			<div className="flex items-center gap-2 border-2 border-border bg-secondary px-4 py-3">
+			<div className="flex items-center gap-2 rounded-2xl bg-secondary px-4 py-3">
 				<div className="flex items-center gap-1">
 					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.3s]" />
 					<span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50 [animation-delay:-0.15s]" />
@@ -611,20 +631,54 @@ export function ChatMessageRow({
 	return (
 		<div className="flex flex-col gap-1">
 			{groups.map((group, i) => {
-				if (group.type === "text") return <MessageBubble key={i} isUser={isUser} text={group.text} />;
-				if (group.type === "tools") return <ToolStatusLine key={i} parts={group.parts} />;
+				if (group.type === "text")
+					return (
+						<div key={i} className={cn("max-w-prose", isUser && "ml-auto")}>
+							<MessageBubble isUser={isUser} text={group.text} />
+						</div>
+					);
+				if (group.type === "tools")
+					return (
+						<div key={i} className="max-w-prose">
+							<ToolStatusLine parts={group.parts} />
+						</div>
+					);
 				if (group.type === "mood-scale")
 					return (
-						<MoodScaleButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />
+						<div key={i} className="max-w-prose">
+							<MoodScaleButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
+						</div>
 					);
+				// A session starting/resuming is a system event tied to the thread,
+				// not a line the assistant said — center it like the other system
+				// cards instead of hugging the assistant's left edge.
 				if (group.type === "session-start")
-					return <SessionStartRow key={i} part={group.part} onOpen={onOpenSession} />;
+					return (
+						<div key={i} className="mx-auto w-full max-w-prose">
+							<SessionStartRow part={group.part} onOpen={onOpenSession} />
+						</div>
+					);
 				if (group.type === "card") {
 					const Card = CHAT_CARDS[group.part.type];
-					return Card ? <Card key={i} part={group.part} /> : null;
+					if (!Card) return null;
+					const centered = CENTERED_CARD_TOOL_TYPES.has(group.part.type);
+					return (
+						<div key={i} className={cn("max-w-prose", centered && "mx-auto w-full")}>
+							<Card part={group.part} />
+						</div>
+					);
 				}
-				if (group.type === "card-group") return <ChatCardGroup key={i} parts={group.parts} />;
-				return <ChoiceButtons key={i} part={group.part} interactive={interactive} onSelect={onSelectOption} />;
+				if (group.type === "card-group")
+					return (
+						<div key={i} className="max-w-prose">
+							<ChatCardGroup parts={group.parts} />
+						</div>
+					);
+				return (
+					<div key={i} className="max-w-prose">
+						<ChoiceButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
+					</div>
+				);
 			})}
 		</div>
 	);

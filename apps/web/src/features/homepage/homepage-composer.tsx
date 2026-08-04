@@ -151,7 +151,7 @@ export function HomepageComposer({
 					</PromptInputFooter>
 				</PromptInput>
 				<p className="text-center text-xs text-muted-foreground">
-					{APP_NAME} is AI and can make mistakes. It isn&rsquo;t a substitute for care from a
+					{APP_NAME}{" "}AI and can make mistakes. It isn&rsquo;t a substitute for care from a
 					qualified professional.
 				</p>
 			</div>

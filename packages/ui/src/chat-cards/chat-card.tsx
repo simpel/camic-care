@@ -22,7 +22,7 @@ import { Shimmer } from "@repo/ui/components/shimmer";
  */
 export function ChatCard({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3 border-2 border-border bg-secondary p-4 duration-300">
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3 rounded-2xl bg-secondary p-4 duration-300">
 			{children}
 		</div>
 	);

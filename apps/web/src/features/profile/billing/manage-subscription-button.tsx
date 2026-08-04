@@ -11,7 +11,7 @@ type PortalResponse = { url?: string; error?: string };
  * POSTs /api/billing/portal and redirects to the returned Stripe Billing
  * Portal URL — scoped to cancel + payment method + invoice history only
  * (docs/plans/credits-billing-migration.md, "Backend endpoints" #3; plan
- * switching lives at `/upgrade` instead). The route 404s with
+ * switching lives in the `UpgradeButton` dialog instead). The route 404s with
  * {error: "no_billing_account"} for a subscribed-looking session that
  * somehow has no BillingAccount row (should not happen in practice, but
  * handled gracefully rather than crashing).

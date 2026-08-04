@@ -411,8 +411,8 @@ export function ChatClient({
 	}
 
 	return (
-		<div className="flex min-h-[70vh] flex-1 flex-col">
-			<Conversation instance={stickToBottom} className="flex-1">
+		<div className="flex min-h-0 flex-1 flex-col">
+			<Conversation instance={stickToBottom} className="flex-1 min-h-0">
 				<ConversationContent className="gap-4 py-8">
 					{history && threadId && (
 						<HistoryTop
@@ -452,23 +452,6 @@ export function ChatClient({
 				<ConversationScrollButton />
 			</Conversation>
 
-			{genericError && (
-				<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300">
-					<p className="text-balance">{genericError.message}</p>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => {
-							clearError();
-							regenerate();
-						}}
-					>
-						Try again
-					</Button>
-				</div>
-			)}
-
 			{activeChoice && (
 				<ChoiceSheet
 					choice={activeChoice}
@@ -481,43 +464,62 @@ export function ChatClient({
 				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
 			)}
 
-			<PromptInput onSubmit={handlePromptSubmit}>
-				<PromptInputBody>
-					<PromptInputTextarea
-						value={input}
-						onChange={(e) => setInput(e.target.value)}
-						placeholder={placeholder}
-						disabled={isBusy}
-					/>
-				</PromptInputBody>
-				<PromptInputFooter>
-					<PromptInputTools>
-						{/* The quick-start row's actions, always reachable here (#118)
-						    — so switching a technique or logging a check-in mid-
-						    conversation is one tap, not a retyped message. */}
-						{QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
-							<PromptInputButton
-								key={label}
-								disabled={isBusy}
-								onClick={() => selectOption(message)}
-								aria-label={label}
-								tooltip={{ content: `${label} — ${description}` }}
-							>
-								<Icon className="size-4" />
-							</PromptInputButton>
-						))}
-					</PromptInputTools>
-					<PromptInputSubmit
-						status={status}
-						disabled={isBusy || input.trim().length === 0}
-						aria-label="Send message"
-					/>
-				</PromptInputFooter>
-			</PromptInput>
-			<p className="pt-2 pb-6 text-center text-xs text-muted-foreground">
-				{APP_NAME} is AI and can make mistakes. It isn&rsquo;t a substitute for care from a
-				qualified professional.
-			</p>
+			<div className="mx-auto w-full max-w-prose">
+				{genericError && (
+					<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300">
+						<p className="text-balance">{genericError.message}</p>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => {
+								clearError();
+								regenerate();
+							}}
+						>
+							Try again
+						</Button>
+					</div>
+				)}
+
+				<PromptInput onSubmit={handlePromptSubmit}>
+					<PromptInputBody>
+						<PromptInputTextarea
+							value={input}
+							onChange={(e) => setInput(e.target.value)}
+							placeholder={placeholder}
+							disabled={isBusy}
+						/>
+					</PromptInputBody>
+					<PromptInputFooter>
+						<PromptInputTools>
+							{/* The quick-start row's actions, always reachable here (#118)
+							    — so switching a technique or logging a check-in mid-
+							    conversation is one tap, not a retyped message. */}
+							{QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
+								<PromptInputButton
+									key={label}
+									disabled={isBusy}
+									onClick={() => selectOption(message)}
+									aria-label={label}
+									tooltip={{ content: `${label} — ${description}` }}
+								>
+									<Icon className="size-4" />
+								</PromptInputButton>
+							))}
+						</PromptInputTools>
+						<PromptInputSubmit
+							status={status}
+							disabled={isBusy || input.trim().length === 0}
+							aria-label="Send message"
+						/>
+					</PromptInputFooter>
+				</PromptInput>
+				<p className="pt-2 pb-6 text-center text-xs text-muted-foreground">
+					{APP_NAME}{" "}AI and can make mistakes. It isn&rsquo;t a substitute for care from a
+					qualified professional.
+				</p>
+			</div>
 		</div>
 	);
 }

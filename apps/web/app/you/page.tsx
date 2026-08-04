@@ -76,14 +76,14 @@ export default async function YouPage({
 				{ type: "text" as const, text },
 				...(options.length > 0
 					? [
-							{
-								type: "tool-present_choices" as const,
-								toolCallId: `${id}-choices`,
-								state: "output-available" as const,
-								input: { options },
-								output: { options },
-							},
-						]
+						{
+							type: "tool-present_choices" as const,
+							toolCallId: `${id}-choices`,
+							state: "output-available" as const,
+							input: { options },
+							output: { options },
+						},
+					]
 					: []),
 			],
 		};
@@ -116,7 +116,7 @@ export default async function YouPage({
 	}
 
 	return (
-		<div className="mx-auto flex w-full container-chat flex-1 flex-col px-4">
+		<div className="mx-auto flex h-dvh w-full container-chat flex-col px-4 pt-16">
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}
@@ -133,11 +133,7 @@ export default async function YouPage({
 				// slug the way a brand-new session thread does.
 				skipUrlRewrite
 			/>
-			<p className="pb-8 text-center text-xs">
-				<Link href="/history" className="text-muted-foreground underline hover:no-underline">
-					See full history
-				</Link>
-			</p>
+
 		</div>
 	);
 }

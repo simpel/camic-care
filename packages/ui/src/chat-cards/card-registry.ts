@@ -6,7 +6,6 @@ import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
-import { UpgradeRequiredCard } from "./upgrade-required-card";
 
 /**
  * Tool-part type → the card that renders it (#116).
@@ -33,11 +32,13 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	// contract is the same one — one tool, one card, rendered straight off
 	// the tool's own output.
 	"tool-session_complete": SessionCompleteCard,
-	// Not a real model tool at all (#106) — a synthetic, display-only part
-	// chat-client.tsx appends locally the moment a turn 402s with
-	// `usage_limit`, so the paywall's hard stop still dispatches through this
-	// same one-tool-one-card map instead of a bespoke error render.
-	"tool-upgrade_required": UpgradeRequiredCard,
+	// `"tool-upgrade_required"` is deliberately absent here: it's a synthetic,
+	// display-only part chat-client.tsx appends locally the moment a turn
+	// 402s with `usage_limit`, but its card lives app-side
+	// (apps/web/src/features/chat/upgrade-required-card.tsx) instead of here
+	// — its CTA is a dialog that calls app-only `/api/billing/*` routes, which
+	// this package has no business knowing about. `message-row.tsx` merges it
+	// into its own copy of this map rather than importing it from here.
 };
 
 /** The subset of `CHAT_CARDS` that #122's call-count dispatch groups: the
