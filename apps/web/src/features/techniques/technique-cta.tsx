@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -25,9 +26,10 @@ const START_SESSION_TOAST = "start-technique-session";
  * homepage composer's `JoinWaitlistDialog` uses (waitlist pitch, invite
  * code, log in), just in a Sheet instead of a Dialog since this page
  * already reaches for one for the (eventual) session. A successful sign-in
- * lands back on `/you?technique=` — same contextual opener `/you` already
- * builds for that param (see resolveTechniqueStart) — so the technique
- * isn't lost across the magic-link/OAuth round trip.
+ * lands back on this exact page (`usePathname`, not a fixed `/you?technique=`
+ * — the visitor asked to start this technique from here, so here is where
+ * she should land) with the CTA now showing as logged-in, one more click
+ * away from the session it was already offering.
  */
 export function TechniqueCta({
 	techniqueSlug,
@@ -36,6 +38,7 @@ export function TechniqueCta({
 	techniqueSlug: string;
 	loggedIn: boolean;
 }) {
+	const pathname = usePathname();
 	const [session, setSession] = useState<SessionStart | null>(null);
 	const [starting, setStarting] = useState(false);
 	const [gateOpen, setGateOpen] = useState(false);
@@ -51,7 +54,7 @@ export function TechniqueCta({
 					<SheetContent side="right" className="w-[90%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
 						<AuthGateContent
 							open={gateOpen}
-							loginRedirectTo={`/you?technique=${encodeURIComponent(techniqueSlug)}`}
+							loginRedirectTo={pathname}
 							onCodeRedeemed={() => setGateOpen(false)}
 						/>
 					</SheetContent>
