@@ -1,7 +1,11 @@
 # Credit metering hardening: leaks, precision, ledger, margin
 
-Status: **Phases 1–2 implemented (uncommitted, tests green). Phase 3 blocked on a
-stale dev database — see the note under that phase. Phases 4–5 not started.** Follows on from
+Status: **All six phases implemented and committed on `preview`, tests green.**
+Remaining follow-ups are calibration rather than code: `MIN_CHARGE_MILLICREDITS`
+(Phase 3) and `CREDIT_ESTIMATES` (Phase 5) both want real `LlmUsage` percentiles
+to tune against, and `AUTO_APPLY_DECREASES` (Phase 6) stays off until the
+reconciliation pipeline has a track record. The promotion hazard below is
+unrelated to this plan's work and still applies. Follows on from
 [credits-billing-migration.md](./credits-billing-migration.md), which built the
 credits system this document repairs. Nothing here changes what a tier costs or
 how many credits it grants — this is about the *spending* half, which the
