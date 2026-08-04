@@ -4,15 +4,13 @@ import { learnUrl } from "@/lib/learn";
 import { learnLinksFor, type PricingFeature } from "@/lib/pricing";
 
 /**
- * Checkmark feature list used by both /pricing (Free vs paid plan
- * comparison), the startpage plan teaser, and the /profile/billing upsell
- * card, so they all stay in sync off the same source data (lib/pricing.ts).
- * Rows that name a `learnSlugs` feature turn the feature label itself into a
- * link to the matching /learn article, instead of appending "Learn more".
+ * Checkmark feature list used by the /profile/billing upsell card, so it
+ * stays in sync off the same source data (lib/pricing.ts). Rows that name a
+ * `learnSlugs` feature turn the feature label itself into a link to the
+ * matching /learn article, instead of appending "Learn more".
  *
  * Pass `limit` (+ `moreHref`) to show only the top N rows with an
- * "…and more" link — the startpage teaser does this; /pricing omits `limit`
- * to list every row.
+ * "…and more" link.
  */
 export function FeatureList({
 	features,

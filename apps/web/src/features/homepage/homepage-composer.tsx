@@ -30,7 +30,7 @@ const GREETING_WORDS = DEFAULT_GREETING.split(" ");
 /**
  * The start-a-visit landing (#118, later split into `/`/`/you`/`/history`):
  * a composer-only startpage — no marketing content, which already lives at
- * /pricing and /techniques. Shared by logged-in and logged-out visitors
+ * /techniques. Shared by logged-in and logged-out visitors
  * alike (`app/page.tsx` is a pure landing now, never the live thread) — the
  * only difference is what happens on submit:
  *

@@ -57,7 +57,7 @@ export function UpgradeCard({
 }: {
 	tiers: UpgradeTier[];
 	currentTierId?: string | null;
-	/** Preselects a tier (e.g. from /pricing's `?tier=` link) for a visitor
+	/** Preselects a tier (from `/upgrade?tier=` in the URL) for a visitor
 	 * with no subscription yet. Ignored once subscribed — `currentTierId`
 	 * always wins, since switching plans should default to what you already
 	 * have, not whatever you happened to click through from. */

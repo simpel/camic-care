@@ -1,9 +1,9 @@
 import { FEATURE_TIERS, getModel, type Feature } from "@repo/ai";
 
 /**
- * Human-readable label per Feature, matching the phrasing used on
- * /pricing (lib/pricing.ts PAID_FEATURES) so the two stay recognizable
- * as describing the same features.
+ * Human-readable label per Feature, matching the phrasing used in
+ * lib/pricing.ts's feature list so the two stay recognizable as describing
+ * the same features.
  */
 const FEATURE_LABELS: Record<Feature, string> = {
 	chat: "In-app AI chat",

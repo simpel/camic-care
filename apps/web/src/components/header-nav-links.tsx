@@ -47,7 +47,6 @@ const PUBLIC_LINKS = [
 	{ href: "/areas", label: "Areas" },
 	{ href: "/techniques", label: "Techniques" },
 	{ href: "/learn", label: "Learn" },
-	{ href: "/pricing", label: "Pricing" },
 ] as const;
 
 const linkClass =

@@ -1,7 +1,6 @@
 /**
- * Copy + structured feature data for the pricing page(s) and the
- * /profile/billing upgrade card (kept here, not in the pages, so all three
- * stay in sync automatically).
+ * Copy + structured feature data for the /profile/billing upgrade card
+ * (kept here, not in the page, in case another surface needs the same list).
  *
  * There is no free/paid feature split anymore (see issue #113 — "Remove
  * gated-feature tiering"): every signed-up user, on the $0 tier or any paid
@@ -26,10 +25,8 @@ export type PricingFeature = {
 
 /**
  * Every feature, in **priority order** (most important first) — every user
- * gets all of them, so there's one list rather than a free/paid split. This
- * order drives both pricing surfaces: the homepage teaser shows the top few
- * with an "…and more" link, and /pricing lists them all. One feature per
- * row — never combine features into a single bullet.
+ * gets all of them, so there's one list rather than a free/paid split. One
+ * feature per row — never combine features into a single bullet.
  */
 export const ALL_FEATURES: PricingFeature[] = [
 	{ label: "Full techniques library, guided through Claude" },

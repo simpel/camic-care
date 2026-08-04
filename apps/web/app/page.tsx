@@ -26,8 +26,8 @@ export const metadata: Metadata = {
 // Composer-only above the fold (#118): chat is the only primary surface in
 // the first viewport, per #95. The detailed marketing content this page used
 // to carry ("Two ways to use", the techniques grid, "Why it works", the
-// learn-articles list) isn't duplicated here — it lives at /pricing and
-// /techniques as their own routes — but a big-picture feature pass now sits
+// learn-articles list) isn't duplicated here — it lives at /techniques as
+// its own route — but a big-picture feature pass now sits
 // below the fold, revealed on scroll rather than fighting the composer for
 // attention on load.
 //
@@ -66,9 +66,6 @@ export default async function Home({
 					<HomepageFeatures />
 
 					<footer className="mx-auto flex w-full container-standard flex-col gap-4 px-4 py-16 sm:flex-row sm:items-center sm:gap-16">
-						<Link href="/pricing" className="underline">
-							Pricing
-						</Link>
 						<Link href="/privacy" className="underline">
 							Privacy
 						</Link>

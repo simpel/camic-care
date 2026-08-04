@@ -4,8 +4,8 @@ import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 
 // Below-the-fold only (#118 kept the composer the sole above-the-fold
-// surface) — a big, visual pass over the same feature set /pricing lists in
-// detail, not a duplicate of that copy.
+// surface) — a big, visual pass over the same feature set lib/pricing.ts
+// lists in detail, not a duplicate of that copy.
 const FEATURES = [
 	{
 		title: "Guided techniques",

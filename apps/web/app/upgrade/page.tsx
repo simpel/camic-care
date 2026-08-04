@@ -24,9 +24,8 @@ export const metadata: Metadata = {
 
 /**
  * The canonical Upgrade entry point (docs/plans/credits-billing-migration.md,
- * "Upgrade entry points + return-to-origin flow") — distinct from the public
- * `/pricing` marketing page. Every `UpgradeButton` across the app links here
- * with a `returnPath` query param.
+ * "Upgrade entry points + return-to-origin flow"). Every `UpgradeButton`
+ * across the app links here with a `returnPath` query param.
  *
  * Auth-branching (signed-out → `/sign-in`) and paid-vs-unpaid branching
  * (Checkout vs. direct switch-tier call) both live here now, not in
