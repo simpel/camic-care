@@ -71,17 +71,29 @@ throwaway Postgres: legacy rows and their `stripeCustomerId` values survive,
 subscriptions clear, ledger balances reconcile. (2) is unchanged and fine — the
 migration is now safe to run automatically.
 
-Two things still outstanding before promotion:
+Outstanding items, as resolved 2026-08-04:
 
-- **The grant amount is a placeholder (100).** Set it to the `credits` value on
-  the $0 tier's Stripe Price metadata, so an existing profile is treated exactly
-  like a fresh free-tier signup. It can't be read from the DB at migration time
-  (the catalog is bootstrapped post-deploy).
-- **Profiles with no `billing_account` row get nothing.** The grant can only
-  touch profiles that already went through checkout; a `billing_account` can't
-  be fabricated in SQL because `stripeCustomerId` is NOT NULL/UNIQUE and only
-  Stripe can mint one. Those profiles need `enrollFreeTier` run against them as
-  a post-deploy backfill script, **which does not exist yet.**
+- **No `enrollFreeTier` backfill is needed — closed.** A backfill would only
+  rescue profiles predating the credits system, and per the product owner there
+  are no paying customers and no real active users; the population that matters
+  is the waitlist. Waitlist entries are not `Profile` rows (they live in the
+  separate waitlist table from `20260727085219_waitlist_and_invite_codes`) — a
+  waitlist user becomes a Profile only at signup, which already runs
+  `enrollFreeTier` through Better Auth's `user.create.before` hook. That is the
+  normal path, not a backfill.
+- **The grant amount placeholder (100) is moot.** The grant only updates
+  existing `billing_account` rows; with no real accounts it is a no-op. Left in
+  place as cheap insurance so any stray test account gets credits rather than a
+  silent lockout.
+- **Bootstrapping the live-mode `PriceTier` catalog is owned by the product
+  owner, handled manually.** Noted here because it is a genuine prerequisite
+  rather than an optional step: `enrollFreeTier` resolves the free tier via
+  `findActiveFreeTier` (the active `PriceTier` with `unitAmountCents === 0`),
+  the catalog is populated by a webhook that is **not retroactive**, and
+  `enrollFreeTier` is written to never throw. If the $0 Price has not been
+  bootstrapped when the first user signs up, they get no Subscription, no
+  BillingAccount and no credits, `canUseLlm` is false, and every AI feature is
+  dead for them — silently, with no error surfaced to the user or the operator.
 
 Editing this already-applied migration contradicts `packages/db/CLAUDE.md`'s
 "never edit an applied migration" rule. That rule assumes fix-forward is
