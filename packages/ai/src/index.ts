@@ -16,6 +16,18 @@ export {
   type UsageCost,
 } from "./model-pricing";
 export {
+  AUTO_APPLY_DECREASES,
+  AUTO_APPLY_DRIFT_BAND,
+  MIN_SAMPLE_SIZE,
+  RECONCILIATION_WINDOW_DAYS,
+  decideApplication,
+  reconcileModelRates,
+  type GatewaySpendReport,
+  type ModelReconciliationResult,
+  type ReconciliationSummary,
+  type SpendReportRow,
+} from "./reconciliation";
+export {
   runGenerateText,
   runGenerateObject,
   runStreamText,

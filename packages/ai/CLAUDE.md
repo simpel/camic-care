@@ -18,13 +18,19 @@ generation.
 - **Every model call in the repo goes through `src/run-llm.ts`**
   (`runGenerateText` / `runGenerateObject` / `runStreamText`). Never import
   `generateText`/`generateObject`/`streamText` from `ai` anywhere else.
-  The wrappers do, in order: `assertLlmAllowed(userId)` (the enforcement
-  short-circuit — free or out-of-allowance users never reach the provider),
-  the model call with `MAX_OUTPUT_TOKENS[feature]`, and an `LlmUsage` row
-  carrying the call's modeled cost. Usage-recording failures never fail the
-  user-facing call. There's no Stripe usage meter to report to anymore (see
-  packages/billing/CLAUDE.md) — the `LlmUsage` row is the only record of
-  what a call cost, read by the admin cost/margin views.
+  The wrappers do, in order: `reserveCredits(profileId, feature,
+  CREDIT_ESTIMATES[feature])` (the enforcement short-circuit, as of Phase 5 —
+  a caller whose balance can't cover the feature's estimate never reaches
+  the provider, replacing the old `assertLlmAllowed`'s loose `balance > 0`
+  gate), the model call with `MAX_OUTPUT_TOKENS[feature]`, and an `LlmUsage`
+  row carrying the call's modeled cost, then `settleHold` against the
+  reservation (or `releaseHold` on a failure path that spent nothing — see
+  packages/billing/CLAUDE.md and docs/plans/credit-metering-hardening.md).
+  Usage-recording and settle/release failures never fail the user-facing
+  call; an unsettled hold is picked up later by
+  `apps/web/app/api/cron/credit-hold-sweep`. There's no Stripe usage meter to
+  report to anymore — the `LlmUsage` row is the only record of what a call
+  cost, read by the admin cost/margin views.
 - Model selection lives in `src/models.ts` only, and goes through a **tier**:
   each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
   `extraction` for schema-pinned background calls, `conversation` for in-app
@@ -45,6 +51,18 @@ generation.
   the stored number, so editing a rate never rewrites what history cost.
   Rates are hand-entered list prices and drift; re-check the provider page
   before making a margin call on them.
+- **As of Phase 6, `MODEL_PRICES` is a cold-start seed, not the rate
+  table.** `usageCost`'s actual resolution order is `ModelRate` (DB,
+  calibrated daily by `apps/web/app/api/cron/reconcile-model-rates` against
+  real AI Gateway spend — see `src/reconciliation.ts` for the full
+  bounded/asymmetric/minimum-sample guardrails) → `MODEL_PRICES` →
+  `FALLBACK_PRICE`. `src/model-rate-cache.ts` fronts the DB read with an
+  in-process, short-TTL cache so `usageCost` — on the hot path of every
+  metered call — never blocks on a query; see that file's doc comment for
+  why it stays synchronous instead of becoming `async`. Reconciliation only
+  ever changes **how much work one credit buys** for a model; it must never
+  touch `CREDIT_COST_MICRO_USD`, the tier catalog, or `LlmUsage.costMicroUsd`
+  — see the warning box in docs/plans/credit-metering-hardening.md.
 - `getProviderOptions(feature)` carries per-provider request options for the
   resolved model, keyed by provider name (`{ openai: {...} }`) so a
   cross-provider override ignores them instead of erroring. Chat's GPT-5

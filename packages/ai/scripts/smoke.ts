@@ -4,8 +4,9 @@
  * Requires:
  *   - AI_GATEWAY_API_KEY set (routes the model call through the Vercel AI Gateway)
  *   - DATABASE_URL set (points at a real Postgres with the Prisma schema applied)
- *   - A userId for a user with a paid subscription (active/trialing/past_due),
- *     otherwise assertLlmAllowed will reject the call before any tokens are spent.
+ *   - A userId with enough BillingAccount.creditsBalance to cover the
+ *     "chat" feature's CREDIT_ESTIMATES entry, otherwise reserveCredits will
+ *     reject the call before any tokens are spent (see run-llm.ts).
  *
  * Usage:
  *   pnpm --filter @repo/ai exec tsx scripts/smoke.ts <userId>

@@ -11,9 +11,10 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { assertLlmAllowed, creditsForCostMicroUsd, debitCredits } from "@repo/billing";
-import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
+import { creditsForCostMicroUsd, releaseHold, reserveCredits, settleHold } from "@repo/billing";
+import { CREDIT_ESTIMATES, MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
+import { ensureModelRateCacheWarm } from "./model-rate-cache";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -38,9 +39,27 @@ export type RunOpts = {
 };
 
 /**
- * Creates the LlmUsage row for a completed call. Never throws: a failure to
- * record usage must not fail the user-facing LLM call, so every failure is
- * caught and logged instead.
+ * Releases a hold and never throws — the log-and-swallow counterpart to
+ * `recordUsage`/`settleHold` below, used on every path where a call ended
+ * without spending anything against its reservation. A failure here (same
+ * posture as everywhere else in this file, per D5 in
+ * docs/plans/credit-metering-hardening.md) just leaves the hold in place for
+ * `sweepStaleHolds` rather than surfacing to the caller.
+ */
+async function releaseHoldSafely(holdId: string): Promise<void> {
+  try {
+    await releaseHold(holdId);
+  } catch (err) {
+    console.error("Failed to release credit hold for a call that spent nothing", err);
+  }
+}
+
+/**
+ * Creates the LlmUsage row for a completed call, then settles the hold this
+ * call reserved against its actual cost. Never throws: a failure to record
+ * usage or settle must not fail the user-facing LLM call, so every failure
+ * is caught and logged instead — an unsettled hold is picked up later by
+ * `sweepStaleHolds`, per D5.
  *
  * The row carries both halves of the accounting: exact token counts (what the
  * provider reported, including the cached-input and reasoning breakdown) and
@@ -57,6 +76,7 @@ async function recordUsage(args: {
   feature: Feature;
   model: string;
   usage: LanguageModelUsage | undefined;
+  holdId: string;
   defer?: Defer;
 }): Promise<void> {
   try {
@@ -84,6 +104,14 @@ async function recordUsage(args: {
     // What this call cost is what the user's allowance is denominated in (see
     // @repo/billing's plans.ts), so it's computed on the way in rather than
     // derived later: a rate edit must never restate what past usage cost.
+    // Block only on a genuinely cold cache, so this call prices at the
+    // calibrated `ModelRate` rather than the `MODEL_PRICES` seed. Cheap here
+    // and nowhere else: the model call has already returned by this point, so
+    // nothing user-visible waits on it. Without this, a scale-to-zero
+    // deployment would price most calls at the seed and Phase 6's calibration
+    // would seldom reach real charges — see model-rate-cache.ts.
+    await ensureModelRateCacheWarm();
+
     const cost = usageCost(args.model, { inputTokens, outputTokens, cachedInputTokens });
 
     const profileId = await resolveProfileId(args.userId);
@@ -103,24 +131,26 @@ async function recordUsage(args: {
       },
     });
 
-    // Post-call exact debit: credits are charged for what the call actually
-    // cost, not an upfront estimate. Same log-and-swallow posture as the rest
-    // of this function — a debit failure must never surface as a user-facing
-    // error, since the model call itself already succeeded.
+    // Settle the hold reserved before this call started: credits are charged
+    // for what the call actually cost, not the pre-call estimate — refunding
+    // or topping up the difference. Same log-and-swallow posture as the rest
+    // of this function — a settle failure must never surface as a
+    // user-facing error, since the model call itself already succeeded; it
+    // just leaves the hold for `sweepStaleHolds` instead of losing it.
     //
-    // Debited amount can differ from `cost.microUsd` (the row just written
+    // Settled amount can differ from `cost.microUsd` (the row just written
     // above): `chargeableMicroUsd` applies this model's `margin` — a
     // pricing-side lever, off by default — on top of the recorded cost.
     // `costMicroUsd` must stay untouched by that multiplier or the admin
     // cost/margin views would be comparing a marked-up number against
     // itself. See model-pricing.ts's `ModelPrice.margin` doc comment.
     try {
-      await debitCredits(
-        profileId,
+      await settleHold(
+        args.holdId,
         creditsForCostMicroUsd(chargeableMicroUsd(args.model, cost.microUsd)),
       );
     } catch (err) {
-      console.error("Failed to debit credits for LLM usage", err);
+      console.error("Failed to settle credit hold for LLM usage", err);
     }
   } catch (err) {
     console.error("Failed to record LLM usage", err);
@@ -144,14 +174,15 @@ function extractUsageFromError(error: unknown): LanguageModelUsage | undefined {
 /**
  * Runs a `generateText`/`generateObject` call and meters it whichever way it
  * ends: usage from the resolved result on success, usage salvaged off the
- * thrown error (when the SDK attached any) on failure. `call`'s return type
- * is inferred from its call site rather than annotated here, since
- * `generateObject`'s result type depends on the generic `schema` argument in
- * a way a helper signature can't express without re-deriving it.
+ * thrown error (when the SDK attached any) on failure — settled against the
+ * hold either way. `call`'s return type is inferred from its call site
+ * rather than annotated here, since `generateObject`'s result type depends
+ * on the generic `schema` argument in a way a helper signature can't express
+ * without re-deriving it.
  */
 async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   call: () => Promise<R>,
-  ctx: { userId: string; feature: Feature; model: string; defer?: Defer },
+  ctx: { userId: string; feature: Feature; model: string; holdId: string; defer?: Defer },
 ): Promise<R> {
   let result: R;
   try {
@@ -159,21 +190,31 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   } catch (err) {
     const usage = extractUsageFromError(err);
     if (usage) {
-      await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage, defer: ctx.defer });
+      await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage, holdId: ctx.holdId, defer: ctx.defer });
+    } else {
+      // Nothing was spent (the call never reached the provider, or failed
+      // before generating anything) — release the hold immediately rather
+      // than leaving the user's balance short until `sweepStaleHolds` gets
+      // to it in ~15 minutes.
+      await releaseHoldSafely(ctx.holdId);
     }
     throw err;
   }
 
-  await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage: result.usage, defer: ctx.defer });
+  await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage: result.usage, holdId: ctx.holdId, defer: ctx.defer });
   return result;
 }
 
 export async function runGenerateText(
   opts: RunOpts & { prompt: string },
 ): Promise<string> {
-  await assertLlmAllowed(opts.userId);
-
   const model = getModel(opts.feature);
+  const profileId = await resolveProfileId(opts.userId);
+  // The real gate as of Phase 5: reserving the feature's estimate is what
+  // throws `UsageLimitError` now, replacing `assertLlmAllowed`'s loose
+  // `balance > 0` check. See D4/D6 in docs/plans/credit-metering-hardening.md.
+  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
+
   const result = await withUsageRecording(
     () =>
       generateText({
@@ -183,7 +224,7 @@ export async function runGenerateText(
         maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
         providerOptions: getProviderOptions(opts.feature),
       }),
-    { userId: opts.userId, feature: opts.feature, model, defer: opts.defer },
+    { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
   );
 
   return result.text;
@@ -192,9 +233,10 @@ export async function runGenerateText(
 export async function runGenerateObject<T>(
   opts: RunOpts & { schema: z.ZodType<T>; prompt: string },
 ): Promise<T> {
-  await assertLlmAllowed(opts.userId);
-
   const model = getModel(opts.feature);
+  const profileId = await resolveProfileId(opts.userId);
+  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
+
   // The likeliest thrower here is `NoObjectGeneratedError` — the model
   // returned text that didn't parse against `schema` — which still cost a
   // full generation; `withUsageRecording` salvages usage off it before rethrowing.
@@ -208,7 +250,7 @@ export async function runGenerateObject<T>(
         maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
         providerOptions: getProviderOptions(opts.feature),
       }),
-    { userId: opts.userId, feature: opts.feature, model, defer: opts.defer },
+    { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
   );
 
   return result.object;
@@ -222,44 +264,51 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
   /**
    * Forwarded straight to `streamText`.
    *
-   * ⚠️ Passing a request abort signal here currently **breaks metering**: the
-   * AI SDK does not call `onFinish` on an aborted stream (only `onAbort`,
-   * which carries steps rather than aggregated usage), and `onFinish` is
-   * where `recordUsage` runs. An aborted call therefore reaches the provider,
-   * costs real money, and is never recorded or debited. The chat route
-   * deliberately does not pass one for that reason — it drains via
-   * `consumeStream()` instead, paying for the tail of an abandoned turn but
-   * billing all of it.
+   * ⚠️ Passing a request abort signal here still **breaks metering**, even
+   * with Phase 5's reserve/settle in place: the AI SDK does not call
+   * `onFinish` on an aborted stream (only `onAbort`, which carries steps
+   * rather than aggregated usage), and `onFinish` is the only place this
+   * wrapper settles a hold. An abort would therefore reach the provider,
+   * cost real money, and leave the hold to `sweepStaleHolds` — a ~15 minute
+   * window where the estimate (not the real cost) sits against the user's
+   * balance, and any spend past the estimate is never collected at all. The
+   * chat route deliberately does not pass one for that reason — it drains
+   * via `consumeStream()` instead, so `onFinish` (and therefore settlement)
+   * still fires on abort.
    *
-   * Kept on the type because Phase 5's reserve/settle model (see
-   * docs/plans/credit-metering-hardening.md) makes cancellation safe: with a
-   * hold already taken before the call, an abort settles against whatever was
-   * actually spent. Don't wire it up before then.
+   * Wiring this up would need an `onAbort` handler here that settles against
+   * `onAbort`'s step usage the same way `onFinish` does — not done, since
+   * nothing in the repo needs true request cancellation yet.
    */
   abortSignal?: AbortSignal;
 };
 
 /**
  * `streamText` itself is synchronous (it returns immediately and streams as
- * data arrives), but the entitlement check is async and must complete
- * *before* any tokens are requested from the model — otherwise a
- * disallowed caller could already be mid-stream by the time the check
- * rejects. So this wrapper is `async` and resolves to the stream result only
- * after `assertLlmAllowed` has passed.
+ * data arrives), but reserving the call's estimate is async and must
+ * complete *before* any tokens are requested from the model — otherwise a
+ * caller whose balance can't cover the estimate could already be mid-stream
+ * by the time the reservation rejects. So this wrapper is `async` and
+ * resolves to the stream result only after `reserveCredits` has succeeded —
+ * the real gate as of Phase 5, replacing `assertLlmAllowed`'s loose
+ * `balance > 0` check (see D4/D6 in docs/plans/credit-metering-hardening.md).
  *
  * Usage accounting for streamed calls (including multi-step tool loops) is
  * captured from `onFinish`'s aggregated `usage` field, which sums usage
  * across every step — the AI SDK v7 successor to the v5-era `totalUsage`
  * field (still present here as a deprecated alias with the same value). Any
  * caller-supplied `onFinish` is invoked first, then usage is recorded, so a
- * caller can inspect the stream result before metering runs.
+ * caller can inspect the stream result before metering runs. `onError` is a
+ * separate branch (the AI SDK calls one or the other, never both) for a
+ * stream that fails before producing anything metering could settle against
+ * — it releases the hold instead.
  */
 export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   opts: RunStreamTextOpts<TOOLS>,
 ): Promise<ReturnType<typeof streamText<TOOLS>>> {
-  await assertLlmAllowed(opts.userId);
-
   const model = getModel(opts.feature);
+  const profileId = await resolveProfileId(opts.userId);
+  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
 
   return streamText<TOOLS>({
     model,
@@ -270,6 +319,10 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
     providerOptions: getProviderOptions(opts.feature),
     abortSignal: opts.abortSignal,
+    onError: async ({ error }) => {
+      console.error(`[ai] ${opts.feature} stream errored before finishing`, error);
+      await releaseHoldSafely(holdId);
+    },
     onFinish: async (event) => {
       try {
         await opts.onFinish?.(event);
@@ -283,6 +336,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
           feature: opts.feature,
           model,
           usage: event.usage,
+          holdId,
           defer: opts.defer,
         });
         throw err;
@@ -292,6 +346,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
         feature: opts.feature,
         model,
         usage: event.usage,
+        holdId,
         defer: opts.defer,
       });
     },

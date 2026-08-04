@@ -9,12 +9,15 @@ import { CREDIT_COST_MICRO_USD } from "./plans";
 const tx = {
   $queryRaw: vi.fn(),
   creditTransaction: { create: vi.fn() },
+  creditHold: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
+  billingAccount: { updateMany: vi.fn() },
 };
 
 const prisma = {
   user: { findUnique: vi.fn() },
   subscription: { findUnique: vi.fn() },
   billingAccount: { findUnique: vi.fn(), updateMany: vi.fn() },
+  creditHold: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
   $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(tx)),
 };
@@ -22,9 +25,16 @@ const prisma = {
 vi.mock("@repo/db", () => ({ prisma, Prisma: {} }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
 
-const { getEntitlements, assertLlmAllowed, creditsForCostMicroUsd, debitCredits } = await import(
-  "./entitlements"
-);
+const {
+  getEntitlements,
+  assertLlmAllowed,
+  creditsForCostMicroUsd,
+  debitCredits,
+  reserveCredits,
+  settleHold,
+  releaseHold,
+  sweepStaleHolds,
+} = await import("./entitlements");
 const { UsageLimitError } = await import("./errors");
 
 beforeEach(() => {
@@ -249,20 +259,255 @@ describe("debitCredits ledger", () => {
 });
 
 /**
- * `debitCredits` drops to `$queryRaw` for its `GREATEST(..., 0)` floor, which
- * means the table name is a hand-written string that nothing else checks:
- * `tsc` can't see inside a template literal, and every test above mocks
- * `$queryRaw` away. The first version of that query said `"BillingAccount"`
- * (the Prisma *model* name) rather than `"billing_account"` (the actual table,
- * per the model's `@@map`) — which would have thrown on every debit in
- * production, silently, since `run-llm.ts` logs and swallows debit failures.
- * Every call would have gone unbilled.
- *
- * This reads the mapped name straight out of the schema and asserts the query
- * uses it, so renaming the table in Prisma fails here instead of in prod.
+ * Phase 5: `reserveCredits` is the reserve->call->settle gate's entry point
+ * (docs/plans/credit-metering-hardening.md, D4) — a hold's estimate has to
+ * fit the balance before it's allowed to hold anything.
  */
-describe("debitCredits raw SQL", () => {
-  it("targets the table name BillingAccount is actually mapped to", async () => {
+describe("reserveCredits", () => {
+  it("holds the estimate and returns a hold id when the balance can cover it", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 100, balanceAfter: 90 }]);
+    tx.creditHold.create.mockResolvedValue({ id: "hold_1" });
+
+    await expect(reserveCredits("prof_1", "chat", 10)).resolves.toBe("hold_1");
+
+    expect(tx.creditHold.create).toHaveBeenCalledWith({
+      data: { profileId: "prof_1", feature: "chat", credits: 10 },
+    });
+  });
+
+  /**
+   * Regression test for the structural fix this phase makes: the old gate
+   * (`balance > 0`) let one remaining credit authorize a call estimated at
+   * any size. The reservation itself must refuse when the estimate doesn't
+   * fit — not just clamp afterward like `debitCredits` does post-call.
+   */
+  it("refuses to reserve when the balance can't cover the estimate, and creates no hold", async () => {
+    tx.$queryRaw.mockResolvedValue([]);
+
+    await expect(reserveCredits("prof_1", "chat", 50)).rejects.toBeInstanceOf(UsageLimitError);
+    expect(tx.creditHold.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses to reserve when the profile has no BillingAccount row at all", async () => {
+    tx.$queryRaw.mockResolvedValue([]);
+
+    await expect(reserveCredits("prof_1", "chat", 1)).rejects.toBeInstanceOf(UsageLimitError);
+  });
+});
+
+describe("settleHold", () => {
+  /**
+   * The overshoot case: the estimate held more than the call actually cost.
+   * Settling must refund the difference and write a ledger row for the
+   * *actual* cost, not the estimate.
+   */
+  it("refunds the difference when the actual cost is less than the held estimate", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 10 });
+    // adjustment = 10 - 4 = +6 (refund); balanceBefore is post-reserve.
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 96 }]);
+
+    await settleHold("hold_1", 4);
+
+    expect(tx.creditTransaction.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        type: "debit",
+        amount: -4,
+        balanceAfter: 96,
+        note: null,
+      },
+    });
+    expect(tx.creditHold.delete).toHaveBeenCalledWith({ where: { id: "hold_1" } });
+  });
+
+  /**
+   * The undershoot case: the call cost more than the estimate held. Settling
+   * must collect the extra from the balance (floored at zero, same as
+   * `debitCredits`), not just accept the shortfall silently.
+   */
+  it("tops up the difference when the actual cost exceeds the held estimate", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 5 });
+    // adjustment = 5 - 12 = -7 (top-up); balance can cover it.
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 83 }]);
+
+    await settleHold("hold_1", 12);
+
+    expect(tx.creditTransaction.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        type: "debit",
+        amount: -12,
+        balanceAfter: 83,
+        note: null,
+      },
+    });
+  });
+
+  it("clamps the top-up at zero and logs the shortfall when the balance can't cover the actual cost", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 5 });
+    // Wanted balanceBefore(2) + adjustment(-7) = -5, clamped to 0.
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 2, balanceAfter: 0 }]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await settleHold("hold_1", 12);
+
+    // actualDebit = hold.credits(5) + balanceBefore(2) - balanceAfter(0) = 7
+    expect(tx.creditTransaction.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        type: "debit",
+        amount: -7,
+        balanceAfter: 0,
+        note: expect.stringContaining("call cost 12, only 7 could be collected (short 5)"),
+      },
+    });
+    error.mockRestore();
+  });
+
+  it("is a no-op when the hold no longer exists (already settled or swept)", async () => {
+    tx.creditHold.findUnique.mockResolvedValue(null);
+
+    await expect(settleHold("hold_1", 4)).resolves.toBeUndefined();
+
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.creditTransaction.create).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Regression tests for the release path: releasing must return the full
+ * held amount and, unlike a settle, must never write a ledger row — nothing
+ * was spent, so a ledger entry here would claim a call happened when it
+ * didn't.
+ */
+describe("releaseHold", () => {
+  it("returns the full held amount to the balance and deletes the hold, with no ledger row", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 8 });
+
+    await releaseHold("hold_1");
+
+    expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { creditsBalance: { increment: 8 } },
+    });
+    expect(tx.creditHold.delete).toHaveBeenCalledWith({ where: { id: "hold_1" } });
+    expect(tx.creditTransaction.create).not.toHaveBeenCalled();
+  });
+
+  it("is a no-op when the hold no longer exists", async () => {
+    tx.creditHold.findUnique.mockResolvedValue(null);
+
+    await expect(releaseHold("hold_1")).resolves.toBeUndefined();
+
+    expect(tx.billingAccount.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The sweeper is what makes a hold safe to take in the first place: a
+ * process that dies mid-call (crash, deploy, timeout) must not strand a
+ * hold against the user's balance forever. Regression test for exactly
+ * that — a swept hold must restore the balance the same way a manual
+ * `releaseHold` would.
+ */
+describe("sweepStaleHolds", () => {
+  it("releases every hold older than the cutoff and restores their balances", async () => {
+    prisma.creditHold.findMany.mockResolvedValue([{ id: "hold_1" }, { id: "hold_2" }]);
+    tx.creditHold.findUnique
+      .mockResolvedValueOnce({ id: "hold_1", profileId: "prof_1", credits: 3 })
+      .mockResolvedValueOnce({ id: "hold_2", profileId: "prof_2", credits: 5 });
+
+    const released = await sweepStaleHolds(15);
+
+    expect(released).toBe(2);
+    expect(prisma.creditHold.findMany).toHaveBeenCalledWith({
+      where: { createdAt: { lt: expect.any(Date) } },
+      select: { id: true },
+    });
+    expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { creditsBalance: { increment: 3 } },
+    });
+    expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
+      where: { profileId: "prof_2" },
+      data: { creditsBalance: { increment: 5 } },
+    });
+  });
+
+  it("logs and skips a hold that fails to release instead of losing the rest of the sweep", async () => {
+    prisma.creditHold.findMany.mockResolvedValue([{ id: "hold_1" }, { id: "hold_2" }]);
+    // The failing transaction throws before its callback (and therefore
+    // `tx.creditHold.findUnique`) ever runs, so the resolved value below only
+    // needs to cover whichever hold actually makes it through — matched by
+    // id rather than call order, since it's `hold_2` that gets there.
+    tx.creditHold.findUnique.mockImplementation(({ where: { id } }: { where: { id: string } }) =>
+      Promise.resolve(
+        id === "hold_1"
+          ? { id, profileId: "prof_1", credits: 3 }
+          : { id, profileId: "prof_2", credits: 5 },
+      ),
+    );
+    prisma.$transaction
+      .mockImplementationOnce(async () => {
+        throw new Error("db blip");
+      })
+      .mockImplementationOnce(async (callback: (tx: unknown) => unknown) => callback(tx));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const released = await sweepStaleHolds(15);
+
+    expect(released).toBe(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("failed to release hold hold_1"),
+      expect.any(Error),
+    );
+    error.mockRestore();
+  });
+});
+
+/**
+ * Ledger reconciliation across a full reserve -> settle cycle: after
+ * `reserveCredits` (no ledger row) and `settleHold` (one debit row for the
+ * actual cost), the balance the account ends up at must equal the sum of
+ * every `CreditTransaction.amount` for the profile — the same guarantee
+ * `debitCredits`'s ledger tests assert for the plain post-hoc path.
+ */
+describe("ledger reconciliation across reserve/settle", () => {
+  it("the settle row's balanceAfter matches what the actual debit moved the balance to", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 10 });
+    // Starting balance 100, reserve(10) already applied -> balanceBefore 90.
+    // Actual cost 7 -> adjustment = 10 - 7 = +3 refund -> balanceAfter 93.
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 93 }]);
+
+    await settleHold("hold_1", 7);
+
+    const call = tx.creditTransaction.create.mock.calls[0];
+    expect(call).toBeDefined();
+    const { data } = call![0];
+    // balanceAfter(93) - (-amount, i.e. the actual debit taken from the
+    // pre-reserve balance of 100) reconciles: 100 + amount === balanceAfter.
+    expect(100 + data.amount).toBe(data.balanceAfter);
+  });
+});
+
+/**
+ * `debitCredits`, `reserveCredits`, and `settleHold` all drop to `$queryRaw`
+ * for a `GREATEST(..., 0)`-style floor, which means the table name is a
+ * hand-written string that nothing else checks: `tsc` can't see inside a
+ * template literal, and every test above mocks `$queryRaw` away. The first
+ * version of `debitCredits`'s query said `"BillingAccount"` (the Prisma
+ * *model* name) rather than `"billing_account"` (the actual table, per the
+ * model's `@@map`) — which would have thrown on every debit in production,
+ * silently, since `run-llm.ts` logs and swallows debit failures. Every call
+ * would have gone unbilled.
+ *
+ * This reads the mapped name straight out of the schema and asserts *every*
+ * `$queryRaw` template in the file uses it, so renaming the table in Prisma
+ * fails here instead of in prod, for any raw SQL written against it — not
+ * just the first one in the file.
+ */
+describe("raw SQL table names", () => {
+  it("every $queryRaw in entitlements.ts targets the table BillingAccount is actually mapped to", async () => {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
     const schemaPath = fileURLToPath(
@@ -279,12 +524,14 @@ describe("debitCredits raw SQL", () => {
       fileURLToPath(new URL("./entitlements.ts", import.meta.url)),
       "utf8",
     );
-    const query = source.match(/\$queryRaw<[\s\S]*?`([\s\S]*?)`/)?.[1];
-    expect(query, "debitCredits no longer uses a $queryRaw template").toBeDefined();
+    const queries = [...source.matchAll(/\$queryRaw<[\s\S]*?`([\s\S]*?)`/g)].map((m) => m[1]);
+    expect(queries.length, "no $queryRaw templates found in entitlements.ts").toBeGreaterThan(0);
 
-    // Both the CTE's FROM and the UPDATE target must use the mapped name.
-    expect(query).toContain(`FROM "${mappedTable}"`);
-    expect(query).toContain(`UPDATE "${mappedTable}"`);
-    expect(query).not.toContain('"BillingAccount"');
+    for (const query of queries) {
+      // Every query touching BillingAccount must use the mapped table name
+      // somewhere — either the CTE's FROM or the UPDATE target.
+      expect(query).toMatch(new RegExp(`(FROM|UPDATE) "${mappedTable}"`));
+      expect(query).not.toContain('"BillingAccount"');
+    }
   });
 });

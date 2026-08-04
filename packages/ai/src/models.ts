@@ -29,6 +29,8 @@
  * no separate place that names a provider to keep in sync.
  */
 import type { JSONValue } from "ai";
+import { creditsForCostMicroUsd } from "@repo/billing";
+import { FALLBACK_PRICE, MODEL_PRICES } from "./model-pricing";
 
 export type Feature =
   | "chat"
@@ -129,6 +131,39 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   opening_greeting: 256,
   formulation: 512,
 };
+
+/**
+ * Credits held against a profile's balance before a call is made — Phase
+ * 5's reserve->call->settle gate (see D4 in
+ * docs/plans/credit-metering-hardening.md and `@repo/billing`'s
+ * `reserveCredits`/`settleHold`). Input token count isn't cheaply known
+ * before the call runs, so there's no way to estimate a call's full cost
+ * up front; `MAX_OUTPUT_TOKENS` is the one number that *is* known, so each
+ * estimate prices that budget alone, at the output rate of whichever model
+ * this feature's tier resolves to via `TIER_MODELS` — deliberately the
+ * shipped tier default, not `getModel()`'s env-overridden result, so the
+ * estimate is a fixed, documented ceiling that doesn't shift under an
+ * `AI_MODEL_*` override.
+ *
+ * This is a ceiling on the one *known* driver of cost, not a full prediction
+ * of the call's real cost — a chat turn's input (system prompt + transcript
+ * + tool schemas) is real spend this doesn't cover, and a tool-calling loop
+ * can run several steps, each burning its own output budget, while the
+ * estimate only covers one. That's fine: `settleHold` reconciles the
+ * difference against the actual cost exactly once, after the call. Too
+ * tight here would refuse a legitimate long turn before it starts; too loose
+ * would tie up more of a user's balance than a call is likely to need.
+ * Revisit against real `LlmUsage` percentiles if either bites (see the plan
+ * doc's Open Question 1).
+ */
+export const CREDIT_ESTIMATES: Record<Feature, number> = Object.fromEntries(
+  (Object.keys(MAX_OUTPUT_TOKENS) as Feature[]).map((feature) => {
+    const model = TIER_MODELS[FEATURE_TIERS[feature]];
+    const price = MODEL_PRICES[model] ?? FALLBACK_PRICE;
+    const estimateMicroUsd = MAX_OUTPUT_TOKENS[feature] * price.output;
+    return [feature, creditsForCostMicroUsd(estimateMicroUsd)];
+  }),
+) as Record<Feature, number>;
 
 function envVarFor(feature: Feature): string {
   return `AI_MODEL_${feature.toUpperCase()}`;

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MODEL_PRICES, type ModelPrice } from "./model-pricing";
+import type { ModelPrice } from "./model-pricing";
 
-const prisma = { llmUsage: { create: vi.fn() } };
+const prisma = {
+  llmUsage: { create: vi.fn() },
+  // model-pricing.ts's ModelRate cache (Phase 6) reads this off the same
+  // prisma singleton — empty means every model here prices at its
+  // MODEL_PRICES seed, same as before that table existed.
+  modelRate: { findMany: vi.fn(async () => []) },
+};
 const generateText = vi.fn();
 const generateObject = vi.fn();
 const streamText = vi.fn();
@@ -9,15 +15,19 @@ const streamText = vi.fn();
 vi.mock("@repo/db", () => ({ prisma }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
 vi.mock("@repo/billing", () => ({
-  assertLlmAllowed: vi.fn(async () => ({ paid: true })),
-  // Deliberately real, not mocked away: `creditsForCostMicroUsd` is pure and
-  // `debitCredits` is exercised through its own package's tests, but
-  // recordUsage's log-and-swallow around it (see the "never fails" tests
-  // below) depends on debitCredits being a callable function, not `undefined`.
-  // A spy (not a bare arrow) so the margin-vs-cost separation test below can
-  // assert what it was actually called with, not just that it ran.
+  // Phase 5: `reserveCredits` is the real gate now (replacing
+  // `assertLlmAllowed`'s loose `> 0` check) — resolves to a hold id by
+  // default so every wrapper can proceed past it.
+  reserveCredits: vi.fn(async () => "hold_1"),
+  settleHold: vi.fn(async () => {}),
+  releaseHold: vi.fn(async () => {}),
+  // Deliberately real, not mocked away: `creditsForCostMicroUsd` is pure,
+  // and recordUsage's log-and-swallow around `settleHold` (see the "never
+  // fails" tests below) depends on these being callable functions, not
+  // `undefined`. A spy (not a bare arrow) so the margin-vs-cost separation
+  // test below can assert what it was actually called with, not just that
+  // it ran.
   creditsForCostMicroUsd: vi.fn(() => 1),
-  debitCredits: vi.fn(async () => {}),
 }));
 // A real, priced model id — the cost recorded on the usage row is asserted
 // below, and mocking it away would leave the wiring between run-llm and the
@@ -26,6 +36,7 @@ vi.mock("./models", () => ({
   getModel: () => "openai/gpt-5-mini",
   getProviderOptions: () => undefined,
   MAX_OUTPUT_TOKENS: { chat: 1000 },
+  CREDIT_ESTIMATES: { chat: 2 },
 }));
 vi.mock("ai", () => ({
   generateText,
@@ -34,10 +45,23 @@ vi.mock("ai", () => ({
 }));
 
 const { runGenerateText, runGenerateObject, runStreamText } = await import("./run-llm");
-const { creditsForCostMicroUsd } = await import("@repo/billing");
+const { creditsForCostMicroUsd, reserveCredits, settleHold, releaseHold } = await import("@repo/billing");
+// Dynamic, like every other real module above: model-pricing.ts now pulls in
+// model-rate-cache.ts's `import { prisma } from "@repo/db"` (Phase 6), and a
+// *static* import of it here would load "@repo/db" — and invoke this file's
+// `@repo/db` mock factory — before `const prisma` above finishes
+// initializing, a TDZ error ("Cannot access 'prisma' before initialization").
+// Static imports always run before a module's own top-level statements,
+// mocked or not, so a module reachable from the mocked "@repo/db" graph has
+// to come in after the mocks are registered, same as `./run-llm` itself.
+const { MODEL_PRICES } = await import("./model-pricing");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(reserveCredits).mockResolvedValue("hold_1");
+  vi.mocked(settleHold).mockResolvedValue(undefined);
+  vi.mocked(releaseHold).mockResolvedValue(undefined);
+  vi.mocked(creditsForCostMicroUsd).mockReturnValue(1);
   prisma.llmUsage.create.mockResolvedValue({ id: "usage_1" });
   generateText.mockResolvedValue({
     text: "hello",
@@ -214,6 +238,10 @@ describe("usage recording on the error path", () => {
     ).rejects.toThrow("ECONNREFUSED");
 
     expect(prisma.llmUsage.create).not.toHaveBeenCalled();
+    // Nothing was spent, so the hold must go back rather than sit until the
+    // sweeper gets to it ~15 minutes later.
+    expect(releaseHold).toHaveBeenCalledWith("hold_1");
+    expect(settleHold).not.toHaveBeenCalled();
   });
 
   /**
@@ -252,5 +280,64 @@ describe("usage recording on the error path", () => {
     expect(prisma.llmUsage.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ totalTokens: 30 }),
     });
+  });
+});
+
+/**
+ * Phase 5: `reserveCredits` is the real pre-call gate now, replacing
+ * `assertLlmAllowed`'s loose `balance > 0` check — a caller whose balance
+ * can't cover the feature's estimate must never reach the provider at all.
+ */
+describe("reserve → call → settle gate", () => {
+  it("reserves the feature's estimate before making the call, and never calls the model when reservation fails", async () => {
+    const outOfCredits = new Error("out of credits");
+    vi.mocked(reserveCredits).mockRejectedValue(outOfCredits);
+
+    await expect(
+      runGenerateText({ userId: "user_1", feature: "chat", prompt: "hi" }),
+    ).rejects.toBe(outOfCredits);
+
+    expect(reserveCredits).toHaveBeenCalledWith("prof_1", "chat", 2);
+    expect(generateText).not.toHaveBeenCalled();
+    expect(prisma.llmUsage.create).not.toHaveBeenCalled();
+  });
+
+  it("settles the hold from a successful generateText call against its actual cost, not the estimate", async () => {
+    await runGenerateText({ userId: "user_1", feature: "chat", prompt: "hi" });
+
+    expect(reserveCredits).toHaveBeenCalledWith("prof_1", "chat", 2);
+    expect(settleHold).toHaveBeenCalledWith("hold_1", 1);
+    expect(releaseHold).not.toHaveBeenCalled();
+  });
+
+  it("settles the hold from a completed stream in onFinish", async () => {
+    const usage = { inputTokens: 10, outputTokens: 20, totalTokens: 30 };
+    let wrapperOnFinish: ((e: unknown) => Promise<void>) | undefined;
+    streamText.mockImplementation((args: { onFinish: (e: unknown) => Promise<void> }) => {
+      wrapperOnFinish = args.onFinish;
+      return { text: "streamed" };
+    });
+
+    await runStreamText({ userId: "user_1", feature: "chat", messages: [] });
+    await wrapperOnFinish?.({ usage, content: [] });
+
+    expect(reserveCredits).toHaveBeenCalledWith("prof_1", "chat", 2);
+    expect(settleHold).toHaveBeenCalledWith("hold_1", 1);
+  });
+
+  it("releases the hold when a stream errors via onError instead of finishing", async () => {
+    let wrapperOnError: ((e: { error: unknown }) => Promise<void>) | undefined;
+    streamText.mockImplementation((args: { onError: (e: { error: unknown }) => Promise<void> }) => {
+      wrapperOnError = args.onError;
+      return { text: "streamed" };
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runStreamText({ userId: "user_1", feature: "chat", messages: [] });
+    await wrapperOnError?.({ error: new Error("provider error") });
+
+    expect(releaseHold).toHaveBeenCalledWith("hold_1");
+    expect(settleHold).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

@@ -12,6 +12,10 @@ export {
   assertLlmAllowed,
   creditsForCostMicroUsd,
   debitCredits,
+  reserveCredits,
+  settleHold,
+  releaseHold,
+  sweepStaleHolds,
   PAID_STATUSES,
   paidProfileWhere,
 } from "./entitlements";

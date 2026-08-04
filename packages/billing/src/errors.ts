@@ -1,10 +1,13 @@
 /**
  * Thrown when a user is out of AI credits — `BillingAccount.creditsBalance`
- * has hit zero, either from the zero-balance hard block in
- * `assertLlmAllowed` or from `debitCredits`'s conditional decrement finding
- * an insufficient balance. There's no free/paid access split anymore: every
- * user can use every feature, and credits are the only thing this error
- * represents running out of.
+ * can't cover what's being asked of it. As of Phase 5
+ * (docs/plans/credit-metering-hardening.md), the real gate is
+ * `reserveCredits` failing to hold a call's estimate; `assertLlmAllowed`'s
+ * looser `> 0` check and `debitCredits`'s conditional decrement can also
+ * still throw this for callers that don't go through the reservation path.
+ * There's no free/paid access split anymore: every user can use every
+ * feature, and credits are the only thing this error represents running out
+ * of.
  *
  * This class was called `TokenLimitError` while the allowance was
  * denominated in tokens, before that in provider-cost usage against a

@@ -177,6 +177,207 @@ export function creditsForCostMicroUsd(costMicroUsd: number): number {
  * commit forward — the first row's `note` is the only marker of that epoch,
  * there being no dedicated epoch table to stamp instead.
  */
+/**
+ * Reserve `estimate` credits against a profile's balance before an LLM call
+ * is made — the real gate as of Phase 5 (see D4/D6 in
+ * docs/plans/credit-metering-hardening.md), replacing `assertLlmAllowed`'s
+ * loose `balance > 0` check at the three `run-llm.ts` call sites. The old
+ * check let one credit authorize a call costing fifty; this can't, because
+ * the estimate itself has to fit the balance before the call is allowed to
+ * start.
+ *
+ * Same shape as `debitCredits`'s raw-SQL floor, but conditional rather than
+ * clamping: the `WHERE ... before."balanceBefore" >= estimate` guard means
+ * the `UPDATE` matches zero rows (and the balance is left untouched) when
+ * the balance can't cover the estimate, instead of driving it negative. The
+ * `FOR UPDATE` CTE takes the row lock up front so two concurrent reservations
+ * on the same profile can't both read the same pre-reservation balance and
+ * both succeed past what the account can actually cover.
+ *
+ * `feature` is `@repo/ai`'s `Feature` type, kept as a plain `string` param
+ * here for the same reason `CreditHold.feature` is a plain column — this
+ * package has no dependency on `@repo/ai`.
+ *
+ * Throws `UsageLimitError` both when there's no `BillingAccount` row at all
+ * and when the balance is simply short — `reserveCredits` (unlike
+ * `debitCredits`) has no already-spent call to account for either way, so
+ * there's no reason to distinguish the two failure modes for the caller.
+ */
+export async function reserveCredits(
+  profileId: string,
+  feature: string,
+  estimate: number,
+): Promise<string> {
+  return await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+      WITH before AS (
+        SELECT "creditsBalance" AS "balanceBefore"
+        FROM "billing_account"
+        WHERE "profileId" = ${profileId}
+        FOR UPDATE
+      )
+      UPDATE "billing_account" AS b
+      SET "creditsBalance" = before."balanceBefore" - ${estimate}
+      FROM before
+      WHERE b."profileId" = ${profileId} AND before."balanceBefore" >= ${estimate}
+      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+    `;
+
+    if (!row) {
+      throw new UsageLimitError();
+    }
+
+    const hold = await tx.creditHold.create({
+      data: { profileId, feature, credits: estimate },
+    });
+
+    return hold.id;
+  });
+}
+
+/**
+ * Reconcile a hold against the call's actual cost: refund the difference if
+ * the estimate held more than the call cost, or top up (floored at zero,
+ * same as `debitCredits`) if it cost more than the estimate — then write the
+ * one `CreditTransaction` debit row for this call, for the *actual* amount,
+ * and delete the hold. `reserveCredits` intentionally writes no ledger row of
+ * its own (an estimate isn't a spend), so this is the only ledger entry a
+ * held call ever produces.
+ *
+ * `adjustment = hold.credits - actualCredits` is signed both ways on
+ * purpose: positive means refund (the balance only ever grows, so
+ * `GREATEST` is a no-op there), negative means top-up (where the floor can
+ * engage) — one `UPDATE ... SET ... = GREATEST(before + adjustment, 0)`
+ * covers both directions without a branch, mirroring `debitCredits`'s floor.
+ *
+ * The ledger `amount` is the credits actually removed across *both* steps of
+ * this call (`reserveCredits`'s debit plus this settle's adjustment) —
+ * `hold.credits - (balanceAfter - balanceBefore)` — not `actualCredits`
+ * itself, for the same reason `debitCredits` logs `balanceBefore -
+ * balanceAfter` rather than the requested amount: on an unclamped settle the
+ * two are equal, but a top-up clamped by an exhausted balance must record
+ * what was actually taken, or `balanceAfter` stops reconciling against
+ * `SUM(amount)`.
+ *
+ * A hold that no longer exists (already settled, or already swept by
+ * `sweepStaleHolds`) is treated as a no-op rather than an error — a caller
+ * retrying after a transient failure (network blip between the call
+ * finishing and this running) must not double-settle.
+ */
+export async function settleHold(holdId: string, actualCredits: number): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const hold = await tx.creditHold.findUnique({ where: { id: holdId } });
+    if (!hold) return;
+
+    const adjustment = hold.credits - actualCredits;
+
+    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+      WITH before AS (
+        SELECT "creditsBalance" AS "balanceBefore"
+        FROM "billing_account"
+        WHERE "profileId" = ${hold.profileId}
+        FOR UPDATE
+      )
+      UPDATE "billing_account" AS b
+      SET "creditsBalance" = GREATEST(before."balanceBefore" + ${adjustment}, 0)
+      FROM before
+      WHERE b."profileId" = ${hold.profileId}
+      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+    `;
+
+    if (!row) {
+      // The hold exists but its BillingAccount doesn't — shouldn't happen (a
+      // hold can only have been created against a real account), but
+      // throwing here leaves the hold in place for the sweeper rather than
+      // deleting it with nothing settled, per the "never lose a hold
+      // silently" posture the rest of this file follows.
+      throw new Error(
+        `settleHold: no BillingAccount for profile ${hold.profileId} — hold ${holdId} left for the sweeper`,
+      );
+    }
+
+    const actualDebit = hold.credits + row.balanceBefore - row.balanceAfter;
+    const shortfall = actualCredits - actualDebit;
+
+    if (actualDebit > 0) {
+      await tx.creditTransaction.create({
+        data: {
+          profileId: hold.profileId,
+          type: "debit",
+          amount: -actualDebit,
+          balanceAfter: row.balanceAfter,
+          note:
+            shortfall > 0
+              ? `call cost ${actualCredits}, only ${actualDebit} could be collected (short ${shortfall})`
+              : null,
+        },
+      });
+    }
+
+    await tx.creditHold.delete({ where: { id: holdId } });
+  });
+}
+
+/**
+ * Return a hold's full estimate to the balance with no ledger row — used on
+ * any failure path that didn't spend anything (a call that errored before
+ * the provider was billed, or `sweepStaleHolds` reclaiming a hold whose
+ * process died mid-call). No ledger row because nothing was spent: writing
+ * one would say a call happened when it didn't, which is exactly the kind of
+ * entry that makes support unable to trust `SUM(amount)`.
+ *
+ * A plain additive `increment` (no `GREATEST` floor, no row lock) is enough
+ * here — unlike `debitCredits`/`settleHold`, a release only ever adds credits
+ * back, so there's no floor to race past and no way for two concurrent
+ * releases of the *same* hold to over-refund (the hold row is deleted in the
+ * same transaction, and the second call's `findUnique` finds nothing).
+ */
+export async function releaseHold(holdId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const hold = await tx.creditHold.findUnique({ where: { id: holdId } });
+    if (!hold) return;
+
+    await tx.billingAccount.updateMany({
+      where: { profileId: hold.profileId },
+      data: { creditsBalance: { increment: hold.credits } },
+    });
+
+    await tx.creditHold.delete({ where: { id: holdId } });
+  });
+}
+
+/**
+ * Releases every hold older than `olderThanMinutes` — the sweeper for holds
+ * whose process died mid-call (crash, deploy, timeout) before it could
+ * settle or release its own hold. Run from a cron
+ * (`apps/web/app/api/cron/credit-hold-sweep`), not from request handlers.
+ *
+ * Each stale hold is released independently (its own transaction, via
+ * `releaseHold`) rather than in one batch transaction, so one hold whose
+ * `BillingAccount` has since vanished doesn't roll back the release of every
+ * other stale hold in the same run — logged and skipped instead, left for
+ * the next run.
+ */
+export async function sweepStaleHolds(olderThanMinutes: number): Promise<number> {
+  const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
+  const stale = await prisma.creditHold.findMany({
+    where: { createdAt: { lt: cutoff } },
+    select: { id: true },
+  });
+
+  let released = 0;
+  for (const hold of stale) {
+    try {
+      await releaseHold(hold.id);
+      released++;
+    } catch (err) {
+      console.error(`[billing] sweepStaleHolds: failed to release hold ${hold.id}`, err);
+    }
+  }
+
+  return released;
+}
+
 export async function debitCredits(profileId: string, credits: number): Promise<void> {
   if (credits <= 0) return;
 

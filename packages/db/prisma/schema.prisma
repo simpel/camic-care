@@ -70,6 +70,7 @@ model Profile {
   billingAccount     BillingAccount?
   subscription       Subscription?
   creditTransactions CreditTransaction[]
+  creditHolds        CreditHold[]
   llmUsages          LlmUsage[]
   usageAlerts        UsageAlert[]
   insights           Insight[]
@@ -601,6 +602,38 @@ model CreditTransaction {
   @@map("credit_transaction")
 }
 
+/// A conservative credit estimate held against `BillingAccount.creditsBalance`
+/// before an LLM call is made, released or settled once the call's real cost
+/// is known (see `reserveCredits`/`settleHold`/`releaseHold` in
+/// `packages/billing/src/entitlements.ts`, and D4/Phase 5 in
+/// docs/plans/credit-metering-hardening.md). This is the reserve->call->settle
+/// gate replacing a post-hoc `balance > 0` check: the estimate is already
+/// off the balance the moment this row exists, so the window between
+/// "provider billed us" and "we accounted for it" is structurally closed
+/// instead of patched. A row surviving past its call means the process died
+/// mid-call (crash, deploy, timeout) before settling or releasing — the
+/// `createdAt` index exists for the sweeper cron (`sweepStaleHolds`) that
+/// finds and releases those.
+model CreditHold {
+  id        String   @id @default(cuid())
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The `@repo/ai` `Feature` this hold is for — kept as a plain string
+  /// (not a Prisma enum reference to `@repo/ai`'s type) since this package
+  /// has no dependency on `@repo/ai` and shouldn't gain one just to type
+  /// this column; same convention as `CreditTransaction.type` above.
+  feature   String
+  /// The estimate held, in whole credits — same unit as
+  /// `BillingAccount.creditsBalance`. Not the actual cost: that's only known
+  /// once the call finishes, at which point `settleHold` reconciles the two.
+  credits   Int
+  createdAt DateTime @default(now())
+
+  @@index([profileId])
+  @@index([createdAt])
+  @@map("credit_hold")
+}
+
 /// One row per Stripe event id, used as the webhook's idempotency ledger.
 ///
 /// The row is written when the event is *claimed* (before the work runs) so
@@ -671,6 +704,120 @@ model LlmUsage {
   @@index([reportedToStripeAt, createdAt])
   @@index([reportedToStripeAt, unreportableAt, createdAt])
   @@map("llm_usage")
+}
+
+/// Per-model observed pricing rate, calibrated by the reconciliation cron
+/// against real spend from the AI Gateway (Phase 6,
+/// docs/plans/credit-metering-hardening.md). Read by @repo/ai's
+/// `model-pricing.ts` **ahead of** the code-seeded `MODEL_PRICES` table —
+/// this row is authoritative once it exists, `MODEL_PRICES` is only the
+/// cold-start default for a model this table has no evidence for yet. One
+/// row per model; `ModelRateAdjustment` is this row's append-only history.
+///
+/// Deliberately does **not** carry a `margin` column: margin is a
+/// pricing-side lever (`ModelPrice.margin` in model-pricing.ts, Phase 4),
+/// set by a product/finance decision, never derived from observed cost —
+/// keeping it out of this table is what stops the reconciliation cron from
+/// ever being able to touch it.
+model ModelRate {
+  id String @id @default(cuid())
+
+  /// `"provider/model"`, the same string as `LlmUsage.model` / `MODEL_PRICES`'s keys.
+  model String @unique
+
+  /// Current effective rate this model is priced at, same shape and units as
+  /// `ModelPrice` in model-pricing.ts: USD per 1,000,000 tokens.
+  input       Float
+  cachedInput Float?
+  output      Float
+
+  /// Cumulative factor now baked into the rates above, relative to this
+  /// model's original `MODEL_PRICES` seed (i.e. `input / MODEL_PRICES[model].input`
+  /// at the time this row was last applied) — not the most recent window's
+  /// factor alone, which lives on `ModelRateAdjustment.observedFactor`
+  /// instead. 1.0 means "still at the code seed, never recalibrated."
+  calibrationFactor Float @default(1.0)
+
+  /// When an applied calibration last changed the rates above. Distinct from
+  /// `updatedAt`, which also moves on administrative touches that aren't a
+  /// calibration.
+  lastAppliedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("model_rate")
+}
+
+/// Append-only audit trail of every reconciliation attempt for a model,
+/// applied or not — the record of *why* `ModelRate` is what it is. Written
+/// once per model per cron run that had enough evidence to compute a
+/// factor (a below-`minimumSample` model is skipped before it gets this
+/// far, and produces no row at all — there is nothing yet to audit).
+///
+/// Kept as its own table rather than overwriting `ModelRate` in place so a
+/// human reviewing a "recorded but not applied" drift (an out-of-band swing,
+/// or a decrease under the asymmetric guardrail) can see the full history,
+/// not just the current state — and so `ModelRate` itself never has to grow
+/// audit-only columns.
+///
+/// No relation to `ModelRate` (plain `model` string instead, same convention
+/// as `CreditHold.feature`/`CreditTransaction.type`): the two tables are
+/// intentionally decoupled, and the very first adjustment for a model that
+/// was out-of-band (never applied) can exist with no `ModelRate` row at all.
+model ModelRateAdjustment {
+  id String @id @default(cuid())
+
+  /// `"provider/model"` this adjustment evaluated. Not unique/FK'd — see the
+  /// model doc comment above.
+  model String
+
+  /// The spend-report window this adjustment's evidence was measured over.
+  windowStart DateTime
+  windowEnd   DateTime
+
+  /// Requests observed for this model in the window — the minimum-sample
+  /// guardrail's evidence. A row only exists once this cleared the
+  /// threshold (see the model doc comment), so this is always a value that
+  /// passed it.
+  sampleSize Int
+
+  /// observed cost ÷ modeled cost over the window, this run only (not
+  /// cumulative — see `ModelRate.calibrationFactor` for the running total).
+  /// 1.0 means the model was already perfectly calibrated coming in.
+  observedFactor Float
+
+  /// Rate this model was at going into this run — null "from" values mean
+  /// this is the first-ever adjustment row for the model (still at whatever
+  /// `MODEL_PRICES`/`ModelRate` combination `model-pricing.ts` was already
+  /// resolving to).
+  fromInput       Float?
+  fromCachedInput Float?
+  fromOutput      Float?
+
+  /// Rate this run computed — what `ModelRate` was set to when `applied` is
+  /// true, or what it *would* have been set to when false, so a human
+  /// reviewing a held-back drift can see the candidate rate, not just the
+  /// percentage.
+  toInput       Float
+  toCachedInput Float?
+  toOutput      Float
+
+  /// Whether this adjustment was auto-applied to `ModelRate`, or only
+  /// recorded for a human to look at (drift outside the auto-apply band, or
+  /// a decrease under the asymmetric guardrail — see reconciliation.ts).
+  applied Boolean
+
+  /// Short machine-written reason, e.g. "increase of 12.4% within band —
+  /// auto-applied" or "decrease of 8.1% within band but requires human
+  /// review (asymmetric guardrail)". Free text rather than a coded enum:
+  /// this is read by a human doing the reviewing, not branched on in code.
+  reason String
+
+  createdAt DateTime @default(now())
+
+  @@index([model, createdAt])
+  @@map("model_rate_adjustment")
 }
 
 model Insight {
