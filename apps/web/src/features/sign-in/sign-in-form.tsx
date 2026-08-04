@@ -14,7 +14,16 @@ import { safeRedirectPath } from "@/lib/redirect";
 
 type Pending = "magic-link" | "google" | null;
 
-export function SignInForm({ variant = "page" }: { variant?: "page" | "dialog" }) {
+export function SignInForm({
+  variant = "page",
+  redirectTo,
+}: {
+  variant?: "page" | "dialog";
+  /** Overrides the `redirect` query param below — for a caller that isn't a
+   * full page (e.g. a technique's gate sheet) and so has no query string of
+   * its own to carry the destination. */
+  redirectTo?: string;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
@@ -29,14 +38,15 @@ export function SignInForm({ variant = "page" }: { variant?: "page" | "dialog" }
   //      with; resume it so the OAuth code gets back to the client. Gate on
   //      the real OAuth markers so stray params (utm_*, ref, …) don't shove
   //      a normal sign-in into the authorize endpoint.
-  //   2. A `redirect` param — set by an authed page that bounced an
+  //   2. `redirectTo`, if the caller supplied one directly.
+  //   3. A `redirect` param — set by an authed page that bounced an
   //      unauthenticated visitor here; return them to where they were going.
-  //   3. Otherwise /you, the active thread.
+  //   4. Otherwise /you, the active thread.
   const isOAuthFlow =
     searchParams.has("client_id") && searchParams.get("response_type") === "code";
   const callbackURL = isOAuthFlow
     ? `/api/auth/mcp/authorize?${searchParams.toString()}`
-    : (safeRedirectPath(searchParams.get("redirect")) ?? "/you");
+    : (redirectTo ?? safeRedirectPath(searchParams.get("redirect")) ?? "/you");
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();

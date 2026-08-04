@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Sheet, SheetContent } from "@repo/ui/shadcn/components/ui/sheet";
+import { AuthGateContent } from "@/src/features/auth/gate-content";
 import { SessionSheet } from "../chat/session-sheet";
 import type { SessionStart } from "../chat/message-row";
 import { startSessionForTechnique } from "./start-session-action";
@@ -19,11 +20,14 @@ const START_SESSION_TOAST = "start-technique-session";
  * the visitor through `/`'s landing composer first — the click already says
  * "start this", nothing left to confirm.
  *
- * Logged-out only: `/?technique=` still applies here, unchanged from #121 —
- * `/you` (and this direct-session flow) sit behind the pre-launch gate, so a
- * logged-out click has nowhere to land except the gate-bypassed landing
- * composer, which resolves the same query param into a prefilled message
- * for after sign-up.
+ * Logged-out: opens a sheet too, not a redirect — the product is still
+ * gated pre-launch (`proxy.ts`), so it hosts the same `AuthGateContent` the
+ * homepage composer's `JoinWaitlistDialog` uses (waitlist pitch, invite
+ * code, log in), just in a Sheet instead of a Dialog since this page
+ * already reaches for one for the (eventual) session. A successful sign-in
+ * lands back on `/you?technique=` — same contextual opener `/you` already
+ * builds for that param (see resolveTechniqueStart) — so the technique
+ * isn't lost across the magic-link/OAuth round trip.
  */
 export function TechniqueCta({
 	techniqueSlug,
@@ -34,16 +38,25 @@ export function TechniqueCta({
 }) {
 	const [session, setSession] = useState<SessionStart | null>(null);
 	const [starting, setStarting] = useState(false);
+	const [gateOpen, setGateOpen] = useState(false);
 
 	if (!loggedIn) {
 		return (
-			<Button
-				render={<Link href={`/?technique=${techniqueSlug}`} />}
-				nativeButton={false}
-			>
-				<ArrowUp />
-				Ask about this in chat
-			</Button>
+			<>
+				<Button type="button" onClick={() => setGateOpen(true)}>
+					<ArrowUp />
+					Ask about this in chat
+				</Button>
+				<Sheet open={gateOpen} onOpenChange={setGateOpen}>
+					<SheetContent side="right" className="w-[90%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
+						<AuthGateContent
+							open={gateOpen}
+							loginRedirectTo={`/you?technique=${encodeURIComponent(techniqueSlug)}`}
+							onCodeRedeemed={() => setGateOpen(false)}
+						/>
+					</SheetContent>
+				</Sheet>
+			</>
 		);
 	}
 
