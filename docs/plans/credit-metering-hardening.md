@@ -307,6 +307,80 @@ The structural fix. Worth doing after 1–4 because those make it observable.
 **Acceptance:** kill the server mid-call → hold is swept, balance restored. A
 user at 1 credit cannot start a call estimated at 50.
 
+### Phase 6 — Self-correcting model rates (reconciliation)
+
+`MODEL_PRICES` is hand-entered list prices, and the file says so itself: they
+drift, gateway pricing can differ from a provider's own page, and nobody is
+going to re-check them on a schedule. The installed gateway SDK
+(`@ai-sdk/gateway@4.0.24`) exposes what we were *actually* charged —
+`getSpendReport({ groupBy })` (aggregate cost + token counts per dimension),
+`getGeneration(id)` (`totalCost` per generation), `getCredits()` — so accuracy
+can be measured rather than assumed.
+
+**What is fixed, and what absorbs a price change.** Stated explicitly because
+getting this backwards silently destroys margin:
+
+| Fixed | Absorbs the change |
+|---|---|
+| Subscription price per tier (Stripe-owned) | — |
+| Credits granted per tier | — |
+| `CREDIT_COST_MICRO_USD` — the cost-side peg | — |
+| — | **How much work one credit buys** |
+
+A provider raises prices → that model's calls debit proportionally more
+credits → a user's balance buys less work → margin holds at ~3.9×. The
+subscriber's monthly fee never moves; their throughput does.
+
+> ⚠️ **Do not float `CREDIT_COST_MICRO_USD` with observed cost.** It reads like
+> the natural "self-correcting" move and it is exactly backwards: if the peg
+> rises with cost, a call debits the *same* credits as before and we absorb the
+> increase. Revenue per credit is fixed by the tier price, so anything raising
+> the cost side of the peg comes straight out of margin, at precisely the moment
+> costs are rising. The peg is constant *so that* margin is protected; the rates
+> move instead.
+
+**Source of truth inverts.** Observed rates become authoritative;
+`MODEL_PRICES` demotes from "the table" to a cold-start seed:
+
+1. `ModelRate` (DB) — written by the reconciliation cron. Authoritative.
+2. `MODEL_PRICES` (code) — seed for a model with no observations yet.
+3. `FALLBACK_PRICE` — unpriced, unobserved, deliberately pessimistic.
+
+This is deliberately **not** an override layer stacked on the code table. The
+code table is a bootstrap default, nothing more.
+
+**Deriving the rates.** A spend report gives one `totalCost` per model against
+both input and output token counts — splitting that into separate input and
+output rates is underdetermined (one equation, two unknowns). Use a
+determinate **per-model calibration factor** instead: `observed cost ÷ modelled
+cost` over the window, applied to that model's existing rate shape. Exact,
+degrades gracefully (a model with no traffic keeps its seed rates rather than
+deriving nonsense from a three-call sample), and auditable as a single number.
+
+**Guardrails:**
+
+- **Bounded** — auto-apply only within a sane drift band (~±25%). A 10× swing
+  is far more likely a bug in the reconciliation than a real price change:
+  alert, don't apply.
+- **Asymmetric** — increases protect margin and can land automatically;
+  decreases give money away and warrant a human look.
+- **Minimum sample** — don't recalibrate a model off a handful of calls.
+- **Audited** — every change writes model, old rate, new rate, evidence window,
+  observed drift.
+- **Never retroactive** — existing `LlmUsage.costMicroUsd` stays frozen, same
+  rule as today. A correction changes what future calls cost, never what past
+  ones did.
+
+**Relationship to Phase 3.** Largely dissolves its blocker. Phase 3 is about
+rounding granularity, this is about rate accuracy — but reconciliation produces
+exactly the realized-cost-vs-charged-credits data Phase 3 needs to set its floor
+and quantum from measurement instead of guesswork. Sequence this first.
+
+**Open question:** a user's throughput silently shrinking when upstream prices
+rise is correct economically but invisible to them. Worth deciding whether that
+surfaces anywhere, and whether a large enough drift should instead trigger a
+model swap (`TIER_MODELS` is the real lever for holding throughput steady).
+
 ## Open questions
 
 1. **Estimate sizing (Phase 5).** Too tight and legitimate long turns get
