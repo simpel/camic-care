@@ -94,7 +94,7 @@ export type SwitchTierParams = {
  *   point it's just that cycle's renewal top-up landing on the lower tier.
  *
  * Either branch returns the object the caller may want to log/inspect; it
- * does **not** write `creditsBalance` itself — see "Switch tier" in the plan
+ * does **not** write `creditMilliBalance` itself — see "Switch tier" in the plan
  * for why that's left entirely to the `customer.subscription.updated`
  * webhook (`handleSubscriptionUpdated` in `sync.ts`), the same single path a
  * Portal-initiated change or a redelivery also goes through.

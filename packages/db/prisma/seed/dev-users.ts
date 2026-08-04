@@ -1,5 +1,12 @@
 import { prisma } from "../../src/index";
 
+// Kept as a literal (not imported from @repo/billing) — this seed script
+// lives in @repo/db, which @repo/billing depends on, so importing back would
+// be a cycle. Balances here are stored in millicredits (Phase 3,
+// docs/plans/credit-metering-hardening.md), same as every other
+// BillingAccount.creditMilliBalance write.
+const CREDIT_SUBUNITS = 1_000;
+
 interface DevUserDef {
   id: string;
   email: string;
@@ -75,7 +82,7 @@ export async function seedDevUsers() {
         create: {
           profileId: profile.id,
           stripeCustomerId: `cus_dev_${user.id}`,
-          creditsBalance: 0,
+          creditMilliBalance: 0,
         },
         update: {},
       });
@@ -108,19 +115,21 @@ export async function seedDevUsers() {
         },
       });
 
-      // Grant initial credits
-      const creditGrant = tier.credits;
+      // Grant initial credits — tier.credits is whole credits, converted to
+      // millicredits at the write boundary, same as @repo/billing's
+      // sync.ts setCreditsBalance.
+      const creditGrantMilli = tier.credits * CREDIT_SUBUNITS;
       await prisma.billingAccount.update({
         where: { id: billingAccount.id },
-        data: { creditsBalance: creditGrant },
+        data: { creditMilliBalance: creditGrantMilli },
       });
 
       await prisma.creditTransaction.create({
         data: {
           profileId: profile.id,
           type: "grant",
-          amount: creditGrant,
-          balanceAfter: creditGrant,
+          milliAmount: creditGrantMilli,
+          milliBalanceAfter: creditGrantMilli,
           note: `Initial grant for tier: ${tier.name}`,
         },
       });

@@ -1,5 +1,5 @@
 /**
- * Thrown when a user is out of AI credits — `BillingAccount.creditsBalance`
+ * Thrown when a user is out of AI credits — `BillingAccount.creditMilliBalance`
  * can't cover what's being asked of it. As of Phase 5
  * (docs/plans/credit-metering-hardening.md), the real gate is
  * `reserveCredits` failing to hold a call's estimate; `assertLlmAllowed`'s

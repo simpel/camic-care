@@ -3,7 +3,10 @@ import * as React from "react";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type UsageAlertEmailProps = {
-	/** `BillingAccount.creditsBalance` remaining right now. */
+	/** Whole credits remaining right now — `Entitlements.creditsBalance`
+	 * (`@repo/billing`'s `getEntitlements`), already floored down from the
+	 * internal millicredit balance. Never pass a raw
+	 * `BillingAccount.creditMilliBalance` here directly. */
 	creditsBalance: number;
 	/** The active tier's monthly credit grant. */
 	tierCredits: number;

@@ -1,5 +1,7 @@
 export {
   CREDIT_COST_MICRO_USD,
+  CREDIT_SUBUNITS,
+  MIN_CHARGE_MILLICREDITS,
   INCLUDED_USAGE_SHARE,
   formatUsageUsd,
   includedUsageMicroUsd,
@@ -10,7 +12,7 @@ export type { Entitlements } from "./entitlements";
 export {
   getEntitlements,
   assertLlmAllowed,
-  creditsForCostMicroUsd,
+  milliCreditsForCostMicroUsd,
   debitCredits,
   reserveCredits,
   settleHold,

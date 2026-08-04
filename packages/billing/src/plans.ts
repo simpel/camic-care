@@ -58,8 +58,8 @@ export function includedUsageMicroUsd(basePriceUsdCents: number): number {
 /**
  * Micro-USD of provider cost that **one credit** is worth — the global
  * conversion rate used to translate an `LlmUsage.costMicroUsd` write into a
- * `BillingAccount.creditsBalance` debit (see `entitlements.ts`'s
- * `creditsForCostMicroUsd`/`debitCredits`, and "Entitlements rewrite" in
+ * `BillingAccount.creditMilliBalance` debit (see `entitlements.ts`'s
+ * `milliCreditsForCostMicroUsd`/`debitCredits`, and "Entitlements rewrite" in
  * docs/plans/credits-billing-migration.md).
  *
  * Deliberately **not** derived from what any tier charges per credit (see
@@ -73,6 +73,50 @@ export function includedUsageMicroUsd(basePriceUsdCents: number): number {
  * credits system gates any real traffic. Do not treat 5_000 as final.
  */
 export const CREDIT_COST_MICRO_USD = 5_000;
+
+/**
+ * Millicredits per credit — the internal precision `BillingAccount
+ * .creditMilliBalance`, `CreditTransaction.milliAmount`/`milliBalanceAfter`,
+ * and `CreditHold.milliCredits` are all stored in (Phase 3,
+ * docs/plans/credit-metering-hardening.md).
+ *
+ * Exists because `CREDIT_COST_MICRO_USD`'s $0.005 quantum made a whole-credit
+ * `Math.ceil()` the de facto price on cheap calls — a 147 micro-USD
+ * extraction call rounded up to a full credit, a ~34x markup invisible to
+ * anyone (see "P4 — The credit quantum is too coarse for `ceil`" in the plan
+ * doc). At millicredit granularity that same call rounds to 30 millicredits
+ * before the floor below applies, ~1.02x instead of ~34x.
+ *
+ * The credit itself is deliberately unchanged — it's the user-facing number
+ * sourced from Stripe `price.metadata.credits`, and re-denominating it would
+ * mean re-tagging every Price and rewriting all pricing copy. This constant
+ * is purely internal: every display path (`/profile/billing`,
+ * `/admin/users/[userId]`, the dev credits route, usage-alert emails, MCP)
+ * must divide a raw millicredit number by this before showing it to a user.
+ */
+export const CREDIT_SUBUNITS = 1_000;
+
+/**
+ * Floor on what a single priced call can be charged, in millicredits — one
+ * whole credit, deliberately equal to the pre-Phase-3 minimum charge.
+ *
+ * Finer rounding *alone* would hand back the whole-credit `ceil()`'s markup
+ * on every call costing a fraction of a credit, and that markup is real
+ * revenue today (see docs/plans/credit-rounding-analysis.md — the measured
+ * data showed a *revenue-positive* delta from adding this floor, driven
+ * entirely by small calls). Rather than let that markup quietly vanish as a
+ * side effect of finer precision, it becomes this one named, documented dial:
+ * for every call costing <= 1 credit, `max(MIN_CHARGE_MILLICREDITS, ...)`
+ * charges exactly `CREDIT_SUBUNITS` millicredits, i.e. exactly what it always
+ * charged, so day-one revenue on that (large) population is unchanged by
+ * construction. Someone can lower it deliberately later; it should never
+ * drift down as an accident of the quantum.
+ *
+ * Deliberately **not** applied to a `cost === 0` call — see
+ * `milliCreditsForCostMicroUsd`'s doc comment in `entitlements.ts` for why
+ * that carve-out has to come before this floor, not after it.
+ */
+export const MIN_CHARGE_MILLICREDITS = 1_000;
 
 /** USD cents as a plain price string, e.g. 199 -> "$1.99", 900 -> "$9". */
 export function formatCents(cents: number): string {

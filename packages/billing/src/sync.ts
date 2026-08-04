@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
 import { getStripe } from "./stripe";
+import { CREDIT_SUBUNITS } from "./plans";
 
 /**
  * Pulling Stripe subscription state into our local mirror, and the credits
@@ -270,18 +271,27 @@ async function resolveAndUpsertSubscription(
 }
 
 /**
- * Set `BillingAccount.creditsBalance` to exactly `tierCredits` and log the
- * `CreditTransaction` — always a *set*, never additive (see "Monthly renewal
- * semantics" in the plan: renewal is a top-up, not a rollover, and clobbers
- * any mid-cycle admin/goodwill adjustment on purpose).
+ * Set `BillingAccount.creditMilliBalance` to exactly `tierCredits` (whole
+ * credits, as read off the tier catalog) and log the `CreditTransaction` —
+ * always a *set*, never additive (see "Monthly renewal semantics" in the
+ * plan: renewal is a top-up, not a rollover, and clobbers any mid-cycle
+ * admin/goodwill adjustment on purpose).
  *
- * `amount` on the transaction is the actual signed delta (`tierCredits` minus
- * whatever was on the books before), not `tierCredits` itself — a downgrade
+ * `tierCredits` is multiplied by `CREDIT_SUBUNITS` here, at the one place a
+ * whole-credit tier grant becomes a millicredit balance write — every other
+ * write to `creditMilliBalance` (`debitCredits`, `reserveCredits`,
+ * `settleHold`, `releaseHold`) already deals exclusively in millicredits, so
+ * a grant that skipped this conversion would leave the balance 1000x short
+ * of what the tier promises.
+ *
+ * `milliAmount` on the transaction is the actual signed delta (target minus
+ * whatever was on the books before), not the target itself — a downgrade
  * activating at renewal can *reduce* the balance, and the transaction log
  * should reflect that rather than always reading as a credit.
  *
- * Runs in a transaction so `balanceAfter` is always an accurate snapshot even
- * under concurrent writes (e.g. a redelivery racing the original delivery).
+ * Runs in a transaction so `milliBalanceAfter` is always an accurate
+ * snapshot even under concurrent writes (e.g. a redelivery racing the
+ * original delivery).
  */
 async function setCreditsBalance(
   profileId: string,
@@ -289,18 +299,19 @@ async function setCreditsBalance(
   type: GrantTransactionType,
   note: string,
 ): Promise<void> {
+  const targetMilliBalance = tierCredits * CREDIT_SUBUNITS;
   await prisma.$transaction(async (tx) => {
     const before = await tx.billingAccount.findUniqueOrThrow({ where: { profileId } });
     const updated = await tx.billingAccount.update({
       where: { profileId },
-      data: { creditsBalance: tierCredits },
+      data: { creditMilliBalance: targetMilliBalance },
     });
     await tx.creditTransaction.create({
       data: {
         profileId,
         type,
-        amount: tierCredits - before.creditsBalance,
-        balanceAfter: updated.creditsBalance,
+        milliAmount: targetMilliBalance - before.creditMilliBalance,
+        milliBalanceAfter: updated.creditMilliBalance,
         note,
       },
     });
@@ -313,7 +324,7 @@ async function setCreditsBalance(
  * without a credits-relevant transition of their own — `customer.subscription.
  * {created,paused,resumed,trial_will_end}`, `invoice.*`, and
  * `customer.subscription.deleted` (see "Webhook handler design": cancellation
- * leaves `creditsBalance` untouched on purpose) — plus the post-checkout
+ * leaves `creditMilliBalance` untouched on purpose) — plus the post-checkout
  * return page's recovery sync.
  *
  * Throws only on failures worth retrying — an unattributable or superseded
@@ -405,7 +416,7 @@ export async function syncNewSubscriptionWithInitialGrant(
  * the signup process crashes after `stripe.subscriptions.create()` succeeds
  * but before the synchronous `syncNewSubscriptionWithInitialGrant` call
  * lands, the profile is left with a `BillingAccount` but no `Subscription`
- * row and a zero `creditsBalance` — this redelivery-driven retry is the only
+ * row and a zero `creditMilliBalance` — this redelivery-driven retry is the only
  * thing that ever fixes that. Safe to also fire for ordinary
  * Payment-Link-driven paid subscriptions (Stripe always emits
  * `customer.subscription.created` alongside `checkout.session.completed`,
@@ -426,7 +437,7 @@ export async function syncNewSubscriptionByIdWithInitialGrant(
  *
  * Unified credits rule (see "Webhook handler design" in the plan): if
  * *either* the tier changed *or* the period rolled over, set
- * `creditsBalance` to the new active tier's credits — always a set, never
+ * `creditMilliBalance` to the new active tier's credits — always a set, never
  * additive. `"renewal_topup"` wins the label whenever the period rolled
  * (regardless of whether the tier also changed); `"upgrade_grant"` is only
  * for a tier change with no period roll. Neither changing → no credit write.
@@ -475,7 +486,7 @@ export type ReconcileResult = {
  * `handleCheckoutSessionCompleted` — whichever of the two runs first grants
  * the tier's initial credits; the other sees `previous !== null` and skips
  * the grant, so a dropped webhook no longer leaves a new subscriber with a
- * correct `Subscription` row but a zero `creditsBalance`.
+ * correct `Subscription` row but a zero `creditMilliBalance`.
  *
  * `expectedProfileId` must come from the caller's own session, never the
  * query string — a session id in a URL is guessable enough that it should

@@ -21,13 +21,13 @@ vi.mock("@repo/billing", () => ({
   reserveCredits: vi.fn(async () => "hold_1"),
   settleHold: vi.fn(async () => {}),
   releaseHold: vi.fn(async () => {}),
-  // Deliberately real, not mocked away: `creditsForCostMicroUsd` is pure,
+  // Deliberately real, not mocked away: `milliCreditsForCostMicroUsd` is pure,
   // and recordUsage's log-and-swallow around `settleHold` (see the "never
   // fails" tests below) depends on these being callable functions, not
   // `undefined`. A spy (not a bare arrow) so the margin-vs-cost separation
   // test below can assert what it was actually called with, not just that
   // it ran.
-  creditsForCostMicroUsd: vi.fn(() => 1),
+  milliCreditsForCostMicroUsd: vi.fn(() => 1),
 }));
 // A real, priced model id — the cost recorded on the usage row is asserted
 // below, and mocking it away would leave the wiring between run-llm and the
@@ -45,7 +45,7 @@ vi.mock("ai", () => ({
 }));
 
 const { runGenerateText, runGenerateObject, runStreamText } = await import("./run-llm");
-const { creditsForCostMicroUsd, reserveCredits, settleHold, releaseHold } = await import("@repo/billing");
+const { milliCreditsForCostMicroUsd, reserveCredits, settleHold, releaseHold } = await import("@repo/billing");
 // Dynamic, like every other real module above: model-pricing.ts now pulls in
 // model-rate-cache.ts's `import { prisma } from "@repo/db"` (Phase 6), and a
 // *static* import of it here would load "@repo/db" — and invoke this file's
@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.mocked(reserveCredits).mockResolvedValue("hold_1");
   vi.mocked(settleHold).mockResolvedValue(undefined);
   vi.mocked(releaseHold).mockResolvedValue(undefined);
-  vi.mocked(creditsForCostMicroUsd).mockReturnValue(1);
+  vi.mocked(milliCreditsForCostMicroUsd).mockReturnValue(1);
   prisma.llmUsage.create.mockResolvedValue({ id: "usage_1" });
   generateText.mockResolvedValue({
     text: "hello",
@@ -146,7 +146,7 @@ describe("usage recording", () => {
       });
       // The debit path sees the margin applied on top; the recorded cost above
       // does not.
-      expect(creditsForCostMicroUsd).toHaveBeenCalledWith(recordedCost * 2);
+      expect(milliCreditsForCostMicroUsd).toHaveBeenCalledWith(recordedCost * 2);
     } finally {
       MODEL_PRICES[model] = original;
     }

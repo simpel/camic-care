@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
+import { CREDIT_SUBUNITS } from "./plans";
 
 const prisma = {
   subscription: { findUnique: vi.fn(), upsert: vi.fn() },
@@ -217,7 +218,7 @@ describe("syncSubscriptionById", () => {
    * the entitlements gate (status check), and zeroing here would create a
    * stale-zero-then-regrant race on resubscribe.
    */
-  it("leaves creditsBalance untouched on cancellation", async () => {
+  it("leaves creditMilliBalance untouched on cancellation", async () => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription({ status: "canceled" }));
 
     await expect(syncSubscriptionById("sub_B")).resolves.toBe("synced");
@@ -242,8 +243,8 @@ describe("syncNewSubscriptionByIdWithInitialGrant", () => {
    */
   it("grants initial credits on first sync, like syncNewSubscriptionWithInitialGrant", async () => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditsBalance: 0 });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 200 });
+    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 0 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
 
     await expect(syncNewSubscriptionByIdWithInitialGrant("sub_B", "stripe:evt_1")).resolves.toBe(
       "synced",
@@ -252,10 +253,10 @@ describe("syncNewSubscriptionByIdWithInitialGrant", () => {
     expect(subscriptionsRetrieve).toHaveBeenCalledWith("sub_B");
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditsBalance: 200 },
+      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ profileId: "prof_1", type: "grant", amount: 200, balanceAfter: 200 }),
+      data: expect.objectContaining({ profileId: "prof_1", type: "grant", milliAmount: 200 * CREDIT_SUBUNITS, milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
     });
   });
 
@@ -293,8 +294,8 @@ describe("handleCheckoutSessionCompleted", () => {
 
   beforeEach(() => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditsBalance: 0 });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 200 });
+    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 0 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
   });
 
   it("grants the tier's full credits on signup", async () => {
@@ -302,10 +303,10 @@ describe("handleCheckoutSessionCompleted", () => {
 
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditsBalance: 200 },
+      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ profileId: "prof_1", type: "grant", amount: 200, balanceAfter: 200 }),
+      data: expect.objectContaining({ profileId: "prof_1", type: "grant", milliAmount: 200 * CREDIT_SUBUNITS, milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
     });
   });
 
@@ -337,8 +338,8 @@ describe("handleCheckoutSessionCompleted", () => {
 
 describe("handleSubscriptionUpdated", () => {
   beforeEach(() => {
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditsBalance: 50 });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 400 });
+    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 50 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 400 * CREDIT_SUBUNITS });
   });
 
   /**
@@ -369,10 +370,10 @@ describe("handleSubscriptionUpdated", () => {
 
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditsBalance: 400 },
+      data: { creditMilliBalance: 400 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: "upgrade_grant", balanceAfter: 400 }),
+      data: expect.objectContaining({ type: "upgrade_grant", milliBalanceAfter: 400 * CREDIT_SUBUNITS }),
     });
   });
 
@@ -387,7 +388,7 @@ describe("handleSubscriptionUpdated", () => {
       tierId: "tier_200",
       currentPeriodStart: new Date(JUN * 1000),
     });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 200 });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -405,7 +406,7 @@ describe("handleSubscriptionUpdated", () => {
     await expect(handleSubscriptionUpdated("sub_B")).resolves.toBe("synced");
 
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: "renewal_topup", balanceAfter: 200 }),
+      data: expect.objectContaining({ type: "renewal_topup", milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
     });
   });
 
@@ -421,7 +422,7 @@ describe("handleSubscriptionUpdated", () => {
       tierId: "tier_400",
       currentPeriodStart: new Date(JUN * 1000),
     });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditsBalance: 200 });
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -440,7 +441,7 @@ describe("handleSubscriptionUpdated", () => {
 
     expect(prisma.creditTransaction.create).toHaveBeenCalledTimes(1);
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: "renewal_topup", balanceAfter: 200 }),
+      data: expect.objectContaining({ type: "renewal_topup", milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
     });
   });
 

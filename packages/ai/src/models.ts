@@ -29,7 +29,7 @@
  * no separate place that names a provider to keep in sync.
  */
 import type { JSONValue } from "ai";
-import { creditsForCostMicroUsd } from "@repo/billing";
+import { milliCreditsForCostMicroUsd } from "@repo/billing";
 import { FALLBACK_PRICE, MODEL_PRICES } from "./model-pricing";
 
 export type Feature =
@@ -133,8 +133,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
 };
 
 /**
- * Credits held against a profile's balance before a call is made — Phase
- * 5's reserve->call->settle gate (see D4 in
+ * Millicredits held against a profile's balance before a call is made —
+ * Phase 5's reserve->call->settle gate (see D4 in
  * docs/plans/credit-metering-hardening.md and `@repo/billing`'s
  * `reserveCredits`/`settleHold`). Input token count isn't cheaply known
  * before the call runs, so there's no way to estimate a call's full cost
@@ -144,6 +144,11 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
  * shipped tier default, not `getModel()`'s env-overridden result, so the
  * estimate is a fixed, documented ceiling that doesn't shift under an
  * `AI_MODEL_*` override.
+ *
+ * Priced in millicredits (Phase 3, `milliCreditsForCostMicroUsd`), the same
+ * unit `reserveCredits`/`settleHold` operate in — this must stay in sync
+ * with whatever unit `CreditHold.milliCredits` is stored in, or a hold would
+ * reserve 1000x too little (or too much) of the balance.
  *
  * This is a ceiling on the one *known* driver of cost, not a full prediction
  * of the call's real cost — a chat turn's input (system prompt + transcript
@@ -161,7 +166,7 @@ export const CREDIT_ESTIMATES: Record<Feature, number> = Object.fromEntries(
     const model = TIER_MODELS[FEATURE_TIERS[feature]];
     const price = MODEL_PRICES[model] ?? FALLBACK_PRICE;
     const estimateMicroUsd = MAX_OUTPUT_TOKENS[feature] * price.output;
-    return [feature, creditsForCostMicroUsd(estimateMicroUsd)];
+    return [feature, milliCreditsForCostMicroUsd(estimateMicroUsd)];
   }),
 ) as Record<Feature, number>;
 

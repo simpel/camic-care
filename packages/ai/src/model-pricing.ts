@@ -254,7 +254,7 @@ export function usageCost(model: string, tokens: UsageTokens): UsageCost {
  * each other at a call site: `usageCost` is the frozen `LlmUsage.costMicroUsd`
  * write (true provider cost — see the file doc comment and D3 in
  * docs/plans/credit-metering-hardening.md), and this is the input to
- * `creditsForCostMicroUsd`/`debitCredits` in run-llm.ts. Passing the same
+ * `milliCreditsForCostMicroUsd`/`settleHold` in run-llm.ts. Passing the same
  * `microUsd` through both a `costMicroUsd` write and this function is fine —
  * that's the "shipped inert" case — but only this one is ever allowed to feed
  * the debit.

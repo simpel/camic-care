@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { creditsForCostMicroUsd, releaseHold, reserveCredits, settleHold } from "@repo/billing";
+import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold } from "@repo/billing";
 import { CREDIT_ESTIMATES, MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
 import { ensureModelRateCacheWarm } from "./model-rate-cache";
@@ -147,7 +147,7 @@ async function recordUsage(args: {
     try {
       await settleHold(
         args.holdId,
-        creditsForCostMicroUsd(chargeableMicroUsd(args.model, cost.microUsd)),
+        milliCreditsForCostMicroUsd(chargeableMicroUsd(args.model, cost.microUsd)),
       );
     } catch (err) {
       console.error("Failed to settle credit hold for LLM usage", err);

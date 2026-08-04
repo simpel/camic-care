@@ -1,6 +1,6 @@
 import { Prisma, prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { CREDIT_COST_MICRO_USD } from "./plans";
+import { CREDIT_COST_MICRO_USD, CREDIT_SUBUNITS, MIN_CHARGE_MILLICREDITS } from "./plans";
 import { UsageLimitError } from "./errors";
 
 /** Subscription statuses that grant access — `past_due` gets a grace period rather than an immediate cutoff. */
@@ -33,9 +33,13 @@ export type Entitlements = {
   status: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
-  /** `BillingAccount.creditsBalance` — the unit of account for AI usage.
-   * See `CREDIT_COST_MICRO_USD` for what one credit costs us at provider
-   * rates. */
+  /** Whole credits remaining — the user-facing unit, floored down from
+   * `BillingAccount.creditMilliBalance` (Phase 3's internal millicredit
+   * precision, see `CREDIT_SUBUNITS`). Floored rather than rounded so this
+   * never claims a credit is available that a call can't actually spend
+   * (`MIN_CHARGE_MILLICREDITS` is a full credit, so any real charge needs at
+   * least one whole credit's worth of millicredits). See
+   * `CREDIT_COST_MICRO_USD` for what one credit costs us at provider rates. */
   creditsBalance: number;
   canUseLlm: boolean;
   /**
@@ -51,16 +55,17 @@ export type Entitlements = {
  * Subscription + BillingAccount) — never calls the Stripe API, so this is
  * safe to call on every LLM-gated request.
  *
- * Reads `BillingAccount.creditsBalance` directly — no `LlmUsage` aggregation
- * on this path. `LlmUsage` rows are still written for cost-tracking/admin
- * visibility (see `getUsageCostSummary`/`getUsageCostByProfile` in
- * `@repo/db`'s `queries/usage.ts`, and `/admin/billing`); they just no longer
- * feed this gate.
+ * Reads `BillingAccount.creditMilliBalance` directly — no `LlmUsage`
+ * aggregation on this path. `LlmUsage` rows are still written for
+ * cost-tracking/admin visibility (see `getUsageCostSummary`/
+ * `getUsageCostByProfile` in `@repo/db`'s `queries/usage.ts`, and
+ * `/admin/billing`); they just no longer feed this gate.
  *
  * There's no free/paid feature split: every user can use every feature.
  * `canUseLlm` is the **only** gate left, and it's purely a credits check —
- * see `debitCredits`/`creditsForCostMicroUsd` below for how the balance is
- * spent.
+ * see `debitCredits`/`milliCreditsForCostMicroUsd` below for how the balance
+ * is spent. `Entitlements.creditsBalance` is whole credits, floored down from
+ * the raw millicredit balance — see that field's doc comment.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const profileId = await resolveProfileId(userId);
@@ -78,9 +83,16 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const status = subscription?.status ?? null;
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
-  const creditsBalance = billingAccount?.creditsBalance ?? 0;
-
-  const canUseLlm = creditsBalance > 0;
+  const creditMilliBalance = billingAccount?.creditMilliBalance ?? 0;
+  // Gate on the raw millicredit balance, not the floored whole-credit display
+  // number: a balance of, say, 400 millicredits floors to "0 credits" for
+  // display, but the two must agree on whether *any* spend is possible. They
+  // do here, because MIN_CHARGE_MILLICREDITS (a full credit) means no real
+  // call can ever be charged less than CREDIT_SUBUNITS millicredits — so
+  // `creditMilliBalance > 0` and `creditsBalance > 0` only disagree on a
+  // sub-credit remainder that no call could spend anyway.
+  const canUseLlm = creditMilliBalance > 0;
+  const creditsBalance = Math.floor(creditMilliBalance / CREDIT_SUBUNITS);
   const limitReason: Entitlements["limitReason"] = canUseLlm ? "none" : "no_credits";
 
   return {
@@ -110,30 +122,57 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
 }
 
 /**
- * Convert a provider-cost figure (as written to `LlmUsage.costMicroUsd`)
- * into the number of credits to debit, rounding up — a call that costs any
- * fraction of a credit still consumes a whole one, so cost is never
- * silently undercharged.
+ * Convert a provider-cost figure (as written to `LlmUsage.costMicroUsd`,
+ * already including Phase 4's per-model `margin` by the time it reaches here
+ * — see `run-llm.ts`'s `recordUsage`) into the number of **millicredits** to
+ * debit:
+ *
+ * ```
+ * charge = cost === 0
+ *   ? 0
+ *   : max(MIN_CHARGE_MILLICREDITS, ceil(cost * CREDIT_SUBUNITS / CREDIT_COST_MICRO_USD))
+ * ```
+ *
+ * Two things are load-bearing here, not incidental:
+ *
+ * 1. **The `cost === 0` carve-out runs before the floor, unconditionally.**
+ *    A zero-cost row does not mean a free call — it means the provider or
+ *    gateway returned usage we couldn't read, which `recordUsage` already
+ *    logs as an error (`packages/ai/src/run-llm.ts`). Today those rows
+ *    charge nothing; an unconditional floor would bill a credit for our own
+ *    instrumentation failure and, worse, make a metering outage look like
+ *    revenue. Fix the metering; never monetize the gap.
+ * 2. **The floor makes every call costing <= 1 credit cost exactly what it
+ *    cost before Phase 3.** `ceil(CREDIT_COST_MICRO_USD * CREDIT_SUBUNITS /
+ *    CREDIT_COST_MICRO_USD) === CREDIT_SUBUNITS === MIN_CHARGE_MILLICREDITS`,
+ *    so the floor and the natural rounding agree exactly at the one-credit
+ *    boundary — nothing below it is ever charged less than a full credit,
+ *    same as the old whole-credit `ceil()`. Only calls costing *more* than
+ *    one credit see finer rounding instead of the old markup; see
+ *    `MIN_CHARGE_MILLICREDITS`'s doc comment in `plans.ts`.
  */
-export function creditsForCostMicroUsd(costMicroUsd: number): number {
-  return Math.ceil(costMicroUsd / CREDIT_COST_MICRO_USD);
+export function milliCreditsForCostMicroUsd(costMicroUsd: number): number {
+  if (costMicroUsd === 0) return 0;
+  const microUsdPerMilliCredit = CREDIT_COST_MICRO_USD / CREDIT_SUBUNITS;
+  return Math.max(MIN_CHARGE_MILLICREDITS, Math.ceil(costMicroUsd / microUsdPerMilliCredit));
 }
 
 /**
- * Debit `credits` from a profile's `BillingAccount.creditsBalance`, clamped
- * to never go below zero — an atomic floor, not a transaction/lock:
+ * Debit `milliCredits` from a profile's `BillingAccount.creditMilliBalance`,
+ * clamped to never go below zero — an atomic floor, not a transaction/lock:
  *
  * ```sql
  * UPDATE billing_account
- * SET creditsBalance = GREATEST(creditsBalance - :cost, 0)
- * WHERE profileId = :id
+ * SET "creditMilliBalance" = GREATEST("creditMilliBalance" - :cost, 0)
+ * WHERE "profileId" = :id
  * ```
  *
  * The call already happened by the time this runs (this is the post-call
  * exact debit in `packages/ai/src/run-llm.ts`, wired in right after
  * `recordUsage()`), so the provider was already paid whether or not the
  * balance can cover it. The previous shape matched on `creditsBalance >=
- * credits` and threw when it couldn't — which `updateMany` turns into
+ * credits` (pre-Phase-3 whole-credit column) and threw when it couldn't —
+ * which `updateMany` turns into
  * *zero rows written*: the balance is left untouched and the caller's
  * log-and-swallow catch (same posture kept here — a debit failure must never
  * surface as a user-facing error) meant the user kept every credit while the
@@ -166,8 +205,8 @@ export function creditsForCostMicroUsd(costMicroUsd: number): number {
  * Before this, `prisma.creditTransaction.create` was only ever called for
  * grants (`sync.ts`'s `setCreditsBalance`) — the ledger recorded credits in
  * and never out, so a balance could never be reconstructed by summing it,
- * only trusted at face value. `amount` is the *actual* credits removed
- * (`row.balanceBefore - row.balanceAfter`), not the amount requested — on a
+ * only trusted at face value. `milliAmount` is the *actual* millicredits
+ * removed (`row.balanceBefore - row.balanceAfter`), not the amount requested — on a
  * clamped/short debit those differ, and the gap is the same shortfall
  * already logged above, folded into `note` so it survives independently of
  * logs, which don't have the ledger's retention.
@@ -206,21 +245,21 @@ export function creditsForCostMicroUsd(costMicroUsd: number): number {
 export async function reserveCredits(
   profileId: string,
   feature: string,
-  estimate: number,
+  estimateMilliCredits: number,
 ): Promise<string> {
   return await prisma.$transaction(async (tx) => {
     const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
       WITH before AS (
-        SELECT "creditsBalance" AS "balanceBefore"
+        SELECT "creditMilliBalance" AS "balanceBefore"
         FROM "billing_account"
         WHERE "profileId" = ${profileId}
         FOR UPDATE
       )
       UPDATE "billing_account" AS b
-      SET "creditsBalance" = before."balanceBefore" - ${estimate}
+      SET "creditMilliBalance" = before."balanceBefore" - ${estimateMilliCredits}
       FROM before
-      WHERE b."profileId" = ${profileId} AND before."balanceBefore" >= ${estimate}
-      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+      WHERE b."profileId" = ${profileId} AND before."balanceBefore" >= ${estimateMilliCredits}
+      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
     `;
 
     if (!row) {
@@ -228,7 +267,7 @@ export async function reserveCredits(
     }
 
     const hold = await tx.creditHold.create({
-      data: { profileId, feature, credits: estimate },
+      data: { profileId, feature, milliCredits: estimateMilliCredits },
     });
 
     return hold.id;
@@ -264,25 +303,25 @@ export async function reserveCredits(
  * retrying after a transient failure (network blip between the call
  * finishing and this running) must not double-settle.
  */
-export async function settleHold(holdId: string, actualCredits: number): Promise<void> {
+export async function settleHold(holdId: string, actualMilliCredits: number): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const hold = await tx.creditHold.findUnique({ where: { id: holdId } });
     if (!hold) return;
 
-    const adjustment = hold.credits - actualCredits;
+    const adjustment = hold.milliCredits - actualMilliCredits;
 
     const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
       WITH before AS (
-        SELECT "creditsBalance" AS "balanceBefore"
+        SELECT "creditMilliBalance" AS "balanceBefore"
         FROM "billing_account"
         WHERE "profileId" = ${hold.profileId}
         FOR UPDATE
       )
       UPDATE "billing_account" AS b
-      SET "creditsBalance" = GREATEST(before."balanceBefore" + ${adjustment}, 0)
+      SET "creditMilliBalance" = GREATEST(before."balanceBefore" + ${adjustment}, 0)
       FROM before
       WHERE b."profileId" = ${hold.profileId}
-      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
     `;
 
     if (!row) {
@@ -296,19 +335,19 @@ export async function settleHold(holdId: string, actualCredits: number): Promise
       );
     }
 
-    const actualDebit = hold.credits + row.balanceBefore - row.balanceAfter;
-    const shortfall = actualCredits - actualDebit;
+    const actualDebit = hold.milliCredits + row.balanceBefore - row.balanceAfter;
+    const shortfall = actualMilliCredits - actualDebit;
 
     if (actualDebit > 0) {
       await tx.creditTransaction.create({
         data: {
           profileId: hold.profileId,
           type: "debit",
-          amount: -actualDebit,
-          balanceAfter: row.balanceAfter,
+          milliAmount: -actualDebit,
+          milliBalanceAfter: row.balanceAfter,
           note:
             shortfall > 0
-              ? `call cost ${actualCredits}, only ${actualDebit} could be collected (short ${shortfall})`
+              ? `call cost ${actualMilliCredits}, only ${actualDebit} could be collected (short ${shortfall})`
               : null,
         },
       });
@@ -339,7 +378,7 @@ export async function releaseHold(holdId: string): Promise<void> {
 
     await tx.billingAccount.updateMany({
       where: { profileId: hold.profileId },
-      data: { creditsBalance: { increment: hold.credits } },
+      data: { creditMilliBalance: { increment: hold.milliCredits } },
     });
 
     await tx.creditHold.delete({ where: { id: holdId } });
@@ -378,22 +417,22 @@ export async function sweepStaleHolds(olderThanMinutes: number): Promise<number>
   return released;
 }
 
-export async function debitCredits(profileId: string, credits: number): Promise<void> {
-  if (credits <= 0) return;
+export async function debitCredits(profileId: string, milliCredits: number): Promise<void> {
+  if (milliCredits <= 0) return;
 
   await prisma.$transaction(async (tx) => {
     const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
       WITH before AS (
-        SELECT "creditsBalance" AS "balanceBefore"
+        SELECT "creditMilliBalance" AS "balanceBefore"
         FROM "billing_account"
         WHERE "profileId" = ${profileId}
         FOR UPDATE
       )
       UPDATE "billing_account" AS b
-      SET "creditsBalance" = GREATEST(before."balanceBefore" - ${credits}, 0)
+      SET "creditMilliBalance" = GREATEST(before."balanceBefore" - ${milliCredits}, 0)
       FROM before
       WHERE b."profileId" = ${profileId}
-      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
     `;
 
     if (!row) {
@@ -402,28 +441,28 @@ export async function debitCredits(profileId: string, credits: number): Promise<
       throw new UsageLimitError();
     }
 
-    const shortfall = credits - row.balanceBefore;
+    const shortfall = milliCredits - row.balanceBefore;
     if (shortfall > 0) {
       console.error(
-        `[billing] debit of ${credits} credits exceeded profile ${profileId}'s balance of ${row.balanceBefore} by ${shortfall} — clamped to 0, call already ran`,
+        `[billing] debit of ${milliCredits} millicredits exceeded profile ${profileId}'s balance of ${row.balanceBefore} by ${shortfall} — clamped to 0, call already ran`,
       );
     }
 
-    // `actualDebit` (not `credits`) is what the ledger must record: on a
+    // `actualDebit` (not `milliCredits`) is what the ledger must record: on a
     // clamped debit it's smaller than what was requested, and a row that
-    // claimed the requested amount would make `balanceAfter` unreconcilable
-    // against `SUM(amount)` — exactly the audit gap this transaction exists
-    // to close.
+    // claimed the requested amount would make `milliBalanceAfter`
+    // unreconcilable against `SUM(milliAmount)` — exactly the audit gap this
+    // transaction exists to close.
     const actualDebit = row.balanceBefore - row.balanceAfter;
     await tx.creditTransaction.create({
       data: {
         profileId,
         type: "debit",
-        amount: -actualDebit,
-        balanceAfter: row.balanceAfter,
+        milliAmount: -actualDebit,
+        milliBalanceAfter: row.balanceAfter,
         note:
           shortfall > 0
-            ? `requested ${credits}, balance only covered ${actualDebit} (short ${shortfall})`
+            ? `requested ${milliCredits}, balance only covered ${actualDebit} (short ${shortfall})`
             : null,
       },
     });

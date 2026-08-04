@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CREDIT_COST_MICRO_USD } from "./plans";
+import { CREDIT_COST_MICRO_USD, CREDIT_SUBUNITS, MIN_CHARGE_MILLICREDITS } from "./plans";
 
 // `debitCredits` runs its raw balance update and its `CreditTransaction`
 // insert inside `prisma.$transaction`, so the mock's `tx` (passed into the
@@ -28,7 +28,7 @@ vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1
 const {
   getEntitlements,
   assertLlmAllowed,
-  creditsForCostMicroUsd,
+  milliCreditsForCostMicroUsd,
   debitCredits,
   reserveCredits,
   settleHold,
@@ -60,7 +60,7 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 100 });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 100 * CREDIT_SUBUNITS });
 
     const result = await getEntitlements("user_1");
 
@@ -75,7 +75,7 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 0 });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 0 });
 
     const result = await getEntitlements("user_1");
 
@@ -97,7 +97,7 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditsBalance: 40 });
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 40 * CREDIT_SUBUNITS });
 
     const result = await getEntitlements("user_1");
 
@@ -114,14 +114,76 @@ describe("getEntitlements", () => {
     expect(result.isAdmin).toBe(true);
     expect(result.canUseLlm).toBe(false);
   });
+
+  /**
+   * Regression test for the display boundary: `Entitlements.creditsBalance`
+   * must always be whole credits, floored down from the raw millicredit
+   * balance — a sub-credit remainder (which no call could ever spend, since
+   * `MIN_CHARGE_MILLICREDITS` is a full credit) must never round up into a
+   * credit that isn't really usable. This is the one conversion every
+   * display surface (`/profile/billing`, `/admin/users/[userId]`, the usage
+   * alert email) depends on to show credits rather than millicredits.
+   */
+  it("floors a sub-credit millicredit remainder down, never up, when displaying whole credits", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    // 12 999 millicredits: 12 whole credits plus a 999-millicredit remainder
+    // that no call could ever spend (MIN_CHARGE_MILLICREDITS = 1000).
+    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 12_999 });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.creditsBalance).toBe(12);
+    expect(result.canUseLlm).toBe(true);
+  });
 });
 
-describe("creditsForCostMicroUsd", () => {
-  it("rounds a fractional credit up rather than undercharging", () => {
-    expect(creditsForCostMicroUsd(CREDIT_COST_MICRO_USD)).toBe(1);
-    expect(creditsForCostMicroUsd(CREDIT_COST_MICRO_USD + 1)).toBe(2);
-    expect(creditsForCostMicroUsd(1)).toBe(1);
-    expect(creditsForCostMicroUsd(0)).toBe(0);
+describe("milliCreditsForCostMicroUsd", () => {
+  /**
+   * Regression test for the Phase 3 acceptance criterion: a call costing
+   * <= 1 credit must debit exactly what it debited before this change. The
+   * floor (`MIN_CHARGE_MILLICREDITS`) is defined so it lands exactly on the
+   * old whole-credit `ceil()` result at and below the one-credit boundary —
+   * this asserts that equivalence directly rather than trusting the math in
+   * a comment.
+   */
+  it("charges exactly one credit's worth of millicredits for any call costing <= 1 credit, same as before Phase 3", () => {
+    expect(milliCreditsForCostMicroUsd(1)).toBe(MIN_CHARGE_MILLICREDITS);
+    expect(milliCreditsForCostMicroUsd(CREDIT_COST_MICRO_USD)).toBe(MIN_CHARGE_MILLICREDITS);
+    expect(milliCreditsForCostMicroUsd(CREDIT_COST_MICRO_USD - 1)).toBe(MIN_CHARGE_MILLICREDITS);
+  });
+
+  /**
+   * Regression test for the `cost === 0` carve-out — deliberately checked
+   * *before* the floor. A zero-cost row means metering failed to read usage,
+   * not that the call was free; billing a floor credit for our own
+   * instrumentation gap would turn a metering outage into apparent revenue.
+   */
+  it("charges nothing for a zero-cost call, even though the floor would otherwise apply", () => {
+    expect(milliCreditsForCostMicroUsd(0)).toBe(0);
+  });
+
+  /**
+   * Regression test for the point of Phase 3: a call costing well over one
+   * credit must be charged proportionally to its real cost, not rounded up
+   * to the next whole credit the way the old `ceil()` did. Cost here is
+   * chosen to be > 1 credit but not a clean multiple of it, so a
+   * whole-credit `ceil` (2 credits = 2000 millicredits) is clearly
+   * distinguishable from the proportional millicredit charge.
+   */
+  it("charges proportionally for a call costing well over one credit, instead of rounding up to a whole credit", () => {
+    const costMicroUsd = CREDIT_COST_MICRO_USD + 1; // just over one credit
+    const microUsdPerMilliCredit = CREDIT_COST_MICRO_USD / CREDIT_SUBUNITS;
+    const expected = Math.ceil(costMicroUsd / microUsdPerMilliCredit);
+
+    const charged = milliCreditsForCostMicroUsd(costMicroUsd);
+
+    expect(charged).toBe(expected);
+    expect(charged).toBeGreaterThan(CREDIT_SUBUNITS); // more than 1 credit's worth
+    expect(charged).toBeLessThan(2 * CREDIT_SUBUNITS); // but less than the old ceil-to-2-credits charge
   });
 });
 
@@ -205,8 +267,8 @@ describe("debitCredits ledger", () => {
       data: {
         profileId: "prof_1",
         type: "debit",
-        amount: -30,
-        balanceAfter: 70,
+        milliAmount: -30,
+        milliBalanceAfter: 70,
         note: null,
       },
     });
@@ -228,8 +290,8 @@ describe("debitCredits ledger", () => {
       data: {
         profileId: "prof_1",
         type: "debit",
-        amount: -3,
-        balanceAfter: 0,
+        milliAmount: -3,
+        milliBalanceAfter: 0,
         note: expect.stringContaining("requested 10, balance only covered 3 (short 7)"),
       },
     });
@@ -271,7 +333,7 @@ describe("reserveCredits", () => {
     await expect(reserveCredits("prof_1", "chat", 10)).resolves.toBe("hold_1");
 
     expect(tx.creditHold.create).toHaveBeenCalledWith({
-      data: { profileId: "prof_1", feature: "chat", credits: 10 },
+      data: { profileId: "prof_1", feature: "chat", milliCredits: 10 },
     });
   });
 
@@ -302,7 +364,7 @@ describe("settleHold", () => {
    * *actual* cost, not the estimate.
    */
   it("refunds the difference when the actual cost is less than the held estimate", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 10 });
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 10 });
     // adjustment = 10 - 4 = +6 (refund); balanceBefore is post-reserve.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 96 }]);
 
@@ -312,8 +374,8 @@ describe("settleHold", () => {
       data: {
         profileId: "prof_1",
         type: "debit",
-        amount: -4,
-        balanceAfter: 96,
+        milliAmount: -4,
+        milliBalanceAfter: 96,
         note: null,
       },
     });
@@ -326,7 +388,7 @@ describe("settleHold", () => {
    * `debitCredits`), not just accept the shortfall silently.
    */
   it("tops up the difference when the actual cost exceeds the held estimate", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 5 });
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 5 });
     // adjustment = 5 - 12 = -7 (top-up); balance can cover it.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 83 }]);
 
@@ -336,28 +398,28 @@ describe("settleHold", () => {
       data: {
         profileId: "prof_1",
         type: "debit",
-        amount: -12,
-        balanceAfter: 83,
+        milliAmount: -12,
+        milliBalanceAfter: 83,
         note: null,
       },
     });
   });
 
   it("clamps the top-up at zero and logs the shortfall when the balance can't cover the actual cost", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 5 });
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 5 });
     // Wanted balanceBefore(2) + adjustment(-7) = -5, clamped to 0.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 2, balanceAfter: 0 }]);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await settleHold("hold_1", 12);
 
-    // actualDebit = hold.credits(5) + balanceBefore(2) - balanceAfter(0) = 7
+    // actualDebit = hold.milliCredits(5) + balanceBefore(2) - balanceAfter(0) = 7
     expect(tx.creditTransaction.create).toHaveBeenCalledWith({
       data: {
         profileId: "prof_1",
         type: "debit",
-        amount: -7,
-        balanceAfter: 0,
+        milliAmount: -7,
+        milliBalanceAfter: 0,
         note: expect.stringContaining("call cost 12, only 7 could be collected (short 5)"),
       },
     });
@@ -382,13 +444,13 @@ describe("settleHold", () => {
  */
 describe("releaseHold", () => {
   it("returns the full held amount to the balance and deletes the hold, with no ledger row", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 8 });
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 8 });
 
     await releaseHold("hold_1");
 
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditsBalance: { increment: 8 } },
+      data: { creditMilliBalance: { increment: 8 } },
     });
     expect(tx.creditHold.delete).toHaveBeenCalledWith({ where: { id: "hold_1" } });
     expect(tx.creditTransaction.create).not.toHaveBeenCalled();
@@ -414,8 +476,8 @@ describe("sweepStaleHolds", () => {
   it("releases every hold older than the cutoff and restores their balances", async () => {
     prisma.creditHold.findMany.mockResolvedValue([{ id: "hold_1" }, { id: "hold_2" }]);
     tx.creditHold.findUnique
-      .mockResolvedValueOnce({ id: "hold_1", profileId: "prof_1", credits: 3 })
-      .mockResolvedValueOnce({ id: "hold_2", profileId: "prof_2", credits: 5 });
+      .mockResolvedValueOnce({ id: "hold_1", profileId: "prof_1", milliCredits: 3 })
+      .mockResolvedValueOnce({ id: "hold_2", profileId: "prof_2", milliCredits: 5 });
 
     const released = await sweepStaleHolds(15);
 
@@ -426,11 +488,11 @@ describe("sweepStaleHolds", () => {
     });
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditsBalance: { increment: 3 } },
+      data: { creditMilliBalance: { increment: 3 } },
     });
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_2" },
-      data: { creditsBalance: { increment: 5 } },
+      data: { creditMilliBalance: { increment: 5 } },
     });
   });
 
@@ -443,8 +505,8 @@ describe("sweepStaleHolds", () => {
     tx.creditHold.findUnique.mockImplementation(({ where: { id } }: { where: { id: string } }) =>
       Promise.resolve(
         id === "hold_1"
-          ? { id, profileId: "prof_1", credits: 3 }
-          : { id, profileId: "prof_2", credits: 5 },
+          ? { id, profileId: "prof_1", milliCredits: 3 }
+          : { id, profileId: "prof_2", milliCredits: 5 },
       ),
     );
     prisma.$transaction
@@ -469,12 +531,12 @@ describe("sweepStaleHolds", () => {
  * Ledger reconciliation across a full reserve -> settle cycle: after
  * `reserveCredits` (no ledger row) and `settleHold` (one debit row for the
  * actual cost), the balance the account ends up at must equal the sum of
- * every `CreditTransaction.amount` for the profile — the same guarantee
+ * every `CreditTransaction.milliAmount` for the profile — the same guarantee
  * `debitCredits`'s ledger tests assert for the plain post-hoc path.
  */
 describe("ledger reconciliation across reserve/settle", () => {
   it("the settle row's balanceAfter matches what the actual debit moved the balance to", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", credits: 10 });
+    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 10 });
     // Starting balance 100, reserve(10) already applied -> balanceBefore 90.
     // Actual cost 7 -> adjustment = 10 - 7 = +3 refund -> balanceAfter 93.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 93 }]);
@@ -486,7 +548,7 @@ describe("ledger reconciliation across reserve/settle", () => {
     const { data } = call![0];
     // balanceAfter(93) - (-amount, i.e. the actual debit taken from the
     // pre-reserve balance of 100) reconciles: 100 + amount === balanceAfter.
-    expect(100 + data.amount).toBe(data.balanceAfter);
+    expect(100 + data.milliAmount).toBe(data.milliBalanceAfter);
   });
 });
 
@@ -504,7 +566,10 @@ describe("ledger reconciliation across reserve/settle", () => {
  * This reads the mapped name straight out of the schema and asserts *every*
  * `$queryRaw` template in the file uses it, so renaming the table in Prisma
  * fails here instead of in prod, for any raw SQL written against it — not
- * just the first one in the file.
+ * just the first one in the file. Also guards the Phase 3 column rename
+ * (`creditsBalance` -> `creditMilliBalance`): raw SQL doesn't go through the
+ * Prisma client, so a stale column name in a template literal wouldn't be
+ * caught by `tsc` either.
  */
 describe("raw SQL table names", () => {
   it("every $queryRaw in entitlements.ts targets the table BillingAccount is actually mapped to", async () => {
@@ -532,6 +597,9 @@ describe("raw SQL table names", () => {
       // somewhere — either the CTE's FROM or the UPDATE target.
       expect(query).toMatch(new RegExp(`(FROM|UPDATE) "${mappedTable}"`));
       expect(query).not.toContain('"BillingAccount"');
+      // And the millicredit column, not the old whole-credit one.
+      expect(query).toContain('"creditMilliBalance"');
+      expect(query).not.toContain('"creditsBalance"');
     }
   });
 });

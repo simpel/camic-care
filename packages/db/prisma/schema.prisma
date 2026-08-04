@@ -532,7 +532,15 @@ model BillingAccount {
   profileId        String   @unique
   profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   stripeCustomerId String   @unique
-  creditsBalance   Int      @default(0)
+  /// The balance, in **millicredits** (1 credit = 1000 millicredits, see
+  /// `@repo/billing`'s `CREDIT_SUBUNITS`) — renamed from `creditsBalance`
+  /// (Phase 3, docs/plans/credit-metering-hardening.md) so a reader written
+  /// against the old whole-credit column fails loudly (unknown field) instead
+  /// of silently reading a number 1000x too small. Every user-facing surface
+  /// divides this by `CREDIT_SUBUNITS` before display — see
+  /// `@repo/billing`'s `getEntitlements`. The migration that renamed this
+  /// column multiplied every existing value by 1000 in the same statement.
+  creditMilliBalance Int      @default(0)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   // overageOptIn / overageCapCents removed (soft-cap model retired)
@@ -589,20 +597,24 @@ model Subscription {
 }
 
 model CreditTransaction {
-  id           String   @id @default(cuid())
-  profileId    String
-  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  type         String // "grant" | "renewal_topup" | "upgrade_grant" | "debit" | "adjustment"
-  amount       Int // signed: positive = credit, negative = debit
-  balanceAfter Int // BillingAccount.creditsBalance snapshot right after this row
-  note         String? // e.g. Stripe event id, admin reason
-  createdAt    DateTime @default(now())
+  id        String   @id @default(cuid())
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type      String // "grant" | "renewal_topup" | "upgrade_grant" | "debit" | "adjustment"
+  // milliAmount/milliBalanceAfter (Phase 3, docs/plans/credit-metering-hardening.md):
+  // renamed from amount/balanceAfter, same reasoning as
+  // BillingAccount.creditMilliBalance — a stale reader must fail loudly, not
+  // silently read a millicredit number as whole credits.
+  milliAmount       Int // signed: positive = credit, negative = debit, in millicredits
+  milliBalanceAfter Int // BillingAccount.creditMilliBalance snapshot right after this row
+  note      String? // e.g. Stripe event id, admin reason
+  createdAt DateTime @default(now())
 
   @@index([profileId, createdAt])
   @@map("credit_transaction")
 }
 
-/// A conservative credit estimate held against `BillingAccount.creditsBalance`
+/// A conservative credit estimate held against `BillingAccount.creditMilliBalance`
 /// before an LLM call is made, released or settled once the call's real cost
 /// is known (see `reserveCredits`/`settleHold`/`releaseHold` in
 /// `packages/billing/src/entitlements.ts`, and D4/Phase 5 in
@@ -623,10 +635,13 @@ model CreditHold {
   /// has no dependency on `@repo/ai` and shouldn't gain one just to type
   /// this column; same convention as `CreditTransaction.type` above.
   feature   String
-  /// The estimate held, in whole credits — same unit as
-  /// `BillingAccount.creditsBalance`. Not the actual cost: that's only known
-  /// once the call finishes, at which point `settleHold` reconciles the two.
-  credits   Int
+  /// The estimate held, in **millicredits** — same unit as
+  /// `BillingAccount.creditMilliBalance` (renamed from `credits`, Phase 3,
+  /// docs/plans/credit-metering-hardening.md, for the same "fail loudly on a
+  /// stale reader" reason as that column). Not the actual cost: that's only
+  /// known once the call finishes, at which point `settleHold` reconciles
+  /// the two.
+  milliCredits Int
   createdAt DateTime @default(now())
 
   @@index([profileId])

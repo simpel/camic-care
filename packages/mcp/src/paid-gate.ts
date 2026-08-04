@@ -6,7 +6,7 @@ import { pricingUrl } from "./site-url";
  *
  * There is no free/paid feature split anymore: every user can use every
  * tool. The only remaining gate is AI credits — an LLM-costing call debits
- * `BillingAccount.creditsBalance`, and a zero balance blocks further LLM use
+ * `BillingAccount.creditMilliBalance`, and a zero balance blocks further LLM use
  * until the next period (or an upgrade). This message therefore frames the
  * block as "out of credits", not "not on your plan".
  */
