@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FALLBACK_PRICE, MODEL_PRICES, formatMicroUsd, isPricedModel, usageCost } from "./model-pricing";
+import {
+  FALLBACK_PRICE,
+  MODEL_PRICES,
+  type ModelPrice,
+  chargeableMicroUsd,
+  formatMicroUsd,
+  isPricedModel,
+  usageCost,
+} from "./model-pricing";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -91,6 +99,98 @@ describe("usageCost", () => {
     for (const [model, price] of Object.entries(MODEL_PRICES)) {
       expect(price.input, `${model} input`).toBeLessThanOrEqual(FALLBACK_PRICE.input);
       expect(price.output, `${model} output`).toBeLessThanOrEqual(FALLBACK_PRICE.output);
+    }
+  });
+});
+
+describe("chargeableMicroUsd", () => {
+  /** Ships-inert guard: every entry in MODEL_PRICES is at margin 1.0 today
+   * (nothing sets `margin` yet — see the field's doc comment), so the charge
+   * must equal the recorded cost byte-for-byte until someone deliberately
+   * opts a model in. */
+  it("charges exactly the recorded cost when no margin is set", () => {
+    for (const model of Object.keys(MODEL_PRICES)) {
+      expect(MODEL_PRICES[model]?.margin).toBeUndefined();
+    }
+
+    const cost = usageCost("openai/gpt-5-mini", { inputTokens: 4_000, outputTokens: 300 });
+
+    expect(chargeableMicroUsd("openai/gpt-5-mini", cost.microUsd)).toBe(cost.microUsd);
+  });
+
+  it("charges the fallback rate's default margin (none set) for an unpriced model", () => {
+    expect(FALLBACK_PRICE.margin).toBeUndefined();
+
+    const cost = 12_345;
+
+    expect(chargeableMicroUsd(`test/unpriced-${Math.random()}`, cost)).toBe(cost);
+  });
+
+  /**
+   * The important case (D3 / requirement 3): a margin scales what's debited
+   * without ever touching what's recorded as cost. `LlmUsage.costMicroUsd`
+   * is written from `usageCost` alone — this test pins that `chargeableMicroUsd`
+   * is a separate, additive step rather than something that could leak back
+   * into the cost calculation, which would make `/admin/billing`'s margin
+   * view compare a marked-up number against itself and always read zero.
+   */
+  it("scales the charge on a margin without touching the recorded cost", () => {
+    const model = "openai/gpt-5-mini";
+    const original = MODEL_PRICES[model] as ModelPrice;
+    MODEL_PRICES[model] = { ...original, margin: 2 };
+
+    try {
+      const cost = usageCost(model, { inputTokens: 4_000, outputTokens: 300 });
+      const charged = chargeableMicroUsd(model, cost.microUsd);
+
+      expect(charged).toBe(cost.microUsd * 2);
+      // The recorded cost itself never moves — only the charge derived from it.
+      expect(usageCost(model, { inputTokens: 4_000, outputTokens: 300 }).microUsd).toBe(
+        cost.microUsd,
+      );
+    } finally {
+      MODEL_PRICES[model] = original;
+    }
+  });
+
+  /** Rounding/sign guard: a margin multiplication must always land on a whole,
+   * non-negative micro-USD amount — never a fraction (can't debit part of a
+   * micro-USD) and never negative (a misconfigured margin must not turn a
+   * debit into a credit grant). */
+  it("rounds to a whole, non-negative micro-USD amount", () => {
+    const model = "test/margin-rounding";
+    const original = MODEL_PRICES[model];
+    MODEL_PRICES[model] = { input: 1, output: 1, margin: 0.333 };
+
+    try {
+      const charged = chargeableMicroUsd(model, 100);
+      expect(Number.isInteger(charged)).toBe(true);
+      expect(charged).toBeGreaterThanOrEqual(0);
+      expect(charged).toBe(Math.round(100 * 0.333));
+    } finally {
+      if (original) MODEL_PRICES[model] = original;
+      else delete MODEL_PRICES[model];
+    }
+
+    const negModel = "test/margin-negative";
+    MODEL_PRICES[negModel] = { input: 1, output: 1, margin: -2 };
+    try {
+      expect(chargeableMicroUsd(negModel, 100)).toBe(0);
+    } finally {
+      delete MODEL_PRICES[negModel];
+    }
+  });
+
+  /** Zero cost stays zero regardless of margin — a metering gap must never
+   * become a debit just because a model happens to carry a margin. */
+  it("keeps a zero cost at zero regardless of margin", () => {
+    const model = "test/margin-zero-cost";
+    MODEL_PRICES[model] = { input: 1, output: 1, margin: 5 };
+
+    try {
+      expect(chargeableMicroUsd(model, 0)).toBe(0);
+    } finally {
+      delete MODEL_PRICES[model];
     }
   });
 });

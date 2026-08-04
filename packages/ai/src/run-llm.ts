@@ -13,7 +13,7 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { assertLlmAllowed, creditsForCostMicroUsd, debitCredits } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
-import { usageCost } from "./model-pricing";
+import { chargeableMicroUsd, usageCost } from "./model-pricing";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -107,8 +107,18 @@ async function recordUsage(args: {
     // cost, not an upfront estimate. Same log-and-swallow posture as the rest
     // of this function — a debit failure must never surface as a user-facing
     // error, since the model call itself already succeeded.
+    //
+    // Debited amount can differ from `cost.microUsd` (the row just written
+    // above): `chargeableMicroUsd` applies this model's `margin` — a
+    // pricing-side lever, off by default — on top of the recorded cost.
+    // `costMicroUsd` must stay untouched by that multiplier or the admin
+    // cost/margin views would be comparing a marked-up number against
+    // itself. See model-pricing.ts's `ModelPrice.margin` doc comment.
     try {
-      await debitCredits(profileId, creditsForCostMicroUsd(cost.microUsd));
+      await debitCredits(
+        profileId,
+        creditsForCostMicroUsd(chargeableMicroUsd(args.model, cost.microUsd)),
+      );
     } catch (err) {
       console.error("Failed to debit credits for LLM usage", err);
     }
@@ -117,27 +127,64 @@ async function recordUsage(args: {
   }
 }
 
+/**
+ * A thrown call has often still consumed provider tokens — `NoObjectGeneratedError`
+ * (model returned off-schema JSON) and several other AI SDK errors carry a
+ * `usage` field for exactly this reason. Extracted defensively rather than
+ * typed against a specific error class: which errors carry usage is a
+ * provider/SDK implementation detail, and a plain network failure before any
+ * tokens were sent legitimately carries none.
+ */
+function extractUsageFromError(error: unknown): LanguageModelUsage | undefined {
+  if (!error || typeof error !== "object" || !("usage" in error)) return undefined;
+  const usage = (error as { usage?: unknown }).usage;
+  return usage && typeof usage === "object" ? (usage as LanguageModelUsage) : undefined;
+}
+
+/**
+ * Runs a `generateText`/`generateObject` call and meters it whichever way it
+ * ends: usage from the resolved result on success, usage salvaged off the
+ * thrown error (when the SDK attached any) on failure. `call`'s return type
+ * is inferred from its call site rather than annotated here, since
+ * `generateObject`'s result type depends on the generic `schema` argument in
+ * a way a helper signature can't express without re-deriving it.
+ */
+async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
+  call: () => Promise<R>,
+  ctx: { userId: string; feature: Feature; model: string; defer?: Defer },
+): Promise<R> {
+  let result: R;
+  try {
+    result = await call();
+  } catch (err) {
+    const usage = extractUsageFromError(err);
+    if (usage) {
+      await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage, defer: ctx.defer });
+    }
+    throw err;
+  }
+
+  await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage: result.usage, defer: ctx.defer });
+  return result;
+}
+
 export async function runGenerateText(
   opts: RunOpts & { prompt: string },
 ): Promise<string> {
   await assertLlmAllowed(opts.userId);
 
   const model = getModel(opts.feature);
-  const result = await generateText({
-    model,
-    system: opts.system,
-    prompt: opts.prompt,
-    maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-    providerOptions: getProviderOptions(opts.feature),
-  });
-
-  await recordUsage({
-    userId: opts.userId,
-    feature: opts.feature,
-    model,
-    usage: result.usage,
-    defer: opts.defer,
-  });
+  const result = await withUsageRecording(
+    () =>
+      generateText({
+        model,
+        system: opts.system,
+        prompt: opts.prompt,
+        maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+        providerOptions: getProviderOptions(opts.feature),
+      }),
+    { userId: opts.userId, feature: opts.feature, model, defer: opts.defer },
+  );
 
   return result.text;
 }
@@ -148,22 +195,21 @@ export async function runGenerateObject<T>(
   await assertLlmAllowed(opts.userId);
 
   const model = getModel(opts.feature);
-  const result = await generateObject({
-    model,
-    system: opts.system,
-    prompt: opts.prompt,
-    schema: opts.schema,
-    maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-    providerOptions: getProviderOptions(opts.feature),
-  });
-
-  await recordUsage({
-    userId: opts.userId,
-    feature: opts.feature,
-    model,
-    usage: result.usage,
-    defer: opts.defer,
-  });
+  // The likeliest thrower here is `NoObjectGeneratedError` — the model
+  // returned text that didn't parse against `schema` — which still cost a
+  // full generation; `withUsageRecording` salvages usage off it before rethrowing.
+  const result = await withUsageRecording(
+    () =>
+      generateObject({
+        model,
+        system: opts.system,
+        prompt: opts.prompt,
+        schema: opts.schema,
+        maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+        providerOptions: getProviderOptions(opts.feature),
+      }),
+    { userId: opts.userId, feature: opts.feature, model, defer: opts.defer },
+  );
 
   return result.object;
 }
@@ -173,6 +219,24 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
   tools?: TOOLS;
   stopWhen?: StopCondition<TOOLS> | StopCondition<TOOLS>[];
   onFinish?: GenerateTextOnEndCallback<TOOLS>;
+  /**
+   * Forwarded straight to `streamText`.
+   *
+   * ⚠️ Passing a request abort signal here currently **breaks metering**: the
+   * AI SDK does not call `onFinish` on an aborted stream (only `onAbort`,
+   * which carries steps rather than aggregated usage), and `onFinish` is
+   * where `recordUsage` runs. An aborted call therefore reaches the provider,
+   * costs real money, and is never recorded or debited. The chat route
+   * deliberately does not pass one for that reason — it drains via
+   * `consumeStream()` instead, paying for the tail of an abandoned turn but
+   * billing all of it.
+   *
+   * Kept on the type because Phase 5's reserve/settle model (see
+   * docs/plans/credit-metering-hardening.md) makes cancellation safe: with a
+   * hold already taken before the call, an abort settles against whatever was
+   * actually spent. Don't wire it up before then.
+   */
+  abortSignal?: AbortSignal;
 };
 
 /**
@@ -205,8 +269,24 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     stopWhen: opts.stopWhen,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
     providerOptions: getProviderOptions(opts.feature),
+    abortSignal: opts.abortSignal,
     onFinish: async (event) => {
-      await opts.onFinish?.(event);
+      try {
+        await opts.onFinish?.(event);
+      } catch (err) {
+        // The stream itself completed — `event.usage` is real, already-spent
+        // cost — so a throwing caller `onFinish` (e.g. message persistence)
+        // must not skip metering. Record with what we have, then rethrow so
+        // the caller still sees its own failure.
+        await recordUsage({
+          userId: opts.userId,
+          feature: opts.feature,
+          model,
+          usage: event.usage,
+          defer: opts.defer,
+        });
+        throw err;
+      }
       await recordUsage({
         userId: opts.userId,
         feature: opts.feature,

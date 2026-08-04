@@ -120,40 +120,111 @@ export function creditsForCostMicroUsd(costMicroUsd: number): number {
 }
 
 /**
- * Debit `credits` from a profile's `BillingAccount.creditsBalance` — an
- * atomic conditional decrement, not a transaction/lock:
+ * Debit `credits` from a profile's `BillingAccount.creditsBalance`, clamped
+ * to never go below zero — an atomic floor, not a transaction/lock:
  *
  * ```sql
  * UPDATE billing_account
- * SET creditsBalance = creditsBalance - :cost
- * WHERE profileId = :id AND creditsBalance >= :cost
+ * SET creditsBalance = GREATEST(creditsBalance - :cost, 0)
+ * WHERE profileId = :id
  * ```
  *
- * Implemented via Prisma's `updateMany` with a `creditsBalance: { gte }`
- * where-clause rather than `$executeRaw`: Postgres still evaluates the
- * `WHERE` and the write as a single atomic statement, so two concurrent
- * debits racing on the same row can't both succeed and drive the balance
- * negative — same guarantee as the raw SQL, without hand-writing SQL or a
- * `$transaction`/row lock. `updateMany`'s reported `count` doubles as the
- * "rows affected" check the plan calls for: `0` means the `WHERE` matched no
- * row (balance too low for this debit), so nothing was written and this
- * throws the existing `UsageLimitError` — same mechanism the zero-balance
- * hard block already uses, not a new error type.
+ * The call already happened by the time this runs (this is the post-call
+ * exact debit in `packages/ai/src/run-llm.ts`, wired in right after
+ * `recordUsage()`), so the provider was already paid whether or not the
+ * balance can cover it. The previous shape matched on `creditsBalance >=
+ * credits` and threw when it couldn't — which `updateMany` turns into
+ * *zero rows written*: the balance is left untouched and the caller's
+ * log-and-swallow catch (same posture kept here — a debit failure must never
+ * surface as a user-facing error) meant the user kept every credit while the
+ * call still ran. Clamping to `GREATEST(..., 0)` instead means a short
+ * balance always reaches zero rather than silently staying wherever it was.
  *
- * Wired into `packages/ai/src/run-llm.ts`: called right after `recordUsage()`
- * succeeds, as a post-call exact debit against the same call's computed
- * cost. Log-and-swallow there, same posture as `recordUsage` — a debit
- * failure never surfaces as a user-facing error.
+ * `$queryRaw` (not `updateMany`) for two reasons: `GREATEST` on the write has
+ * no Prisma query-builder equivalent (`decrement` only ever subtracts, it
+ * can't floor the result), and computing the shortfall requires the
+ * *pre*-debit balance, which `RETURNING` alone can't give — by the time a
+ * plain `UPDATE ... RETURNING` clause evaluates, the row already reflects
+ * the new value. The `before` CTE's `SELECT ... FOR UPDATE` takes the row
+ * lock up front, inside the same statement, so a concurrent debit on the
+ * same profile blocks until this one finishes and then reads the balance it
+ * left behind — an atomic read-then-write with no window for two debits to
+ * race past each other and drive the balance negative, same guarantee
+ * `updateMany`'s conditional `WHERE` gave before, just expressed as a floor
+ * instead of a gate.
+ *
+ * The shortfall (how far the call's real cost exceeded what the balance
+ * could pay) is logged rather than discarded — Phase 1's other two fixes
+ * (unaborted streams, usage recorded on throw) close the other two ways a
+ * call could go unbilled, so a logged overrun here is now the *only*
+ * remaining trace of a call that outran its balance; worth being loud about
+ * until Phase 5's reserve/settle gate makes it structurally impossible.
+ *
+ * Phase 2 adds the other half of that trace: a `CreditTransaction` row,
+ * written via `tx.creditTransaction.create` inside the same `$transaction`
+ * as the raw balance update, so the two either both land or neither does.
+ * Before this, `prisma.creditTransaction.create` was only ever called for
+ * grants (`sync.ts`'s `setCreditsBalance`) — the ledger recorded credits in
+ * and never out, so a balance could never be reconstructed by summing it,
+ * only trusted at face value. `amount` is the *actual* credits removed
+ * (`row.balanceBefore - row.balanceAfter`), not the amount requested — on a
+ * clamped/short debit those differ, and the gap is the same shortfall
+ * already logged above, folded into `note` so it survives independently of
+ * logs, which don't have the ledger's retention.
+ *
+ * No backfill: no historical debit data exists to backfill from (P5 in the
+ * plan), so a profile's ledger only reconstructs its balance from this
+ * commit forward — the first row's `note` is the only marker of that epoch,
+ * there being no dedicated epoch table to stamp instead.
  */
 export async function debitCredits(profileId: string, credits: number): Promise<void> {
   if (credits <= 0) return;
 
-  const result = await prisma.billingAccount.updateMany({
-    where: { profileId, creditsBalance: { gte: credits } },
-    data: { creditsBalance: { decrement: credits } },
-  });
+  await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+      WITH before AS (
+        SELECT "creditsBalance" AS "balanceBefore"
+        FROM "billing_account"
+        WHERE "profileId" = ${profileId}
+        FOR UPDATE
+      )
+      UPDATE "billing_account" AS b
+      SET "creditsBalance" = GREATEST(before."balanceBefore" - ${credits}, 0)
+      FROM before
+      WHERE b."profileId" = ${profileId}
+      RETURNING before."balanceBefore", b."creditsBalance" AS "balanceAfter"
+    `;
 
-  if (result.count === 0) {
-    throw new UsageLimitError();
-  }
+    if (!row) {
+      // No `BillingAccount` row for this profile at all — distinct from an
+      // insufficient balance, and not something clamping can fix.
+      throw new UsageLimitError();
+    }
+
+    const shortfall = credits - row.balanceBefore;
+    if (shortfall > 0) {
+      console.error(
+        `[billing] debit of ${credits} credits exceeded profile ${profileId}'s balance of ${row.balanceBefore} by ${shortfall} — clamped to 0, call already ran`,
+      );
+    }
+
+    // `actualDebit` (not `credits`) is what the ledger must record: on a
+    // clamped debit it's smaller than what was requested, and a row that
+    // claimed the requested amount would make `balanceAfter` unreconcilable
+    // against `SUM(amount)` — exactly the audit gap this transaction exists
+    // to close.
+    const actualDebit = row.balanceBefore - row.balanceAfter;
+    await tx.creditTransaction.create({
+      data: {
+        profileId,
+        type: "debit",
+        amount: -actualDebit,
+        balanceAfter: row.balanceAfter,
+        note:
+          shortfall > 0
+            ? `requested ${credits}, balance only covered ${actualDebit} (short ${shortfall})`
+            : null,
+      },
+    });
+  });
 }

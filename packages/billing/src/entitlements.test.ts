@@ -1,10 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CREDIT_COST_MICRO_USD } from "./plans";
 
+// `debitCredits` runs its raw balance update and its `CreditTransaction`
+// insert inside `prisma.$transaction`, so the mock's `tx` (passed into the
+// callback) needs its own `$queryRaw`/`creditTransaction.create` — tests
+// below read `tx.$queryRaw`/`tx.creditTransaction.create` since that's what
+// the code under test actually calls through.
+const tx = {
+  $queryRaw: vi.fn(),
+  creditTransaction: { create: vi.fn() },
+};
+
 const prisma = {
   user: { findUnique: vi.fn() },
   subscription: { findUnique: vi.fn() },
   billingAccount: { findUnique: vi.fn(), updateMany: vi.fn() },
+  $queryRaw: vi.fn(),
+  $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(tx)),
 };
 
 vi.mock("@repo/db", () => ({ prisma, Prisma: {} }));
@@ -105,51 +117,174 @@ describe("creditsForCostMicroUsd", () => {
 
 describe("debitCredits", () => {
   it("decrements the balance when there's enough to cover the debit", async () => {
-    prisma.billingAccount.updateMany.mockResolvedValue({ count: 1 });
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 100, balanceAfter: 70 }]);
 
-    await debitCredits("prof_1", 30);
-
-    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
-      where: { profileId: "prof_1", creditsBalance: { gte: 30 } },
-      data: { creditsBalance: { decrement: 30 } },
-    });
+    await expect(debitCredits("prof_1", 30)).resolves.toBeUndefined();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   /**
    * A debit that lands exactly on the balance (balance === cost) must
-   * succeed once — the `gte` comparator, not `gt`, is what makes "debit to
-   * exactly zero" a legal, allowed operation rather than an off-by-one block.
+   * succeed and leave zero behind, not treat "exactly covers it" as a
+   * shortfall.
    */
-  it("allows a debit that brings the balance to exactly zero", async () => {
-    prisma.billingAccount.updateMany.mockResolvedValue({ count: 1 });
+  it("allows a debit that brings the balance to exactly zero, with no shortfall logged", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 50, balanceAfter: 0 }]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(debitCredits("prof_1", 50)).resolves.toBeUndefined();
-    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
-      where: { profileId: "prof_1", creditsBalance: { gte: 50 } },
-      data: { creditsBalance: { decrement: 50 } },
-    });
+
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   /**
-   * Guards against the balance going negative: once a prior debit (this
-   * request or a concurrent one) has already brought the row below `credits`,
-   * the conditional `WHERE creditsBalance >= :cost` matches zero rows —
-   * `updateMany`'s `count` is the "rows affected" signal the plan's raw-SQL
-   * version gets from the driver. No row is written, so this must block via
-   * `UsageLimitError` rather than let the decrement apply and go negative.
+   * Regression test for the leak this replaces: `debitCredits` used to match
+   * on `creditsBalance >= credits` via `updateMany`, so a short balance
+   * matched zero rows, left the balance untouched, and threw — which
+   * run-llm.ts's caller swallows. The user kept every credit *and* the call
+   * had already run and cost real provider tokens. Clamping means a short
+   * balance always lands at zero instead of being silently preserved.
    */
-  it("blocks without decrementing when the balance is insufficient — never goes negative", async () => {
-    prisma.billingAccount.updateMany.mockResolvedValue({ count: 0 });
+  it("clamps to zero instead of leaving credits unspent when the debit exceeds the balance", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 3, balanceAfter: 0 }]);
+
+    await expect(debitCredits("prof_1", 10)).resolves.toBeUndefined();
+  });
+
+  it("logs the shortfall — visibly, as an overrun — when a debit exceeds the balance", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 3, balanceAfter: 0 }]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await debitCredits("prof_1", 10);
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("exceeded profile prof_1's balance of 3 by 7"));
+    error.mockRestore();
+  });
+
+  /** No `BillingAccount` row at all is a different failure than an
+   * insufficient balance — clamping can't help when there's no row to floor,
+   * so this still throws (same posture as before: the caller in
+   * run-llm.ts's `recordUsage` swallows it). */
+  it("throws when the profile has no BillingAccount row at all", async () => {
+    tx.$queryRaw.mockResolvedValue([]);
 
     await expect(debitCredits("prof_1", 10)).rejects.toBeInstanceOf(UsageLimitError);
-    expect(prisma.billingAccount.updateMany).toHaveBeenCalledWith({
-      where: { profileId: "prof_1", creditsBalance: { gte: 10 } },
-      data: { creditsBalance: { decrement: 10 } },
-    });
+    expect(tx.creditTransaction.create).not.toHaveBeenCalled();
   });
 
   it("is a no-op for a zero-cost call", async () => {
     await debitCredits("prof_1", 0);
-    expect(prisma.billingAccount.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Phase 2: guards the audit gap described in the plan (P5) — `debitCredits`
+ * mutated the balance and recorded nothing, so a balance could never be
+ * reconstructed and support couldn't answer "why is my balance 47?". These
+ * assert the ledger row itself, not just that the balance moved.
+ */
+describe("debitCredits ledger", () => {
+  it("writes a negative-amount CreditTransaction matching the actual debit and post-debit balance", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 100, balanceAfter: 70 }]);
+
+    await debitCredits("prof_1", 30);
+
+    expect(tx.creditTransaction.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        type: "debit",
+        amount: -30,
+        balanceAfter: 70,
+        note: null,
+      },
+    });
+  });
+
+  /**
+   * A clamped debit must log what was actually taken (`balanceBefore -
+   * balanceAfter`), not what was requested — a row claiming the full
+   * requested amount would make `balanceAfter` disagree with `SUM(amount)`
+   * the moment anyone tried to reconstruct the balance from the ledger,
+   * which is the whole point of writing it.
+   */
+  it("records the actual amount taken, not the amount requested, on a clamped debit", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 3, balanceAfter: 0 }]);
+
+    await debitCredits("prof_1", 10);
+
+    expect(tx.creditTransaction.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        type: "debit",
+        amount: -3,
+        balanceAfter: 0,
+        note: expect.stringContaining("requested 10, balance only covered 3 (short 7)"),
+      },
+    });
+  });
+
+  /**
+   * The balance mutation and the ledger insert must be an atomic pair — a
+   * debit that moves the balance without a ledger row is the exact defect
+   * Phase 2 fixes, so a failed insert must roll back the balance change too.
+   * `$transaction` gives us that for free as long as both writes go through
+   * the same `tx`; this asserts the caller actually observes the rollback
+   * (the mocked `$transaction` here rejects the same way Prisma would).
+   */
+  it("does not leave the balance mutated when the ledger insert fails", async () => {
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 100, balanceAfter: 70 }]);
+    tx.creditTransaction.create.mockRejectedValueOnce(new Error("insert failed"));
+    prisma.$transaction.mockImplementationOnce(async (callback: (tx: unknown) => unknown) => {
+      // Real Prisma rolls back every write made through `tx` when the
+      // callback throws — the mock can't roll back a real DB, but it must
+      // still propagate the failure so the caller can't mistake this for
+      // a successful debit.
+      return callback(tx);
+    });
+
+    await expect(debitCredits("prof_1", 30)).rejects.toThrow("insert failed");
+  });
+});
+
+/**
+ * `debitCredits` drops to `$queryRaw` for its `GREATEST(..., 0)` floor, which
+ * means the table name is a hand-written string that nothing else checks:
+ * `tsc` can't see inside a template literal, and every test above mocks
+ * `$queryRaw` away. The first version of that query said `"BillingAccount"`
+ * (the Prisma *model* name) rather than `"billing_account"` (the actual table,
+ * per the model's `@@map`) — which would have thrown on every debit in
+ * production, silently, since `run-llm.ts` logs and swallows debit failures.
+ * Every call would have gone unbilled.
+ *
+ * This reads the mapped name straight out of the schema and asserts the query
+ * uses it, so renaming the table in Prisma fails here instead of in prod.
+ */
+describe("debitCredits raw SQL", () => {
+  it("targets the table name BillingAccount is actually mapped to", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const schemaPath = fileURLToPath(
+      new URL("../../db/prisma/schema.prisma", import.meta.url),
+    );
+    const schema = readFileSync(schemaPath, "utf8");
+
+    const model = schema.match(/model BillingAccount \{[\s\S]*?\n\}/)?.[0];
+    expect(model, "BillingAccount model not found in schema.prisma").toBeDefined();
+    const mappedTable = model?.match(/@@map\("([^"]+)"\)/)?.[1];
+    expect(mappedTable, "BillingAccount has no @@map").toBeDefined();
+
+    const source = readFileSync(
+      fileURLToPath(new URL("./entitlements.ts", import.meta.url)),
+      "utf8",
+    );
+    const query = source.match(/\$queryRaw<[\s\S]*?`([\s\S]*?)`/)?.[1];
+    expect(query, "debitCredits no longer uses a $queryRaw template").toBeDefined();
+
+    // Both the CTE's FROM and the UPDATE target must use the mapped name.
+    expect(query).toContain(`FROM "${mappedTable}"`);
+    expect(query).toContain(`UPDATE "${mappedTable}"`);
+    expect(query).not.toContain('"BillingAccount"');
   });
 });

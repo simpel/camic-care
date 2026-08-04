@@ -335,6 +335,17 @@ export async function POST(req: Request) {
       messages: await convertToModelMessages(validatedMessages),
       tools,
       stopWhen: stepCountIs(8),
+      // Deliberately NOT passing `req.signal` here. Cancelling the provider
+      // call on disconnect would stop us paying for tokens nobody reads, but
+      // the AI SDK does not call `onFinish` on an aborted stream (only
+      // `onAbort`, which carries steps rather than aggregated usage) — and
+      // `onFinish` is the only place this turn gets metered and debited. So
+      // aborting would just relocate the revenue leak instead of closing it:
+      // we'd pay for a partial generation and bill nothing for it. Letting
+      // the stream run to completion costs us the tail of an abandoned turn
+      // but bills the user for all of it, which is the safe direction while
+      // metering is post-hoc. Revisit in Phase 5 (reserve/settle), where a
+      // held reservation makes billing a partial generation correct.
       defer: (task) => after(task),
       onFinish: async (event) => {
         const assistantParts = buildAssistantParts(
@@ -398,6 +409,17 @@ export async function POST(req: Request) {
   // headers back to useChat — so the client actually reads the thread id
   // off each streamed message's `metadata.threadId` instead (set below via
   // `messageMetadata`), which useChat does expose.
+  // On a client disconnect the AI SDK stops pulling from the underlying
+  // stream by default, which means `onFinish` — the only place this turn
+  // gets metered and debited (see run-llm.ts's `recordUsage`) — never runs,
+  // even though the provider already billed us for whatever it had
+  // generated. `consumeStream()` keeps draining the stream to completion
+  // (or to the `abortSignal` above firing) regardless of whether a client is
+  // still attached, so `onFinish` still fires. Deliberately not awaited: it
+  // must not hold the response open, it just needs to keep running after the
+  // response is returned.
+  result.consumeStream();
+
   return result.toUIMessageStreamResponse({
     headers: { "x-thread-id": activeThread.id },
     // Called on both the `start` and `finish` parts, and the client merges
