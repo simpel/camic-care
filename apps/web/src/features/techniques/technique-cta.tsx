@@ -51,7 +51,7 @@ export function TechniqueCta({
 					Ask about this in chat
 				</Button>
 				<Sheet open={gateOpen} onOpenChange={setGateOpen}>
-					<SheetContent side="right" className="w-[90%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
+					<SheetContent side="right" className="w-[95%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
 						<AuthGateContent
 							open={gateOpen}
 							loginRedirectTo={pathname}

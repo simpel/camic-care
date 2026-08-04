@@ -19,9 +19,14 @@ import { AuthGateContent } from "@/src/features/auth/gate-content";
 export function JoinWaitlistDialog({
 	open,
 	onOpenChange,
+	initialView,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Forwarded to `AuthGateContent` — lets a caller that already knows
+	 * which flow the visitor wants (e.g. a "Sign in" trigger) skip the
+	 * waitlist pitch and land straight on that view. */
+	initialView?: "join" | "code" | "login";
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -29,7 +34,11 @@ export function JoinWaitlistDialog({
 				className="overflow-hidden p-0 sm:max-w-prose"
 				initialFocus={(interactionType) => interactionType !== "touch"}
 			>
-				<AuthGateContent open={open} onCodeRedeemed={() => onOpenChange(false)} />
+				<AuthGateContent
+					open={open}
+					initialView={initialView}
+					onCodeRedeemed={() => onOpenChange(false)}
+				/>
 			</DialogContent>
 		</Dialog>
 	);

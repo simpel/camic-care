@@ -13,13 +13,39 @@ import { SignInForm } from "@/src/features/sign-in/sign-in-form";
 import { joinWaitlist } from "@/src/features/waitlist/actions";
 import { redeemCode } from "@/src/features/invite/actions";
 
-const PITCH_CHECKLIST = [
-	"Guided CBT, ACT and DBT techniques",
-	"Mood check-ins with trends over time",
-	"Private — nothing shared, ever",
-];
-
 type View = "join" | "code" | "login";
+
+/**
+ * Left-panel pitch per view. "join" is the only view where the visitor
+ * hasn't already committed to something — no code, no existing account —
+ * so it's the only one that needs the full sell (heading + checklist). The
+ * other two arrive with their own incentive already in hand (a code in an
+ * email, an existing account) — their panel just confirms what's about to
+ * happen instead of re-selling the product.
+ */
+const VIEW_PANEL: Record<
+	View,
+	{ heading: string; description: string; checklist?: readonly string[] }
+> = {
+	join: {
+		heading: "Pick up right where you left it",
+		description:
+			"We’re onboarding gradually — your message will be waiting once you’re in.",
+		checklist: [
+			"Guided CBT, ACT and DBT techniques",
+			"Mood check-ins with trends over time",
+			"Private — nothing shared, ever",
+		],
+	},
+	code: {
+		heading: "You’re on the list",
+		description: "Enter the code from your email and you’re straight in.",
+	},
+	login: {
+		heading: "Welcome back",
+		description: "Sign in to pick up right where you left off.",
+	},
+};
 
 /**
  * The pre-launch gate's actual content — the waitlist pitch plus its two
@@ -37,43 +63,48 @@ type View = "join" | "code" | "login";
  */
 export function AuthGateContent({
 	open,
+	initialView = "join",
 	loginRedirectTo,
 	onCodeRedeemed,
 }: {
 	open: boolean;
+	/** Which of the three flows to land on when the gate opens — a caller
+	 * that already knows the visitor has a code (an `?code=` link) or wants
+	 * a sign-in shortcut can skip past the waitlist pitch. Defaults to
+	 * "join" for callers with no signal either way. */
+	initialView?: View;
 	/** Passed straight to SignInForm's `redirectTo` — where a successful
 	 * magic-link/Google sign-in should land. Omit to fall back to that
 	 * form's own default (`/you`). */
 	loginRedirectTo?: string;
 	onCodeRedeemed?: () => void;
 }) {
-	const [view, setView] = useState<View>("join");
+	const [view, setView] = useState<View>(initialView);
 
 	useEffect(() => {
-		if (open) setView("join");
-	}, [open]);
+		if (open) setView(initialView);
+	}, [open, initialView]);
+
+	const panel = VIEW_PANEL[view];
 
 	return (
 		<div className="grid grid-cols-1 sm:grid-cols-2">
 			<div className="flex flex-col gap-4 bg-secondary p-6">
 				<WordMark>{APP_NAME}</WordMark>
 				<div className="flex flex-col gap-1">
-					<h2 className="text-lg font-medium text-foreground">
-						Pick up right where you left it
-					</h2>
-					<p className="text-sm text-muted-foreground">
-						We&rsquo;re onboarding gradually — your message will be waiting once
-						you&rsquo;re in.
-					</p>
+					<h2 className="text-lg font-medium text-foreground">{panel.heading}</h2>
+					<p className="text-sm text-muted-foreground">{panel.description}</p>
 				</div>
-				<ul className="flex flex-col gap-2">
-					{PITCH_CHECKLIST.map((line) => (
-						<li key={line} className="flex items-start gap-2 text-sm text-muted-foreground">
-							<CheckCircle2 className="mt-0.5 size-4 shrink-0 text-foreground" />
-							{line}
-						</li>
-					))}
-				</ul>
+				{panel.checklist && (
+					<ul className="flex flex-col gap-2">
+						{panel.checklist.map((line) => (
+							<li key={line} className="flex items-start gap-2 text-sm text-muted-foreground">
+								<CheckCircle2 className="mt-0.5 size-4 shrink-0 text-foreground" />
+								{line}
+							</li>
+						))}
+					</ul>
+				)}
 			</div>
 			<div className="flex flex-col gap-6 p-6">
 				{view === "join" && (
