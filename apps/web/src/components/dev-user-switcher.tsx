@@ -103,8 +103,17 @@ export function DevUserSwitcher() {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <Button variant="secondary" size="icon" aria-label="Switch dev user">
+            <Button
+              variant="secondary"
+              size={credits ? "sm" : "icon"}
+              aria-label="Switch dev user"
+            >
               <FlaskConical />
+              {credits && (
+                <span className="font-mono tabular-nums">
+                  {credits.current.toFixed(1)}
+                </span>
+              )}
             </Button>
           }
         />

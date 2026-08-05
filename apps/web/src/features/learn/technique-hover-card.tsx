@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { MessageSquareShare } from "lucide-react";
 import {
 	HoverCard,
 	HoverCardContent,
@@ -49,12 +50,10 @@ export function TechniqueHoverCard({
 				</div>
 				<Link
 					href={`/?technique=${encodeURIComponent(slug)}`}
-					className={cn(
-						buttonVariants({ variant: "outline", size: "sm" }),
-						"self-start",
-					)}
+					className={cn(buttonVariants({ size: "sm" }), "self-start")}
 				>
 					Try in a session
+					<MessageSquareShare />
 				</Link>
 			</HoverCardContent>
 		</HoverCard>

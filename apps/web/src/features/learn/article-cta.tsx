@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { MessageSquareShare } from "lucide-react";
 import { searchTechniques } from "@repo/db/queries";
 import { Heading } from "@repo/ui/components/heading";
 import { buttonVariants } from "@repo/ui/shadcn/components/ui/button";
@@ -12,39 +12,27 @@ import { APP_NAME } from "@/lib/app-name";
  * are public, indexable pages — no waitlist gate on the content itself); this
  * is the one place that invites the reader to act on what they just read.
  *
- * Two shapes, driven by whether `relatedQuery` is passed:
- *  - A "how the insights work" article (no query) shows a single primary CTA
- *    into the start-a-visit composer at `/`.
- *  - A problem-first guide (`relatedQuery` set) additionally surfaces up to
- *    three matching techniques from the catalog — the same pg_trgm search the
- *    chat uses (`searchTechniques`, non-mutating, no usage logged) — as
- *    internal links into the technique pages, which each carry their own
- *    "start a session" CTA. This is the top-of-funnel → catalog → composer
- *    path, and it keeps /learn structurally linked to the technique library
- *    that gives it SEO weight.
+ * When `relatedQuery` is set, it surfaces up to three matching techniques
+ * from the catalog — the same pg_trgm search the chat uses
+ * (`searchTechniques`, non-mutating, no usage logged) — each with its own
+ * primary "Try in a session" button that deep-links into the prefilled
+ * composer (`/?technique=slug`). This is the top-of-funnel → composer path,
+ * and it keeps /learn structurally linked to the technique library that gives
+ * it SEO weight.
  */
 export async function ArticleCta({
 	headline,
 	body,
 	relatedQuery,
-	primaryLabel = "Start a session",
-	primaryTechnique,
 }: {
 	headline?: string;
 	body?: string;
 	/** Fuzzy phrase matched against the technique catalog for related cards. */
 	relatedQuery?: string;
-	primaryLabel?: string;
-	/** When set, the primary CTA prefills the composer with this technique. */
-	primaryTechnique?: string;
 }) {
 	const related = relatedQuery
 		? (await searchTechniques({ query: relatedQuery })).slice(0, 3)
 		: [];
-
-	const primaryHref = primaryTechnique
-		? `/?technique=${encodeURIComponent(primaryTechnique)}`
-		: "/";
 
 	return (
 		<section
@@ -81,33 +69,22 @@ export async function ArticleCta({
 							</Link>
 							<Link
 								href={`/?technique=${encodeURIComponent(t.slug)}`}
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-									"self-start",
-								)}
+								className={cn(buttonVariants({ size: "sm" }), "self-start")}
 							>
 								Try in a session
+								<MessageSquareShare />
 							</Link>
 						</li>
 					))}
 				</ul>
 			)}
 
-			<div className="flex flex-wrap items-center gap-4">
-				<Link href={primaryHref} className={cn(buttonVariants({ size: "lg" }))}>
-					{primaryLabel}
-					<Sparkles />
-				</Link>
-				<Link
-					href="/techniques"
-					className={cn(
-						buttonVariants({ variant: "ghost", size: "lg" }),
-						"text-muted-foreground",
-					)}
-				>
-					Browse all techniques
-				</Link>
-			</div>
+			<Link
+				href="/techniques"
+				className="group inline-flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-accent-foreground"
+			>
+				Browse all techniques
+			</Link>
 		</section>
 	);
 }
