@@ -100,6 +100,23 @@ export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | 
   });
 }
 
+export type TechniqueSummary = { slug: string; name: string; description: string };
+
+/**
+ * Lean, non-mutating summary for a hover/preview card (name + one-line
+ * description). Unlike getTechnique it does not bump usageCount or log a
+ * TechniqueUsage row — it's used to enrich inline links in /learn articles,
+ * which are reads, not usage.
+ */
+export async function getTechniqueSummary(
+  slug: string,
+): Promise<TechniqueSummary | null> {
+  return prisma.technique.findUnique({
+    where: { slug },
+    select: { slug: true, name: true, description: true },
+  });
+}
+
 export type TechniqueDetail = {
   slug: string;
   name: string;

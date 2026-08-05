@@ -1,6 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
 import type { AnchorHTMLAttributes } from "react";
+import { TechniqueLink } from "./src/features/learn/technique-link";
 
 // Maps MDX-rendered markdown elements to design-system-consistent components.
 // Used by every apps/web/app/learn/**/page.mdx article via Next's MDX
@@ -34,11 +35,25 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
 		a: ({
 			className,
 			href,
+			children,
 			...props
 		}: AnchorHTMLAttributes<HTMLAnchorElement>) => {
 			const linkClassName = `font-medium text-accent-foreground underline decoration-2 underline-offset-2 hover:text-accent ${className ?? ""}`;
+			// Inline links to a technique get a hover/preview card with a
+			// one-line description and a "Try in a session" button.
+			if (href?.startsWith("/techniques/")) {
+				return (
+					<TechniqueLink href={href} className={linkClassName}>
+						{children}
+					</TechniqueLink>
+				);
+			}
 			if (href?.startsWith("/")) {
-				return <Link href={href} className={linkClassName} {...props} />;
+				return (
+					<Link href={href} className={linkClassName} {...props}>
+						{children}
+					</Link>
+				);
 			}
 			return (
 				<a
@@ -47,7 +62,9 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
 					target={href?.startsWith("http") ? "_blank" : undefined}
 					rel={href?.startsWith("http") ? "noreferrer" : undefined}
 					{...props}
-				/>
+				>
+					{children}
+				</a>
 			);
 		},
 		ul: ({ className, ...props }) => (

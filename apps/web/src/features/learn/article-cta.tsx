@@ -62,9 +62,9 @@ export async function ArticleCta({
 			</div>
 
 			{related.length > 0 && (
-				<ul className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+				<ul className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
 					{related.map((t) => (
-						<li key={t.slug}>
+						<li key={t.slug} className="flex flex-col gap-3">
 							<Link
 								href={`/techniques/${t.slug}`}
 								className="group flex flex-col gap-1"
@@ -78,6 +78,15 @@ export async function ArticleCta({
 								<span className="text-sm text-muted-foreground text-balance">
 									{t.description}
 								</span>
+							</Link>
+							<Link
+								href={`/?technique=${encodeURIComponent(t.slug)}`}
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"self-start",
+								)}
+							>
+								Try in a session
 							</Link>
 						</li>
 					))}
