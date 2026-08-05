@@ -193,12 +193,6 @@ type CoreSyncResult =
       profileId: string;
       tier: NonNullable<PriceTierRow>;
       currentPeriodStart: Date;
-      /** The subscription row as it stood *before* this write — same
-       * subscription id only. `null` when there was nothing on file yet, or
-       * when the row on file was for a *different* subscription (a
-       * resubscribe after cancellation) — in both cases there's no prior
-       * state on this subject to diff against. */
-      previous: { tierId: string; currentPeriodStart: Date } | null;
     };
 
 /**
@@ -262,46 +256,114 @@ async function resolveAndUpsertSubscription(
     update: fields,
   });
 
-  const previous =
-    existing && existing.id === subscription.id
-      ? { tierId: existing.tierId, currentPeriodStart: existing.currentPeriodStart }
-      : null;
-
-  return { outcome: "synced", profileId, tier, currentPeriodStart, previous };
+  return { outcome: "synced", profileId, tier, currentPeriodStart };
 }
 
 /**
- * Set `BillingAccount.creditMilliBalance` to exactly `tierCredits` (whole
- * credits, as read off the tier catalog) and log the `CreditTransaction` —
- * always a *set*, never additive (see "Monthly renewal semantics" in the
- * plan: renewal is a top-up, not a rollover, and clobbers any mid-cycle
- * admin/goodwill adjustment on purpose).
+ * The single, race-safe credits grant: set `BillingAccount.creditMilliBalance`
+ * to exactly the tier's credits for the subscription's *current* (tier,
+ * period) state, at most once per distinct state. Shared by initial signup,
+ * renewal, and mid-cycle upgrade — the plan's "unified credits rule"
+ * (docs/plans/credits-billing-migration.md), now keyed off dedicated grant
+ * markers instead of a diff of the mutable subscription mirror.
  *
- * `tierCredits` is multiplied by `CREDIT_SUBUNITS` here, at the one place a
- * whole-credit tier grant becomes a millicredit balance write — every other
- * write to `creditMilliBalance` (`debitCredits`, `reserveCredits`,
- * `settleHold`, `releaseHold`) already deals exclusively in millicredits, so
- * a grant that skipped this conversion would leave the balance 1000x short
- * of what the tier promises.
+ * Why markers, not a diff: the mirror's `tierId`/`currentPeriodStart` are
+ * overwritten by *every* subscription-touching event (`invoice.paid`, status
+ * changes, plain re-syncs), which run as concurrent webhook deliveries with
+ * no ordering guarantee. A grant decision that diffed the incoming state
+ * against the mirror would see "nothing changed" whenever one of those events
+ * wrote the new tier/period first — silently skipping the renewal top-up or
+ * upgrade grant. `Subscription.grantedTierId` + `grantedPeriodStart` are
+ * written ONLY here, so they can't be clobbered by a non-grant event, and the
+ * decision survives the race.
  *
- * `milliAmount` on the transaction is the actual signed delta (target minus
- * whatever was on the books before), not the target itself — a downgrade
- * activating at renewal can *reduce* the balance, and the transaction log
- * should reflect that rather than always reading as a credit.
+ * `SELECT ... FOR UPDATE` serializes concurrent grant attempts for the same
+ * subscription (a redelivery, or a `created`/`updated` pair for one
+ * transition): whoever's second reads the markers the first left and finds
+ * the state already granted, so it grants exactly once.
  *
- * Runs in a transaction so `milliBalanceAfter` is always an accurate
- * snapshot even under concurrent writes (e.g. a redelivery racing the
- * original delivery).
+ * Always a *set*, never additive (renewal is a top-up, not a rollover, and
+ * clobbers any mid-cycle admin/goodwill adjustment on purpose) — except that
+ * the new balance is seeded **net of outstanding `CreditHold`s**. A hold is an
+ * estimate already subtracted from the pre-grant balance for a call still in
+ * flight; when it settles it adds back `estimate - actual` (see `settleHold`).
+ * A naive SET to the full tier amount would erase that subtraction, so the
+ * settle's refund would land on top of a full balance — an over-credit of up
+ * to the estimate. Seeding `target - heldSum` means the in-flight call's
+ * settle instead nets to `target - actual`, exactly as if the call had been
+ * charged against the fresh grant. `milliAmount` on the ledger row is the
+ * signed delta (new balance minus what was on the books), so a downgrade
+ * activating at renewal correctly reads as a reduction rather than a credit.
+ *
+ * The `SELECT ... FOR UPDATE` on the billing account (in addition to the one
+ * on the subscription, which serializes concurrent grants) takes the same row
+ * lock `reserveCredits`/`debitCredits`/`settleHold` take, so a reservation
+ * can't slip a hold in between reading `heldSum` and writing the balance —
+ * it's either fully counted or blocked until this grant commits.
  */
-async function setCreditsBalance(
+async function applyGrantForState(
+  subscriptionId: string,
   profileId: string,
-  tierCredits: number,
-  type: GrantTransactionType,
+  tier: NonNullable<PriceTierRow>,
+  currentPeriodStart: Date,
   note: string,
 ): Promise<void> {
-  const targetMilliBalance = tierCredits * CREDIT_SUBUNITS;
   await prisma.$transaction(async (tx) => {
-    const before = await tx.billingAccount.findUniqueOrThrow({ where: { profileId } });
+    const [marker] = await tx.$queryRaw<
+      { grantedTierId: string | null; grantedPeriodStart: Date | null }[]
+    >`
+      SELECT "grantedTierId", "grantedPeriodStart"
+      FROM "subscription"
+      WHERE "id" = ${subscriptionId}
+      FOR UPDATE
+    `;
+    // The row vanished between the upsert and here (a cancellation deleting it,
+    // say) — nothing to grant against, and no marker to write.
+    if (!marker) return;
+
+    const neverGranted = marker.grantedTierId === null && marker.grantedPeriodStart === null;
+    const periodRolled =
+      !neverGranted &&
+      (marker.grantedPeriodStart?.getTime() ?? 0) !== currentPeriodStart.getTime();
+    const tierChanged = !neverGranted && marker.grantedTierId !== tier.id;
+
+    // Already granted for this exact tier+period — a redelivery, or a
+    // non-grant event that merely re-synced the mirror. No-op.
+    if (!neverGranted && !periodRolled && !tierChanged) return;
+
+    // "renewal_topup" wins whenever the period rolled (regardless of a
+    // simultaneous tier change, e.g. a downgrade activating at renewal);
+    // "upgrade_grant" is a tier change within the same period; "grant" is the
+    // first grant this subscription has ever seen.
+    const type: GrantTransactionType = neverGranted
+      ? "grant"
+      : periodRolled
+        ? "renewal_topup"
+        : "upgrade_grant";
+
+    // Lock the billing account (same lock reserveCredits takes) and read the
+    // pre-grant balance in one shot, so the held-sum read below is stable
+    // against a concurrent reservation.
+    const [account] = await tx.$queryRaw<{ creditMilliBalance: number }[]>`
+      SELECT "creditMilliBalance"
+      FROM "billing_account"
+      WHERE "profileId" = ${profileId}
+      FOR UPDATE
+    `;
+    if (!account) {
+      // No billing account for a profile we're about to grant — shouldn't
+      // happen (enrollment creates it before any subscription sync), so surface
+      // it loudly rather than silently skipping the grant.
+      throw new Error(`applyGrantForState: no BillingAccount for profile ${profileId}`);
+    }
+
+    const heldSum = await tx.creditHold.aggregate({
+      where: { profileId },
+      _sum: { milliCredits: true },
+    });
+    const heldMilliBalance = heldSum._sum.milliCredits ?? 0;
+    const targetMilliBalance = Math.max(0, tier.credits * CREDIT_SUBUNITS - heldMilliBalance);
+
     const updated = await tx.billingAccount.update({
       where: { profileId },
       data: { creditMilliBalance: targetMilliBalance },
@@ -310,10 +372,14 @@ async function setCreditsBalance(
       data: {
         profileId,
         type,
-        milliAmount: targetMilliBalance - before.creditMilliBalance,
+        milliAmount: targetMilliBalance - account.creditMilliBalance,
         milliBalanceAfter: updated.creditMilliBalance,
         note,
       },
+    });
+    await tx.subscription.update({
+      where: { id: subscriptionId },
+      data: { grantedTierId: tier.id, grantedPeriodStart: currentPeriodStart },
     });
   });
 }
@@ -380,15 +446,11 @@ export async function handleCheckoutSessionCompleted(
  * outside of Checkout (e.g. `free-tier.ts`'s backend-only free-tier
  * enrollment) — the name is subject-neutral (not "checkout") for that reason.
  *
- * Idempotency: the initial grant only ever fires the first time a
- * `Subscription` row is created for this subscription id — `previous` from
- * `resolveAndUpsertSubscription` is non-null only when a row for this exact
- * subscription id already existed before this call, meaning some earlier
- * call already wrote it and, if it was the one that created the row, already
- * granted credits then. A second call for the same subscription (redelivery,
- * or recovery running after the webhook already landed) sees `previous !==
- * null` and skips the grant — it does not matter which caller got there
- * first, or how many times it's called.
+ * Idempotency lives in `applyGrantForState`, keyed off the subscription's
+ * grant markers (`grantedTierId`/`grantedPeriodStart`) — the initial grant is
+ * simply the case where both markers are still null. It doesn't matter which
+ * handler created the `Subscription` row first, or how many times this runs:
+ * the grant fires once for the initial (tier, period) and no-ops thereafter.
  */
 export async function syncNewSubscriptionWithInitialGrant(
   subscription: Stripe.Subscription,
@@ -397,9 +459,13 @@ export async function syncNewSubscriptionWithInitialGrant(
   const result = await resolveAndUpsertSubscription(subscription);
   if (result.outcome !== "synced") return result.outcome;
 
-  if (result.previous === null) {
-    await setCreditsBalance(result.profileId, result.tier.credits, "grant", note);
-  }
+  await applyGrantForState(
+    subscription.id,
+    result.profileId,
+    result.tier,
+    result.currentPeriodStart,
+    note,
+  );
 
   return "synced";
 }
@@ -432,34 +498,29 @@ export async function syncNewSubscriptionByIdWithInitialGrant(
 
 /**
  * `customer.subscription.updated` — the workhorse. Fires on tier switches,
- * period rollover, reactivation, and status transitions alike; diffs against
- * what's on file *before* overwriting to derive what happened.
+ * period rollover, reactivation, and status transitions alike.
  *
- * Unified credits rule (see "Webhook handler design" in the plan): if
- * *either* the tier changed *or* the period rolled over, set
- * `creditMilliBalance` to the new active tier's credits — always a set, never
- * additive. `"renewal_topup"` wins the label whenever the period rolled
- * (regardless of whether the tier also changed); `"upgrade_grant"` is only
- * for a tier change with no period roll. Neither changing → no credit write.
- * Because it's a set keyed off the diff against what's already on file, this
- * is naturally idempotent: replaying the same subscription snapshot a second
- * time finds nothing changed and writes nothing.
+ * Unified credits rule (see "Webhook handler design" in the plan): grant the
+ * active tier's credits whenever the subscription's (tier, period) differs
+ * from what was last granted — a set, never additive. Both the decision and
+ * its idempotency live in `applyGrantForState`, off the grant markers, so a
+ * status-only update (reactivation, `cancel_at_period_end` toggling) that
+ * changes neither tier nor period is a no-op, and — critically — a renewal or
+ * upgrade grant is NOT lost when another event (`invoice.paid`, etc.) happens
+ * to re-sync the mirror to the new tier/period before this handler runs.
  */
 export async function handleSubscriptionUpdated(subscriptionId: string): Promise<SyncOutcome> {
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
   const result = await resolveAndUpsertSubscription(subscription);
   if (result.outcome !== "synced") return result.outcome;
 
-  const { profileId, tier, currentPeriodStart, previous } = result;
-  const tierChanged = !previous || previous.tierId !== tier.id;
-  const periodRolled = !previous || previous.currentPeriodStart.getTime() !== currentPeriodStart.getTime();
-
-  if (!tierChanged && !periodRolled) {
-    return "synced";
-  }
-
-  const type: GrantTransactionType = periodRolled ? "renewal_topup" : "upgrade_grant";
-  await setCreditsBalance(profileId, tier.credits, type, `stripe:${subscription.id}`);
+  await applyGrantForState(
+    subscription.id,
+    result.profileId,
+    result.tier,
+    result.currentPeriodStart,
+    `stripe:${subscription.id}`,
+  );
 
   return "synced";
 }

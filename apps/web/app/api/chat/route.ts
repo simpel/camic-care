@@ -171,6 +171,16 @@ export async function POST(req: Request) {
       lastStored?.role === "assistant" &&
       lastStored.parts.some((part) => part.type === "tool-upgrade_required");
 
+    // Tier names aren't distinguishing (every `PriceTier` is named "Credits
+    // Subscription" — see upgrade-card.tsx), so the card identifies the
+    // current plan by its monthly credit allotment instead, same as every
+    // other plan-picker surface.
+    const currentSubscription = await prisma.subscription.findUnique({
+      where: { profileId },
+      select: { tier: { select: { credits: true } } },
+    });
+    const currentPlanCredits = currentSubscription?.tier.credits ?? null;
+
     if (thread && !alreadyBlocked) {
       const returnPath =
         thread.kind === "session" ? `/sessions/${thread.slug ?? thread.id}` : "/";
@@ -185,7 +195,7 @@ export async function POST(req: Request) {
                 toolCallId: `usage-limit-${thread.id}-${Date.now()}`,
                 state: "output-available",
                 input: {},
-                output: { periodEnd, returnPath },
+                output: { periodEnd, returnPath, currentPlanCredits },
               },
             ] as unknown as Prisma.InputJsonValue,
           },
@@ -194,7 +204,7 @@ export async function POST(req: Request) {
       ]);
     }
 
-    return NextResponse.json({ error: "usage_limit", periodEnd }, { status: 402 });
+    return NextResponse.json({ error: "usage_limit", periodEnd, currentPlanCredits }, { status: 402 });
   }
 
   let activeThread =

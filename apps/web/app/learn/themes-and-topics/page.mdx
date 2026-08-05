@@ -1,10 +1,11 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
+import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { publicPageMetadata } from "@/lib/metadata";
 
 export const metadata = publicPageMetadata({
 	title: "Themes & Topics",
 	description:
-		"How Sinne finds recurring themes across your session summaries, how it's computed, and what it can and can't tell you.",
+		"How Camic Health finds recurring themes across your session summaries, how it's computed, and what it can and can't tell you.",
 	path: "/learn/themes-and-topics",
 });
 
@@ -13,7 +14,7 @@ export const metadata = publicPageMetadata({
 Talk to Claude (or the in-app chat) about the same thing enough times and a
 shape starts to emerge — work stress that keeps circling back, a relationship that keeps
 coming up, a pattern of self-criticism that shows up under a dozen
-different names. Themes & topics is Sinne's attempt to notice that shape
+different names. Themes & topics is Camic Health's attempt to notice that shape
 for you, so you don't have to hold the whole history in your head.
 
 ## What it actually is
@@ -67,5 +68,10 @@ qualified. It also only knows what you've chosen to bring into a session;
 if something big is happening that you haven't talked through with
 Claude or the in-app chat, it stays invisible to this feature, same as it would to any
 notebook you hadn't written in.
+
+<ArticleCta
+	headline="Give it something to notice"
+	body="Themes surface from the summaries of conversations you've actually had. Start one about whatever's been circling and it becomes part of the pattern this reads."
+/>
 
 <Disclaimer />

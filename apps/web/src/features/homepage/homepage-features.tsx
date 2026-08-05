@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@repo/db";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { GUIDES } from "@/lib/learn";
 
 // Below-the-fold only (#118 kept the composer the sole above-the-fold
 // surface) — a big, visual pass over the same feature set lib/pricing.ts
@@ -57,6 +58,46 @@ export async function HomepageFeatures() {
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
 						<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+							Not sure where to start?
+						</h2>
+						<p className="container-standard text-lg text-balance text-accent-foreground/70">
+							Short, practical reads on what you might be going through — each
+							one opens straight into a technique you can talk through.
+						</p>
+					</div>
+
+					<div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
+						{GUIDES.map(({ slug, title, hook }) => (
+							<Link
+								key={slug}
+								href={`/learn/${slug}`}
+								className="group flex flex-col gap-2"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<h3 className="text-xl font-medium text-accent-foreground underline-offset-4 group-hover:underline">
+										{title}
+									</h3>
+									<ArrowRight className="size-5 shrink-0 text-accent-foreground/50" />
+								</div>
+								<p className="text-base text-accent-foreground/70 text-balance">
+									{hook}
+								</p>
+							</Link>
+						))}
+					</div>
+
+					<div>
+						<Button variant="outline" render={<Link href="/learn" />} nativeButton={false}>
+							Read all guides
+						</Button>
+					</div>
+				</div>
+			</section>
+
+			<section className="relative px-4 py-32">
+				<div className="mx-auto flex w-full container-standard flex-col gap-16">
+					<div className="flex flex-col gap-4">
+						<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
 							A technique for every moment.
 						</h2>
 						<p className="container-standard text-lg text-balance text-accent-foreground/70">
@@ -86,8 +127,8 @@ export async function HomepageFeatures() {
 					</div>
 
 					<div>
-						<Button variant="outline" render={<Link href="/areas" />} nativeButton={false}>
-							Browse all areas
+						<Button variant="outline" render={<Link href="/techniques" />} nativeButton={false}>
+							Browse all techniques
 						</Button>
 					</div>
 				</div>

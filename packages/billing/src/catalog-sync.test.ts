@@ -82,6 +82,36 @@ describe("syncPriceTierFromPrice", () => {
   });
 
   /**
+   * The regression this guards against: every tier here shares one Stripe
+   * Product ("Credits Subscription"), so `product.description` is the same
+   * (usually empty) string for every tier and can't distinguish them — the
+   * per-tier text merchants actually set is the Price's `nickname`.
+   */
+  it("takes description from the price's nickname, not the shared product description", async () => {
+    await syncPriceTierFromPrice(
+      taggedPrice({ nickname: "200 Credits / month", product: taggedProduct({ description: null }) }),
+    );
+
+    expect(prisma.priceTier.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ description: "200 Credits / month" }),
+      }),
+    );
+  });
+
+  it("falls back to the product description when the price has no nickname", async () => {
+    await syncPriceTierFromPrice(
+      taggedPrice({ nickname: null, product: taggedProduct({ description: "200 AI credits per month" }) }),
+    );
+
+    expect(prisma.priceTier.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ description: "200 AI credits per month" }),
+      }),
+    );
+  });
+
+  /**
    * The regression this guards against: syncing every Stripe product on the
    * account (e.g. an unrelated one-off invoice item) into the tier catalog,
    * rather than only the ones this app actually sells as a subscription tier.

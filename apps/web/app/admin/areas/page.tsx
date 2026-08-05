@@ -11,6 +11,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import {
   Table,
   TableBody,
@@ -69,38 +70,43 @@ export default async function AdminAreasPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Slug</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead className="text-right">Techniques</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {areas.map((area) => (
-              <TableRow key={area.id}>
-                <TableCell className="font-medium">{area.name}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  <Link
-                    href={`/areas/${area.slug}`}
-                    className="hover:underline"
-                  >
-                    /areas/{area.slug}
-                  </Link>
-                </TableCell>
-                <TableCell className="max-w-md text-muted-foreground">
-                  {area.description}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {area._count.techniques}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Areas</Section.Heading>
+          <Section.Content>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Slug</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-right">Techniques</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {areas.map((area) => (
+                  <TableRow key={area.id}>
+                    <TableCell className="font-medium">{area.name}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      <Link
+                        href={`/areas/${area.slug}`}
+                        className="hover:underline"
+                      >
+                        /areas/{area.slug}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="max-w-md text-muted-foreground">
+                      {area.description}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {area._count.techniques}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

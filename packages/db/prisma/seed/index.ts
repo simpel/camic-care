@@ -3,8 +3,12 @@ import { seedDevUsers } from "./dev-users";
 import { seedSchoolsAndAreas } from "./schools-and-areas";
 import { seedTechniques } from "./techniques";
 import { seedTechniqueUsage } from "./technique-usage";
+import { seedSessions } from "./sessions";
 import { seedConversationSummaries } from "./conversation-summaries";
 import { seedMoodCheckins } from "./mood-checkins";
+import { seedGoals } from "./goals";
+import { seedLlmUsage } from "./llm-usage";
+import { seedMcpToolEvents } from "./mcp-tool-events";
 
 async function main() {
   // On Vercel, NODE_ENV is "production" for both preview and production
@@ -17,12 +21,21 @@ async function main() {
     throw new Error("Seeding is not allowed in production");
   }
 
-  await seedDevUsers();
+  const profiles = await seedDevUsers();
   await seedSchoolsAndAreas();
   await seedTechniques();
-  await seedTechniqueUsage();
-  await seedConversationSummaries();
-  await seedMoodCheckins();
+
+  // seedSessions needs techniques (just seeded) and profiles (just seeded);
+  // conversation-summaries and llm-usage need the threads/messages it
+  // creates, so it runs before them.
+  const sessions = await seedSessions(profiles);
+
+  await seedTechniqueUsage(profiles);
+  await seedConversationSummaries(profiles, sessions);
+  await seedMoodCheckins(profiles);
+  await seedGoals(profiles);
+  await seedLlmUsage(profiles, sessions);
+  await seedMcpToolEvents(profiles);
 }
 
 main()

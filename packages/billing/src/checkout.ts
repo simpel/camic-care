@@ -77,6 +77,14 @@ export type SwitchTierParams = {
   currentPriceId: string;
   newPriceId: string;
   direction: "upgrade" | "downgrade";
+  /** The subscription's currently-attached `SubscriptionSchedule` id, if
+   * any (`Stripe.Subscription.schedule`) — set when a previous downgrade
+   * left this subscription scheduled. Stripe refuses to
+   * `subscriptionSchedules.create({ from_subscription })` on a subscription
+   * that already has one attached, so a second downgrade must instead
+   * update the existing schedule, and an upgrade must release it before
+   * changing the price immediately. */
+  existingScheduleId?: string | null;
 };
 
 /**
@@ -85,13 +93,20 @@ export type SwitchTierParams = {
  * - **Upgrade**: `stripe.subscriptions.update` with `proration_behavior:
  *   "create_prorations"` — takes effect immediately, Stripe's default
  *   proration accepted as-is for the dollar amount charged (see "Tier
- *   upgrade/downgrade + proration" in the plan).
- * - **Downgrade**: scheduled for period end via a `SubscriptionSchedule`
- *   built `from_subscription`. The schedule's first (current) phase is
- *   replayed as-is through its existing `start_date`/`end_date`; a second,
- *   open-ended phase on the new (lower) price is appended. No proration and
- *   no immediate charge — it activates at the natural renewal, at which
- *   point it's just that cycle's renewal top-up landing on the lower tier.
+ *   upgrade/downgrade + proration" in the plan). If a downgrade was
+ *   previously scheduled (`existingScheduleId`), that schedule is released
+ *   first — Stripe won't let a scheduled subscription's price be updated
+ *   directly, and an upgrade should win over a pending downgrade rather than
+ *   queue behind it.
+ * - **Downgrade**: scheduled for period end via a `SubscriptionSchedule`.
+ *   The schedule's first (current) phase is replayed as-is through its
+ *   existing `start_date`/`end_date`; a second, open-ended phase on the new
+ *   (lower) price is appended. No proration and no immediate charge — it
+ *   activates at the natural renewal, at which point it's just that cycle's
+ *   renewal top-up landing on the lower tier. A second downgrade (changing
+ *   the already-scheduled target tier again) updates that same schedule
+ *   in place instead of creating a new one — Stripe rejects
+ *   `from_subscription` once a schedule is already attached.
  *
  * Either branch returns the object the caller may want to log/inspect; it
  * does **not** write `creditMilliBalance` itself — see "Switch tier" in the plan
@@ -105,15 +120,18 @@ export async function switchTier(
   const stripe = getStripe();
 
   if (params.direction === "upgrade") {
+    if (params.existingScheduleId) {
+      await stripe.subscriptionSchedules.release(params.existingScheduleId);
+    }
     return stripe.subscriptions.update(params.subscriptionId, {
       items: [{ id: params.currentItemId, price: params.newPriceId }],
       proration_behavior: "create_prorations",
     });
   }
 
-  const schedule = await stripe.subscriptionSchedules.create({
-    from_subscription: params.subscriptionId,
-  });
+  const schedule = params.existingScheduleId
+    ? await stripe.subscriptionSchedules.retrieve(params.existingScheduleId)
+    : await stripe.subscriptionSchedules.create({ from_subscription: params.subscriptionId });
   const currentPhase = schedule.phases[0];
   if (!currentPhase) {
     throw new Error(

@@ -588,6 +588,17 @@ model Subscription {
   /// written before this column existed have no value — those are treated as
   /// "unknown", and the write is allowed through.
   stripeCreatedAt    DateTime?
+  /// The `(tierId, currentPeriodStart)` this subscription's credits were last
+  /// *granted* for — written ONLY by the grant path
+  /// (`applyGrantForState` in `packages/billing/src/sync.ts`), never by the
+  /// plain subscription-mirror sync that `invoice.paid`/status events run.
+  /// That's the whole point: the grant decision ("has this tier+period
+  /// already been granted?") is made against these markers, not against a
+  /// diff of the mirror — which any concurrent event overwrites first,
+  /// silently starving the grant. Both null means "never granted" (the
+  /// initial grant). See the doc comment on `applyGrantForState`.
+  grantedTierId      String?
+  grantedPeriodStart DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

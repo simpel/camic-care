@@ -22,8 +22,8 @@ export const metadata: Metadata = publicPageMetadata({
 });
 
 // Pure gate page (#118 follow-up): the techniques list this used to render
-// below the form is public on its own now (/techniques, /areas — see
-// proxy.ts), so this page has one job left — get an email, and give the
+// below the form is public on its own now (/techniques — see proxy.ts), so
+// this page has one job left — get an email, and give the
 // handful of reasons that make giving one worth it. No card chrome (the
 // design system reserves Card for a genuinely distinct object, not a form
 // wrapper); the reasons live directly on the page background like the

@@ -1,4 +1,5 @@
 import { prisma } from "../../src/index";
+import type { ActivityLevel } from "./activity";
 
 // Kept as a literal (not imported from @repo/billing) — this seed script
 // lives in @repo/db, which @repo/billing depends on, so importing back would
@@ -13,24 +14,63 @@ interface DevUserDef {
   name: string;
   role: "user" | "admin";
   tierId?: string; // For paid tier users
+  /** Drives how much history downstream seed modules generate for this
+   * profile — see ./activity.ts. */
+  activity: ActivityLevel;
 }
 
+/** The profile info every other seed module needs: who to write history for,
+ * and how much of it (see ./activity.ts). */
+export interface SeededProfile {
+  userId: string;
+  profileId: string;
+  role: "user" | "admin";
+  activity: ActivityLevel;
+}
+
+// A spread of engagement levels so the admin dashboards and per-user pages
+// show something other than one flat, identical dev user: a heavy daily
+// user, a normal one, someone barely using it, and a brand-new signup with
+// no history at all (useful for empty states).
 const BASE_DEV_USERS: DevUserDef[] = [
   {
     id: "dev-seed-user",
     email: "dev-user@local.test",
     name: "Dev User",
     role: "user",
+    activity: "moderate",
   },
   {
     id: "dev-seed-admin",
     email: "dev-admin@local.test",
     name: "Dev Admin",
     role: "admin",
+    activity: "moderate",
+  },
+  {
+    id: "dev-seed-poweruser",
+    email: "dev-poweruser@local.test",
+    name: "Dev Power User",
+    role: "user",
+    activity: "power",
+  },
+  {
+    id: "dev-seed-quiet",
+    email: "dev-quiet@local.test",
+    name: "Dev Quiet User",
+    role: "user",
+    activity: "light",
+  },
+  {
+    id: "dev-seed-new",
+    email: "dev-new@local.test",
+    name: "Dev New User",
+    role: "user",
+    activity: "new",
   },
 ];
 
-export async function seedDevUsers() {
+export async function seedDevUsers(): Promise<SeededProfile[]> {
   const devUsers: DevUserDef[] = [...BASE_DEV_USERS];
 
   // Fetch all active price tiers to create users for each one
@@ -49,8 +89,11 @@ export async function seedDevUsers() {
       name: `Dev ${tier.name}`,
       role: "user",
       tierId: tier.id,
+      activity: "moderate",
     });
   }
+
+  const seededProfiles: SeededProfile[] = [];
 
   // Upsert all users with their profiles
   for (const user of devUsers) {
@@ -60,13 +103,20 @@ export async function seedDevUsers() {
       onboardedAt: new Date(),
     };
 
-    // Don't pass tierId to user.upsert - it's not a User field
-    const { tierId, ...userFields } = user;
+    // Don't pass tierId/activity to user.upsert - neither is a User field
+    const { tierId, activity, ...userFields } = user;
 
     const createdUser = await prisma.user.upsert({
       where: { id: user.id },
       create: { ...userFields, emailVerified: true, profile: { create: profileFields } },
       update: { ...userFields, emailVerified: true, profile: { update: profileFields } },
+    });
+
+    seededProfiles.push({
+      userId: createdUser.id,
+      profileId: createdUser.profileId,
+      role: user.role,
+      activity,
     });
 
     // If this user should have a paid subscription, create/sync it
@@ -137,4 +187,5 @@ export async function seedDevUsers() {
   }
 
   console.log(`Seeded ${devUsers.length} dev users.`);
+  return seededProfiles;
 }

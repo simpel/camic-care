@@ -1,50 +1,30 @@
-import { Minus, TrendingDown, TrendingUp } from "lucide-react";
+import NumberFlow, { type Format } from "@number-flow/react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { TrendBadge, type StatTrend } from "@repo/ui/components/trend-badge";
 
-export type StatTrend = {
-	direction: "up" | "down" | "flat";
-	deltaPct: number | null;
-};
-
-function TrendBadge({ trend }: { trend: StatTrend }) {
-	const Icon = trend.direction === "up" ? TrendingUp : trend.direction === "down" ? TrendingDown : Minus;
-	const label =
-		trend.deltaPct === null
-			? trend.direction === "up"
-				? "New"
-				: "—"
-			: `${trend.deltaPct > 0 ? "+" : ""}${Math.round(trend.deltaPct)}%`;
-
-	return (
-		<span
-			className={cn(
-				"inline-flex items-center gap-1 text-sm font-medium tabular-nums",
-				trend.direction === "up" && "text-success",
-				trend.direction === "down" && "text-destructive",
-				trend.direction === "flat" && "text-muted-foreground"
-			)}
-		>
-			<Icon className="size-3.5" />
-			{label}
-		</span>
-	);
-}
+export type { StatTrend };
 
 export function StatTile({
 	label,
 	value,
+	format,
 	trend,
 	className,
 }: {
 	label: string;
 	value: string | number;
+	/** Intl.NumberFormat options — only used when `value` is a number, so
+	 * NumberFlow can animate + format it in one pass. */
+	format?: Format;
 	trend?: StatTrend;
 	className?: string;
 }) {
 	return (
 		<div className={cn("flex flex-col gap-1", className)}>
 			<div className="flex items-baseline gap-2">
-				<span className="text-3xl font-semibold tabular-nums">{value}</span>
+				<span className="text-3xl font-semibold tabular-nums">
+					{typeof value === "number" ? <NumberFlow value={value} format={format} /> : value}
+				</span>
 				{trend && <TrendBadge trend={trend} />}
 			</div>
 			<span className="text-sm text-muted-foreground">{label}</span>

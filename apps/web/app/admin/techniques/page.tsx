@@ -11,6 +11,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import {
   Table,
   TableBody,
@@ -71,40 +72,45 @@ export default async function AdminTechniquesPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>School</TableHead>
-              <TableHead>Area</TableHead>
-              <TableHead className="text-right">Uses</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {techniques.map((technique) => (
-              <TableRow key={technique.id}>
-                <TableCell>
-                  <Link
-                    href={`/techniques/${technique.slug}/edit`}
-                    className="font-medium hover:underline"
-                  >
-                    {technique.name}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {technique.school.name}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {technique.area.name}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {technique.usageCount}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Techniques</Section.Heading>
+          <Section.Content>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>School</TableHead>
+                  <TableHead>Area</TableHead>
+                  <TableHead className="text-right">Uses</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {techniques.map((technique) => (
+                  <TableRow key={technique.id}>
+                    <TableCell>
+                      <Link
+                        href={`/techniques/${technique.slug}/edit`}
+                        className="font-medium hover:underline"
+                      >
+                        {technique.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {technique.school.name}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {technique.area.name}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {technique.usageCount}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

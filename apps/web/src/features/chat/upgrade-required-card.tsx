@@ -12,6 +12,16 @@ export type UpgradeRequiredOutput = {
 	/** Where Stripe Checkout should return the user once it completes — the
 	 * page this card was rendered on, so they land back in the same thread. */
 	returnPath: string;
+	/** The current plan's monthly credit allotment, if the profile has a
+	 * subscription — tier *names* aren't distinguishing (every `PriceTier` is
+	 * named "Credits Subscription", see upgrade-card.tsx), so this is how the
+	 * card identifies "your current plan" rather than by name. */
+	currentPlanCredits: number | null;
+	/** Set client-side (never persisted) once `ChatClient` sees `?upgraded=1`
+	 * come back from `/checkout/return` for this thread — flips the card from
+	 * the paywall stop to a one-line "you're set" notice while the thread
+	 * auto-continues with the message that got blocked. */
+	resolved?: boolean;
 };
 
 /**
@@ -32,6 +42,18 @@ export type UpgradeRequiredOutput = {
  */
 export function UpgradeRequiredCard({ part }: ChatCardProps) {
 	const { output } = readToolOutput<UpgradeRequiredOutput>(part);
+
+	if (output?.resolved) {
+		return (
+			<ChatCard>
+				<ChatCard.Header title="Upgrade successful" />
+				<ChatCard.Body>
+					<p className="text-balance">You&rsquo;re all set — continuing your conversation.</p>
+				</ChatCard.Body>
+			</ChatCard>
+		);
+	}
+
 	const returnPath = output?.returnPath || "/";
 
 	return (
@@ -45,6 +67,11 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 						? ` More credits arrive when it resets on ${shortDate(output.periodEnd)}, or upgrade for more now.`
 						: " Upgrade for more credits, or wait for the next period to reset."}
 				</p>
+				{output?.currentPlanCredits != null && (
+					<p className="text-sm text-muted-foreground">
+						Current plan: {output.currentPlanCredits} credits/month.
+					</p>
+				)}
 			</ChatCard.Body>
 			<div className="flex justify-end">
 				<UpgradeButton returnPath={returnPath} variant="outline" size="sm" />

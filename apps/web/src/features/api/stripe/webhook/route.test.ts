@@ -12,6 +12,7 @@ const prisma = {
   stripeWebhookEvent: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
 };
 const syncSubscriptionById = vi.fn();
+const syncNewSubscriptionByIdWithInitialGrant = vi.fn();
 const handleCheckoutSessionCompleted = vi.fn();
 const handleSubscriptionUpdated = vi.fn();
 const handleCatalogEvent = vi.fn();
@@ -39,6 +40,7 @@ vi.mock("@repo/billing", () => ({
   handleCheckoutSessionCompleted,
   handleSubscriptionUpdated,
   syncSubscriptionById,
+  syncNewSubscriptionByIdWithInitialGrant,
 }));
 
 const { POST } = await import("../../../../../app/api/stripe/webhook/route");
@@ -51,10 +53,15 @@ function request(body = "{}") {
   });
 }
 
+// Default to a plain-sync event (`customer.subscription.deleted` routes
+// through `syncSubscriptionById`, no credits side effect) so the
+// handler-agnostic idempotency/failure tests below exercise the path they
+// assert on. `customer.subscription.created` has its own grant-aware handler
+// (`syncNewSubscriptionByIdWithInitialGrant`) and is covered explicitly.
 function event(overrides: Record<string, unknown> = {}) {
   return {
     id: "evt_1",
-    type: "customer.subscription.created",
+    type: "customer.subscription.deleted",
     data: { object: { id: "sub_1" } },
     ...overrides,
   };
@@ -68,6 +75,7 @@ beforeEach(() => {
   prisma.stripeWebhookEvent.update.mockResolvedValue({});
   prisma.stripeWebhookEvent.findUnique.mockResolvedValue(null);
   syncSubscriptionById.mockResolvedValue("synced");
+  syncNewSubscriptionByIdWithInitialGrant.mockResolvedValue("synced");
   handleCheckoutSessionCompleted.mockResolvedValue("synced");
   handleSubscriptionUpdated.mockResolvedValue("synced");
   handleCatalogEvent.mockResolvedValue(undefined);
@@ -249,7 +257,6 @@ describe("event coverage", () => {
   });
 
   it.each([
-    "customer.subscription.created",
     "customer.subscription.deleted",
     "customer.subscription.paused",
     "customer.subscription.resumed",
@@ -260,6 +267,28 @@ describe("event coverage", () => {
     await POST(request());
 
     expect(syncSubscriptionById).toHaveBeenCalledWith("sub_1");
+    expect(syncNewSubscriptionByIdWithInitialGrant).not.toHaveBeenCalled();
+    expect(handleSubscriptionUpdated).not.toHaveBeenCalled();
+    expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
+  });
+
+  /**
+   * `customer.subscription.created` is the one subscription event with a
+   * grant-aware handler in that bucket — it's the defensive reconciliation
+   * for `free-tier.ts`'s synchronous signup enrollment (see
+   * packages/billing/CLAUDE.md), so it must go through
+   * `syncNewSubscriptionByIdWithInitialGrant` (which grants the tier's initial
+   * credits, idempotently), NOT the plain `syncSubscriptionById`.
+   */
+  it("routes customer.subscription.created through the grant-aware sync, not the plain one", async () => {
+    constructEventAsync.mockResolvedValue(
+      event({ type: "customer.subscription.created", data: { object: { id: "sub_1" } } }),
+    );
+
+    await POST(request());
+
+    expect(syncNewSubscriptionByIdWithInitialGrant).toHaveBeenCalledWith("sub_1", "stripe:evt_1");
+    expect(syncSubscriptionById).not.toHaveBeenCalled();
     expect(handleSubscriptionUpdated).not.toHaveBeenCalled();
     expect(handleCheckoutSessionCompleted).not.toHaveBeenCalled();
   });
@@ -313,7 +342,9 @@ describe("event coverage", () => {
   });
 
   it("logs but still completes an unattributable subscription outcome", async () => {
-    syncSubscriptionById.mockResolvedValue("unattributable");
+    // `customer.subscription.created` routes through the grant-aware sync, so
+    // the terminal outcome comes from there.
+    syncNewSubscriptionByIdWithInitialGrant.mockResolvedValue("unattributable");
     constructEventAsync.mockResolvedValue(
       event({ type: "customer.subscription.created", data: { object: { id: "sub_1" } } }),
     );

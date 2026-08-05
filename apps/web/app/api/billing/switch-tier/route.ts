@@ -50,12 +50,18 @@ export async function POST(request: Request) {
     ? "upgrade"
     : "downgrade";
 
+  const existingScheduleId =
+    typeof stripeSubscription.schedule === "string"
+      ? stripeSubscription.schedule
+      : (stripeSubscription.schedule?.id ?? null);
+
   await switchTier({
     subscriptionId: currentSubscription.id,
     currentItemId: currentItem.id,
     currentPriceId: currentItem.price.id,
     newPriceId: newTier.stripePriceId,
     direction,
+    existingScheduleId,
   });
 
   return NextResponse.json({ direction });

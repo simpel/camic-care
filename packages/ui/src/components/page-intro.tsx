@@ -18,7 +18,7 @@ function PageIntro({
     <div
       data-slot="page-intro"
       className={cn(
-        "mx-auto grid w-full container-standard grid-cols-1 gap-x-16 gap-y-4 px-4 pt-20 pb-8 has-[[data-slot=page-intro-aside]]:sm:grid-cols-2",
+        "mx-auto grid w-full container-standard grid-cols-1 gap-x-16 gap-y-4 px-4 pt-20 pb-8",
         className,
       )}
       {...props}
@@ -40,26 +40,6 @@ function PageIntroMain({
         "relative flex max-w-2xl flex-col items-start gap-y-4",
         className,
       )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-}
-
-function PageIntroAside({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<"div">) {
-  if (React.Children.count(children) === 0) {
-    return null;
-  }
-
-  return (
-    <div
-      data-slot="page-intro-aside"
-      className={cn("hidden h-full flex-col justify-center sm:flex", className)}
       {...props}
     >
       {children}
@@ -114,7 +94,6 @@ function PageIntroDescription({
 }
 
 PageIntro.Main = PageIntroMain;
-PageIntro.Aside = PageIntroAside;
 PageIntro.Eyebrow = PageIntroEyebrow;
 PageIntro.Title = PageIntroTitle;
 PageIntro.Description = PageIntroDescription;
@@ -122,7 +101,6 @@ PageIntro.Description = PageIntroDescription;
 export {
   PageIntro,
   PageIntroMain,
-  PageIntroAside,
   PageIntroEyebrow,
   PageIntroTitle,
   PageIntroDescription,

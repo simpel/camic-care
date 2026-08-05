@@ -24,27 +24,3 @@ export const Default: Story = {
     </PageIntro>
   ),
 };
-
-export const WithAside: Story = {
-  render: () => (
-    <PageIntro>
-      <PageIntro.Main>
-        <PageIntro.Eyebrow>Trauma &amp; Grounding</PageIntro.Eyebrow>
-        <PageIntro.Title>5-4-3-2-1 Grounding</PageIntro.Title>
-        <PageIntro.Description>
-          Come back to the room, one sense at a time.
-        </PageIntro.Description>
-      </PageIntro.Main>
-      <PageIntro.Aside>
-        <ul className="flex flex-col gap-3">
-          <li className="text-lg text-muted-foreground italic">
-            &ldquo;My chest feels tight&rdquo;
-          </li>
-          <li className="text-lg text-muted-foreground italic">
-            &ldquo;I can&rsquo;t stop replaying it&rdquo;
-          </li>
-        </ul>
-      </PageIntro.Aside>
-    </PageIntro>
-  ),
-};

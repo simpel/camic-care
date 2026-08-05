@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowUp, Loader2 } from "lucide-react";
+import { Loader2, MessageSquareShare } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Sheet, SheetContent } from "@repo/ui/shadcn/components/ui/sheet";
@@ -46,10 +46,16 @@ export function TechniqueCta({
 	if (!loggedIn) {
 		return (
 			<>
-				<Button type="button" onClick={() => setGateOpen(true)}>
-					<ArrowUp />
-					Ask about this in chat
-				</Button>
+				<div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2">
+					<Button
+						type="button"
+						size="lg"
+						onClick={() => setGateOpen(true)}
+					>
+						Start a session
+						<MessageSquareShare />
+					</Button>
+				</div>
 				<Sheet open={gateOpen} onOpenChange={setGateOpen}>
 					<SheetContent side="right" className="w-[95%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
 						<AuthGateContent
@@ -86,10 +92,17 @@ export function TechniqueCta({
 
 	return (
 		<>
-			<Button type="button" disabled={starting} onClick={start}>
-				{starting ? <Loader2 className="animate-spin" /> : <ArrowUp />}
-				Ask about this in chat
-			</Button>
+			<div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2">
+				<Button
+					type="button"
+					size="lg"
+					disabled={starting}
+					onClick={start}
+				>
+					Start this session
+					{starting ? <Loader2 className="animate-spin" /> : <MessageSquareShare />}
+				</Button>
+			</div>
 			{session && <SessionSheet session={session} onDismiss={() => setSession(null)} />}
 		</>
 	);

@@ -31,6 +31,7 @@ export async function GET(request: Request) {
 	const url = new URL(request.url);
 	const sessionId = url.searchParams.get("session_id");
 	const returnPathParam = url.searchParams.get("returnPath");
+	const creditsParam = url.searchParams.get("credits");
 	const session = await auth.api.getSession({ headers: await headers() });
 
 	if (!session || !sessionId) {
@@ -48,6 +49,7 @@ export async function GET(request: Request) {
 		const destination = new URL(safeReturnPathParam ?? returnPath, appUrl());
 		if (outcome === "synced") {
 			destination.searchParams.set("upgraded", "1");
+			if (creditsParam) destination.searchParams.set("credits", creditsParam);
 		}
 		return NextResponse.redirect(destination);
 	} catch (err) {

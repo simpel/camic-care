@@ -1,12 +1,6 @@
 import { FEATURE_TIERS, MODEL_PRICES, formatMicroUsd, getModel, type Feature } from "@repo/ai";
 import { getUsageCostSummary } from "@repo/db/queries";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@repo/ui/shadcn/components/ui/card";
+import { StatTile } from "@repo/ui/components/stat-tile";
 import {
 	Table,
 	TableBody,
@@ -49,11 +43,20 @@ export type LlmCostPanelProps = {
 	 * dashboard) that already show those same figures as stat tiles above
 	 * this panel, so the numbers aren't stated twice. */
 	hideSummary?: boolean;
+	/** Window to sum over — defaults to the current calendar month. Pass the
+	 * admin stats period range (see `/admin/billing`) to keep this table in
+	 * sync with a period selector above it. */
+	range?: { from: Date; to: Date };
 };
 
-export async function LlmCostPanel({ className, hideSummary = false }: LlmCostPanelProps = {}) {
+export async function LlmCostPanel({
+	className,
+	hideSummary = false,
+	range,
+}: LlmCostPanelProps = {}) {
 	const now = new Date();
-	const summary = await getUsageCostSummary({ from: monthStart(now), to: now });
+	const { from, to } = range ?? { from: monthStart(now), to: now };
+	const summary = await getUsageCostSummary({ from, to });
 
 	// Which models are configured right now, so a row can be read as "this is
 	// what we're currently spending on" vs "this is a model we used to use".
@@ -64,20 +67,18 @@ export async function LlmCostPanel({ className, hideSummary = false }: LlmCostPa
 	}
 
 	return (
-		<Card className={cn("ring-0", className)}>
+		<div className={cn("flex flex-col gap-6", className)}>
 			{!hideSummary && (
-				<CardHeader>
-					<CardDescription>LLM cost this month (all accounts)</CardDescription>
-					<CardTitle className="text-lg font-medium tabular-nums">
-						{formatMicroUsd(summary.costMicroUsd)} · {formatTokens(summary.totalTokens)} tokens ·{" "}
-						{summary.calls} calls
-					</CardTitle>
-				</CardHeader>
+				<div className="grid grid-cols-3 gap-8">
+					<StatTile label="AI cost" value={formatMicroUsd(summary.costMicroUsd)} />
+					<StatTile label="Tokens" value={formatTokens(summary.totalTokens)} />
+					<StatTile label="Calls" value={summary.calls} />
+				</div>
 			)}
-			<CardContent className="flex flex-col gap-4">
+			<div className="flex flex-col gap-4">
 				{summary.calls === 0 ? (
 					<p className="text-sm text-muted-foreground">
-						No model calls recorded since {monthStart(now).toISOString().slice(0, 10)}.
+						No model calls recorded since {from.toISOString().slice(0, 10)}.
 					</p>
 				) : (
 					<div className="overflow-x-auto">
@@ -141,7 +142,7 @@ export async function LlmCostPanel({ className, hideSummary = false }: LlmCostPa
 						Add the real rates.
 					</p>
 				)}
-			</CardContent>
-		</Card>
+			</div>
+		</div>
 	);
 }

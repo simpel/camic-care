@@ -20,7 +20,12 @@ export function CheckoutUpgradeToast() {
 
 	useEffect(() => {
 		if (searchParams.get("upgraded") !== "1") return;
-		toast.success(`Subscription started — welcome to ${PAID_PLAN_NAME}!`);
+		const credits = searchParams.get("credits");
+		toast.success(
+			credits
+				? `Subscription started — ${credits} credits/month, welcome to ${PAID_PLAN_NAME}!`
+				: `Subscription started — welcome to ${PAID_PLAN_NAME}!`
+		);
 		router.replace(pathname, { scroll: false });
 	}, [searchParams, router, pathname]);
 

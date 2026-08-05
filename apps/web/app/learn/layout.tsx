@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   ...publicPageMetadata({
     title: "Learn",
     description:
-      "How Camic Health's insight features work, in plain language — what they read, how they're computed, and what they can't tell you.",
+      "Practical mental-health guides — panic, spiralling thoughts, low motivation, harsh self-talk — plus a plain-language look at how Camic Health's insights work.",
     path: "/learn",
   }),
   title: {

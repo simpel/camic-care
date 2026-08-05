@@ -1,10 +1,11 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
+import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { publicPageMetadata } from "@/lib/metadata";
 
 export const metadata = publicPageMetadata({
 	title: "Mood Patterns",
 	description:
-		"How Sinne surfaces weekday and time-of-day mood patterns, and how it gently flags a sustained mood decline.",
+		"How Camic Health surfaces weekday and time-of-day mood patterns, and how it gently flags a sustained mood decline.",
 	path: "/learn/mood-patterns",
 });
 
@@ -83,5 +84,11 @@ themselves, so a hard stretch you haven't been logging just won't show
 up here at all. If you're noticing something concerning about your own
 mood — whether or not the dashboard has caught up to it yet — that's
 worth acting on directly rather than waiting for a nudge to appear.
+
+<ArticleCta
+	headline="See your own rhythms"
+	body="Mood patterns build themselves from check-ins you log in a normal conversation. Start one and the weekday and time-of-day picture fills in over the first couple of weeks."
+	relatedQuery="grounding calm down anxious"
+/>
 
 <Disclaimer />

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
@@ -12,6 +13,7 @@ import { APP_NAME } from "@/lib/app-name";
 import { DevUserSwitcher } from "../src/components/dev-user-switcher";
 import { getHeaderAccountData } from "../src/components/header-nav";
 import { HeaderNavMenu, HeaderNavTrigger } from "../src/components/header-nav-links";
+import { CheckoutUpgradeToast } from "../src/components/checkout-upgrade-toast";
 import "./globals.css";
 
 const inter = Inter({
@@ -125,6 +127,9 @@ export default async function RootLayout({
 				</SiteHeader>
 
 				{children}
+				<Suspense fallback={null}>
+					<CheckoutUpgradeToast />
+				</Suspense>
 				<Toaster />
 				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
 				<Analytics />

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Area, School, Technique } from "@repo/db";
+import { Heading } from "@repo/ui/components/heading";
 
 type TechniqueWithRelations = Technique & {
 	school: School;
@@ -16,14 +17,12 @@ export function TechniqueMiniCard({
 			href={`/techniques/${technique.slug}`}
 			className="group flex flex-col gap-1.5"
 		>
-			<span className="font-heading text-xs font-normal text-muted-foreground">
-				{technique.area.name}
-			</span>
-			<h3 className="text-base leading-snug font-medium text-balance group-hover:underline">
+
+			<Heading as="h3" size="h4" className="group-hover:underline">
 				{technique.name}
-			</h3>
-			<p className="text-xs text-muted-foreground text-balance group-hover:text-accent-foreground/80">
-				{technique.tagline ?? technique.description}
+			</Heading>
+			<p className="text-muted-foreground text-balance group-hover:text-accent-foreground/80">
+				{technique.description}
 			</p>
 		</Link>
 	);

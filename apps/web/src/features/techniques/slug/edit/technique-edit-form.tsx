@@ -19,6 +19,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@repo/ui/components/form";
+import { Section } from "@repo/ui/components/section";
 import type { MDXEditorMethods } from "@mdxeditor/editor";
 import { PromptEditor } from "./prompt-editor";
 import { PromptVariablesStatus } from "./prompt-variables-status";
@@ -89,276 +90,296 @@ export function TechniqueEditForm({
 
   return (
     <Form {...form}>
-      <form className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className="flex items-center gap-2 text-sm leading-none font-medium">Name</label>
-          <Input defaultValue={technique.name} disabled />
-        </div>
+      <form className="flex flex-col">
+        <Section>
+          <Section.Heading>Overview</Section.Heading>
+          <Section.Content className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name</Label>
+              <Input defaultValue={technique.name} disabled />
+            </div>
 
-        <FormField
-          control={form.control}
-          name="tagline"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Tagline</FormLabel>
-              <FormControl>
-                <Input
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("tagline", "Tagline", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            <FormField
+              control={form.control}
+              name="tagline"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Tagline</FormLabel>
+                  <FormControl>
+                    <Input
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("tagline", "Tagline", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-        <FormField
-          control={form.control}
-          name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Description</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("description", "Description", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Description</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("description", "Description", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </Section.Content>
+        </Section>
 
-        <FormField
-          control={form.control}
-          name="prompt"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Prompt</FormLabel>
-              <FormControl>
-                <div
-                  className="rounded-lg border border-input"
-                  onBlur={() => {
-                    field.onBlur();
-                    void save("prompt", "Prompt", promptEditorRef.current?.getMarkdown() ?? field.value);
-                  }}
-                >
-                  <PromptEditor
-                    ref={promptEditorRef}
-                    markdown={field.value}
-                    onChange={(markdown) => field.onChange(markdown)}
-                  />
-                </div>
-              </FormControl>
-              <PromptVariablesStatus prompt={field.value} declaredVariables={technique.variables} />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <div className="flex flex-col gap-1.5">
-          <Label>Trigger examples</Label>
-          <p className="text-xs text-muted-foreground">
-            Examples of what a user might write in chat that should trigger this technique.
-          </p>
-
-          <div className="flex flex-col gap-2">
-            {triggerExamples.fields.map((item, index) => (
-              <FormField
-                key={item.id}
-                control={form.control}
-                name={`triggerExamples.${index}.value`}
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center gap-1.5">
-                      <FormControl>
-                        <Input
-                          name={field.name}
-                          value={field.value}
-                          onChange={field.onChange}
-                          onBlur={() => {
-                            field.onBlur();
-                            void saveTriggerExamples(
-                              form.getValues("triggerExamples").map((v) => v.value),
-                            );
-                          }}
-                        />
-                      </FormControl>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Delete trigger example"
-                        onClick={() => {
-                          const next = form
-                            .getValues("triggerExamples")
-                            .filter((_, i) => i !== index)
-                            .map((v) => v.value);
-                          triggerExamples.remove(index);
-                          void saveTriggerExamples(next);
-                        }}
-                      >
-                        <XIcon />
-                      </Button>
+        <Section>
+          <Section.Heading>Prompt</Section.Heading>
+          <Section.Content className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="prompt"
+              render={({ field }) => (
+                <FormItem>
+                  <FormControl>
+                    <div
+                      className="rounded-lg border border-input"
+                      onBlur={() => {
+                        field.onBlur();
+                        void save("prompt", "Prompt", promptEditorRef.current?.getMarkdown() ?? field.value);
+                      }}
+                    >
+                      <PromptEditor
+                        ref={promptEditorRef}
+                        markdown={field.value}
+                        onChange={(markdown) => field.onChange(markdown)}
+                      />
                     </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            ))}
-          </div>
+                  </FormControl>
+                  <PromptVariablesStatus prompt={field.value} declaredVariables={technique.variables} />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </Section.Content>
+        </Section>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={() => triggerExamples.append({ value: "" })}
-          >
-            Add trigger example
-          </Button>
-        </div>
-
-        <FormField
-          control={form.control}
-          name="evidenceSource"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Evidence source</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("evidenceSource", "Evidence source", event.target.value);
-                  }}
+        <Section>
+          <Section.Heading>Trigger examples</Section.Heading>
+          <Section.Intro>
+            Examples of what a user might write in chat that should trigger this technique.
+          </Section.Intro>
+          <Section.Content className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              {triggerExamples.fields.map((item, index) => (
+                <FormField
+                  key={item.id}
+                  control={form.control}
+                  name={`triggerExamples.${index}.value`}
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="flex items-center gap-1.5">
+                        <FormControl>
+                          <Input
+                            name={field.name}
+                            value={field.value}
+                            onChange={field.onChange}
+                            onBlur={() => {
+                              field.onBlur();
+                              void saveTriggerExamples(
+                                form.getValues("triggerExamples").map((v) => v.value),
+                              );
+                            }}
+                          />
+                        </FormControl>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Delete trigger example"
+                          onClick={() => {
+                            const next = form
+                              .getValues("triggerExamples")
+                              .filter((_, i) => i !== index)
+                              .map((v) => v.value);
+                            triggerExamples.remove(index);
+                            void saveTriggerExamples(next);
+                          }}
+                        >
+                          <XIcon />
+                        </Button>
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+              ))}
+            </div>
 
-        <FormField
-          control={form.control}
-          name="indications"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Indications</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("indications", "Indications", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start"
+              onClick={() => triggerExamples.append({ value: "" })}
+            >
+              Add trigger example
+            </Button>
+          </Section.Content>
+        </Section>
 
-        <FormField
-          control={form.control}
-          name="contraindications"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Contraindications</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("contraindications", "Contraindications", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <Section>
+          <Section.Heading>Clinical notes</Section.Heading>
+          <Section.Content className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="evidenceSource"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Evidence source</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("evidenceSource", "Evidence source", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-        <FormField
-          control={form.control}
-          name="benefitSummary"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Why it works (consumer copy)</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("benefitSummary", "Why it works", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            <FormField
+              control={form.control}
+              name="indications"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Indications</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("indications", "Indications", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-        <FormField
-          control={form.control}
-          name="bestForSummary"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Good for (consumer copy)</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("bestForSummary", "Good for", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            <FormField
+              control={form.control}
+              name="contraindications"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contraindications</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("contraindications", "Contraindications", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </Section.Content>
+        </Section>
 
-        <FormField
-          control={form.control}
-          name="safetyNote"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Not the right fit if... (consumer copy)</FormLabel>
-              <FormControl>
-                <Textarea
-                  name={field.name}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={(event) => {
-                    field.onBlur();
-                    void save("safetyNote", "Safety note", event.target.value);
-                  }}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <Section>
+          <Section.Heading>Consumer copy</Section.Heading>
+          <Section.Content className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="benefitSummary"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Why it works</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("benefitSummary", "Why it works", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="bestForSummary"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Good for</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("bestForSummary", "Good for", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="safetyNote"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Not the right fit if...</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={(event) => {
+                        field.onBlur();
+                        void save("safetyNote", "Safety note", event.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </Section.Content>
+        </Section>
       </form>
     </Form>
   );

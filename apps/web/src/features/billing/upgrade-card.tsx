@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Sparkles, TrendingDown } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	Card,
@@ -90,7 +90,15 @@ export function UpgradeCard({
 	const [pending, setPending] = useState(false);
 
 	const selectedTier = tiers.find((tier) => tier.id === selectedTierId);
+	const currentTier = tiers.find((tier) => tier.id === currentTierId);
 	const sameTier = isSubscribed && selectedTierId === currentTierId;
+	// Price, not credits, decides the direction — the two happen to move
+	// together in this catalog, but price is the one Stripe actually bills on.
+	const isDowngrade =
+		isSubscribed &&
+		!!currentTier &&
+		!!selectedTier &&
+		selectedTier.unitAmountCents < currentTier.unitAmountCents;
 
 	async function handleUpgrade() {
 		if (!selectedTier) return;
@@ -115,7 +123,7 @@ export function UpgradeCard({
 			}
 
 			if (isSubscribed) {
-				toast.success("Plan updated", { id: UPGRADE_TOAST });
+				toast.success(`Switched to ${selectedTier.credits} credits/month`, { id: UPGRADE_TOAST });
 				if (onUpgraded) {
 					onUpgraded();
 				} else {
@@ -151,20 +159,33 @@ export function UpgradeCard({
 				disabled={pending}
 			>
 				<SelectTrigger className="w-full">
-					<SelectValue />
+					<SelectValue>
+						{(value: string | null) => {
+							const tier = tiers.find((t) => t.id === value);
+							return tier ? `${tier.credits} credits — ${formatCents(tier.unitAmountCents)}/month` : "";
+						}}
+					</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					{tiers.map((tier) => (
 						<SelectItem key={tier.id} value={tier.id}>
-							{tier.name} — {formatCents(tier.unitAmountCents)}/month
+							{tier.credits} credits — {formatCents(tier.unitAmountCents)}/month
 						</SelectItem>
 					))}
 				</SelectContent>
 			</Select>
 
 			<Button type="button" className="w-full" disabled={pending || sameTier} onClick={handleUpgrade}>
-				{pending ? <Loader2 className="animate-spin" /> : <Sparkles />}
-				{sameTier ? "Current plan" : "Upgrade"}
+				{pending ? (
+					<Loader2 className="animate-spin" />
+				) : isDowngrade ? (
+					<TrendingDown />
+				) : (
+					<Sparkles />
+				)}
+				{sameTier
+					? "Current plan"
+					: `${isDowngrade ? "Downgrade" : "Upgrade"} to ${selectedTier.credits} credits/month`}
 			</Button>
 
 			<FeatureList features={features} />

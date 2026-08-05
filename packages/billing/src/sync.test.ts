@@ -3,12 +3,21 @@ import type Stripe from "stripe";
 import { CREDIT_SUBUNITS } from "./plans";
 
 const prisma = {
-  subscription: { findUnique: vi.fn(), upsert: vi.fn() },
+  subscription: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
   billingAccount: { findUnique: vi.fn(), upsert: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
   priceTier: { findUnique: vi.fn() },
   creditTransaction: { create: vi.fn() },
+  creditHold: { aggregate: vi.fn() },
+  $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 };
+
+// `applyGrantForState` issues two `$queryRaw` reads — the subscription grant
+// markers (FOR UPDATE) and the billing-account balance (FOR UPDATE). The mock
+// discriminates by SQL text and serves these mutable rows, which tests set
+// instead of calling `mockResolvedValue` on the shared `$queryRaw` spy.
+let markerRows: { grantedTierId: string | null; grantedPeriodStart: Date | null }[] = [];
+let accountRows: { creditMilliBalance: number }[] = [];
 const subscriptionsRetrieve = vi.fn();
 const checkoutSessionsRetrieve = vi.fn();
 
@@ -80,6 +89,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   prisma.subscription.findUnique.mockResolvedValue(null);
   prisma.subscription.upsert.mockResolvedValue({});
+  prisma.subscription.update.mockResolvedValue({});
+  // Defaults: never granted (both markers null → grant fires), zero prior
+  // balance, no outstanding holds. Tests override `markerRows`/`accountRows`
+  // or the hold aggregate for specific transitions.
+  markerRows = [{ grantedTierId: null, grantedPeriodStart: null }];
+  accountRows = [{ creditMilliBalance: 0 }];
+  prisma.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
+    const sql = strings.join(" ");
+    if (sql.includes("billing_account")) return Promise.resolve(accountRows);
+    return Promise.resolve(markerRows);
+  });
+  prisma.creditHold.aggregate.mockResolvedValue({ _sum: { milliCredits: 0 } });
   prisma.billingAccount.findUnique.mockResolvedValue(null);
   prisma.billingAccount.upsert.mockResolvedValue({});
   mockPriceTierLookup();
@@ -260,16 +281,12 @@ describe("syncNewSubscriptionByIdWithInitialGrant", () => {
     });
   });
 
-  it("does not double-grant when the synchronous signup write already synced this subscription", async () => {
+  it("does not double-grant once this tier+period has already been granted", async () => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
-    // A row for this exact subscription id already on file (e.g. the
-    // signup path's own synchronous write landed first) — `previous` comes
-    // back non-null, so the grant must be skipped on this redelivery.
-    prisma.subscription.findUnique.mockResolvedValue({
-      id: "sub_B",
-      tierId: "tier_200",
-      stripeCreatedAt: new Date(JUN * 1000),
-    });
+    // The grant markers already match the subscription's current tier+period
+    // (an earlier call, a redelivery, or a created/updated pair granted it) —
+    // so `applyGrantForState` finds nothing to do.
+    markerRows = [{ grantedTierId: "tier_200", grantedPeriodStart: new Date(JUN * 1000) }];
 
     await expect(syncNewSubscriptionByIdWithInitialGrant("sub_B", "stripe:evt_1")).resolves.toBe(
       "synced",
@@ -310,6 +327,40 @@ describe("handleCheckoutSessionCompleted", () => {
     });
   });
 
+  /**
+   * The regression this exists for: a non-grant-aware event for the same
+   * subscription id (`invoice.paid`, an ordinary `customer.subscription.*`
+   * sync) can win the race to create/re-sync the `Subscription` row first.
+   * That used to make a `previous`-vs-mirror diff come back "nothing new" on
+   * the *first and only* grant-aware call too, silently skipping the grant
+   * forever. The grant markers aren't touched by those events — still null
+   * here — so the grant must still fire regardless of who wrote the mirror.
+   */
+  it("still grants credits even when another event already created this subscription's row first", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      id: "sub_B",
+      tierId: "tier_200",
+      stripeCreatedAt: new Date(JUN * 1000),
+    });
+    // Row exists, but its grant markers are still null — never granted.
+    markerRows = [{ grantedTierId: null, grantedPeriodStart: null }];
+
+    await expect(handleCheckoutSessionCompleted(checkoutSession())).resolves.toBe("synced");
+
+    expect(prisma.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
+    });
+    expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ profileId: "prof_1", type: "grant" }),
+    });
+    // And the markers are stamped so a later event no-ops.
+    expect(prisma.subscription.update).toHaveBeenCalledWith({
+      where: { id: "sub_B" },
+      data: { grantedTierId: "tier_200", grantedPeriodStart: expect.any(Date) },
+    });
+  });
+
   it("attributes via metadata.profileId, the real backend-stamped attribution", async () => {
     await handleCheckoutSessionCompleted(
       checkoutSession({ metadata: { profileId: "prof_1" }, client_reference_id: "prof_other" }),
@@ -342,16 +393,18 @@ describe("handleSubscriptionUpdated", () => {
     prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 400 * CREDIT_SUBUNITS });
   });
 
+  /** Markers say credits were last granted for (tier_200, JUN) — the state
+   * before the transition each test drives. */
+  function markerGrantedTier200Jun(): void {
+    markerRows = [{ grantedTierId: "tier_200", grantedPeriodStart: new Date(JUN * 1000) }];
+  }
+
   /**
    * The regression this exists for: an upgrade mid-cycle must grant the new
    * tier's credits immediately, not wait for the next renewal.
    */
   it("writes upgrade_grant when the tier changes without a period roll", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      id: "sub_B",
-      tierId: "tier_200",
-      currentPeriodStart: new Date(JUN * 1000),
-    });
+    markerGrantedTier200Jun();
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -375,6 +428,10 @@ describe("handleSubscriptionUpdated", () => {
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: "upgrade_grant", milliBalanceAfter: 400 * CREDIT_SUBUNITS }),
     });
+    expect(prisma.subscription.update).toHaveBeenCalledWith({
+      where: { id: "sub_B" },
+      data: { grantedTierId: "tier_400", grantedPeriodStart: expect.any(Date) },
+    });
   });
 
   /**
@@ -383,11 +440,7 @@ describe("handleSubscriptionUpdated", () => {
    * rollover" (Monthly renewal semantics).
    */
   it("writes renewal_topup when the period rolls without a tier change", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      id: "sub_B",
-      tierId: "tier_200",
-      currentPeriodStart: new Date(JUN * 1000),
-    });
+    markerGrantedTier200Jun();
     prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
@@ -411,17 +464,92 @@ describe("handleSubscriptionUpdated", () => {
   });
 
   /**
-   * The regression this exists for: a downgrade activating at the same
-   * moment as that cycle's renewal must still only set the balance once
-   * (to the new, lower tier's credits) — not grant twice because two
-   * conditions both fired.
+   * The regression this exists for: a renewal/upgrade grant is a SET, and a
+   * naive SET to the full tier amount would ignore credits already reserved
+   * for an in-flight call (a `CreditHold`). That hold's later `settleHold`
+   * refunds `estimate - actual` on top of the full balance — an over-credit.
+   * The grant must seed the new balance NET of outstanding holds, so the
+   * in-flight call nets to `target - actual`, not `target + estimate - actual`.
    */
-  it("writes a single renewal_topup, not a double grant, when tier and period both change", async () => {
+  it("seeds the new balance net of outstanding holds so an in-flight call's settle doesn't over-credit", async () => {
+    markerGrantedTier200Jun();
+    // 30 credits reserved for a call still in flight when the renewal lands.
+    prisma.creditHold.aggregate.mockResolvedValue({ _sum: { milliCredits: 30 * CREDIT_SUBUNITS } });
+    subscriptionsRetrieve.mockResolvedValue(
+      stripeSubscription({
+        items: {
+          data: [
+            {
+              price: { id: "price_200" }, // 200-credit tier, period rolled
+              current_period_start: JUL,
+              current_period_end: JUL + 2_592_000,
+            },
+          ],
+        },
+      }),
+    );
+
+    await expect(handleSubscriptionUpdated("sub_B")).resolves.toBe("synced");
+
+    // 200 granted, minus the 30 still held = 170 seeded; the held call's
+    // settle will add back its own (estimate - actual) from there.
+    expect(prisma.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { creditMilliBalance: 170 * CREDIT_SUBUNITS },
+    });
+  });
+
+  /**
+   * THE regression this whole marker mechanism exists for: at renewal Stripe
+   * fires both `invoice.paid` (plain sync, no credits) and
+   * `customer.subscription.updated` as concurrent, unordered deliveries. If
+   * `invoice.paid` re-syncs the mirror to the NEW period first, a
+   * diff-against-mirror grant would see "nothing changed" and skip the
+   * top-up. The markers are untouched by that plain sync, so the grant still
+   * fires. Simulated here by the mirror (`subscription.findUnique`) already
+   * showing the new period while the grant markers still show the old one.
+   */
+  it("still tops up at renewal even when another event re-synced the mirror to the new period first", async () => {
+    // Mirror already advanced to JUL by a racing invoice.paid sync…
     prisma.subscription.findUnique.mockResolvedValue({
       id: "sub_B",
-      tierId: "tier_400",
-      currentPeriodStart: new Date(JUN * 1000),
+      tierId: "tier_200",
+      currentPeriodStart: new Date(JUL * 1000),
+      stripeCreatedAt: new Date(JUN * 1000),
     });
+    // …but the grant markers still say JUN, so the top-up is owed.
+    markerGrantedTier200Jun();
+    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    subscriptionsRetrieve.mockResolvedValue(
+      stripeSubscription({
+        items: {
+          data: [
+            {
+              price: { id: "price_200" },
+              current_period_start: JUL,
+              current_period_end: JUL + 2_592_000,
+            },
+          ],
+        },
+      }),
+    );
+
+    await expect(handleSubscriptionUpdated("sub_B")).resolves.toBe("synced");
+
+    expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ type: "renewal_topup" }),
+    });
+  });
+
+  /**
+   * The regression this exists for: a downgrade activating at the same
+   * moment as that cycle's renewal must still only set the balance once
+   * (to the new, lower tier's credits) — labeled renewal_topup because the
+   * period rolled, not upgrade_grant.
+   */
+  it("writes a single renewal_topup, not a double grant, when tier and period both change", async () => {
+    // Was on tier_400 in JUN; downgrades to tier_200 activating at the JUL roll.
+    markerRows = [{ grantedTierId: "tier_400", grantedPeriodStart: new Date(JUN * 1000) }];
     prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
@@ -449,14 +577,11 @@ describe("handleSubscriptionUpdated", () => {
    * The regression this exists for: this handler fires on every
    * `customer.subscription.updated` (reactivation, cancel_at_period_end
    * toggling, etc.), most of which change neither tier nor period — those
-   * must be a no-op on credits, not an accidental re-grant.
+   * must be a no-op on credits, not an accidental re-grant. The markers
+   * already match the current (tier_200, JUN) state.
    */
   it("writes no CreditTransaction when neither tier nor period changed", async () => {
-    prisma.subscription.findUnique.mockResolvedValue({
-      id: "sub_B",
-      tierId: "tier_200",
-      currentPeriodStart: new Date(JUN * 1000),
-    });
+    markerGrantedTier200Jun();
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription({ cancel_at_period_end: true }));
 
     await expect(handleSubscriptionUpdated("sub_B")).resolves.toBe("synced");
@@ -466,20 +591,24 @@ describe("handleSubscriptionUpdated", () => {
   });
 
   /**
-   * The regression this exists for: the "set, not increment" credits rule is
-   * supposed to be naturally idempotent, so a redelivered event (the same
-   * subscription snapshot processed twice) must not double the grant. This
-   * exercises that property directly against the sync function, independent
-   * of the webhook route's StripeWebhookEvent dedupe — a second safety net,
-   * not a substitute for it.
+   * The regression this exists for: a redelivered event (the same
+   * subscription snapshot processed twice) must not double the grant — once
+   * the first delivery has stamped the markers to the new state, the second
+   * finds them already matching and no-ops. This exercises that property
+   * directly, independent of the webhook route's StripeWebhookEvent dedupe.
    */
   it("does not double-grant when the same renewal snapshot is processed twice", async () => {
-    let onFile = { id: "sub_B", tierId: "tier_200", currentPeriodStart: new Date(JUN * 1000) };
-    prisma.subscription.findUnique.mockImplementation(() => Promise.resolve(onFile));
-    prisma.subscription.upsert.mockImplementation(async ({ update }: { update: typeof onFile }) => {
-      onFile = { ...onFile, ...update };
-      return onFile;
-    });
+    // Start granted for (tier_200, JUN); the JUL renewal's first delivery
+    // stamps the markers forward, so the second finds them matching and no-ops.
+    // The shared discriminating `$queryRaw` mock serves `markerRows` for the
+    // marker read and `accountRows` for the balance read.
+    markerRows = [{ grantedTierId: "tier_200", grantedPeriodStart: new Date(JUN * 1000) }];
+    prisma.subscription.update.mockImplementation(
+      async ({ data }: { data: { grantedTierId: string; grantedPeriodStart: Date } }) => {
+        markerRows = [data];
+        return data;
+      },
+    );
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {

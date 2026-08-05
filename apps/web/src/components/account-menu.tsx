@@ -65,14 +65,22 @@ export function AccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
-					<Button variant="ghost" size="icon" className="rounded-full p-0" aria-label="Account menu">
-						<Avatar>
-							{image && <AvatarImage src={image} alt="" />}
-							<AvatarFallback>{initials(name || email)}</AvatarFallback>
-						</Avatar>
-					</Button>
+					<Button
+						variant="ghost"
+						className="h-auto w-full justify-start gap-3 rounded-lg px-2 py-2"
+						aria-label="Account menu"
+					/>
 				}
-			/>
+			>
+				<Avatar>
+					{image && <AvatarImage src={image} alt="" />}
+					<AvatarFallback>{initials(name || email)}</AvatarFallback>
+				</Avatar>
+				<span className="min-w-0 flex-1 text-left">
+					<span className="block truncate text-sm font-medium">{name}</span>
+					<span className="block truncate text-xs text-muted-foreground">{email}</span>
+				</span>
+			</DropdownMenuTrigger>
 			<DropdownMenuContent side={side} align={align} className="w-48">
 				<DropdownMenuItem
 					render={

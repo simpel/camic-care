@@ -64,7 +64,7 @@ export function UpgradeButton({
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger
 				render={<Button className={className} variant={variant} size={size} />}
-				nativeButton={false}
+				nativeButton={true}
 			>
 				<Sparkles /> Upgrade
 			</DialogTrigger>

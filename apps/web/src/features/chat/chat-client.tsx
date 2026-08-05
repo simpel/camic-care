@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
@@ -32,6 +32,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/sheet";
 import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
+import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
 import { QUICK_ACTIONS } from "./quick-action-cards";
@@ -43,6 +44,7 @@ import {
 	sessionStartIdsIn,
 	choiceFrom,
 	choiceIdsIn,
+	upgradeRequiredFrom,
 	ThinkingIndicator,
 	TruncatedNotice,
 	type Choice,
@@ -51,13 +53,22 @@ import {
 } from "./message-row";
 
 type ChatErrorInfo =
-	| { kind: "usage_limit"; periodEnd: string | null }
+	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
 	try {
-		const data = JSON.parse(error.message) as { error?: string; periodEnd?: string | null };
-		if (data.error === "usage_limit") return { kind: "usage_limit", periodEnd: data.periodEnd ?? null };
+		const data = JSON.parse(error.message) as {
+			error?: string;
+			periodEnd?: string | null;
+			currentPlanCredits?: number | null;
+		};
+		if (data.error === "usage_limit")
+			return {
+				kind: "usage_limit",
+				periodEnd: data.periodEnd ?? null,
+				currentPlanCredits: data.currentPlanCredits ?? null,
+			};
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -243,6 +254,7 @@ export function ChatClient({
 	});
 
 	const pathname = usePathname();
+	const searchParams = useSearchParams();
 
 	// Out-of-credits hard stop (#106): a turn that 402s with `usage_limit`
 	// never reaches the model — the composer is never disabled for it, so the
@@ -253,6 +265,19 @@ export function ChatClient({
 		if (!error) return;
 		const info = parseError(error);
 		if (info.kind !== "usage_limit") return;
+		// The message that triggered this 402 is never persisted server-side
+		// (see `/api/chat`'s comment) — `useChat` has already appended it
+		// locally though (the assistant reply never arrived), so it's still
+		// the last item here. Stash its text so the thread can auto-resend it
+		// once the user upgrades and comes back from Stripe Checkout.
+		const triggeringMessage = messages.at(-1);
+		if (triggeringMessage?.role === "user") {
+			const text = triggeringMessage.parts
+				.filter((part): part is { type: "text"; text: string } => part.type === "text")
+				.map((part) => part.text)
+				.join("");
+			if (text) stashPendingRetry(pathname, text);
+		}
 		const toolCallId = `synthetic-upgrade-required-${Date.now()}`;
 		setMessages((current) => [
 			...current,
@@ -265,7 +290,11 @@ export function ChatClient({
 						toolCallId,
 						state: "output-available",
 						input: {},
-						output: { periodEnd: info.periodEnd, returnPath: pathname },
+						output: {
+							periodEnd: info.periodEnd,
+							returnPath: pathname,
+							currentPlanCredits: info.currentPlanCredits,
+						},
 					},
 				],
 			} as UIMessage,
@@ -274,7 +303,37 @@ export function ChatClient({
 		// error so the generic error banner below doesn't also render for the
 		// same 402.
 		clearError();
-	}, [error, clearError, setMessages, pathname]);
+	}, [error, clearError, setMessages, pathname, messages]);
+
+	// Auto-resume after a successful upgrade (#106 follow-up): `/checkout/return`
+	// sends the browser back here with `?upgraded=1` once the subscription is
+	// synced. If the thread was blocked on a `tool-upgrade_required` card,
+	// flip it to the resolved/success state and resend whatever message got
+	// blocked — the user never has to notice the thread stalled at all.
+	useEffect(() => {
+		if (searchParams.get("upgraded") !== "1") return;
+		const blocked = upgradeRequiredFrom(messages.at(-1));
+		if (!blocked || blocked.resolved) return;
+		setMessages((current) =>
+			current.map((message, index) => {
+				if (index !== current.length - 1) return message;
+				return {
+					...message,
+					parts: message.parts.map((part) =>
+						part.type === "tool-upgrade_required"
+							? { ...part, output: { ...(part as { output?: object }).output, resolved: true } }
+							: part
+					),
+				} as UIMessage;
+			})
+		);
+		const pendingText = consumePendingRetry(pathname);
+		if (pendingText) {
+			commitVisit();
+			sendMessage({ text: pendingText });
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [searchParams, messages, pathname, setMessages, sendMessage]);
 
 	const isBusy = status === "submitted" || status === "streaming";
 	// "submitted" covers the gap between sending and the first streamed

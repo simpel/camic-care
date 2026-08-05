@@ -14,13 +14,6 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/shadcn/components/ui/card";
-import {
   Table,
   TableBody,
   TableCell,
@@ -30,6 +23,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { formatCents } from "@repo/billing/plans";
 import { getBasePriceUsdCents } from "@repo/billing";
@@ -166,30 +160,30 @@ export default async function AdminUserDetailPage({
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
-        <Card>
-          <CardHeader>
-            <CardDescription>Subscription</CardDescription>
-            <CardTitle className="text-lg font-medium capitalize">
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Subscription</Section.Heading>
+          <Section.Content>
+            <span className="text-lg font-medium capitalize tabular-nums">
               {isComp
                 ? "Free paid tier grant"
                 : (user.profile.subscription?.status ??
                   "Free (no subscription)")}
-            </CardTitle>
-          </CardHeader>
-          {user.profile.subscription?.currentPeriodEnd && (
-            <CardContent className="text-sm text-muted-foreground">
-              {user.profile.subscription.cancelAtPeriodEnd
-                ? `Cancels on ${user.profile.subscription.currentPeriodEnd.toLocaleDateString()}.`
-                : `Renews on ${user.profile.subscription.currentPeriodEnd.toLocaleDateString()}.`}
-            </CardContent>
-          )}
-        </Card>
+            </span>
+            {user.profile.subscription?.currentPeriodEnd && (
+              <p className="text-sm text-muted-foreground">
+                {user.profile.subscription.cancelAtPeriodEnd
+                  ? `Cancels on ${user.profile.subscription.currentPeriodEnd.toLocaleDateString()}.`
+                  : `Renews on ${user.profile.subscription.currentPeriodEnd.toLocaleDateString()}.`}
+              </p>
+            )}
+          </Section.Content>
+        </Section>
 
-        <Card className={cn(losingMoney && "border-destructive")}>
-          <CardHeader>
-            <CardDescription>AI cost this month</CardDescription>
-            <CardTitle
+        <Section>
+          <Section.Heading>AI cost this month</Section.Heading>
+          <Section.Content>
+            <span
               className={cn(
                 "text-lg font-medium tabular-nums",
                 losingMoney && "text-destructive",
@@ -197,9 +191,7 @@ export default async function AdminUserDetailPage({
             >
               {formatMicroUsd(thisMonthCostMicroUsd)}
               {isPaid && ` / ${formatCents(basePriceUsdCents)} paid`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+            </span>
             {losingMoney && (
               <p className="text-sm text-destructive">
                 This user&rsquo;s AI cost this month exceeds what they pay — a
@@ -236,8 +228,8 @@ export default async function AdminUserDetailPage({
                 </TableBody>
               </Table>
             </div>
-          </CardContent>
-        </Card>
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

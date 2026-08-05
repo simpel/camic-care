@@ -53,8 +53,9 @@ export async function POST(request: Request) {
 
   // Built by hand, not via URL/searchParams — Stripe's `{CHECKOUT_SESSION_ID}`
   // placeholder must survive untouched, and searchParams.set would encode
-  // its braces.
-  const successUrl = `${appUrl()}/checkout/return?session_id={CHECKOUT_SESSION_ID}&returnPath=${encodeURIComponent(returnPath)}`;
+  // its braces. `credits` rides along so `/checkout/return` can forward it
+  // to `CheckoutUpgradeToast` without a second DB round-trip.
+  const successUrl = `${appUrl()}/checkout/return?session_id={CHECKOUT_SESSION_ID}&returnPath=${encodeURIComponent(returnPath)}&credits=${tier.credits}`;
   const cancelUrl = new URL(returnPath, appUrl()).toString();
 
   const checkoutSession = await createCheckoutSession({

@@ -1,17 +1,18 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
+import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { publicPageMetadata } from "@/lib/metadata";
 
 export const metadata = publicPageMetadata({
 	title: "Technique Effectiveness",
 	description:
-		"How Sinne correlates technique usage with mood in the following 48 hours, how it's computed, and an honest note on sample size.",
+		"How Camic Health correlates technique usage with mood in the following 48 hours, how it's computed, and an honest note on sample size.",
 	path: "/learn/technique-effectiveness",
 });
 
 # Technique effectiveness
 
 Every technique in the library claims to help with something. This
-insight is Sinne's attempt to check that claim against your own data,
+insight is Camic Health's attempt to check that claim against your own data,
 rather than asking you to take it on faith — did your mood, in practice,
 tend to move after you used a given technique?
 
@@ -69,5 +70,11 @@ from everything else happening in your life during that 48-hour window.
 Read alongside [themes & topics](/learn/themes-and-topics), it's a
 starting point for a conversation, with yourself or a professional, not
 a substitute for one.
+
+<ArticleCta
+	headline="Build the data by using it"
+	body="This insight needs a handful of technique sessions before it says anything real. The library below is where that starts — pick one that fits what you're dealing with."
+	relatedQuery="cognitive restructuring reframe negative thoughts"
+/>
 
 <Disclaimer />

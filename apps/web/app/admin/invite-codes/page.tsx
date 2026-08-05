@@ -11,6 +11,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
 import { WaitlistTable } from "../../../src/features/admin/invite-codes/waitlist-table";
 
@@ -66,9 +67,20 @@ export default async function AdminInviteCodesPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-16 px-4 py-16">
-        <InviteCodesTable initialCodes={inviteCodes} />
-        <WaitlistTable initialEntries={waitlistEntries} />
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Invite codes</Section.Heading>
+          <Section.Content>
+            <InviteCodesTable initialCodes={inviteCodes} />
+          </Section.Content>
+        </Section>
+
+        <Section>
+          <Section.Heading>Waitlist</Section.Heading>
+          <Section.Content>
+            <WaitlistTable initialEntries={waitlistEntries} />
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

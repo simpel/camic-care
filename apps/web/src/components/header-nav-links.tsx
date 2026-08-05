@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Plus } from "lucide-react";
+import { Menu } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
@@ -21,7 +21,7 @@ import { AccountMenu } from "./account-menu";
 
 /** Lower-hierarchy group of links in the drawer when logged in. */
 const SECONDARY_LINKS = [
-	{ href: "/areas", label: "Areas" },
+	{ href: "/sessions", label: "Sessions" },
 	{ href: "/techniques", label: "Techniques" },
 	{ href: "/learn", label: "Learn" },
 ] as const;
@@ -38,13 +38,12 @@ const ADMIN_LINKS = [
 	{ href: "/admin/dashboard", label: "Dashboard" },
 	{ href: "/admin/users", label: "Users" },
 	{ href: "/admin/invite-codes", label: "Invite codes" },
-	{ href: "/admin/statistics", label: "Statistics" },
+	{ href: "/admin/usage", label: "Usage" },
 	{ href: "/admin/billing", label: "Billing" },
 ] as const;
 
 /** Public links shown in the drawer when logged out. */
 const PUBLIC_LINKS = [
-	{ href: "/areas", label: "Areas" },
 	{ href: "/techniques", label: "Techniques" },
 	{ href: "/learn", label: "Learn" },
 ] as const;
@@ -100,10 +99,11 @@ function SheetLink({
 /**
  * Inline nav links for logged-in users — renders into `SiteHeader.Menu`
  * (#124), grouped with the breadcrumb and capped at the site's max content
- * width. There are no inline destinations left now that Sessions/Check-ins/
- * Insights are chat-tool-driven rather than pages, so this renders nothing;
- * kept as a named export since `app/layout.tsx` still wires it into the
- * `SiteHeader.Menu` slot alongside the breadcrumb.
+ * width. Check-ins/Insights stay chat-tool-driven rather than pages, but
+ * Sessions has its own index again (`/sessions`), reachable from the
+ * drawer's `SECONDARY_LINKS` below — this component itself still renders
+ * nothing; kept as a named export since `app/layout.tsx` still wires it into
+ * the `SiteHeader.Menu` slot alongside the breadcrumb.
  */
 export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 	if (!account) return null;
@@ -178,41 +178,7 @@ export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 							</div>
 						)}
 
-						<div className="flex min-h-0 flex-1 flex-col">
-							<p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-								Recents
-							</p>
-							<div className="flex-1 overflow-y-auto px-2 pb-2">
-								{account.sessions.length > 0 ? (
-									account.sessions.map((s) => (
-										<SheetClose
-											key={`${s.source}-${s.id}`}
-											nativeButton={false}
-											render={
-												<Link href={`/sessions/${s.slug ?? s.id}`} />
-											}
-											className="flex items-center rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground"
-										>
-											<span className="truncate text-sm font-medium">
-												{s.title}
-											</span>
-										</SheetClose>
-									))
-								) : (
-									<p className="px-2 py-4 text-sm text-muted-foreground text-balance">
-										Nothing here yet — start a conversation to see it show
-										up.
-									</p>
-								)}
-							</div>
-						</div>
-
-						<div className="mt-auto flex items-center gap-2 p-4">
-							<SheetClose nativeButton={false} render={<Link href="/" />} className="flex-1">
-								<Button className="w-full">
-									<Plus /> New session
-								</Button>
-							</SheetClose>
+						<div className="mt-auto p-2">
 							<AccountMenu name={account.name} email={account.email} image={account.image} />
 						</div>
 					</>

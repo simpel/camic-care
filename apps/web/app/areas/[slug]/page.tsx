@@ -100,10 +100,10 @@ export default async function AreaDetailPage({
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
               <BreadcrumbLink
-                render={<Link href="/areas" />}
+                render={<Link href="/techniques" />}
                 className="text-accent-foreground/70 hover:text-accent-foreground"
               >
-                Areas
+                Techniques
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="text-accent-foreground/50" />

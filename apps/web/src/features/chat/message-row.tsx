@@ -236,6 +236,23 @@ export function choiceFrom(message: UIMessage | undefined): Choice | null {
 	return null;
 }
 
+/** A tool-upgrade_required call a message ends on, if any — mirrors
+ * choiceFrom. `resolved` mirrors the flag ChatClient sets once `?upgraded=1`
+ * comes back from Stripe Checkout for this thread (see upgrade-required-card.tsx). */
+export function upgradeRequiredFrom(
+	message: UIMessage | undefined
+): { toolCallId: string; resolved: boolean } | null {
+	if (!message || message.role !== "assistant") return null;
+	for (const part of [...message.parts].reverse()) {
+		if (part.type !== "tool-upgrade_required") continue;
+		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
+		if (toolPart.state !== "output-available" || !toolPart.toolCallId) return null;
+		const output = toolPart.output as { resolved?: boolean } | undefined;
+		return { toolCallId: toolPart.toolCallId, resolved: output?.resolved === true };
+	}
+	return null;
+}
+
 /** Every present_choices id already in a message list — used to hold the
  * sheet back for choices that were on screen when the page loaded. */
 export function choiceIdsIn(messages: UIMessage[]): string[] {

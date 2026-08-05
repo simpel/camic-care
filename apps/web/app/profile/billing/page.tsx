@@ -16,7 +16,6 @@ import { Heading } from "@repo/ui/components/heading";
 import { auth } from "@/lib/auth";
 import { BackRow } from "@/src/components/back-row";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { CheckoutUpgradeToast } from "../../../src/components/checkout-upgrade-toast";
 import { UpgradeCard } from "../../../src/features/billing/upgrade-card";
 import { ManageSubscriptionButton } from "../../../src/features/profile/billing/manage-subscription-button";
 
@@ -110,7 +109,6 @@ export default async function BillingPage() {
 
 	return (
 		<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
-			<CheckoutUpgradeToast />
 			<BackRow label="Billing" />
 			<p className="text-sm text-muted-foreground">
 				{hasSubscription

@@ -16,6 +16,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import { auth } from "@/lib/auth";
 import { UsersTable } from "../../../src/features/admin/users/users-table";
 
@@ -126,11 +127,16 @@ export default async function AdminUsersPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
-        <UsersTable
-          initialUsers={usersWithFreePaidTier}
-          currentUserId={session!.user.id}
-        />
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Users</Section.Heading>
+          <Section.Content>
+            <UsersTable
+              initialUsers={usersWithFreePaidTier}
+              currentUserId={session!.user.id}
+            />
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

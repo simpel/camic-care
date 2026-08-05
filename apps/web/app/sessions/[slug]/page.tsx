@@ -14,6 +14,7 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
 import { BackRow } from "../../../src/components/back-row";
 import { ChatClient } from "../../../src/features/chat/chat-client";
+import { ThreadHistoryView } from "../../../src/features/chat/thread-history-view";
 import { SessionWrapUp } from "@repo/ui/chat-cards";
 
 // A generic, static title — this page renders the user's own private
@@ -81,6 +82,12 @@ export default async function SessionDetailPage({
     // wrap-up (#117) under the transcript — unless the model's own
     // session_complete card is already in it.
     const isSession = thread.kind === "session";
+    // A completed session is a wrapped-up record, not a live thread — no
+    // composer, so it can be read back but never accidentally continued.
+    // An in-progress session (and the persistent main thread, which never
+    // completes) still gets the full live ChatClient.
+    const isCompletedSession = isSession && thread.status === "completed";
+    const latestMessageId = thread.messages.at(-1)?.id ?? null;
 
     return (
       <div className="flex flex-col">
@@ -119,9 +126,16 @@ export default async function SessionDetailPage({
             isSession && "border-2 border-accent",
           )}
         >
-          <ChatClient threadId={thread.id} initialMessages={initialMessages} />
-          {isSession &&
-            thread.status === "completed" &&
+          {isCompletedSession ? (
+            latestMessageId ? (
+              <ThreadHistoryView threadId={thread.id} anchorId={latestMessageId} />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">Nothing here yet.</p>
+            )
+          ) : (
+            <ChatClient threadId={thread.id} initialMessages={initialMessages} />
+          )}
+          {isCompletedSession &&
             !hasCompletionCard(thread.messages) && (
               <div className="pb-8">
                 <SessionWrapUp

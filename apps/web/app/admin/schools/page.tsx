@@ -11,6 +11,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
 import {
   Table,
   TableBody,
@@ -69,29 +70,34 @@ export default async function AdminSchoolsPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-16">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead className="text-right">Techniques</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {schools.map((school) => (
-              <TableRow key={school.id}>
-                <TableCell className="font-medium">{school.name}</TableCell>
-                <TableCell className="max-w-md text-muted-foreground">
-                  {school.description}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {school._count.techniques}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+        <Section>
+          <Section.Heading>Schools</Section.Heading>
+          <Section.Content>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-right">Techniques</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {schools.map((school) => (
+                  <TableRow key={school.id}>
+                    <TableCell className="font-medium">{school.name}</TableCell>
+                    <TableCell className="max-w-md text-muted-foreground">
+                      {school.description}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {school._count.techniques}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section.Content>
+        </Section>
       </div>
     </div>
   );

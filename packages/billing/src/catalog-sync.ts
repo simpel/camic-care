@@ -128,7 +128,12 @@ export async function syncPriceTierFromPrice(price: Stripe.Price): Promise<void>
   const fields = {
     stripeProductId: product.id,
     name: product.name,
-    description: product.description ?? null,
+    // The Product's own `description` is shared across every Price on it
+    // (all tiers here are one "Credits Subscription" product), so it can
+    // never distinguish tiers — the per-tier text merchants actually set is
+    // the Price's `nickname` ("20 Credits / month" etc.). Fall back to the
+    // product description for a product modeled with one Price each.
+    description: price.nickname ?? product.description ?? null,
     unitAmountCents: price.unit_amount,
     currency: price.currency,
     credits,

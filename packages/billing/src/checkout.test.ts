@@ -4,6 +4,8 @@ const checkoutSessionsCreate = vi.fn();
 const subscriptionsUpdate = vi.fn();
 const subscriptionSchedulesCreate = vi.fn();
 const subscriptionSchedulesUpdate = vi.fn();
+const subscriptionSchedulesRetrieve = vi.fn();
+const subscriptionSchedulesRelease = vi.fn();
 const billingPortalConfigurationsList = vi.fn();
 const billingPortalConfigurationsCreate = vi.fn();
 const billingPortalSessionsCreate = vi.fn();
@@ -15,6 +17,8 @@ vi.mock("./stripe", () => ({
     subscriptionSchedules: {
       create: subscriptionSchedulesCreate,
       update: subscriptionSchedulesUpdate,
+      retrieve: subscriptionSchedulesRetrieve,
+      release: subscriptionSchedulesRelease,
     },
     billingPortal: {
       configurations: {
@@ -147,6 +151,52 @@ describe("switchTier", () => {
       }),
     ).rejects.toThrow(/no phases/);
     expect(subscriptionSchedulesUpdate).not.toHaveBeenCalled();
+  });
+
+  it("updates the already-attached schedule instead of creating a second one, on a repeat downgrade", async () => {
+    subscriptionSchedulesRetrieve.mockResolvedValue({
+      id: "sub_sched_1",
+      phases: [{ start_date: 1000, end_date: 2000 }],
+    });
+    subscriptionSchedulesUpdate.mockResolvedValue({ id: "sub_sched_1" });
+
+    await switchTier({
+      subscriptionId: "sub_1",
+      currentItemId: "si_1",
+      currentPriceId: "price_400",
+      newPriceId: "price_100",
+      direction: "downgrade",
+      existingScheduleId: "sub_sched_1",
+    });
+
+    expect(subscriptionSchedulesCreate).not.toHaveBeenCalled();
+    expect(subscriptionSchedulesRetrieve).toHaveBeenCalledWith("sub_sched_1");
+    expect(subscriptionSchedulesUpdate).toHaveBeenCalledWith("sub_sched_1", {
+      phases: [
+        { items: [{ price: "price_400", quantity: 1 }], start_date: 1000, end_date: 2000 },
+        { items: [{ price: "price_100", quantity: 1 }] },
+      ],
+    });
+  });
+
+  it("releases a pending downgrade schedule before applying an immediate upgrade", async () => {
+    subscriptionSchedulesRelease.mockResolvedValue({ id: "sub_sched_1", status: "released" });
+    subscriptionsUpdate.mockResolvedValue({ id: "sub_1" });
+
+    await switchTier({
+      subscriptionId: "sub_1",
+      currentItemId: "si_1",
+      currentPriceId: "price_200",
+      newPriceId: "price_400",
+      direction: "upgrade",
+      existingScheduleId: "sub_sched_1",
+    });
+
+    expect(subscriptionSchedulesRelease).toHaveBeenCalledWith("sub_sched_1");
+    expect(subscriptionsUpdate).toHaveBeenCalledWith("sub_1", {
+      items: [{ id: "si_1", price: "price_400" }],
+      proration_behavior: "create_prorations",
+    });
   });
 });
 
