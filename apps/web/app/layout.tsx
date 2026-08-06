@@ -7,7 +7,6 @@ import { Inter } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
-import { WordMark } from "@repo/ui/components/word-mark";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
 import { DevUserSwitcher } from "../src/components/dev-user-switcher";
@@ -15,10 +14,11 @@ import { getHeaderAccountData } from "../src/components/header-nav";
 import { HeaderNavMenu, HeaderNavTrigger } from "../src/components/header-nav-links";
 import { CheckoutUpgradeToast } from "../src/components/checkout-upgrade-toast";
 import "./globals.css";
+import { Logo } from "@/src/components/logo";
 
 const inter = Inter({
 	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
+	weight: ["100", "200", "400", "500", "600", "700"],
 	variable: "--font-sans",
 });
 
@@ -112,7 +112,7 @@ export default async function RootLayout({
 				<SiteHeader>
 					<SiteHeader.Brand>
 						<Link href="/">
-							<WordMark>{APP_NAME}</WordMark>
+							<Logo />
 						</Link>
 					</SiteHeader.Brand>
 					<SiteHeader.Content>

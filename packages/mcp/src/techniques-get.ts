@@ -28,7 +28,7 @@ export async function getTechnique(
 ): Promise<TechniqueDetail | null> {
   const userId = requestContext.getStore()?.userId;
 
-  const technique = await getTechniqueQuery(slug, userId);
+  const technique = await getTechniqueQuery(slug, userId, "mcp");
   if (!technique) return null;
 
   // Field order matters here: it must match the pre-refactor serialized

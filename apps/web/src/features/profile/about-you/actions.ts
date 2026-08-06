@@ -3,16 +3,10 @@
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { deleteIntakeNote, saveIntakeNote, saveProfileFacts } from "@repo/db/queries";
+import { deleteIntakeNote, saveIntakeNote } from "@repo/db/queries";
 import { refreshFormulationIfStale } from "@repo/ai/intake";
 import { auth } from "@/lib/auth";
-import {
-	intakeFactsSchema,
-	intakeNoteSchema,
-	normalizeFacts,
-	type IntakeFactsValues,
-	type IntakeNoteValues,
-} from "./schema";
+import { noteSchema, type NoteValues } from "./schema";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
@@ -24,31 +18,6 @@ function firstIssue(error: { issues: { message: string }[] }): string {
 }
 
 /**
- * Save the structured facts from /profile/intake.
- *
- * Takes all four at once rather than one at a time: they're one block on the
- * page, they blur together, and they share a toast. Re-parses with the same
- * schema the form used — a server action is a public endpoint, so the
- * client-side resolver is a convenience, not the check.
- */
-export async function saveIntakeFacts(input: IntakeFactsValues): Promise<SaveResult> {
-	const session = await auth.api.getSession({ headers: await headers() });
-	if (!session) {
-		return { ok: false, error: "You've been signed out. Sign in and try again." };
-	}
-
-	const parsed = intakeFactsSchema.safeParse(input);
-	if (!parsed.success) {
-		return { ok: false, error: firstIssue(parsed.error) };
-	}
-
-	await saveProfileFacts(session.user.id, normalizeFacts(parsed.data));
-
-	revalidatePath("/profile/intake");
-	return { ok: true };
-}
-
-/**
  * Save one topic note, as edited by the person it's about (`source: "user"`).
  *
  * The formulation refresh is deferred rather than awaited: regenerating it
@@ -56,13 +25,13 @@ export async function saveIntakeFacts(input: IntakeFactsValues): Promise<SaveRes
  * one. The stale flag means whichever save lands last picks the work up, and
  * a failure just leaves it for the next chat turn to retry.
  */
-export async function saveIntakeNoteAction(input: IntakeNoteValues): Promise<SaveResult> {
+export async function saveNoteAction(input: NoteValues): Promise<SaveResult> {
 	const session = await auth.api.getSession({ headers: await headers() });
 	if (!session) {
 		return { ok: false, error: "You've been signed out. Sign in and try again." };
 	}
 
-	const parsed = intakeNoteSchema.safeParse(input);
+	const parsed = noteSchema.safeParse(input);
 	if (!parsed.success) {
 		return { ok: false, error: firstIssue(parsed.error) };
 	}
@@ -71,7 +40,7 @@ export async function saveIntakeNoteAction(input: IntakeNoteValues): Promise<Sav
 
 	// Emptying a field removes the note rather than blanking it: a note's
 	// existence is what marks a topic covered, so an empty one would leave the
-	// intake looking answered while saying nothing. Cleared, it gets asked
+	// page looking answered while saying nothing. Cleared, it gets asked
 	// about again.
 	if (content === "") {
 		await deleteIntakeNote(session.user.id, topic);
@@ -81,6 +50,6 @@ export async function saveIntakeNoteAction(input: IntakeNoteValues): Promise<Sav
 
 	after(() => refreshFormulationIfStale({ userId: session.user.id }));
 
-	revalidatePath("/profile/intake");
+	revalidatePath("/profile/about-you");
 	return { ok: true };
 }

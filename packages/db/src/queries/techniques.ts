@@ -137,15 +137,18 @@ export type TechniqueDetail = {
   }[];
 };
 
+export type TechniqueUsageSource = "app" | "mcp";
+
 /**
  * Fetches the full technique record and records usage (increments the
  * technique's usageCount, and — when `userId` is known — logs a
- * TechniqueUsage row). `userId` is optional because techniques_get is
- * callable without authentication.
+ * TechniqueUsage row tagged with `source`). `userId` is optional because
+ * techniques_get is callable without authentication.
  */
 export async function getTechnique(
   slug: string,
   userId?: string,
+  source: TechniqueUsageSource = "app",
 ): Promise<TechniqueDetail | null> {
   const technique = await prisma.technique.findUnique({
     where: { slug },
@@ -165,7 +168,7 @@ export async function getTechnique(
       data: { usageCount: { increment: 1 } },
     }),
     ...(profileId
-      ? [prisma.techniqueUsage.create({ data: { profileId, techniqueId: technique.id } })]
+      ? [prisma.techniqueUsage.create({ data: { profileId, techniqueId: technique.id, source } })]
       : []),
   ]);
 

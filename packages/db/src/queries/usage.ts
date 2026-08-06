@@ -113,11 +113,12 @@ export async function getUsageCostSummary(range: {
 
 /**
  * Aggregate every profile's LLM usage in a window, grouped by profile —
- * the per-user sibling of `getUsageCostSummary`'s per-model view. The plan is
- * flat-rate now (see @repo/billing's plans.ts), so a heavy profile's cost can
+ * the per-user sibling of `getUsageCostSummary`'s per-model view. Each
+ * profile's tier is a fixed price for a fixed credit allotment (see
+ * @repo/billing's plans.ts), so a heavy profile's actual provider cost can
  * exceed what they pay; this is what `/admin/users/[userId]` and the
- * "Cost this month" column on `/admin/users` compare against
- * `PAID_PLAN_PRICE_USD`.
+ * "Cost this month" column on `/admin/users` compare against their
+ * subscribed tier's price.
  *
  * Sorted most-expensive-first.
  */

@@ -1,47 +1,42 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { z } from "zod";
-import { redeemInviteCode } from "@repo/db/queries";
+import { resolveInviteCode } from "@repo/db/queries";
+import { auth } from "@/lib/auth";
 import { safeRedirectPath } from "@/lib/redirect";
-import {
-  createSiteAccessToken,
-  SITE_ACCESS_COOKIE,
-  SITE_ACCESS_COOKIE_OPTIONS,
-} from "@/lib/site-access";
 
-const codeSchema = z.string().trim().min(1);
-
-const REDEEM_ERROR_MESSAGES: Record<
-  Exclude<Awaited<ReturnType<typeof redeemInviteCode>>, "ok">,
+const RESOLVE_ERROR_MESSAGES: Record<
+  Exclude<Awaited<ReturnType<typeof resolveInviteCode>>["status"], "ok">,
   string
 > = {
-  invalid: "That code isn't valid.",
-  revoked: "That code has been revoked.",
-  expired: "That code has expired.",
-  exhausted: "That code has already been used.",
+  invalid: "This invite link isn't valid.",
+  revoked: "This invite has been revoked.",
+  expired: "This invite has expired.",
+  consumed: "This invite has already been used.",
 };
 
-export type RedeemCodeResult =
-  | { status: "ok"; redirectTo: string }
-  | { status: "error"; message: string };
+export type SendInviteMagicLinkResult = { status: "ok" } | { status: "error"; message: string };
 
-export async function redeemCode(
+/** Re-validates the code server-side (never trust the client's earlier read)
+ * and fires a magic-link at the email it's bound to — the invite itself
+ * isn't consumed here, only at actual account creation (see lib/auth.ts's
+ * `user.create.before` hook), so clicking "Continue" and then abandoning the
+ * email never burns the invite. */
+export async function sendInviteMagicLink(
   rawCode: string,
   redirectTarget: string | null,
-): Promise<RedeemCodeResult> {
-  const parsed = codeSchema.safeParse(rawCode);
-  if (!parsed.success) {
-    return { status: "error", message: "Enter an invite code." };
+): Promise<SendInviteMagicLinkResult> {
+  const resolved = await resolveInviteCode(rawCode);
+  if (resolved.status !== "ok") {
+    return { status: "error", message: RESOLVE_ERROR_MESSAGES[resolved.status] };
   }
 
-  const result = await redeemInviteCode(parsed.data);
-  if (result !== "ok") {
-    return { status: "error", message: REDEEM_ERROR_MESSAGES[result] };
-  }
+  await auth.api.signInMagicLink({
+    body: {
+      email: resolved.email,
+      callbackURL: safeRedirectPath(redirectTarget) ?? "/you",
+    },
+    headers: new Headers(),
+  });
 
-  const cookieStore = await cookies();
-  cookieStore.set(SITE_ACCESS_COOKIE, createSiteAccessToken(), SITE_ACCESS_COOKIE_OPTIONS);
-
-  return { status: "ok", redirectTo: safeRedirectPath(redirectTarget) ?? "/" };
+  return { status: "ok" };
 }

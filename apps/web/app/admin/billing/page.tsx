@@ -69,8 +69,7 @@ export default async function AdminBillingPage() {
 					<PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
 					<PageIntro.Title>Billing</PageIntro.Title>
 					<PageIntro.Description>
-						Plan tiers, AI usage cost, and margin, sold via a Stripe Payment
-						Link.
+						Credit tiers, AI usage cost, and margin, sold via Stripe Checkout.
 					</PageIntro.Description>
 				</PageIntro.Main>
 			</PageIntro>

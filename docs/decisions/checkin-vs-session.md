@@ -79,5 +79,11 @@ moment than an empty locked dashboard, which is what `YouTeaser` used to be.
 - `generateCheckinReactionMessage` and the `checkin_reaction` model feature are
   deleted — nothing on the check-in path calls an LLM any more.
 - Score clicks land on `/check-in/{id}`, a confirm page, where the
-  session is *offered* rather than entered.
-- `FEATURE_TIER.checkins` is `"free"`.
+  session is *offered* rather than entered. (Since superseded: the confirm
+  page was removed and score clicks now land back on `/`, with the score
+  surfaced through chat — see `apps/web/app/api/checkin-prompts/click/route.ts`.
+  A session is still only ever offered, never entered, on that path.)
+- `FEATURE_TIER.checkins` is `"free"`. (Since superseded: `FEATURE_TIER` was
+  removed entirely along with the whole free/paid feature gate — see issue
+  #113 — check-ins were never gated to begin with, so nothing changed in
+  practice.)

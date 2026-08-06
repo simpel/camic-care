@@ -10,7 +10,7 @@ import {
   getAdminEmails,
   getLastAdminDigestLog,
 } from "@repo/db/queries";
-import { AdminDigestEmail, type AdminDigestRow } from "@/emails/admin-digest";
+import { AdminDigestEmail, type AdminDigestRow } from "@repo/ui/emails/admin-digest";
 import { getEmailSender } from "@/lib/email-sender";
 
 // One aggregate read (a handful of counts) plus at most one Resend send —

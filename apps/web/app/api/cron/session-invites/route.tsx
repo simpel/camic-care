@@ -5,7 +5,7 @@ import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat
 import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { formatTagPhrase } from "@repo/db/constants";
-import { SessionInviteEmail } from "@/emails/session-invite";
+import { SessionInviteEmail } from "@repo/ui/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";

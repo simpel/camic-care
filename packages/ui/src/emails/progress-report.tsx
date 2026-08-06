@@ -1,7 +1,7 @@
 import { Button, Heading, Section, Text } from "@react-email/components";
 import * as React from "react";
 import type { ReportContent } from "@repo/ai/reports";
-import { learnUrl } from "@/lib/learn";
+import { learnUrl } from "./lib/learn-url";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type ProgressReportEmailProps = {
@@ -29,7 +29,7 @@ export function ProgressReportEmail({
   settingsUrl,
   unsubscribeUrl,
 }: ProgressReportEmailProps) {
-  const reportLearnUrl = learnUrl("progress-reports", { absolute: true });
+  const reportLearnUrl = learnUrl("progress-reports");
 
   return (
     <EmailLayout
@@ -90,7 +90,7 @@ export function ProgressReportEmail({
           {section.learnSlug && (
             <Text style={{ fontSize: 13, margin: 0 }}>
               <a
-                href={learnUrl(section.learnSlug, { absolute: true })}
+                href={learnUrl(section.learnSlug)}
                 style={{ color: EMAIL_COLORS.accent }}
               >
                 Learn more

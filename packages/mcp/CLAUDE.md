@@ -33,8 +33,11 @@ Better Auth session check before delegating to `mcpHandler`.
   contract** — connected assistants parse it. Don't reorder fields,
   rename keys, or "improve" wording in existing tool responses or
   descriptions.
-- Paid gating happens **inside** a handler (see `insights-deep.ts`:
-  `getEntitlements()` from `@repo/billing`, upsell text with a /pricing
-  link for free users). Never register tools conditionally per user —
-  stateless mode gives you no reliable per-request registration point,
-  and a stable tool list with gated behavior is what MCP clients expect.
+- There's no free/paid feature split — every tool runs for every user; the
+  only gate is AI credits (see `paid-gate.ts`'s `outOfCreditsMessage`).
+  Credit gating happens **inside** a handler (see `insights-deep.ts`:
+  `getEntitlements()` from `@repo/billing`, out-of-credits copy linking to
+  `/profile/billing` via `site-url.ts`'s `pricingUrl()`). Never register
+  tools conditionally per user — stateless mode gives you no reliable
+  per-request registration point, and a stable tool list with gated behavior
+  is what MCP clients expect.

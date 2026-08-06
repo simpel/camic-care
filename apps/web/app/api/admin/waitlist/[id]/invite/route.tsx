@@ -1,7 +1,8 @@
 import { render } from "@react-email/render";
 import { Resend } from "resend";
-import { inviteWaitlistEntry } from "@repo/db/queries";
-import { InviteCodeEmail } from "@/emails/invite-code";
+import { prisma } from "@repo/db";
+import { inviteEmail } from "@repo/db/queries";
+import { InviteCodeEmail } from "@repo/ui/emails/invite-code";
 import { getEmailSender } from "@/lib/email-sender";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -12,7 +13,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const body = await req.json().catch(() => ({}));
     const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : undefined;
 
-    const { code, email } = await inviteWaitlistEntry(id, { createdByUserId: session.user.id });
+    const entry = await prisma.waitlistEntry.findUnique({ where: { id } });
+    if (!entry) {
+      return Response.json({ error: "Waitlist entry not found" }, { status: 404 });
+    }
+
+    const { code, email } = await inviteEmail(entry.email, { createdByUserId: session.user.id });
 
     const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
       /\/$/,
@@ -39,9 +45,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (error) {
     if (error instanceof Error && error.message === "Forbidden") {
       return Response.json({ error: "Unauthorized" }, { status: 403 });
-    }
-    if (error instanceof Error && error.message.startsWith("inviteWaitlistEntry:")) {
-      return Response.json({ error: "Waitlist entry not found" }, { status: 404 });
     }
     console.error("Error sending invite code:", error);
     return Response.json({ error: "Internal server error" }, { status: 500 });

@@ -13,13 +13,12 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
-import { WaitlistTable } from "../../../src/features/admin/invite-codes/waitlist-table";
 
 export const metadata: Metadata = {
-  title: "Admin: Invite codes",
+  title: "Admin: Waiting list",
 };
 
-export default async function AdminInviteCodesPage() {
+export default async function AdminWaitinglistPage() {
   const [inviteCodes, waitlistEntries] = await Promise.all([
     listInviteCodes(),
     listWaitlistEntries(),
@@ -50,7 +49,7 @@ export default async function AdminInviteCodesPage() {
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
               <BreadcrumbPage className="text-accent-foreground">
-                Invite codes
+                Waiting list
               </BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
@@ -60,25 +59,18 @@ export default async function AdminInviteCodesPage() {
       <PageIntro>
         <PageIntro.Main>
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
-          <PageIntro.Title>Invite codes</PageIntro.Title>
+          <PageIntro.Title>Waiting list</PageIntro.Title>
           <PageIntro.Description>
-            The site is gated behind /waitlist until a visitor redeems a code.
+            Every invite is bound to one email — signup itself is rejected for anyone without an
+            active code.
           </PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
         <Section>
-          <Section.Heading>Invite codes</Section.Heading>
           <Section.Content>
-            <InviteCodesTable initialCodes={inviteCodes} />
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Waitlist</Section.Heading>
-          <Section.Content>
-            <WaitlistTable initialEntries={waitlistEntries} />
+            <InviteCodesTable initialCodes={inviteCodes} initialEntries={waitlistEntries} />
           </Section.Content>
         </Section>
       </div>

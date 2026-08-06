@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { PAID_PLAN_NAME } from "@/lib/pricing";
 
 /**
  * Fires the "subscription started" toast when `/checkout/return` sends the
@@ -23,8 +22,8 @@ export function CheckoutUpgradeToast() {
 		const credits = searchParams.get("credits");
 		toast.success(
 			credits
-				? `Subscription started — ${credits} credits/month, welcome to ${PAID_PLAN_NAME}!`
-				: `Subscription started — welcome to ${PAID_PLAN_NAME}!`
+				? `Subscription started — ${credits} credits/month. Welcome aboard!`
+				: `Subscription started — welcome aboard!`
 		);
 		router.replace(pathname, { scroll: false });
 	}, [searchParams, router, pathname]);

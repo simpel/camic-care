@@ -22,7 +22,12 @@ export function StatTile({
 	return (
 		<div className={cn("flex flex-col gap-1", className)}>
 			<div className="flex items-baseline gap-2">
-				<span className="text-3xl font-semibold tabular-nums">
+				<span
+					className={cn(
+						"text-3xl font-semibold tabular-nums",
+						typeof value === "number" && value < 0 && "text-red-600 dark:text-red-500",
+					)}
+				>
 					{typeof value === "number" ? <NumberFlow value={value} format={format} /> : value}
 				</span>
 				{trend && <TrendBadge trend={trend} />}

@@ -15,8 +15,6 @@
  */
 import { ARTICLES, LEARN_SLUGS } from "./learn";
 
-export const PAID_PLAN_NAME = "With Insights";
-
 export type PricingFeature = {
 	label: string;
 	/** /learn slugs (see lib/learn.ts) that explain this feature in depth. */

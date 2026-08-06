@@ -27,6 +27,7 @@ export async function seedTechniqueUsage(profiles: SeededProfile[]): Promise<voi
       return {
         profileId: profile.profileId,
         techniqueId: technique.id,
+        source: Math.random() < 0.25 ? "mcp" : "app",
         createdAt,
       };
     });

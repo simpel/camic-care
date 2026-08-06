@@ -9,7 +9,7 @@ import {
 } from "@repo/ai/reports";
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
-import { ProgressReportEmail } from "@/emails/progress-report";
+import { ProgressReportEmail } from "@repo/ui/emails/progress-report";
 import { learnUrl } from "@/lib/learn";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";

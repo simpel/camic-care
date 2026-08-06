@@ -342,6 +342,10 @@ model TechniqueUsage {
   techniqueId String
   technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
+  /// Where this usage was recorded from: "app" (in-app chat's techniques_get
+  /// tool) or "mcp" (the MCP connector's techniques_get tool). Same
+  /// "app"/"mcp" split as MoodCheckin.source.
+  source      String    @default("app")
 
   @@index([profileId])
   @@index([techniqueId])
@@ -386,6 +390,10 @@ model MoodCheckin {
   /// options forever, describing nobody's life in particular.
   tags          String[]       @default([])
   createdAt     DateTime       @default(now())
+  /// Where this check-in was logged from: "app" (in-app chat) or "mcp"
+  /// (the MCP connector's checkins_save tool). Same split as
+  /// TechniqueUsage.source.
+  source        String         @default("app")
   checkinPrompt CheckinPrompt?
 
   @@index([profileId])
@@ -1082,11 +1090,11 @@ model ChatMessage {
   @@map("chat_message")
 }
 
-/// A pre-launch signup for the invite-gated site (see proxy.ts's site-access
-/// gate). Deliberately not tied to `Profile`/`User` — joining the waitlist
-/// happens before anyone has an account. `inviteCodeId` is set once an admin
-/// hands this entry a code (via the admin "Send invite" action); it stays
-/// null for entries nobody has invited yet.
+/// A pre-launch signup for the invite-gated product. Deliberately not tied to
+/// `Profile`/`User` — joining the waitlist happens before anyone has an
+/// account. `inviteCodeId` is set once an admin hands this entry a code (via
+/// the admin "Send invite" action); it stays null for entries nobody has
+/// invited yet.
 model WaitlistEntry {
   id           String      @id @default(cuid())
   email        String      @unique
@@ -1098,29 +1106,28 @@ model WaitlistEntry {
   @@map("waitlist_entry")
 }
 
-/// A code that unlocks the site's pre-launch gate (see proxy.ts). Stateful
-/// (unlike the stateless HMAC claim tokens in profile.ts) because it needs
-/// use-count/expiry/revocation, and isn't bound to any Profile/User —
-/// redeeming one just sets a signed cookie on the browser, before any
-/// account exists.
+/// A single-use invite bound to one email (Notion/Superhuman-style) — the
+/// real enforcement is the `user.create.before` hook in lib/auth.ts, which
+/// requires an active (unrevoked, unexpired, unconsumed) row matching the
+/// signing-up email before allowing account creation at all. Redeeming the
+/// emailed link only fires a magic-link send for that email; `consumedAt`/
+/// `consumedByUserId` are stamped by the auth hook itself once the account
+/// is actually created, not by the link click.
 model InviteCode {
-  id              String         @id @default(cuid())
-  code            String         @unique
-  label           String?
-  maxUses         Int            @default(1)
-  useCount        Int            @default(0)
-  expiresAt       DateTime?
-  revokedAt       DateTime?
-  createdAt       DateTime       @default(now())
-  /// Bumped on every update, including `redeemInviteCode`'s useCount
-  /// increment — the admin digest cron (app/api/cron/admin-digest) uses this
-  /// as a proxy for "activated in this window" without a dedicated
-  /// redemption-event table. Also touched by revoke, so it's an approximation,
-  /// not an exact redemption timestamp.
-  updatedAt       DateTime       @updatedAt
-  createdByUserId String?
-  waitlistEntry   WaitlistEntry?
+  id               String         @id @default(cuid())
+  code             String         @unique
+  email            String
+  label            String?
+  consumedAt       DateTime?
+  consumedByUserId String?
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  createdByUserId  String?
+  waitlistEntry    WaitlistEntry?
 
+  @@index([email])
   @@map("invite_code")
 }
 

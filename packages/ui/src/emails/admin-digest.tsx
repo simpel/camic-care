@@ -1,6 +1,6 @@
 import { Heading, Text } from "@react-email/components";
 import * as React from "react";
-import { APP_NAME } from "@/lib/app-name";
+import { APP_NAME } from "./lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type AdminDigestRow = {

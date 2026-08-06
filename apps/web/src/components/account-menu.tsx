@@ -3,18 +3,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Settings } from "lucide-react";
+import { CreditCard, Settings, User } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/shadcn/components/ui/avatar";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuGroup,
 	DropdownMenuItem,
+	DropdownMenuLabel,
 	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
+import { UpgradeButton } from "@/src/components/upgrade-button";
 import { authClient } from "@/lib/auth-client";
+import { SECONDARY_LINKS, CONTENT_ADMIN_LINKS, ADMIN_LINKS, mobileNavLinkClass } from "./header-nav-config";
 
 function initials(label: string): string {
 	return label
@@ -26,28 +33,31 @@ function initials(label: string): string {
 }
 
 /**
- * The floating avatar in the sessions drawer's footer — opens Settings,
- * Billing, and log out, so those account-level surfaces no longer compete
- * with Sessions/Insights for top billing in the drawer's nav.
+ * The far-right avatar menu — the header's only trigger for logged-in
+ * users. Below `lg` (where `SiteHeader.Menu`'s inline nav is hidden) it also
+ * carries the Sessions/Techniques/Learn/Admin links so mobile keeps a way to
+ * reach them; at `lg`+ those already live in the top nav bar, so this stays
+ * account-only there.
  */
 export function AccountMenu({
 	name,
 	email,
 	image,
-	side = "top",
-	align = "start",
+	isAdmin,
+	creditsBalance,
 }: {
 	name: string;
 	email: string;
 	image: string | null;
-	/** Popover placement — defaults to the drawer-footer usage (menu opens
-	 * upward). The top bar (#104) passes `side="bottom" align="end"` since it
-	 * sits at the top of the screen. */
-	side?: "top" | "bottom";
-	align?: "start" | "end";
+	isAdmin: boolean;
+	creditsBalance: number;
 }) {
 	const [signingOut, setSigningOut] = useState(false);
 	const pathname = usePathname();
+
+	function isCurrent(href: string) {
+		return pathname === href || pathname.startsWith(`${href}/`);
+	}
 
 	async function handleLogout() {
 		setSigningOut(true);
@@ -65,45 +75,116 @@ export function AccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
-					<Button
-						variant="ghost"
-						className="h-auto w-full justify-start gap-3 rounded-lg px-2 py-2"
-						aria-label="Account menu"
-					/>
+					<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu" />
 				}
 			>
-				<Avatar>
+				<Avatar size="lg">
 					{image && <AvatarImage src={image} alt="" />}
 					<AvatarFallback>{initials(name || email)}</AvatarFallback>
 				</Avatar>
-				<span className="min-w-0 flex-1 text-left">
+			</DropdownMenuTrigger>
+			<DropdownMenuContent side="bottom" align="end" className="w-64">
+				<div className="px-2 py-1.5">
 					<span className="block truncate text-sm font-medium">{name}</span>
 					<span className="block truncate text-xs text-muted-foreground">{email}</span>
-				</span>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent side={side} align={align} className="w-48">
-				<DropdownMenuItem
-					render={
-						<Link
-							href="/profile/settings"
-							aria-current={pathname.startsWith("/profile/settings") ? "page" : undefined}
-						/>
-					}
-					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-				>
-					<Settings /> Settings
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					render={
-						<Link
-							href="/profile/billing"
-							aria-current={pathname.startsWith("/profile/billing") ? "page" : undefined}
-						/>
-					}
-					className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-				>
-					<CreditCard /> Billing
-				</DropdownMenuItem>
+				</div>
+
+				<DropdownMenuSeparator />
+
+				<div className="flex items-center justify-between gap-2 px-2 py-1.5">
+					<span className="text-sm text-muted-foreground">
+						{creditsBalance} credit{creditsBalance === 1 ? "" : "s"} left
+					</span>
+					<UpgradeButton size="sm" variant="secondary" />
+				</div>
+
+				<DropdownMenuSeparator />
+
+				<DropdownMenuGroup className="lg:hidden">
+					<DropdownMenuLabel>Menu</DropdownMenuLabel>
+					<nav className="flex flex-col gap-0.5" aria-label="Site">
+						{SECONDARY_LINKS.map((l) => (
+							<Link
+								key={l.href}
+								href={l.href}
+								className={mobileNavLinkClass}
+								aria-current={isCurrent(l.href) ? "page" : undefined}
+							>
+								{l.label}
+							</Link>
+						))}
+					</nav>
+				</DropdownMenuGroup>
+
+				{isAdmin && (
+					<>
+						<DropdownMenuSeparator className="lg:hidden" />
+						<div className="lg:hidden">
+							<DropdownMenuSub>
+								<DropdownMenuSubTrigger>Content</DropdownMenuSubTrigger>
+								<DropdownMenuSubContent>
+									{CONTENT_ADMIN_LINKS.map((l) => (
+										<DropdownMenuItem
+											key={l.href}
+											render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
+											className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+										>
+											{l.label}
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuSubContent>
+							</DropdownMenuSub>
+							<DropdownMenuSub>
+								<DropdownMenuSubTrigger>Admin</DropdownMenuSubTrigger>
+								<DropdownMenuSubContent>
+									{ADMIN_LINKS.map((l) => (
+										<DropdownMenuItem
+											key={l.href}
+											render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
+											className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+										>
+											{l.label}
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuSubContent>
+							</DropdownMenuSub>
+						</div>
+					</>
+				)}
+
+				<DropdownMenuSeparator className="lg:hidden" />
+
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>Account</DropdownMenuLabel>
+					<DropdownMenuItem
+						render={<Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} />}
+						className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+					>
+						<User /> Profile
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						render={
+							<Link
+								href="/profile/settings"
+								aria-current={pathname.startsWith("/profile/settings") ? "page" : undefined}
+							/>
+						}
+						className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+					>
+						<Settings /> Settings
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						render={
+							<Link
+								href="/profile/billing"
+								aria-current={pathname.startsWith("/profile/billing") ? "page" : undefined}
+							/>
+						}
+						className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+					>
+						<CreditCard /> Billing
+					</DropdownMenuItem>
+				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem disabled={signingOut} onClick={handleLogout}>
 					{signingOut ? "Signing out…" : "Log out"}

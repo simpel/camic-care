@@ -1,10 +1,12 @@
 # Stripe implementation review
 
-> **Status: historical.** This review covers the old backend-created
-> Checkout Session + Stripe usage-metering flow, which was replaced by a flat
-> $1.99/month Stripe Payment Link (see `packages/billing/CLAUDE.md`) — the
-> metering sections (the sweep loop, `meter-errors`, the overage cap) and the
-> Checkout Session findings no longer apply to the current code. The webhook
+> **Status: historical.** This review covers the original backend-created
+> Checkout Session + Stripe usage-metering flow — since replaced twice: first
+> by a flat $1.99/month Stripe Payment Link, then by the current five-tier
+> credits model (a *different* backend-created Checkout Session; see
+> `packages/billing/CLAUDE.md` for what's live today). The metering sections
+> (the sweep loop, `meter-errors`, the overage cap) and the original Checkout
+> Session findings no longer apply to the current code. The webhook
 > idempotency flow and the comped-account period logic they fixed are still in
 > place and still worth reading before touching either.
 >
@@ -31,7 +33,7 @@ implements.
 
 ## What the integration is
 
-A single paid plan, "With Insights", sold as Stripe's **fixed fee + overage** model:
+A single paid plan, sold as Stripe's **fixed fee + overage** model:
 
 - a flat `$9/month` base price, plus
 - a metered price on a `sum` billing meter (`therapy_usage_billing`) with a **graduated** tier

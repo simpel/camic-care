@@ -5,29 +5,26 @@
  * barrel: the pricing pages need these numbers for copy, and importing them
  * through the barrel would drag Prisma and the Stripe SDK into a client
  * bundle. This file carries no imports, so it doesn't pull either of those
- * in — the actual plan price is DB-backed (`catalog-sync.ts`'s
- * `getBasePriceUsdCents`, webhook-synced from Stripe's `PriceTier` catalog),
- * not a constant, so callers that need it go through the barrel instead.
+ * in — tier prices/names/credits are DB-backed (`catalog-sync.ts`'s
+ * `PriceTier` mirror, webhook-synced from Stripe), not constants, so callers
+ * that need them go through the barrel or a direct Prisma read instead.
  *
- * ## What the plan sells
+ * ## What's sold
  *
- * "With Insights" is a flat $1.99/month subscription, sold through a
- * Stripe Payment Link (no backend-created Checkout Session, no Stripe usage
- * meter — see packages/billing/CLAUDE.md). There is no billed overage: the
- * included allowance below is an **internal, unbilled soft cap** on AI usage,
- * not a spend limit anyone is charged against. It exists so a single heavy
- * user's cost doesn't run away unnoticed (see `/admin/billing` and
- * `/admin/users/[userId]` for the operator view of that), not to protect the
- * subscriber's wallet — the plan price is always the plan price.
+ * Five paid credit tiers ($1.99–$21.49/month, 100–1200 credits) plus a free
+ * $0/month tier every signup is auto-enrolled in (`free-tier.ts`) — see
+ * `packages/billing/CLAUDE.md` and `docs/plans/credits-billing-migration.md`.
+ * Signup is a backend-created Stripe Checkout Session
+ * (`checkout.ts`'s `createCheckoutSession`, `/api/billing/checkout`); an
+ * existing subscriber switches tiers via a direct backend call
+ * (`switchTier`, `/api/billing/switch-tier`), never a Checkout redirect.
+ * There is no free/paid *feature* split and no billed overage — every user
+ * gets every feature, and the only gate is whether `BillingAccount
+ * .creditMilliBalance` covers the call (see `entitlements.ts`'s `canUseLlm`).
  *
- * The allowance is denominated in **AI usage cost**, not in tokens: a
- * subscriber's monthly fee returns `INCLUDED_USAGE_SHARE` of itself as model
- * usage, priced at what the provider charges us (@repo/ai's `MODEL_PRICES`).
- * Usage burns that budget at the rate of whichever model served the call. A
- * token isn't a unit of value: an output token on a conversation-tier model
- * lists at ~50x an input token on the extraction tier, so a flat token
- * allowance would buy wildly different amounts of real work depending on
- * which model served it.
+ * `INCLUDED_USAGE_SHARE`/`includedUsageMicroUsd` below predate the credit
+ * system and are now informational only (admin margin views, legacy copy)
+ * — they do not feed `canUseLlm`.
  */
 
 /**

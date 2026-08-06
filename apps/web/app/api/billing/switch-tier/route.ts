@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { getStripe, switchTier } from "@repo/billing";
+import { switchSubscriptionTier } from "@repo/billing";
 import { auth } from "@/lib/auth";
 
 /**
@@ -40,28 +40,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "same_tier" }, { status: 409 });
   }
 
-  const stripeSubscription = await getStripe().subscriptions.retrieve(currentSubscription.id);
-  const currentItem = stripeSubscription.items.data[0];
-  if (!currentItem) {
-    return NextResponse.json({ error: "subscription_item_not_found" }, { status: 500 });
-  }
-
   const direction = newTier.unitAmountCents > currentSubscription.tier.unitAmountCents
     ? "upgrade"
     : "downgrade";
 
-  const existingScheduleId =
-    typeof stripeSubscription.schedule === "string"
-      ? stripeSubscription.schedule
-      : (stripeSubscription.schedule?.id ?? null);
-
-  await switchTier({
+  await switchSubscriptionTier({
     subscriptionId: currentSubscription.id,
-    currentItemId: currentItem.id,
-    currentPriceId: currentItem.price.id,
-    newPriceId: newTier.stripePriceId,
-    direction,
-    existingScheduleId,
+    currentTierUnitAmountCents: currentSubscription.tier.unitAmountCents,
+    newTier,
   });
 
   return NextResponse.json({ direction });

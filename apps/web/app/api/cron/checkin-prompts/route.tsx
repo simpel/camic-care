@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma, type CheckinCadence } from "@repo/db";
-import { CheckinEmail } from "@/emails/checkin-email";
+import { CheckinEmail } from "@repo/ui/emails/checkin-email";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";

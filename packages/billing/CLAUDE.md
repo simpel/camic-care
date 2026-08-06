@@ -18,13 +18,33 @@ every feature; credits are the only thing that gates.
 
 ## What we sell
 
-"With Insights" is a single flat **$1.99/month** subscription with a 30-day
-trial, sold entirely through a **Stripe Payment Link** — a Stripe-hosted
-checkout page created by hand in the Stripe Dashboard, one per Stripe mode
-(sandbox and live each need their own). There is no backend-created Checkout
-Session, no Stripe usage meter, and no billed overage. This package owns
-nothing about *what* is sold (that's the Payment Link, configured in Stripe);
-it owns identifying who bought it and mirroring their subscription state
+Five paid credit tiers — **$1.99 (100 credits) / $3.90 (200) / $7.64 (400) /
+$14.96 (800) / $21.49 (1200) per month** — plus a **$0/month free tier**
+every signup is auto-enrolled in (see "Free-tier enrollment at signup"
+below). Tier definitions (price, name, credits) live entirely in Stripe,
+webhook-synced into the local `PriceTier` table (`catalog-sync.ts`) — see
+"Division of ownership" below for exactly which Product/Price metadata
+drives that sync, and `docs/plans/credits-billing-stripe-setup.md` for the
+one-time Dashboard setup.
+
+Signup is a **backend-created Stripe Checkout Session**
+(`checkout.ts`'s `createCheckoutSession`, hit via `/api/billing/checkout`).
+An existing subscriber switches tiers through a **direct backend call**
+(`switchTier`, `/api/billing/switch-tier`) rather than a new Checkout Session
+— see "Switch tier" in `docs/plans/credits-billing-migration.md` for why that
+path deliberately doesn't write credits itself. Subscription
+management (cancel, payment method, invoices) is a scoped Stripe Customer
+Portal session (`createPortalSession`, `/api/billing/portal`) — scoped to
+exclude plan-switching, since that's this package's own
+`/api/billing/switch-tier` job, not the Portal's. There is no billed
+overage: a tier's credits are what it includes, full stop.
+
+This replaced an earlier flat **$1.99/month Stripe Payment Link** model with
+a soft AI-usage cap (see `docs/plans/credits-billing-migration.md` for the
+full migration, and `docs/plans/credits-billing-stripe-setup.md` for the
+Payment-Link-era env var it made dead). This package owns nothing about
+*what* is sold (that's the `PriceTier` catalog, driven by Stripe); it owns
+identifying who bought it and mirroring their subscription/credit state
 locally.
 
 ## Division of ownership: Vercel's Stripe integration vs. this package
@@ -38,46 +58,34 @@ vars or hand-create a webhook endpoint — configure the split through the
 integration's own settings; anything set by hand is liable to be
 overwritten on its next sync.
 
-`STRIPE_PAYMENT_LINK_URL` is set the same way (per Vercel environment,
-matching that environment's Stripe mode) but is **not** integration-managed —
-it's the URL of the Payment Link created by hand in the Dashboard, set once
-and left alone.
+`STRIPE_PAYMENT_LINK_URL` is a dead env var from the earlier Payment Link
+model — nothing in code reads it anymore (see
+`docs/plans/credits-billing-stripe-setup.md` step 4); remove it from Vercel
+rather than treating it as still integration-managed.
 
-## Attribution: how a Payment Link checkout gets linked to a profile
+## Attribution: how a checkout gets linked to a profile
 
-A Payment Link has no server-side "create session" call for us to stamp
-`client_reference_id` onto — instead, `apps/web/lib/checkout-url.ts` appends
-`client_reference_id` and `prefilled_email` as **query params** on the
-outbound Payment Link URL (see `CheckoutButton`), which Stripe carries
-through onto the resulting Checkout Session. This means a Payment Link
-checkout is the backend's **first contact** with that customer — unlike the
-old Checkout Session flow, there's no `BillingAccount` row created ahead of
-time. `ensureBillingAccountFromCheckoutSession` (`src/sync.ts`) reads
-`client_reference_id`/`customer` off the completed session and upserts the
-`BillingAccount` row; both the webhook's `checkout.session.completed` handler
-and `reconcileCheckoutSession` (the post-checkout-return recovery path) call
-it before syncing the subscription. A session with no `client_reference_id`
-(e.g. the bare Payment Link opened outside the app) is logged and left
-alone — the subscription sync then comes back `"unattributable"`, same as
-any other unresolvable subscription.
+`createCheckoutSession` (`src/checkout.ts`) stamps `metadata.profileId` on
+both the Checkout Session and (via `subscription_data.metadata`) the
+subscription it creates — real backend-set metadata, not a query-param
+scheme. Its `success_url` is `/checkout/return` with `session_id` and a
+`returnPath` query param baked in (the page the checkout was started from);
+`apps/web/app/checkout/return/route.ts` is that fixed target —
+`reconcileCheckoutSession` re-fetches the session, syncs the subscription,
+then redirects back to `returnPath` (falling back to `/profile/billing` for
+anything unsafe) with `?upgraded=1`, which `CheckoutUpgradeToast`
+(`apps/web/src/components/`) turns into a success toast on landing.
 
-`client_reference_id` also carries the page the checkout was started
-from — `encodeClientReferenceId(profileId, returnPath)` packs it as
-`"<profileId>::<returnPath>"`, since a Payment Link has one fixed redirect URL
-(configured in the Stripe Dashboard as `/checkout/return?session_id={CHECKOUT_SESSION_ID}`),
-not a per-checkout `success_url`. `apps/web/app/checkout/return/route.ts` is
-that fixed target: it reconciles the subscription, then redirects on to
-`returnPath` (one of `CHECKOUT_RETURN_PATHS` — `parseClientReferenceId` falls
-back to `/profile/billing` for anything else, so a malformed value can only ever
-redirect *within* the app) with `?upgraded=1`, which
-`CheckoutUpgradeToast` (`apps/web/src/components/`) turns into a success
-toast on landing.
-
-Because a Payment Link can't stamp subscription metadata the way the old
-backend-created Checkout Session did, `resolveProfileId` in `src/sync.ts`
-resolves a subscription to a profile via `BillingAccount.stripeCustomerId`
-rather than `subscription.metadata.profileId` — that metadata branch only
-still matches subscriptions created before this migration.
+`resolveProfileId` in `src/sync.ts` resolves a subscription to a profile via
+`subscription.metadata.profileId` first, falling back to
+`BillingAccount.stripeCustomerId` — the fallback exists only for
+subscriptions created under the earlier Stripe Payment Link model (no
+backend-created session, so no `metadata.profileId` to read), which route
+attributes via `client_reference_id` at checkout-completion time instead;
+`ensureBillingAccountFromCheckoutSession` still handles that legacy path in
+`checkout.session.completed`. Every current signup goes through
+`createCheckoutSession`, so the fallback should see decreasingly little
+traffic.
 
 ## Free-tier enrollment at signup
 
@@ -170,16 +178,19 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
   real Stripe subscription with a 100%-off coupon, flowing through the same
   `subscription` branch with no special case (see
   `apps/web/app/api/admin/users/[userId]/free-paid-tier/route.ts`).
-- Included allowance and pricing knobs live in `src/plans.ts`
-  (`INCLUDED_USAGE_SHARE`, `includedUsageMicroUsd`) — everything else,
-  including the marketing copy, derives from them. It's also exported as the
-  pure subpath `@repo/billing/plans` so the pricing pages can read those
-  numbers without pulling Prisma into a client bundle; the file carries no
-  imports at all, since the actual plan price is no longer a constant it
-  could hold.
-- The flat plan price is **not** a literal or a build-time value anywhere —
-  it's `catalog-sync.ts`'s `getBasePriceUsdCents()`, a plain DB read (the
-  lowest-priced active paid `PriceTier`). The `PriceTier` table is
+- The legacy included-allowance knobs live in `src/plans.ts`
+  (`INCLUDED_USAGE_SHARE`, `includedUsageMicroUsd`) — informational only now
+  (see "What we sell" above), not the current pricing model. It's also
+  exported as the pure subpath `@repo/billing/plans` so client-bundled
+  billing UI (`/profile/billing`) can read plan constants without pulling
+  Prisma in; the file carries no imports at all, since tier prices/names/
+  credits are no longer constants it could hold.
+- No tier's price is a literal or a build-time value anywhere — each lives on
+  its `PriceTier` row, read directly (`prisma.priceTier.findMany`) wherever
+  the catalog needs to be shown. `catalog-sync.ts`'s `getBasePriceUsdCents()`
+  is the one exception: a plain DB read of the lowest-priced active paid
+  tier, used only where legacy single-price copy hasn't migrated to the
+  per-tier catalog yet. The `PriceTier` table is
   webhook-synced from Stripe (`price.*`/`product.*` events, see the module
   doc comment above) — that webhook is the *only* source of truth for price,
   so a change in the Stripe Dashboard reaches every caller the moment the
@@ -242,11 +253,12 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
     idempotent via `UsageAlert` claim rows. It's transactional (no
     unsubscribe): it's a notice about the plan they pay for.
 - **Admin cost/margin visibility** (`apps/web/app/admin/billing/page.tsx`,
-  `apps/web/app/admin/users/[userId]/page.tsx`): since the plan price is flat,
-  a heavy user's AI cost can exceed what they pay — these pages exist to make
-  that visible per-user and app-wide, using `getUsageCostSummary`/
-  `getUsageCostByProfile` (`packages/db/src/queries/usage.ts`) against
-  `PAID_PLAN_PRICE_USD` (`apps/web/lib/pricing.ts`).
+  `apps/web/app/admin/users/[userId]/page.tsx`): since each tier is a fixed
+  price for a fixed credit allotment, a heavy user's real AI cost can exceed
+  what their tier charges — these pages exist to make that visible per-user
+  and app-wide, using `getUsageCostSummary`/`getUsageCostByProfile`
+  (`packages/db/src/queries/usage.ts`) against the profile's subscribed
+  `PriceTier`.
 - The Stripe client pins `apiVersion` explicitly (`src/stripe.ts`). It's typed
   as the SDK's own `LatestApiVersion` literal, so bumping the `stripe`
   dependency is a **type error** until the constant is updated — deliberately,

@@ -330,6 +330,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: ^1.2.6
         version: 1.2.6(@types/react@19.2.2)(react@19.2.0)
+      '@react-email/components':
+        specifier: ^1.0.12
+        version: 1.0.12(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@repo/ai':
         specifier: workspace:*
         version: link:../ai
@@ -436,6 +439,9 @@ importers:
       '@chromatic-com/storybook':
         specifier: ^5.2.1
         version: 5.2.1(storybook@10.5.5(@types/react@19.2.2)(prettier@3.7.4)(react@19.2.0))
+      '@react-email/render':
+        specifier: ^2.1.0
+        version: 2.1.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@repo/eslint-config':
         specifier: workspace:*
         version: link:../config/eslint-config
@@ -10575,7 +10581,7 @@ snapshots:
     dependencies:
       '@react-email/text': 0.1.6(react@19.2.0)
       react: 19.2.0
-      tailwindcss: 4.3.2
+      tailwindcss: 4.3.3
     optionalDependencies:
       '@react-email/body': 0.3.0(react@19.2.0)
       '@react-email/button': 0.2.1(react@19.2.0)

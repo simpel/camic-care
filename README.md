@@ -1,9 +1,10 @@
 # camic-health
 
 Turborepo monorepo for Camic Health, a therapy-support app: talk through techniques with
-Claude for free via a bundled MCP server, or subscribe to the paid "Deep
-Analytics" tier for in-app chat (no Claude needed), LLM insights, and emailed
-progress reports.
+Claude via a bundled MCP server, backed by a free tier and five paid credit
+tiers for AI usage — every account gets every feature (in-app chat, LLM
+insights, emailed progress reports included), credits are just what gate
+how much AI it can run per month.
 
 See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature.
 
@@ -35,8 +36,8 @@ pnpm run check-types
 ## Environment variables
 
 See `.env.example` at the root, `apps/web/.env.example`, and
-`packages/db/.env.example`. The paid tier additionally needs `STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `STRIPE_PAYMENT_LINK_URL`,
+`packages/db/.env.example`. Billing additionally needs `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`,
 `AI_GATEWAY_API_KEY`, `CRON_SECRET`, and `REPORT_UNSUBSCRIBE_SECRET`.
 
 ## Stripe setup
@@ -49,7 +50,9 @@ Two separate concerns, owned by two separate things — see
   integration (Vercel project → Settings → Integrations → Stripe), scoped
   per Vercel environment (sandbox → Preview/Development, live →
   Production). Configure the mode split there — don't hand-set these vars.
-- **What we sell**: a single flat-rate Payment Link ($1.99/month, 30-day
-  trial), created by hand in the Stripe Dashboard for each mode (sandbox and
-  live each need their own). Set the resulting URL as `STRIPE_PAYMENT_LINK_URL`
-  per Vercel environment, matching that environment's mode.
+- **What we sell**: five paid credit tiers ($1.99–$21.49/month, 100–1200
+  credits) plus a $0/month free tier every signup auto-enrolls in — tier
+  definitions live in Stripe (Products/Prices tagged and metadata-driven,
+  see `docs/plans/credits-billing-stripe-setup.md`) and sync into the local
+  `PriceTier` catalog via webhook. No env var carries the price — a change
+  in the Stripe Dashboard reaches the app the moment the webhook lands.

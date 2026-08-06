@@ -1,10 +1,10 @@
 # Credits-based subscription billing: migration plan
 
-Status: **design complete, ready for implementation**. Produced by working the wayfinder map at [github.com/simpel/camic-health#81](https://github.com/simpel/camic-health/issues/81) — every ticket linked below has the full discussion; this document is the synthesized result, not a replacement for it.
+Status: **implemented** (#93). Produced by working the wayfinder map at [github.com/simpel/camic-health#81](https://github.com/simpel/camic-health/issues/81) — every ticket linked below has the full discussion; this document is the synthesized result, not a replacement for it. See `packages/billing/CLAUDE.md` for the current, maintained description of what's sold and how — this doc is kept as the design record, not updated as the implementation drifts further from it.
 
 ## What's changing
 
-Replacing the existing flat $1.99/mo "With Insights" plan (Payment Link + soft AI-usage cap, see `packages/billing`) with five credit tiers, each a real Stripe subscription:
+Replacing the existing flat $1.99/mo plan (Payment Link + soft AI-usage cap, see `packages/billing`) with five credit tiers, each a real Stripe subscription:
 
 | Credits/mo | Price |
 |---|---|

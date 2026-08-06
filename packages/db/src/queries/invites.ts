@@ -21,6 +21,10 @@ function normalizeCode(rawCode: string): string {
   return rawCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+function normalizeEmail(rawEmail: string): string {
+  return rawEmail.trim().toLowerCase();
+}
+
 export type JoinWaitlistOutcome = "created" | "already-joined";
 
 /** Add an email to the pre-launch waitlist. Idempotent — a repeat submission
@@ -46,38 +50,23 @@ export async function listWaitlistEntries() {
   });
 }
 
-export type CreateInviteCodesInput = {
-  count: number;
-  maxUses?: number;
-  expiresAt?: Date | null;
-  label?: string | null;
-  createdByUserId?: string | null;
-};
-
-/** Bulk-generate `count` standalone invite codes (not tied to a waitlist
- * entry) — e.g. for handing out via another channel. */
-export async function createInviteCodes({
-  count,
-  maxUses = 1,
-  expiresAt = null,
-  label = null,
-  createdByUserId = null,
-}: CreateInviteCodesInput) {
-  const codes = Array.from({ length: count }, generateCode);
-  await prisma.inviteCode.createMany({
-    data: codes.map((code) => ({ code, maxUses, expiresAt, label, createdByUserId })),
-  });
-  return prisma.inviteCode.findMany({
-    where: { code: { in: codes } },
-    orderBy: { createdAt: "desc" },
-  });
-}
-
 export async function listInviteCodes() {
   return prisma.inviteCode.findMany({
     include: { waitlistEntry: true },
     orderBy: { createdAt: "desc" },
   });
+}
+
+/** Snapshot counts for the dashboard's waiting-list card — "invited" is
+ * every code ever minted (any status), "notInvited" is waitlist entries
+ * with no code linked yet. Same definitions the /admin/waitinglist table
+ * itself uses, just as counts rather than full rows. */
+export async function getWaitlistStats(): Promise<{ invited: number; notInvited: number }> {
+  const [invited, notInvited] = await Promise.all([
+    prisma.inviteCode.count(),
+    prisma.waitlistEntry.count({ where: { inviteCodeId: null } }),
+  ]);
+  return { invited, notInvited };
 }
 
 export async function revokeInviteCode(id: string): Promise<void> {
@@ -87,60 +76,111 @@ export async function revokeInviteCode(id: string): Promise<void> {
   });
 }
 
-export type InviteWaitlistEntryOptions = {
-  maxUses?: number;
+export type InviteEmailOptions = {
   expiresAt?: Date | null;
   createdByUserId?: string | null;
+  label?: string | null;
 };
 
-/** Mint a single-use code for one waitlist signup and link it to their entry
- * (stamps `invitedAt`), so the admin UI can then email it. Idempotent per
- * entry only in the sense that calling it again mints and links a *new*
- * code, replacing the link — callers should guard against re-inviting an
- * already-invited entry if that's not desired. */
-export async function inviteWaitlistEntry(
-  entryId: string,
-  { maxUses = 1, expiresAt = null, createdByUserId = null }: InviteWaitlistEntryOptions = {},
-): Promise<{ code: string; email: string }> {
-  const entry = await prisma.waitlistEntry.findUnique({ where: { id: entryId } });
-  if (!entry) {
-    throw new Error(`inviteWaitlistEntry: no waitlist entry "${entryId}"`);
-  }
+/** The one invite path — mints a code bound to `email`, upserting a
+ * `WaitlistEntry` for it first (so an ad-hoc admin invite and a waitlist
+ * "send invite" both land the same person in the same table). Re-inviting an
+ * already-invited entry mints and links a *new* code, replacing the old
+ * link — the previous code row still exists but is no longer reachable from
+ * the entry. */
+export async function inviteEmail(
+  rawEmail: string,
+  { expiresAt = null, createdByUserId = null, label = null }: InviteEmailOptions = {},
+): Promise<{ code: string; email: string; entryId: string }> {
+  const email = normalizeEmail(rawEmail);
+  const entry = await prisma.waitlistEntry.upsert({
+    where: { email },
+    create: { email },
+    update: {},
+  });
 
   const code = generateCode();
   const inviteCode = await prisma.inviteCode.create({
-    data: { code, maxUses, expiresAt, createdByUserId },
+    data: { code, email, expiresAt, label, createdByUserId },
   });
   await prisma.waitlistEntry.update({
-    where: { id: entryId },
+    where: { id: entry.id },
     data: { invitedAt: new Date(), inviteCodeId: inviteCode.id },
   });
 
-  return { code, email: entry.email };
+  return { code, email, entryId: entry.id };
 }
 
-export type RedeemInviteCodeResult = "ok" | "invalid" | "revoked" | "expired" | "exhausted";
+export type ResolveInviteCodeResult =
+  | { status: "ok"; email: string; expiresAt: Date | null }
+  | { status: "invalid" | "revoked" | "expired" | "consumed" };
 
-/** Validate and consume one use of an invite code. Uses a compare-and-swap
- * update (rather than a raw SQL `useCount < maxUses` comparison) to avoid a
- * double-redemption race between two concurrent requests for the same code;
- * a lost race just retries against the freshly-read row. */
-export async function redeemInviteCode(rawCode: string): Promise<RedeemInviteCodeResult> {
+/** Read-only lookup for the `/invite?code=` page — resolves a code to the
+ * email it's bound to (for display) without consuming anything. Consumption
+ * happens later, at actual account creation (see `consumeInviteForSignup`). */
+export async function resolveInviteCode(rawCode: string): Promise<ResolveInviteCodeResult> {
   const code = normalizeCode(rawCode);
-  if (!code) return "invalid";
+  if (!code) return { status: "invalid" };
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const existing = await prisma.inviteCode.findUnique({ where: { code } });
-    if (!existing) return "invalid";
-    if (existing.revokedAt) return "revoked";
-    if (existing.expiresAt && existing.expiresAt < new Date()) return "expired";
-    if (existing.useCount >= existing.maxUses) return "exhausted";
+  const existing = await prisma.inviteCode.findUnique({ where: { code } });
+  if (!existing) return { status: "invalid" };
+  if (existing.revokedAt) return { status: "revoked" };
+  if (existing.expiresAt && existing.expiresAt < new Date()) return { status: "expired" };
+  if (existing.consumedAt) return { status: "consumed" };
 
-    const result = await prisma.inviteCode.updateMany({
-      where: { id: existing.id, useCount: existing.useCount },
-      data: { useCount: { increment: 1 } },
-    });
-    if (result.count === 1) return "ok";
-  }
-  return "exhausted";
+  return { status: "ok", email: existing.email, expiresAt: existing.expiresAt };
+}
+
+/** Read-only check for the magic-link send path (lib/auth.ts's global
+ * `hooks.before`) — lets a request for an uninvited, non-existent email fail
+ * fast with a real error instead of showing "check your email" for a link
+ * that will always be rejected at click time. Never mutates, so requesting
+ * the link repeatedly can't burn the invite early. */
+export async function hasActiveInvite(rawEmail: string): Promise<boolean> {
+  const email = normalizeEmail(rawEmail);
+  const existing = await prisma.inviteCode.findFirst({
+    where: { email, revokedAt: null, consumedAt: null },
+  });
+  if (!existing) return false;
+  if (existing.expiresAt && existing.expiresAt < new Date()) return false;
+  return true;
+}
+
+export type ConsumeInviteResult = "ok" | "no-invite" | "expired" | "consumed";
+
+/** Called from `user.create.before` (lib/auth.ts) — the actual enforcement
+ * point. Finds the active (unrevoked, unconsumed) invite for `email` and
+ * burns it via a compare-and-swap update guarded on `consumedAt: null`, so
+ * two concurrent signups for the same email (double-clicked magic link,
+ * Google + magic-link racing) can't both succeed — the loser gets back
+ * `"consumed"` and its account-creation hook rejects. `consumedByUserId`
+ * isn't set here (the User row doesn't exist yet at `before`-hook time) —
+ * see `markInviteConsumedBy`, called from `user.create.after`. */
+export async function consumeInviteForSignup(rawEmail: string): Promise<ConsumeInviteResult> {
+  const email = normalizeEmail(rawEmail);
+
+  const existing = await prisma.inviteCode.findFirst({
+    where: { email, revokedAt: null, consumedAt: null },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!existing) return "no-invite";
+  if (existing.expiresAt && existing.expiresAt < new Date()) return "expired";
+
+  const result = await prisma.inviteCode.updateMany({
+    where: { id: existing.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+  return result.count === 1 ? "ok" : "consumed";
+}
+
+/** Backfills `consumedByUserId` once the `User` row exists — called from
+ * `user.create.after`, right after `consumeInviteForSignup` succeeded in
+ * `before`. Matches on `consumedByUserId: null` so it only ever touches the
+ * row this exact signup just burned. */
+export async function markInviteConsumedBy(rawEmail: string, userId: string): Promise<void> {
+  const email = normalizeEmail(rawEmail);
+  await prisma.inviteCode.updateMany({
+    where: { email, consumedByUserId: null, consumedAt: { not: null } },
+    data: { consumedByUserId: userId },
+  });
 }

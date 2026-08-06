@@ -1,12 +1,21 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { magicLink, mcp } from "better-auth/plugins";
 import { after } from "next/server";
+import { render } from "@react-email/render";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
-import { seedProfileDefaults } from "@repo/db/queries";
+import {
+  consumeInviteForSignup,
+  hasActiveInvite,
+  markInviteConsumedBy,
+  seedProfileDefaults,
+} from "@repo/db/queries";
 import { enrollFreeTier } from "@repo/billing";
+import { WaitlistJoinPromptEmail } from "@repo/ui/emails/waitlist-join-prompt";
 import { getEmailSender } from "@/lib/email-sender";
+import { waitlistJoinUrl } from "@/lib/waitlist-join-link";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
@@ -68,14 +77,40 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Mint a fresh Profile for every new User (Google or magic-link
-        // alike) and attach it at creation time. All user-owned data hangs
-        // off Profile, so this is what makes a User ownable. Seed the
-        // profile's contact identity from the user's own email/name (a
-        // social login gives us both up front; magic-link gives us only the
-        // email, and the name is one of the things the intake conversation
-        // asks for).
+        // The actual invite-gate enforcement (see docs/decisions on the
+        // Notion/Superhuman-style refactor): reject account creation outright
+        // for any email without an active, unconsumed InviteCode — magic-link
+        // and Google alike, since this hook fires for both. This replaces the
+        // old proxy.ts page-visit gate; there is no other checkpoint, so this
+        // throw is what makes signup actually invite-only.
         before: async (user) => {
+          const email = user.email?.toLowerCase();
+          if (!email) {
+            throw new APIError("BAD_REQUEST", { message: "An email is required to sign up." });
+          }
+          const outcome = await consumeInviteForSignup(email);
+          if (outcome !== "ok") {
+            // `code` (not just `message`) is what makes the Google OAuth
+            // callback (callback.mjs) redirect to `errorCallbackURL` with
+            // `?error=NOT_INVITED` instead of surfacing a raw 500 — see
+            // sign-in-form.tsx's `handleGoogle`. The magic-link plugin's
+            // verify endpoint has no equivalent catch, so that path is
+            // handled separately by inspecting the raw response for this
+            // exact `{code}` shape — see app/api/auth/[...all]/route.ts's
+            // `redirectMagicLinkRejection`.
+            throw new APIError("FORBIDDEN", {
+              code: "NOT_INVITED",
+              message: "This email hasn't been invited yet.",
+            });
+          }
+
+          // Mint a fresh Profile for every new User (Google or magic-link
+          // alike) and attach it at creation time. All user-owned data hangs
+          // off Profile, so this is what makes a User ownable. Seed the
+          // profile's contact identity from the user's own email/name (a
+          // social login gives us both up front; magic-link gives us only the
+          // email, and the name is one of the things the intake conversation
+          // asks for).
           const profile = await prisma.profile.create({
             data: { email: user.email ?? null, name: user.name ?? null },
           });
@@ -99,6 +134,14 @@ export const auth = betterAuth({
             }
           });
           return { data: { ...user, profileId: profile.id } };
+        },
+        // The invite gets burned in `before` (no User.id exists yet there),
+        // so this backfills which account it actually produced once the row
+        // is real — audit trail only, not part of the enforcement itself.
+        after: async (createdUser) => {
+          if (createdUser.email) {
+            await markInviteConsumedBy(createdUser.email, createdUser.id);
+          }
         },
       },
     },
@@ -138,7 +181,37 @@ export const auth = betterAuth({
           globalThis.__systemMagicLinkToken = token;
           return;
         }
+
         const resend = new Resend(process.env.RESEND_API_KEY);
+        const normalizedEmail = email.toLowerCase();
+        const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+
+        // Every magic-link request gets *an* email — the product is
+        // invite-gated (databaseHooks.user.create.before, below), but an
+        // uninvited address shouldn't be sent a sign-in link that's only
+        // going to be rejected the moment it's clicked. Existing accounts
+        // always get the real sign-in link regardless of invite state
+        // (this is a login, not a signup).
+        if (!existingUser && !(await hasActiveInvite(normalizedEmail))) {
+          const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
+            /\/$/,
+            "",
+          );
+          const html = await render(
+            <WaitlistJoinPromptEmail
+              joinUrl={waitlistJoinUrl(normalizedEmail)}
+              privacyUrl={`${appBase}/privacy`}
+            />,
+          );
+          await resend.emails.send({
+            from: getEmailSender(),
+            to: email,
+            subject: "Join the waiting list",
+            html,
+          });
+          return;
+        }
+
         await resend.emails.send({
           from: getEmailSender(),
           to: email,

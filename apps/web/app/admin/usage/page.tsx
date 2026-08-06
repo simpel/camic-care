@@ -16,6 +16,8 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { DailyBarChart } from "@repo/ui/components/daily-bar-chart";
+import { StackedDailyBarChart } from "@repo/ui/components/stacked-daily-bar-chart";
+import { StackedTechniqueBarChart } from "@repo/ui/components/stacked-technique-bar-chart";
 import { getMcpToolStats } from "@/lib/mcp-analytics";
 import {
   computeTrend,
@@ -182,7 +184,7 @@ export default async function AdminUsagePage() {
         <Section>
           <Section.Heading>Check-ins per day</Section.Heading>
           <Section.Content>
-            <DailyBarChart data={usageMetrics.checkinsPerDay} />
+            <StackedDailyBarChart data={usageMetrics.checkinsPerDay} />
           </Section.Content>
         </Section>
 
@@ -195,29 +197,12 @@ export default async function AdminUsagePage() {
 
         <Section>
           <Section.Heading>Most used techniques</Section.Heading>
-          <Section.Content className="gap-5">
-            {usageMetrics.topTechniques.length === 0 && (
+          <Section.Content>
+            {usageMetrics.topTechniques.length === 0 ? (
               <p className="text-sm text-muted-foreground">No technique usage in this period.</p>
+            ) : (
+              <StackedTechniqueBarChart data={usageMetrics.topTechniques} />
             )}
-            {usageMetrics.topTechniques.map((technique) => (
-              <Link
-                key={technique.id}
-                href={`/techniques/${technique.slug}`}
-                className="group flex items-baseline justify-between gap-4"
-              >
-                <div className="flex flex-col gap-1">
-                  <span className="font-heading text-xs font-normal text-muted-foreground">
-                    {technique.area}
-                  </span>
-                  <span className="text-base font-medium group-hover:underline">
-                    {technique.name}
-                  </span>
-                </div>
-                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-                  {technique.count} uses
-                </span>
-              </Link>
-            ))}
           </Section.Content>
         </Section>
 

@@ -46,5 +46,6 @@ export {
   createCheckoutSession,
   createPortalSession,
   switchTier,
+  switchSubscriptionTier,
   resetPortalConfigurationCache,
 } from "./checkout";

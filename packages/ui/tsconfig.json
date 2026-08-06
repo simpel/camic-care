@@ -1,12 +1,14 @@
 {
-  "extends": "@repo/typescript-config/react-library.json",
-  "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src",
-    "strictNullChecks": true,
-    "module": "ESNext",
-    "moduleResolution": "Bundler"
-  },
-  "include": ["src"],
-  "exclude": ["node_modules", "dist"]
+	"extends": "@repo/typescript-config/react-library.json",
+	"compilerOptions": {
+		"outDir": "dist",
+		"rootDir": "src",
+		"strictNullChecks": true,
+		"module": "ESNext",
+		"moduleResolution": "Bundler"
+	},
+	"exclude": [
+		"node_modules",
+		"dist"
+	]
 }

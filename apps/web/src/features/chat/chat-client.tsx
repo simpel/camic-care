@@ -471,8 +471,8 @@ export function ChatClient({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<Conversation instance={stickToBottom} className="flex-1 min-h-0">
-				<ConversationContent className="gap-4 py-8">
+			<Conversation instance={stickToBottom} className="flex-1 min-h-0 ">
+				<ConversationContent className="gap-4 py-8 container-chat mx-auto">
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
@@ -523,7 +523,7 @@ export function ChatClient({
 				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
 			)}
 
-			<div className="mx-auto w-full max-w-prose">
+			<div className="mx-auto w-full container-chat">
 				{genericError && (
 					<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300">
 						<p className="text-balance">{genericError.message}</p>

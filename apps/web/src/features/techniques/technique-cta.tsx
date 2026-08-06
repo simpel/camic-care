@@ -22,10 +22,10 @@ const START_SESSION_TOAST = "start-technique-session";
  * "start this", nothing left to confirm.
  *
  * Logged-out: opens a sheet too, not a redirect — the product is still
- * gated pre-launch (`proxy.ts`), so it hosts the same `AuthGateContent` the
- * homepage composer's `JoinWaitlistDialog` uses (waitlist pitch, invite
- * code, log in), just in a Sheet instead of a Dialog since this page
- * already reaches for one for the (eventual) session. A successful sign-in
+ * invite-gated, so it hosts the same `AuthGateContent` the homepage
+ * composer's `JoinWaitlistDialog` uses (waitlist pitch, log in), just in a
+ * Sheet instead of a Dialog since this page already reaches for one for the
+ * (eventual) session. A successful sign-in
  * lands back on this exact page (`usePathname`, not a fixed `/you?technique=`
  * — the visitor asked to start this technique from here, so here is where
  * she should land) with the CTA now showing as logged-in, one more click
@@ -58,11 +58,7 @@ export function TechniqueCta({
 				</div>
 				<Sheet open={gateOpen} onOpenChange={setGateOpen}>
 					<SheetContent side="right" className="w-[95%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
-						<AuthGateContent
-							open={gateOpen}
-							loginRedirectTo={pathname}
-							onCodeRedeemed={() => setGateOpen(false)}
-						/>
+						<AuthGateContent open={gateOpen} loginRedirectTo={pathname} />
 					</SheetContent>
 				</Sheet>
 			</>

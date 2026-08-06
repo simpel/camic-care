@@ -37,14 +37,19 @@ export type BillingOverview = {
  * `/admin/usage` (current window vs. the immediately preceding one of
  * the same length).
  *
- * Revenue has no per-payment history to sum (Stripe sells this via a flat
- * Payment Link, not metered invoices we store) — it's MRR (active
- * subscriptions × their tier price) prorated to the selected window's length.
+ * Revenue has no per-payment history to sum locally (Stripe invoices aren't
+ * mirrored) — it's MRR (active subscriptions × their tier price) prorated to
+ * the selected window's length.
  */
 export async function getBillingOverview(range: StatsPeriodRange): Promise<BillingOverview> {
 	const { from, to, prevFrom, prevTo } = range;
 
 	const [tiers, countsNow, countsBefore, costNow, costPrev] = await Promise.all([
+		// Only currently-sellable tiers — an archived price should disappear
+		// from the page the moment it's archived in Stripe, same as it drops
+		// off the Checkout tier picker. A zero-subscriber *active* tier still
+		// shows (that's useful signal); an archived one, subscribers or not,
+		// is no longer something this page is about.
 		prisma.priceTier.findMany({
 			where: { active: true },
 			orderBy: { unitAmountCents: "asc" },

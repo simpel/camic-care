@@ -15,12 +15,8 @@ export type SavedConversationSummary = {
   url: string;
 };
 
-/**
- * The write is never gated: a free user's summaries still persist silently
- * so their history is complete the moment they upgrade. Memory *recall* (the
- * benefit) stays paid — recall_conversation_summaries and the session reads
- * are what's gated, not this save.
- */
+/** There's no free/paid feature split — every user's summaries persist and
+ * are recallable immediately (see `paid-gate.ts`). */
 export async function saveConversationSummary({
   title,
   summary,

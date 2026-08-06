@@ -68,6 +68,7 @@ export async function seedMoodCheckins(profiles: SeededProfile[]): Promise<void>
         rating,
         note: Math.random() < 0.35 ? pick(NOTES) : null,
         tags: Math.random() < 0.4 ? [pick(TAGS)] : [],
+        source: Math.random() < 0.25 ? "mcp" : "app",
         createdAt: daysAgoAt(daysAgo),
       };
     });

@@ -41,10 +41,8 @@ export async function getAdminDigestWindowMetrics(
       prisma.waitlistEntry.count({ where: { createdAt: createdInWindow } }),
       prisma.session.count({ where: { createdAt: createdInWindow } }),
       prisma.chatThread.count({ where: { createdAt: createdInWindow } }),
-      // No dedicated redemption-event table — `updatedAt` also moves on
-      // revoke, so this is a proxy for "activated," not an exact count.
       prisma.inviteCode.count({
-        where: { useCount: { gt: 0 }, updatedAt: createdInWindow },
+        where: { consumedAt: createdInWindow },
       }),
     ]);
 

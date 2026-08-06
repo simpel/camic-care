@@ -2,18 +2,21 @@ import { Prisma, prisma } from "../index";
 
 export type DailyCount = { date: string; count: number };
 
+export type DailySourceCount = { date: string; mcp: number; app: number };
+
 export type TopTechnique = {
   id: string;
   name: string;
   slug: string;
   area: string;
-  count: number;
+  mcpCount: number;
+  appCount: number;
 };
 
 export type AdminUsageMetrics = {
   topTechniques: TopTechnique[];
   sessionsPerDay: DailyCount[];
-  checkinsPerDay: DailyCount[];
+  checkinsPerDay: DailySourceCount[];
   userMessagesPerDay: DailyCount[];
   activeUsers: number;
   messagesPerUserPerDay: number;
@@ -49,6 +52,44 @@ async function countPerDay(
   return days;
 }
 
+/** Day-bucketed count of `createdAt` timestamps on `table` within the window,
+ * split by the row's `source` ("mcp" vs "app") and zero-filled on both sides
+ * for days with no rows of that source. */
+async function countPerDaySplitBySource(
+  table: Prisma.Sql,
+  where: Prisma.Sql,
+  from: Date,
+  to: Date,
+): Promise<DailySourceCount[]> {
+  const rows = await prisma.$queryRaw<{ date: Date; source: string; count: bigint }[]>(Prisma.sql`
+    SELECT date_trunc('day', "createdAt") AS date, source, COUNT(*) AS count
+    FROM ${table}
+    WHERE ${where}
+    GROUP BY 1, 2
+    ORDER BY 1
+  `);
+
+  const byDay = new Map<string, { mcp: number; app: number }>();
+  for (const row of rows) {
+    const key = row.date.toISOString().slice(0, 10);
+    const bucket = byDay.get(key) ?? { mcp: 0, app: 0 };
+    if (row.source === "mcp") bucket.mcp = Number(row.count);
+    else bucket.app = Number(row.count);
+    byDay.set(key, bucket);
+  }
+
+  const days: DailySourceCount[] = [];
+  const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()));
+  while (cursor <= end) {
+    const key = cursor.toISOString().slice(0, 10);
+    const bucket = byDay.get(key) ?? { mcp: 0, app: 0 };
+    days.push({ date: key, mcp: bucket.mcp, app: bucket.app });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
+}
+
 /** Product-engagement detail for the Usage admin page: top techniques by
  * uses in the window, daily time series for sessions/check-ins/messages, and
  * a per-active-user daily message rate. Distinct from
@@ -59,18 +100,23 @@ export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminU
 
   const [topTechniquesRaw, sessionsPerDay, checkinsPerDay, userMessagesPerDay, activeProfiles] =
     await Promise.all([
-      prisma.$queryRaw<{ id: string; name: string; slug: string; area: string; count: bigint }[]>(Prisma.sql`
-        SELECT t.id, t.name, t.slug, a.name AS area, COUNT(u.id) AS count
+      prisma.$queryRaw<
+        { id: string; name: string; slug: string; area: string; mcpCount: bigint; appCount: bigint }[]
+      >(Prisma.sql`
+        SELECT
+          t.id, t.name, t.slug, a.name AS area,
+          COUNT(u.id) FILTER (WHERE u.source = 'mcp') AS "mcpCount",
+          COUNT(u.id) FILTER (WHERE u.source = 'app') AS "appCount"
         FROM technique_usage u
         JOIN technique t ON t.id = u."techniqueId"
         JOIN area a ON a.id = t."areaId"
         WHERE u."createdAt" >= ${from} AND u."createdAt" < ${to}
         GROUP BY t.id, t.name, t.slug, a.name
-        ORDER BY count DESC
+        ORDER BY COUNT(u.id) DESC
         LIMIT 8
       `),
       countPerDay(Prisma.sql`chat_thread`, Prisma.sql`kind = 'session' AND ${windowClause}`, from, to),
-      countPerDay(Prisma.sql`mood_checkin`, windowClause, from, to),
+      countPerDaySplitBySource(Prisma.sql`mood_checkin`, windowClause, from, to),
       countPerDay(Prisma.sql`chat_message`, Prisma.sql`role = 'user' AND ${windowClause}`, from, to),
       prisma.$queryRaw<{ count: bigint }[]>(Prisma.sql`
         SELECT COUNT(DISTINCT "profileId") AS count
@@ -98,7 +144,8 @@ export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminU
       name: row.name,
       slug: row.slug,
       area: row.area,
-      count: Number(row.count),
+      mcpCount: Number(row.mcpCount),
+      appCount: Number(row.appCount),
     })),
     sessionsPerDay,
     checkinsPerDay,

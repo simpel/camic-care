@@ -24,7 +24,7 @@ export const SITE_HEADER_BREADCRUMB_SLOT_ID = "site-header-breadcrumb-slot";
  * over whatever scrolls beneath. Fixed at `h-16` (not content-sized) so pages
  * that need to clear it can offset by that exact value rather than guessing.
  */
-export const SITE_HEADER_HEIGHT = "4rem";
+
 
 function SiteHeader({
 	className,
@@ -35,7 +35,7 @@ function SiteHeader({
 		<header
 			data-slot="site-header"
 			className={cn(
-				"fixed inset-x-0 top-0 z-10 h-16 overflow-hidden text-accent-foreground bg-linear-to-b from-background to-background/0 backdrop-blur",
+				"fixed inset-x-0 top-0 z-10 h-16 overflow-hidden text-accent-foreground ",
 				className,
 			)}
 			{...props}
@@ -99,7 +99,10 @@ function SiteHeaderMenu({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="site-header-menu"
-			className={cn("hidden items-stretch lg:flex", className)}
+			className={cn(
+				"hidden items-stretch lg:flex p-1 rounded-full border border-border/50 bg-background/70 backdrop-blur-2xl",
+				className,
+			)}
 			{...props}
 		/>
 	);

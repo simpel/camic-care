@@ -65,7 +65,7 @@ export default async function Home({
 				<section className="bg-accent">
 					<HomepageFeatures />
 
-					<footer className="mx-auto flex w-full container-standard flex-col gap-4 px-4 py-16 sm:flex-row sm:items-center sm:gap-16">
+					<footer className="mx-auto flex w-full container-standard text-center gap-12 justify-center py-4 text-sm">
 						<Link href="/privacy" className="underline">
 							Privacy
 						</Link>

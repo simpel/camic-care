@@ -1,42 +1,40 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+const wordmarkFontCache = new Map<string, { weight: number; data: Buffer }[]>();
 
-// Same colors as app/globals.css's :root (light) theme — icons and social
-// images are generated once at build time, not per-request/per-theme, so
-// they intentionally always render on the light "normal" background rather
-// than trying to track the visitor's color scheme.
-export const BRAND_BACKGROUND = "#fdf8ec";
-export const BRAND_FOREGROUND = "#16323d";
+// ImageResponse (satori) can't use next/font/google's Inter — next/font never
+// exposes raw font bytes, only a CSS variable for the real DOM. This fetches
+// the font from Google Fonts at request time instead, the documented
+// workaround for using a Google Font in an OG/Twitter image. Satori's font
+// parser (opentype.js) can't read WOFF2 (brotli), but it can read WOFF1 —
+// Google only serves WOFF2 to UAs it recognizes as supporting it, and it
+// stopped serving raw TTF years ago, so spoofing Firefox 4 (predates WOFF2,
+// added in FF39) is what still gets a plain `format('woff')` response.
+const GOOGLE_FONTS_WOFF1_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.6; rv:2.0.1) Gecko/20100101 Firefox/4.0.1";
 
-let wordmarkFontData: Buffer | undefined;
+export async function loadWordmarkFont(text: string, weights: number[]) {
+	const cacheKey = `${text}:${weights.join(",")}`;
+	const cached = wordmarkFontCache.get(cacheKey);
+	if (cached) return cached;
 
-// The wordmark font (Mr Bedfort, via next/font/google in app/layout.tsx)
-// isn't available as raw bytes through next/font — ImageResponse needs the
-// actual font file, so a copy is vendored here for icon/OG generation.
-export async function loadWordmarkFont() {
-	wordmarkFontData ??= await readFile(join(process.cwd(), "app/fonts/mr-bedfort.ttf"));
-	return wordmarkFontData;
-}
+	const css = await fetch(
+		`https://fonts.googleapis.com/css2?family=Inter:wght@${weights.join(";")}&text=${encodeURIComponent(text)}`,
+		{ headers: { "User-Agent": GOOGLE_FONTS_WOFF1_USER_AGENT } }
+	).then((res) => res.text());
 
-export function wordmarkImageStyle({
-	width,
-	height,
-	fontSize,
-}: {
-	width: number;
-	height: number;
-	fontSize: number;
-}): React.CSSProperties {
-	return {
-		width,
-		height,
-		display: "flex",
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: BRAND_BACKGROUND,
-		color: BRAND_FOREGROUND,
-		fontFamily: "Mr Bedfort",
-		fontSize,
-		fontWeight: 400,
-	};
+	const fonts = await Promise.all(
+		[...css.matchAll(/@font-face\s*{([^}]+)}/g)].map(async (block) => {
+			const rule = block[1] ?? "";
+			const weight = Number(rule.match(/font-weight:\s*(\d+)/)?.[1]);
+			const fontUrl =
+				rule.match(/url\(([^)]+)\)\s*format\(\s*['"]?truetype['"]?\s*\)/)?.[1] ??
+				rule.match(/url\(([^)]+)\)\s*format\(\s*['"]?woff['"]?\s*\)/)?.[1];
+			if (!weight || !fontUrl) {
+				throw new Error(`Failed to resolve a WOFF/TTF Inter font from Google Fonts CSS: ${rule.slice(0, 300)}`);
+			}
+			const arrayBuffer = await fetch(fontUrl).then((res) => res.arrayBuffer());
+			return { weight, data: Buffer.from(new Uint8Array(arrayBuffer)) };
+		})
+	);
+
+	wordmarkFontCache.set(cacheKey, fonts);
+	return fonts;
 }

@@ -51,9 +51,12 @@ export function insightsUrl(): string {
   return youUrl();
 }
 
-/** The public pricing page, for upselling paid-only tools/features. */
+/** Where to send a user out of AI credits — the tier catalog + upgrade flow.
+ * There's no public marketing pricing page anymore (`/pricing` was removed);
+ * this is the signed-in billing page, which is the only place tiers are
+ * shown now. */
 export function pricingUrl(): string {
-  return siteUrl("/pricing");
+  return siteUrl("/profile/billing");
 }
 
 export function goalsUrl(): string {

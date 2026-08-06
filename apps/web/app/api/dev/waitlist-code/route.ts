@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
-import { inviteWaitlistEntry } from "@repo/db/queries";
+import { inviteEmail } from "@repo/db/queries";
 
 const DEV_WAITLIST_EMAIL = "dev-waitlist@local.test";
 
@@ -16,10 +16,10 @@ export async function POST() {
     include: { inviteCode: true },
   });
 
-  if (entry.inviteCode && !entry.inviteCode.revokedAt) {
+  if (entry.inviteCode && !entry.inviteCode.revokedAt && !entry.inviteCode.consumedAt) {
     return NextResponse.json({ email: entry.email, code: entry.inviteCode.code });
   }
 
-  const { code, email } = await inviteWaitlistEntry(entry.id);
+  const { code, email } = await inviteEmail(DEV_WAITLIST_EMAIL);
   return NextResponse.json({ email, code });
 }

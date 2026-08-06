@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { getEntitlements, paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
-import { UsageAlertEmail } from "@/emails/usage-alert";
+import { UsageAlertEmail } from "@repo/ui/emails/usage-alert";
 import { getEmailSender } from "@/lib/email-sender";
 import { pendingAlertKinds, type AlertKind } from "../../../../src/features/api/cron/usage-alerts/thresholds";
 

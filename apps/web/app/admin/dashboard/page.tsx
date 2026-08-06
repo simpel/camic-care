@@ -6,8 +6,7 @@ import {
 	getAdminDigestWindowMetrics,
 	getAdminUsageActivity,
 	getUsageCostByProfile,
-	listInviteCodes,
-	listWaitlistEntries,
+	getWaitlistStats,
 } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
 import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
@@ -22,16 +21,14 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { MetricCard } from "@repo/ui/components/metric-card";
 import { auth } from "@/lib/auth";
 import { UsersTable } from "../../../src/features/admin/users/users-table";
-import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
 import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
-import { WaitlistTable } from "../../../src/features/admin/invite-codes/waitlist-table";
 import { getBillingOverview } from "../../../src/features/admin/billing/tier-overview";
 import { GrowthCard } from "../../../src/features/admin/dashboard/growth-card";
 import { ProfitCard } from "../../../src/features/admin/dashboard/profit-card";
 import { UsageCard } from "../../../src/features/admin/dashboard/usage-card";
+import { WaitlistCard } from "../../../src/features/admin/dashboard/waitlist-card";
 import {
 	computeTrend,
 	getStatsPeriodRange,
@@ -60,8 +57,6 @@ export default async function AdminDashboardPage() {
 	const [
 		session,
 		users,
-		inviteCodes,
-		waitlistEntries,
 		windowMetrics,
 		prevWindowMetrics,
 		usageActivity,
@@ -70,6 +65,7 @@ export default async function AdminDashboardPage() {
 		prevUserCount,
 		billingOverview,
 		monthCostByProfile,
+		waitlistStats,
 	] = await Promise.all([
 		auth.api.getSession({ headers: await headers() }),
 		prisma.user.findMany({
@@ -84,8 +80,6 @@ export default async function AdminDashboardPage() {
 			},
 			orderBy: { createdAt: "desc" },
 		}),
-		listInviteCodes(),
-		listWaitlistEntries(),
 		getAdminDigestWindowMetrics(from, to),
 		getAdminDigestWindowMetrics(prevFrom, prevTo),
 		getAdminUsageActivity(from, to),
@@ -94,6 +88,7 @@ export default async function AdminDashboardPage() {
 		prisma.user.count({ where: { createdAt: { lt: from } } }),
 		getBillingOverview({ from, to, prevFrom, prevTo }),
 		getUsageCostByProfile({ from: monthStart(now), to: now }),
+		getWaitlistStats(),
 	]);
 
 	const totalUsers = users.length;
@@ -133,17 +128,6 @@ export default async function AdminDashboardPage() {
 		};
 	});
 
-	const inviteCodesMetric = {
-		label: "Invite codes activated",
-		value: windowMetrics.activatedInviteCodes,
-		trend: computeTrend(
-			windowMetrics.activatedInviteCodes,
-			prevWindowMetrics.activatedInviteCodes,
-		),
-		href: "/admin/invite-codes",
-		cta: "View invite codes",
-	};
-
 	return (
 		<div className="flex flex-col">
 			<BreadcrumbPortal>
@@ -180,15 +164,7 @@ export default async function AdminDashboardPage() {
 				<PageIntro.Main>
 					<PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
 					<PageIntro.Title>Dashboard</PageIntro.Title>
-					<PageIntro.Description>
-						Key metrics for the selected period, plus Users, Invite codes,
-						and Billing management in one place. For usage analytics
-						(techniques, tool activity), see{" "}
-						<Link href="/admin/usage" className="underline">
-							Usage
-						</Link>
-						.
-					</PageIntro.Description>
+
 				</PageIntro.Main>
 			</PageIntro>
 
@@ -227,12 +203,9 @@ export default async function AdminDashboardPage() {
 									prevUsageActivity.chatMessages,
 								)}
 							/>
-							<MetricCard
-								label={inviteCodesMetric.label}
-								value={inviteCodesMetric.value}
-								trend={inviteCodesMetric.trend}
-								href={inviteCodesMetric.href}
-								cta={inviteCodesMetric.cta}
+							<WaitlistCard
+								notInvited={waitlistStats.notInvited}
+								invited={waitlistStats.invited}
 							/>
 						</div>
 					</Section.Content>

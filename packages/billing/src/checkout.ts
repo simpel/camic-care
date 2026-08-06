@@ -153,6 +153,40 @@ export async function switchTier(
   });
 }
 
+/**
+ * `switchTier`, minus the caller having to separately retrieve the
+ * subscription to work out `currentItemId`/`direction`/`existingScheduleId`
+ * — used by the customer-facing `/api/billing/switch-tier` route.
+ */
+export async function switchSubscriptionTier(params: {
+  subscriptionId: string;
+  currentTierUnitAmountCents: number;
+  newTier: { stripePriceId: string; unitAmountCents: number };
+}): Promise<Stripe.Subscription | Stripe.SubscriptionSchedule> {
+  const stripe = getStripe();
+  const stripeSubscription = await stripe.subscriptions.retrieve(params.subscriptionId);
+  const currentItem = stripeSubscription.items.data[0];
+  if (!currentItem) {
+    throw new Error(`Subscription ${params.subscriptionId} has no items`);
+  }
+
+  const direction =
+    params.newTier.unitAmountCents > params.currentTierUnitAmountCents ? "upgrade" : "downgrade";
+  const existingScheduleId =
+    typeof stripeSubscription.schedule === "string"
+      ? stripeSubscription.schedule
+      : (stripeSubscription.schedule?.id ?? null);
+
+  return switchTier({
+    subscriptionId: params.subscriptionId,
+    currentItemId: currentItem.id,
+    currentPriceId: currentItem.price.id,
+    newPriceId: params.newTier.stripePriceId,
+    direction,
+    existingScheduleId,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 3. Customer Portal session
 // ---------------------------------------------------------------------------

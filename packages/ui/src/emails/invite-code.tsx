@@ -1,6 +1,6 @@
-import { Button, Heading, Text } from "@react-email/components";
+import { Button, Heading, Section, Text } from "@react-email/components";
 import * as React from "react";
-import { APP_NAME } from "@/lib/app-name";
+import { APP_NAME } from "./lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type InviteCodeEmailProps = {
@@ -40,10 +40,7 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCod
         <Text
           style={{
             fontSize: 14,
-            color: EMAIL_COLORS.foreground,
-            backgroundColor: EMAIL_COLORS.background,
-            border: `2px solid ${EMAIL_COLORS.border}`,
-            padding: "16px",
+            color: EMAIL_COLORS.mutedForeground,
             margin: "0 0 24px",
             fontStyle: "italic",
           }}
@@ -51,35 +48,42 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCod
           {note}
         </Text>
       )}
-      <Text
+      <Section
         style={{
-          fontFamily: "monospace",
-          fontSize: 24,
-          fontWeight: 700,
-          letterSpacing: 4,
-          color: EMAIL_COLORS.foreground,
-          backgroundColor: EMAIL_COLORS.background,
-          border: `2px solid ${EMAIL_COLORS.border}`,
-          padding: "16px 24px",
+          backgroundColor: "rgba(232, 67, 43, 0.15)",
+          borderRadius: 10,
+          padding: "24px",
           textAlign: "center",
           margin: "0 0 24px",
         }}
       >
-        {code}
-      </Text>
-      <Button
-        href={redeemUrl}
-        style={{
-          backgroundColor: EMAIL_COLORS.accent,
-          color: EMAIL_COLORS.accentForeground,
-          fontSize: 14,
-          fontWeight: 600,
-          padding: "12px 24px",
-          textDecoration: "none",
-        }}
-      >
-        Enter {APP_NAME}
-      </Button>
+        <Text
+          style={{
+            fontFamily: "monospace",
+            fontSize: 24,
+            fontWeight: 700,
+            letterSpacing: 4,
+            color: EMAIL_COLORS.accent,
+            textAlign: "center",
+            margin: "0 0 20px",
+          }}
+        >
+          {code}
+        </Text>
+        <Button
+          href={redeemUrl}
+          style={{
+            backgroundColor: EMAIL_COLORS.accent,
+            color: EMAIL_COLORS.accentForeground,
+            fontSize: 14,
+            fontWeight: 600,
+            padding: "12px 24px",
+            textDecoration: "none",
+          }}
+        >
+          Enter {APP_NAME}
+        </Button>
+      </Section>
     </EmailLayout>
   );
 }

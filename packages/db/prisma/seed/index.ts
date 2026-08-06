@@ -9,6 +9,7 @@ import { seedMoodCheckins } from "./mood-checkins";
 import { seedGoals } from "./goals";
 import { seedLlmUsage } from "./llm-usage";
 import { seedMcpToolEvents } from "./mcp-tool-events";
+import { seedWaitlist } from "./waitlist";
 
 async function main() {
   // On Vercel, NODE_ENV is "production" for both preview and production
@@ -24,6 +25,7 @@ async function main() {
   const profiles = await seedDevUsers();
   await seedSchoolsAndAreas();
   await seedTechniques();
+  await seedWaitlist();
 
   // seedSessions needs techniques (just seeded) and profiles (just seeded);
   // conversation-summaries and llm-usage need the threads/messages it

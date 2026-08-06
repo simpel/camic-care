@@ -8,6 +8,9 @@
     "./shadcn/components/*": "./src/shadcn/components/*.tsx",
     "./chat-cards": "./src/chat-cards/index.ts",
     "./chat-cards/checkins-chart": "./src/chat-cards/checkins-chart.tsx",
+    "./emails/lib/*": "./src/emails/lib/*.ts",
+    "./emails/components/*": "./src/emails/components/*.tsx",
+    "./emails/*": "./src/emails/*.tsx",
     "./*": "./src/*.tsx"
   },
   "scripts": {
@@ -20,6 +23,7 @@
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.2.1",
+    "@react-email/render": "^2.1.0",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@storybook/addon-a11y": "^10.5.5",
@@ -41,6 +45,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
+    "@react-email/components": "^1.0.12",
     "@gsap/react": "^2.1.2",
     "@number-flow/react": "^0.6.2",
     "@radix-ui/react-use-controllable-state": "^1.2.6",

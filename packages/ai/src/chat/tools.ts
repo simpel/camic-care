@@ -237,7 +237,7 @@ export function buildChatTools({
         slug: z.string().describe("Technique slug, from techniques_search"),
       }),
       execute: async ({ slug }) => {
-        const technique = await getTechnique(slug, userId);
+        const technique = await getTechnique(slug, userId, "app");
         if (!technique) {
           return { error: `No technique found for slug "${slug}"` };
         }
@@ -374,7 +374,7 @@ export function buildChatTools({
           ),
       }),
       execute: async ({ rating, note, tags }) => {
-        const saved = await saveMoodCheckin(userId, { rating, note, tags });
+        const saved = await saveMoodCheckin(userId, { rating, note, tags, source: "app" });
         // Best-effort: keeps the tag chips checkins_save's own `tags` param
         // draws from fresh as new material comes in. Its own fingerprint/TTL
         // gate makes most calls a cheap no-op, so this runs inline rather

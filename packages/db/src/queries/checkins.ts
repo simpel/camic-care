@@ -39,10 +39,13 @@ export function deriveMoodTrend(
   return { delta, trend: "steady" };
 }
 
+export type MoodCheckinSource = "app" | "mcp";
+
 export type SaveMoodCheckinInput = {
   rating: number;
   note?: string;
   tags?: string[];
+  source?: MoodCheckinSource;
 };
 
 export type SavedMoodCheckin = {
@@ -55,11 +58,11 @@ export type SavedMoodCheckin = {
 
 export async function saveMoodCheckin(
   userId: string,
-  { rating, note, tags }: SaveMoodCheckinInput,
+  { rating, note, tags, source }: SaveMoodCheckinInput,
 ): Promise<SavedMoodCheckin> {
   const profileId = await resolveProfileId(userId);
   return prisma.moodCheckin.create({
-    data: { profileId, rating, note: note ?? null, tags: tags ?? [] },
+    data: { profileId, rating, note: note ?? null, tags: tags ?? [], source: source ?? "app" },
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }

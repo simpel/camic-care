@@ -19,8 +19,7 @@ const subscriptionFindUnique = vi.fn();
 const priceTierFindUnique = vi.fn();
 const subscriptionUpdate = vi.fn();
 const billingAccountUpdate = vi.fn();
-const switchTier = vi.fn();
-const stripeSubscriptionsRetrieve = vi.fn();
+const switchSubscriptionTier = vi.fn();
 const getSession = vi.fn();
 
 vi.mock("@repo/db", () => ({
@@ -31,10 +30,7 @@ vi.mock("@repo/db", () => ({
   },
 }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
-vi.mock("@repo/billing", () => ({
-  switchTier,
-  getStripe: () => ({ subscriptions: { retrieve: stripeSubscriptionsRetrieve } }),
-}));
+vi.mock("@repo/billing", () => ({ switchSubscriptionTier }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: getSession } } }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
 
@@ -61,10 +57,7 @@ beforeEach(() => {
     tierId: TIER_200.id,
     tier: TIER_200,
   });
-  stripeSubscriptionsRetrieve.mockResolvedValue({
-    items: { data: [{ id: "si_1", price: { id: "price_200" } }] },
-  });
-  switchTier.mockResolvedValue({ id: "sub_sched_1" });
+  switchSubscriptionTier.mockResolvedValue({ id: "sub_sched_1" });
 });
 
 describe("POST /api/billing/switch-tier — downgrade", () => {
@@ -75,8 +68,8 @@ describe("POST /api/billing/switch-tier — downgrade", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ direction: "downgrade" });
-    expect(switchTier).toHaveBeenCalledWith(
-      expect.objectContaining({ direction: "downgrade", newPriceId: "price_100" }),
+    expect(switchSubscriptionTier).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriptionId: "sub_1", newTier: TIER_100 }),
     );
 
     // The bug this guards against: a downgrade taking effect locally before
@@ -97,8 +90,8 @@ describe("POST /api/billing/switch-tier — upgrade", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ direction: "upgrade" });
-    expect(switchTier).toHaveBeenCalledWith(
-      expect.objectContaining({ direction: "upgrade", newPriceId: "price_400" }),
+    expect(switchSubscriptionTier).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriptionId: "sub_1", newTier: TIER_400 }),
     );
 
     // Immediate upgrades are also credited asynchronously off the webhook,
@@ -117,6 +110,6 @@ describe("POST /api/billing/switch-tier — guards", () => {
     const res = await POST(request({ tierId: TIER_100.id }));
 
     expect(res.status).toBe(409);
-    expect(switchTier).not.toHaveBeenCalled();
+    expect(switchSubscriptionTier).not.toHaveBeenCalled();
   });
 });
