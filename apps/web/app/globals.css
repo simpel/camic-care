@@ -162,7 +162,7 @@
 		@apply max-w-7xl;
 	}
 
-	.container-chat {
+	.container-narrow {
 		@apply max-w-4xl;
 	}
 }

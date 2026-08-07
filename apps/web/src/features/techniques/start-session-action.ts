@@ -1,9 +1,9 @@
 "use server";
 
 import { headers } from "next/headers";
-import { resolveTechniqueRef, startTechniqueSession } from "@repo/db/queries";
+import { resolveTechniqueRef, launchTechniqueSession } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
-import type { SessionStart } from "../chat/message-row";
+import type { SessionStart } from "@/src/features/chat/message-row";
 
 export type StartTechniqueSessionResult =
 	| { ok: true; session: SessionStart }
@@ -12,7 +12,7 @@ export type StartTechniqueSessionResult =
 /**
  * The page-agnostic "start a session on this technique" entry point —
  * today only TechniqueCta calls it, but any page can (#121 follow-up):
- * resolves the technique, then defers to startTechniqueSession for the
+ * resolves the technique, then defers to launchTechniqueSession for the
  * actual create-or-resume decision (#101), same as the model's own
  * sessions_start tool call. The result is shaped exactly like that tool's
  * output so it can be handed straight to SessionSheet.
@@ -30,7 +30,7 @@ export async function startSessionForTechnique(
 		return { ok: false, error: "not_found" };
 	}
 
-	const started = await startTechniqueSession(session.user.id, {
+	const started = await launchTechniqueSession(session.user.id, {
 		techniqueId: technique.id,
 		techniqueName: technique.name,
 	});

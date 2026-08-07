@@ -43,7 +43,7 @@ vi.mock("@repo/billing", () => ({
   syncNewSubscriptionByIdWithInitialGrant,
 }));
 
-const { POST } = await import("../../../../../app/api/stripe/webhook/route");
+const { POST } = await import("@/app/api/stripe/webhook/route");
 
 function request(body = "{}") {
   return new Request("https://example.com/api/stripe/webhook", {

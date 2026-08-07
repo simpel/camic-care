@@ -14,7 +14,7 @@ import {
 } from "@repo/ui/components/ai-elements/prompt-input";
 import { APP_NAME } from "@/lib/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
-import { QuickActionCards } from "../chat/quick-action-cards";
+import { QuickActionCards } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
@@ -122,7 +122,7 @@ export function HomepageComposer({
 	}
 
 	return (
-		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-chat flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
+		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
 			<p ref={greetingRef} className="text-xl text-muted-foreground text-balance">
 				{GREETING_WORDS.map((word, i) => (
 					<Fragment key={i}>

@@ -213,7 +213,7 @@ export async function saveThreadSummary(
 
 export type CreateSessionThreadInput = {
   parentThreadId: string;
-  techniqueId: string;
+  techniqueId?: string | null;
   techniqueName: string;
 };
 
@@ -265,13 +265,12 @@ export async function createSessionThread(
   // Scoped to the profile rather than to `parentThreadId`: the session is the
   // user's, and one main thread per profile makes the parent the same row in
   // practice anyway — matching on the profile just means a session opened
-  // before a (legacy) second main thread existed is still found.
   const open = await prisma.chatThread.findFirst({
-    where: { profileId, kind: "session", techniqueId, status: "in_progress" },
+    where: { profileId, kind: "session", techniqueId: techniqueId ?? null, status: "in_progress" },
     orderBy: { updatedAt: "desc" },
-    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
+    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true, _count: { select: { messages: true } } },
   });
-  if (open) return { ...open, resumed: true };
+  if (open) return { ...open, resumed: open._count.messages > 0 };
 
   const title = truncateThreadTitle(`${techniqueName} session`);
   const created = await prisma.chatThread.create({
@@ -279,7 +278,7 @@ export async function createSessionThread(
       profileId,
       kind: "session",
       parentId: parentThreadId,
-      techniqueId,
+      techniqueId: techniqueId ?? null,
       status: "in_progress",
       title,
     },
@@ -327,33 +326,13 @@ async function ensureMainThreadId(userId: string): Promise<string> {
   return threadId;
 }
 
-/**
- * Starts (or resumes, #101) a technique session directly from a deliberate
- * click — the page-agnostic "open this technique's session sheet" entry
- * point (any page can offer one, not just the main thread's own quick-start
- * row). Same shape as a mid-conversation `sessions_start` tool call: ensures
- * a main thread exists to spawn off of (a technique page can be the very
- * first thing a brand-new account ever does), then defers to
- * createSessionThread for the actual resume-or-create decision. No opener
- * message is persisted here — the session sheet prefills its own starter
- * text client-side, same as a model-started session, rather than writing a
- * ChatMessage before the user has said anything.
- */
-export async function startTechniqueSession(
-  userId: string,
-  { techniqueId, techniqueName }: { techniqueId: string; techniqueName: string },
-): Promise<CreatedSessionThread> {
-  const parentThreadId = await ensureMainThreadId(userId);
-  return createSessionThread(userId, { parentThreadId, techniqueId, techniqueName });
-}
-
-export type CreateInviteSessionInput = {
+export type LaunchTechniqueSessionInput = {
   techniqueId: string;
   techniqueName: string;
-  opener: string;
+  opener?: string;
 };
 
-export type InviteSessionResult = {
+export type LaunchedSessionResult = {
   id: string;
   slug: string | null;
   /** True when an already-open session for this technique was handed back
@@ -362,28 +341,24 @@ export type InviteSessionResult = {
 };
 
 /**
- * Starts (or resumes, #101) the technique session a clicked session invite
- * points at (#108): ensures a main thread exists to spawn it from, then
- * defers to createSessionThread for the actual resume-or-create decision
- * — this is not a parallel creation path, just the one extra step (main
- * thread may not exist yet) an invite click needs that a mid-conversation
- * sessions_start call never does.
- *
- * A brand-new session gets the invite's stored opener persisted as its
- * first message — a real ChatMessage, not an ephemeral greeting like the
- * main thread's — since /sessions/[slug] renders a thread's saved
- * messages directly with no ephemeral-greeting concept of its own. A
- * resumed session already has messages, so the opener is skipped rather
- * than appended a second time.
+ * Starts (or resumes, #101) a technique session directly. Ensures a main
+ * thread exists to spawn it from, then defers to createSessionThread for
+ * the actual resume-or-create decision.
+ * 
+ * If an `opener` is provided (e.g. from an invite click), a brand-new
+ * session gets it persisted as its first message. A resumed session already
+ * has messages, so the opener is skipped rather than appended a second time.
+ * If no opener is provided, the session sheet prefills its own starter text
+ * client-side.
  */
-export async function createInviteSession(
+export async function launchTechniqueSession(
   userId: string,
-  { techniqueId, techniqueName, opener }: CreateInviteSessionInput,
-): Promise<InviteSessionResult> {
+  { techniqueId, techniqueName, opener }: LaunchTechniqueSessionInput,
+): Promise<LaunchedSessionResult> {
   const parentThreadId = await ensureMainThreadId(userId);
   const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName });
 
-  if (!session.resumed) {
+  if (!session.resumed && opener) {
     await prisma.chatMessage.create({
       data: {
         threadId: session.id,
@@ -476,6 +451,39 @@ export async function getMainThread(userId: string): Promise<MainThread | null> 
     select: { id: true },
   });
   return { ...thread, latestMessageId: latest?.id ?? null };
+}
+
+export type MainThreadConversationMessage = {
+  id: string;
+  role: string;
+  parts: unknown;
+  createdAt: Date;
+};
+
+export type MainThreadConversation = {
+  threadId: string;
+  messages: MainThreadConversationMessage[];
+};
+
+/**
+ * Returns the full main thread conversation messages for the given user (oldest first).
+ */
+export async function getMainThreadConversation(
+  userId: string,
+): Promise<MainThreadConversation | null> {
+  const mainThread = await getMainThread(userId);
+  if (!mainThread) return null;
+
+  const messages = await prisma.chatMessage.findMany({
+    where: { threadId: mainThread.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, role: true, parts: true, createdAt: true },
+  });
+
+  return {
+    threadId: mainThread.id,
+    messages,
+  };
 }
 
 /** How many messages one scrollback page loads. Small enough that the first

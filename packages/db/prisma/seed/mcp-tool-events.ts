@@ -26,11 +26,17 @@ const TECHNIQUE_SCOPED_TOOLS = new Set(["techniques_search", "techniques_get"]);
  * call per row scattered independently — the admin usage page derives
  * "sessions" from gaps between calls (see apps/web/lib/mcp-analytics.ts), so
  * unclustered timestamps would make every call its own session. */
-export async function seedMcpToolEvents(profiles: SeededProfile[]): Promise<void> {
-  const techniques = await prisma.technique.findMany({ select: { slug: true } });
+export async function seedMcpToolEvents(
+  profiles: SeededProfile[],
+): Promise<void> {
+  const techniques = await prisma.technique.findMany({
+    select: { slug: true },
+  });
 
   const profileIds = profiles.map((p) => p.profileId);
-  await prisma.mcpToolEvent.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.mcpToolEvent.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   const data: {
     profileId: string;
@@ -57,7 +63,9 @@ export async function seedMcpToolEvents(profiles: SeededProfile[]): Promise<void
           profileId: profile.profileId,
           toolName,
           techniqueSlug:
-            TECHNIQUE_SCOPED_TOOLS.has(toolName) && techniques.length > 0 ? pick(techniques).slug : null,
+            TECHNIQUE_SCOPED_TOOLS.has(toolName) && techniques.length > 0
+              ? pick(techniques).slug
+              : null,
           success: Math.random() < 0.93,
           durationMs: randomInt(80, 2500),
           createdAt: new Date(t),
@@ -71,5 +79,7 @@ export async function seedMcpToolEvents(profiles: SeededProfile[]): Promise<void
   if (data.length > 0) {
     await prisma.mcpToolEvent.createMany({ data });
   }
-  console.log(`Seeded ${data.length} MCP tool events across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${data.length} MCP tool events across ${profiles.length} profiles.`,
+  );
 }

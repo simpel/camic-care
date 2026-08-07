@@ -144,6 +144,7 @@ export function ChatClient({
 	threadId,
 	initialMessages,
 	initialInput,
+	autoSendInitialInput = false,
 	basePath = "/sessions",
 	skipUrlRewrite = false,
 	history,
@@ -155,8 +156,12 @@ export function ChatClient({
 	initialMessages: UIMessage[];
 	/** Prefills the composer (e.g. from a technique's "Start session" entry
 	 * point) — editable, not auto-sent, so the user still chooses when and
-	 * what to send first. */
+	 * what to send first (unless \`autoSendInitialInput\` is true). */
 	initialInput?: string;
+	/** If true, the \`initialInput\` is sent automatically on mount instead of
+	 * just prefilling the composer. Used when the surface wants the model to
+	 * initiate the conversation immediately. */
+	autoSendInitialInput?: boolean;
 	/** Permalink prefix a brand-new chat's URL is soft-navigated to once the
 	 * server assigns a thread id + slug (see the effect below). Ignored when
 	 * `skipUrlRewrite` is set. */
@@ -188,7 +193,7 @@ export function ChatClient({
 	 * "visit" of its own. */
 	trackVisit?: boolean;
 }) {
-	const [input, setInput] = useState(initialInput ?? "");
+	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
 	useEffect(() => {
 		setPlaceholder(getRandomPlaceholder());
@@ -381,6 +386,17 @@ export function ChatClient({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage, sendMessage]);
 
+	// Sends the initialInput automatically on mount if requested. Uses a ref
+	// to ensure it strictly fires once, even under StrictMode double-invoke.
+	const initialInputSent = useRef(false);
+	useEffect(() => {
+		if (!autoSendInitialInput || !initialInput || initialInputSent.current) return;
+		initialInputSent.current = true;
+		commitVisit();
+		sendMessage({ text: initialInput });
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [autoSendInitialInput, initialInput, sendMessage]);
+
 	// Report a session the model just closed to whoever is hosting this chat
 	// (the session sheet). Keyed on the tool call id so a re-render, or the
 	// same completed call still sitting at the end of the transcript, only
@@ -461,18 +477,21 @@ export function ChatClient({
 			: null;
 	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
 
-	function dismissSessionSheet() {
+	function dismissSessionSheet(completed?: boolean) {
 		if (manualSessionStart) {
 			setManualSessionStart(null);
 		} else if (activeSessionStart) {
 			markSessionStartHandled(activeSessionStart.toolCallId);
+		}
+		if (completed && !isBusy && !onSessionComplete) {
+			selectOption("I completed the practice session. I'd like to check in on how I feel now.");
 		}
 	}
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<Conversation instance={stickToBottom} className="flex-1 min-h-0 ">
-				<ConversationContent className="gap-4 py-8 container-chat mx-auto">
+				<ConversationContent className="gap-4 py-8 container-narrow mx-auto">
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
@@ -523,7 +542,7 @@ export function ChatClient({
 				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
 			)}
 
-			<div className="mx-auto w-full container-chat">
+			<div className="mx-auto w-full container-narrow px-4">
 				{genericError && (
 					<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300">
 						<p className="text-balance">{genericError.message}</p>

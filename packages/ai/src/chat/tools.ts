@@ -33,7 +33,9 @@ import {
   saveIntakeNote,
   getCoveredIntakeTopics,
   completeIntake,
+  getSubscriptionWithTier,
 } from "@repo/db/queries";
+import { getEntitlements } from "@repo/billing";
 import {
   INTAKE_TOPICS,
   INTAKE_TOPIC_SLUGS,
@@ -298,36 +300,41 @@ export function buildChatTools({
 
     sessions_start: tool({
       description:
-        "Start a focused practice session on one specific technique, once you and " +
-        "the user have agreed on it — you proposed it and they said yes, or they " +
-        "asked directly ('let's do box breathing', 'can we work through this'). " +
-        "This opens a separate session thread for that technique; don't call it " +
-        "just to mention a technique exists or to look one up (use techniques_get " +
-        "for that). It is also how a session is resumed: if the user still has an " +
-        "unfinished session for that technique, this hands back that same thread " +
-        "(with everything they already did in it) instead of starting a second " +
-        "one, and the result says so via `resumed`. The result includes a `url` " +
-        "to the session.",
+        "Start a focused practice session on a specific technique or a custom topic, once you and " +
+        "the user have agreed on it. This opens a separate session thread for that practice; don't call it " +
+        "just to mention a practice exists. If you are starting a session for a known catalogue technique, " +
+        "pass its `techniqueSlug`. If you are starting a generic or custom session (e.g. because no catalogue " +
+        "technique matched their need), leave `techniqueSlug` empty and pass a descriptive `title` instead " +
+        "(e.g. 'Sleep grounding practice'). The result includes a `url` to the session.",
       inputSchema: z.object({
-        techniqueSlug: z.string().describe("Technique slug, from techniques_search or techniques_get"),
+        techniqueSlug: z.string().optional().describe("Technique slug, from techniques_search or techniques_get. Leave empty for generic sessions."),
+        title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
       }),
-      execute: async ({ techniqueSlug }) => {
-        const technique = await resolveTechniqueRef(techniqueSlug);
-        if (!technique) {
-          return { error: `No technique found for slug "${techniqueSlug}"` };
+      execute: async ({ techniqueSlug, title }) => {
+        let techniqueId: string | null = null;
+        let techniqueName = title ?? "Practice session";
+
+        if (techniqueSlug) {
+          const technique = await resolveTechniqueRef(techniqueSlug);
+          if (!technique) {
+            return { error: `No technique found for slug "${techniqueSlug}"` };
+          }
+          techniqueId = technique.id;
+          techniqueName = technique.name;
         }
+
         try {
           const created = await createSessionThread(userId, {
             parentThreadId: threadId,
-            techniqueId: technique.id,
-            techniqueName: technique.name,
+            techniqueId,
+            techniqueName,
           });
           return {
             threadId: created.id,
             slug: created.slug,
             title: created.title,
-            techniqueName: technique.name,
-            techniqueSlug: technique.slug,
+            techniqueName,
+            techniqueSlug: techniqueSlug ?? null,
             // True when an unfinished session was picked back up (#101) —
             // the UI says "in progress / Resume" rather than "started", and
             // loads the transcript the user already has in there.
@@ -684,6 +691,35 @@ export function buildChatTools({
         }));
       },
     }),
+
+    billing_status: tool({
+      description:
+        "Check the user's current billing tier, credit balance, and subscription renewal date. " +
+        "Use when the user asks about their account status, remaining credits, or plan details.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        try {
+          const [entitlements, subscription] = await Promise.all([
+            getEntitlements(userId),
+            getSubscriptionWithTier(userId),
+          ]);
+
+          return {
+            tierName: subscription?.tier.name ?? "Free",
+            hasSubscription: !!subscription,
+            creditsBalance: entitlements.creditsBalance,
+            tierCredits: subscription?.tier.credits ?? 0,
+            periodEnd: entitlements.periodEnd,
+            cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+            status: entitlements.status,
+            url: siteUrl("/account/billing"),
+          };
+        } catch (err) {
+          console.error("[chat] failed to fetch billing status", err);
+          return { error: "Could not fetch billing status right now." };
+        }
+      },
+    }),
   };
 
   // Session-only (#117). Offering session_complete inside the main thread
@@ -813,9 +849,12 @@ export function buildChatTools({
     return tools;
   }
 
+  // Session threads are strictly confined (#114/#117): they get ONLY
+  // session_complete (to close) and present_choices (for button options).
+  // All check-ins, goals, insights, billing, historical summaries, and
+  // technique searches are stripped to keep the session single-focused.
   return {
-    ...tools,
-
+    present_choices: tools.present_choices!,
     session_complete: tool({
       description:
         "Close this practice session once its exercise has run its course — the " +

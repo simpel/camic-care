@@ -1,5 +1,11 @@
 import { prisma } from "../../src/index";
-import { ACTIVITY_PROFILES, type ActivityLevel, daysAgoAt, pick, randomInt } from "./activity";
+import {
+  ACTIVITY_PROFILES,
+  type ActivityLevel,
+  daysAgoAt,
+  pick,
+  randomInt,
+} from "./activity";
 import type { SeededProfile } from "./dev-users";
 import type { SeededSessionsResult } from "./sessions";
 
@@ -9,7 +15,10 @@ import type { SeededSessionsResult } from "./sessions";
 // cycle (same reasoning as dev-users.ts's CREDIT_SUBUNITS literal). Only the
 // models this seed actually uses are listed; keep in sync loosely, exact
 // pricing doesn't matter for dev data.
-const SEED_MODEL_PRICES: Record<string, { input: number; cachedInput?: number; output: number }> = {
+const SEED_MODEL_PRICES: Record<
+  string,
+  { input: number; cachedInput?: number; output: number }
+> = {
   "amazon/nova-micro": { input: 0.035, output: 0.14 },
   "amazon/nova-lite": { input: 0.06, output: 0.24 },
   "openai/gpt-5-nano": { input: 0.05, cachedInput: 0.005, output: 0.4 },
@@ -19,7 +28,12 @@ const SEED_MODEL_PRICES: Record<string, { input: number; cachedInput?: number; o
   "google/gemini-2.5-flash": { input: 0.3, output: 2.5 },
 };
 
-function computeCostMicroUsd(model: string, inputTokens: number, cachedInputTokens: number, outputTokens: number): number {
+function computeCostMicroUsd(
+  model: string,
+  inputTokens: number,
+  cachedInputTokens: number,
+  outputTokens: number,
+): number {
   const price = SEED_MODEL_PRICES[model]!;
   const uncachedInput = inputTokens - cachedInputTokens;
   const costUsd =
@@ -48,16 +62,66 @@ function weightedModel(options: { model: string; weight: number }[]): string {
 }
 
 // Extraction-tier background features — cheap models, small token counts.
-const BACKGROUND_FEATURES: { feature: string; model: string; inputRange: [number, number]; outputRange: [number, number] }[] = [
-  { feature: "insight_patterns", model: "amazon/nova-micro", inputRange: [400, 1200], outputRange: [80, 250] },
-  { feature: "insight_effectiveness", model: "amazon/nova-micro", inputRange: [400, 1200], outputRange: [80, 250] },
-  { feature: "insight_themes", model: "amazon/nova-micro", inputRange: [400, 1200], outputRange: [80, 250] },
-  { feature: "checkin_tags", model: "openai/gpt-5-nano", inputRange: [200, 600], outputRange: [20, 80] },
-  { feature: "opening_greeting", model: "openai/gpt-5-nano", inputRange: [150, 400], outputRange: [20, 60] },
-  { feature: "formulation", model: "openai/gpt-5-mini", inputRange: [600, 1800], outputRange: [150, 400] },
-  { feature: "report", model: "anthropic/claude-haiku-4.5", inputRange: [800, 2200], outputRange: [300, 700] },
-  { feature: "summary", model: "amazon/nova-lite", inputRange: [500, 1500], outputRange: [100, 300] },
-  { feature: "session_invite", model: "openai/gpt-5-nano", inputRange: [200, 500], outputRange: [30, 90] },
+const BACKGROUND_FEATURES: {
+  feature: string;
+  model: string;
+  inputRange: [number, number];
+  outputRange: [number, number];
+}[] = [
+  {
+    feature: "insight_patterns",
+    model: "amazon/nova-micro",
+    inputRange: [400, 1200],
+    outputRange: [80, 250],
+  },
+  {
+    feature: "insight_effectiveness",
+    model: "amazon/nova-micro",
+    inputRange: [400, 1200],
+    outputRange: [80, 250],
+  },
+  {
+    feature: "insight_themes",
+    model: "amazon/nova-micro",
+    inputRange: [400, 1200],
+    outputRange: [80, 250],
+  },
+  {
+    feature: "checkin_tags",
+    model: "openai/gpt-5-nano",
+    inputRange: [200, 600],
+    outputRange: [20, 80],
+  },
+  {
+    feature: "opening_greeting",
+    model: "openai/gpt-5-nano",
+    inputRange: [150, 400],
+    outputRange: [20, 60],
+  },
+  {
+    feature: "formulation",
+    model: "openai/gpt-5-mini",
+    inputRange: [600, 1800],
+    outputRange: [150, 400],
+  },
+  {
+    feature: "report",
+    model: "anthropic/claude-haiku-4.5",
+    inputRange: [800, 2200],
+    outputRange: [300, 700],
+  },
+  {
+    feature: "summary",
+    model: "amazon/nova-lite",
+    inputRange: [500, 1500],
+    outputRange: [100, 300],
+  },
+  {
+    feature: "session_invite",
+    model: "openai/gpt-5-nano",
+    inputRange: [200, 500],
+    outputRange: [30, 90],
+  },
 ];
 
 const BACKGROUND_ROW_COUNT: Record<ActivityLevel, number> = {
@@ -71,9 +135,14 @@ const BACKGROUND_ROW_COUNT: Record<ActivityLevel, number> = {
  * spread of background-feature rows (insights, reports, check-in tags,
  * etc) per profile — so the admin cost panel and per-model/per-profile
  * breakdowns have real data locally instead of an empty table. */
-export async function seedLlmUsage(profiles: SeededProfile[], sessions: SeededSessionsResult): Promise<void> {
+export async function seedLlmUsage(
+  profiles: SeededProfile[],
+  sessions: SeededSessionsResult,
+): Promise<void> {
   const profileIds = profiles.map((p) => p.profileId);
-  await prisma.llmUsage.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.llmUsage.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   const data: {
     profileId: string;
@@ -92,7 +161,10 @@ export async function seedLlmUsage(profiles: SeededProfile[], sessions: SeededSe
     const price = SEED_MODEL_PRICES[model]!;
     const inputTokens = randomInt(150, 1200);
     const outputTokens = randomInt(60, 350);
-    const cachedInputTokens = price.cachedInput && Math.random() < 0.5 ? Math.round(inputTokens * 0.2) : 0;
+    const cachedInputTokens =
+      price.cachedInput && Math.random() < 0.5
+        ? Math.round(inputTokens * 0.2)
+        : 0;
 
     data.push({
       profileId: message.profileId,
@@ -102,7 +174,12 @@ export async function seedLlmUsage(profiles: SeededProfile[], sessions: SeededSe
       outputTokens,
       totalTokens: inputTokens + outputTokens,
       cachedInputTokens,
-      costMicroUsd: computeCostMicroUsd(model, inputTokens, cachedInputTokens, outputTokens),
+      costMicroUsd: computeCostMicroUsd(
+        model,
+        inputTokens,
+        cachedInputTokens,
+        outputTokens,
+      ),
       createdAt: message.createdAt,
     });
   }
@@ -124,7 +201,12 @@ export async function seedLlmUsage(profiles: SeededProfile[], sessions: SeededSe
         outputTokens,
         totalTokens: inputTokens + outputTokens,
         cachedInputTokens: 0,
-        costMicroUsd: computeCostMicroUsd(config.model, inputTokens, 0, outputTokens),
+        costMicroUsd: computeCostMicroUsd(
+          config.model,
+          inputTokens,
+          0,
+          outputTokens,
+        ),
         createdAt: daysAgoAt(randomInt(0, volume.spanDays)),
       });
     }
@@ -133,5 +215,7 @@ export async function seedLlmUsage(profiles: SeededProfile[], sessions: SeededSe
   if (data.length > 0) {
     await prisma.llmUsage.createMany({ data });
   }
-  console.log(`Seeded ${data.length} LLM usage rows across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${data.length} LLM usage rows across ${profiles.length} profiles.`,
+  );
 }

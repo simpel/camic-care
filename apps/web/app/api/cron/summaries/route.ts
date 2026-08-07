@@ -7,6 +7,10 @@ import {
   type ThreadNeedingSummary,
 } from "@repo/db/queries";
 import { generateThreadSummary } from "@repo/ai/summaries";
+import {
+  extractIntakeUpdatesFromSession,
+  refreshFormulationIfStale,
+} from "@repo/ai/intake";
 
 // One `runGenerateObject` (summary feature) per thread, times up to
 // BATCH_SIZE threads per pass, fits comfortably inside the serverless
@@ -58,6 +62,16 @@ async function summarizeThread(thread: ThreadNeedingSummary): Promise<"saved" | 
       title: result.title,
       summary: result.summary,
     });
+
+    after(async () => {
+      await extractIntakeUpdatesFromSession({
+        userId: owner.id,
+        sessionTitle: result.title,
+        sessionSummary: result.summary,
+      });
+      await refreshFormulationIfStale({ userId: owner.id });
+    });
+
     return "saved";
   } catch (err) {
     // A churned (now-free / out-of-tokens) user's thread throws in

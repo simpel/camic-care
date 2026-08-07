@@ -89,15 +89,15 @@ export function ProfileForm({
 					    same thing rather than reloading the page. */}
 					<form
 						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid gap-4 sm:grid-cols-2"
+						className="grid gap-4 sm:grid-cols-2 max-w-prose"
 					>
-						<div className="flex flex-col gap-2">
-							<label className="text-sm font-medium" htmlFor="profile-email">
+						<div className="flex flex-col gap-2 max-w-prose">
+							<label className="text-sm font-medium max-w-prose" htmlFor="profile-email">
 								Email
 							</label>
 							{/* Read-only: it's the sign-in identity, not something this
 							    page edits. */}
-							<Input id="profile-email" value={email} disabled readOnly />
+							<Input id="profile-email" value={email} disabled readOnly className="max-w-prose" />
 						</div>
 						{FACT_FIELDS.map(({ name, label, placeholder }) => (
 							<FormField
@@ -105,13 +105,14 @@ export function ProfileForm({
 								control={form.control}
 								name={name}
 								render={({ field }) => (
-									<FormItem>
-										<FormLabel>{label}</FormLabel>
+									<FormItem className="max-w-prose">
+										<FormLabel className="max-w-prose">{label}</FormLabel>
 										<FormControl>
 											<Input
 												placeholder={placeholder}
 												disabled={pending}
 												inputMode={name === "birthYear" ? "numeric" : undefined}
+												className="max-w-prose"
 												{...field}
 												onBlur={() => {
 													field.onBlur();
@@ -119,7 +120,7 @@ export function ProfileForm({
 												}}
 											/>
 										</FormControl>
-										<FormMessage />
+										<FormMessage className="max-w-prose" />
 									</FormItem>
 								)}
 							/>

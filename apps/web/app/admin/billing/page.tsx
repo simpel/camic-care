@@ -13,8 +13,8 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
-import { LlmCostPanel } from "../../../src/features/admin/billing/llm-cost-panel";
-import { getBillingOverview } from "../../../src/features/admin/billing/tier-overview";
+import { LlmCostPanel } from "@/src/features/admin/billing/llm-cost-panel";
+import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import {
 	getStatsPeriodRange,
 	parseStatsPeriod,

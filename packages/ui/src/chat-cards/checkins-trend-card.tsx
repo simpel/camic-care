@@ -1,5 +1,6 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
 import { CheckinsChart } from "./checkins-chart";
 import { ChatCard, ChatCardPending, readToolOutput, type ChatCardProps } from "./chat-card";
 
@@ -43,11 +44,18 @@ export function CheckinsTrendCard({ part, mode = "panel" }: ChatCardProps) {
 				<ChatCard.Empty>No check-ins in this window yet.</ChatCard.Empty>
 			) : (
 				<ChatCard.Body>
-					<p>
-						{TREND_LABEL[output?.trend ?? "new"]}
-						{averageRating !== null && ` · average ${averageRating}`}
-						{` · ${checkinCount} check-in${checkinCount === 1 ? "" : "s"}`}
-					</p>
+					<div className="flex items-center gap-1 flex-wrap">
+						<span>{TREND_LABEL[output?.trend ?? "new"]}</span>
+						{averageRating !== null && (
+							<>
+								<span>· average</span>
+								<NumberFlow value={averageRating} />
+							</>
+						)}
+						<span>·</span>
+						<NumberFlow value={checkinCount} />
+						<span>check-in{checkinCount === 1 ? "" : "s"}</span>
+					</div>
 					<CheckinsChart
 						data={points.map((point) => ({
 							id: point.date,

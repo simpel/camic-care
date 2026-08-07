@@ -6,7 +6,9 @@ import type { SeededProfile } from "./dev-users";
  * technique's guided exercise was opened, not just the ones that became a
  * full session thread. Volume and time span come from each profile's
  * activity archetype. */
-export async function seedTechniqueUsage(profiles: SeededProfile[]): Promise<void> {
+export async function seedTechniqueUsage(
+  profiles: SeededProfile[],
+): Promise<void> {
   const techniques = await prisma.technique.findMany({ select: { id: true } });
   if (techniques.length === 0) {
     console.log("No techniques found, skipping technique usage seed.");
@@ -14,7 +16,9 @@ export async function seedTechniqueUsage(profiles: SeededProfile[]): Promise<voi
   }
 
   const profileIds = profiles.map((p) => p.profileId);
-  await prisma.techniqueUsage.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.techniqueUsage.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   const now = Date.now();
   const data = profiles.flatMap((profile) => {
@@ -36,5 +40,7 @@ export async function seedTechniqueUsage(profiles: SeededProfile[]): Promise<voi
   if (data.length > 0) {
     await prisma.techniqueUsage.createMany({ data });
   }
-  console.log(`Seeded ${data.length} technique usages across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${data.length} technique usages across ${profiles.length} profiles.`,
+  );
 }

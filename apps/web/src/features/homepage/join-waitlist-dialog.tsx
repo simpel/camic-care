@@ -33,7 +33,7 @@ export function JoinWaitlistDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				className="overflow-hidden p-0 text-base container-chat sm:max-w-prose"
+				className="overflow-hidden p-0 text-base container-narrow sm:max-w-prose"
 				initialFocus={(interactionType) => interactionType !== "touch"}
 			>
 				<AuthGateContent open={open} initialView={initialView} />

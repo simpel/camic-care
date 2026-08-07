@@ -28,14 +28,20 @@ const CARD_META: Record<string, { tabLabel: string }> = {
  * lifted here and each tool's own tab body reusing its card component in
  * `mode="content"` rather than re-deriving the content per tool.
  */
-export function ChatCardGroup({ parts }: { parts: UIMessage["parts"][number][] }) {
+export function ChatCardGroup({
+	parts,
+	onAction,
+}: {
+	parts: UIMessage["parts"][number][];
+	onAction?: (action: string) => void;
+}) {
 	const [active, setActive] = useState(0);
 
 	if (parts.length === 0) return null;
 	if (parts.length === 1) {
 		const part = parts[0]!;
 		const Card = CHAT_CARDS[part.type];
-		return Card ? <Card part={part} /> : null;
+		return Card ? <Card part={part} onAction={onAction} /> : null;
 	}
 
 	const activePart = parts[active] ?? parts[0]!;
@@ -64,7 +70,7 @@ export function ChatCardGroup({ parts }: { parts: UIMessage["parts"][number][] }
 			</div>
 
 			<div className="flex flex-col gap-1.5 p-4">
-				{ActiveCard ? <ActiveCard part={activePart} mode="content" /> : null}
+				{ActiveCard ? <ActiveCard part={activePart} mode="content" onAction={onAction} /> : null}
 			</div>
 		</div>
 	);

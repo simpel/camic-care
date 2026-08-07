@@ -50,9 +50,13 @@ function generateRatings(count: number): number[] {
 
 /** Seeds a spread of mood check-ins per profile, volume and time span driven
  * by each profile's activity archetype rather than one fixed sample. */
-export async function seedMoodCheckins(profiles: SeededProfile[]): Promise<void> {
+export async function seedMoodCheckins(
+  profiles: SeededProfile[],
+): Promise<void> {
   const profileIds = profiles.map((p) => p.profileId);
-  await prisma.moodCheckin.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.moodCheckin.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   const data = profiles.flatMap((profile) => {
     const volume = ACTIVITY_PROFILES[profile.activity];
@@ -62,7 +66,14 @@ export async function seedMoodCheckins(profiles: SeededProfile[]): Promise<void>
     const step = volume.spanDays / volume.checkins;
 
     return ratings.map((rating, i) => {
-      const daysAgo = Math.max(0, Math.round(volume.spanDays - i * step - randomInt(0, Math.max(1, Math.floor(step / 2)))));
+      const daysAgo = Math.max(
+        0,
+        Math.round(
+          volume.spanDays -
+            i * step -
+            randomInt(0, Math.max(1, Math.floor(step / 2))),
+        ),
+      );
       return {
         profileId: profile.profileId,
         rating,
@@ -77,5 +88,7 @@ export async function seedMoodCheckins(profiles: SeededProfile[]): Promise<void>
   if (data.length > 0) {
     await prisma.moodCheckin.createMany({ data });
   }
-  console.log(`Seeded ${data.length} mood check-ins across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${data.length} mood check-ins across ${profiles.length} profiles.`,
+  );
 }

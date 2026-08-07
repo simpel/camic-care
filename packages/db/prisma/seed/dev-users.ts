@@ -108,8 +108,16 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
 
     const createdUser = await prisma.user.upsert({
       where: { id: user.id },
-      create: { ...userFields, emailVerified: true, profile: { create: profileFields } },
-      update: { ...userFields, emailVerified: true, profile: { update: profileFields } },
+      create: {
+        ...userFields,
+        emailVerified: true,
+        profile: { create: profileFields },
+      },
+      update: {
+        ...userFields,
+        emailVerified: true,
+        profile: { update: profileFields },
+      },
     });
 
     seededProfiles.push({

@@ -1,11 +1,13 @@
 import type { ComponentType } from "react";
 import type { ChatCardProps } from "./chat-card";
+import { BillingStatusCard } from "./billing-status-card";
 import { CheckinsListCard } from "./checkins-list-card";
 import { CheckinsTrendCard } from "./checkins-trend-card";
 import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
+import { TechniqueCard } from "./technique-card";
 
 /**
  * Tool-part type → the card that renders it (#116).
@@ -27,6 +29,9 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	"tool-checkins_list": CheckinsListCard,
 	"tool-reports_list": ReportsListCard,
 	"tool-insights_get": InsightsCard,
+	"tool-techniques_search": TechniqueCard,
+	"tool-techniques_get": TechniqueCard,
+	"tool-billing_status": BillingStatusCard,
 	// Not read-only, unlike the five above: session_complete writes the
 	// session's end state (#117). It's dispatched here anyway because the
 	// contract is the same one — one tool, one card, rendered straight off
@@ -52,4 +57,7 @@ export const DATA_CARD_TOOL_TYPES = new Set<string>([
 	"tool-checkins_list",
 	"tool-reports_list",
 	"tool-insights_get",
+	"tool-techniques_search",
+	"tool-techniques_get",
+	"tool-billing_status",
 ]);

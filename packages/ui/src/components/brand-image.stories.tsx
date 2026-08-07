@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { BrandImage } from "./brand-image";
 
-const meta = {
+const meta: Meta<typeof BrandImage> = {
 	title: "components/BrandImage",
 	component: BrandImage,
 	tags: ["autodocs"],

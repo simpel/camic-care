@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { Heart } from "lucide-react";
+import { cn } from "@repo/ui/shadcn/lib/utils";
+import { ThemeFooterToggle } from "./theme-toggle";
+
+export function SiteFooter({ className }: { className?: string }) {
+	return (
+		<footer
+			className={cn(
+				"mx-auto flex w-full container-standard flex-col sm:flex-row items-center justify-between gap-4 py-6 text-sm text-muted-foreground border-t border-border/40 mt-12",
+				className
+			)}
+		>
+			<div className="flex items-center gap-6">
+				<Link href="/privacy" className="underline hover:text-foreground">
+					Privacy
+				</Link>
+				<span className="inline-flex items-center gap-x-1.5">
+					Made with <Heart className="size-4 text-red-500 fill-red-500" /> by{" "}
+					<a href="mailto:me@joelsanden.se" className="underline hover:text-foreground">
+						Joel Sandén
+					</a>
+				</span>
+			</div>
+			<ThemeFooterToggle />
+		</footer>
+	);
+}

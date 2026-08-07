@@ -17,7 +17,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
-import { TechniqueEditForm } from "../../../../src/features/techniques/slug/edit/technique-edit-form";
+import { TechniqueEditForm } from "@/src/features/techniques/slug/edit/technique-edit-form";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Edit technique" });
 

@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { BRAND_BACKGROUND, brandMarkStyle, wordmarkParts, wordmarkTextStyle } from "@repo/ui/components/brand-image";
-import { loadWordmarkFont } from "../src/components/brand-image";
+import { loadWordmarkFont } from "@/src/components/brand-image";
 import { APP_NAME } from "@/lib/app-name";
 
 export const runtime = "nodejs";

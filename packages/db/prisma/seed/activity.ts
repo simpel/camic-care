@@ -23,10 +23,42 @@ export interface ActivityProfile {
 }
 
 export const ACTIVITY_PROFILES: Record<ActivityLevel, ActivityProfile> = {
-  power: { level: "power", spanDays: 120, sessions: 22, checkins: 40, goals: 9, techniqueUsages: 30, mcpToolEvents: 70 },
-  moderate: { level: "moderate", spanDays: 60, sessions: 9, checkins: 16, goals: 4, techniqueUsages: 12, mcpToolEvents: 26 },
-  light: { level: "light", spanDays: 45, sessions: 3, checkins: 5, goals: 1, techniqueUsages: 4, mcpToolEvents: 8 },
-  new: { level: "new", spanDays: 3, sessions: 1, checkins: 1, goals: 0, techniqueUsages: 1, mcpToolEvents: 2 },
+  power: {
+    level: "power",
+    spanDays: 120,
+    sessions: 22,
+    checkins: 40,
+    goals: 9,
+    techniqueUsages: 30,
+    mcpToolEvents: 70,
+  },
+  moderate: {
+    level: "moderate",
+    spanDays: 60,
+    sessions: 9,
+    checkins: 16,
+    goals: 4,
+    techniqueUsages: 12,
+    mcpToolEvents: 26,
+  },
+  light: {
+    level: "light",
+    spanDays: 45,
+    sessions: 3,
+    checkins: 5,
+    goals: 1,
+    techniqueUsages: 4,
+    mcpToolEvents: 8,
+  },
+  new: {
+    level: "new",
+    spanDays: 3,
+    sessions: 1,
+    checkins: 1,
+    goals: 0,
+    techniqueUsages: 1,
+    mcpToolEvents: 2,
+  },
 };
 
 /** Pick a uniformly random element from a non-empty array. */

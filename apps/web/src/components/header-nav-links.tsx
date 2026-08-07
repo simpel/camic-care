@@ -116,6 +116,7 @@ export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 			image={account.image}
 			isAdmin={account.isAdmin}
 			creditsBalance={account.creditsBalance}
+			shareFeedbackData={account.shareFeedbackData}
 		/>
 	);
 }

@@ -67,7 +67,11 @@ ChatCard.Footer = ChatCardFooter;
  * `ChatCard` with a footer CTA — the single-call case. `"content"` draws just
  * the header/body, no wrapper or footer, for embedding as one tab inside
  * `ChatCardGroup`'s tabbed dashboard — the multi-call case. */
-export type ChatCardProps = { part: UIMessage["parts"][number]; mode?: "panel" | "content" };
+export type ChatCardProps = {
+	part: UIMessage["parts"][number];
+	mode?: "panel" | "content";
+	onAction?: (action: string) => void;
+};
 
 /**
  * Narrows a tool part to its output. A card is mounted the moment the model

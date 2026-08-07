@@ -7,7 +7,7 @@ import { getMainThread } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { ThreadHistoryView } from "../../src/features/chat/thread-history-view";
+import { ThreadHistoryView } from "@/src/features/chat/thread-history-view";
 
 // A generic, static title — this page renders the user's own private
 // conversation, which must never end up in shared metadata.
@@ -29,7 +29,7 @@ export default async function HistoryPage() {
 	const mainThread = await getMainThread(session.user.id);
 
 	return (
-		<div className="mx-auto flex w-full container-chat flex-1 flex-col px-4">
+		<div className="mx-auto flex w-full container-narrow flex-1 flex-col px-4">
 			<p className="pt-8">
 				<Link href="/you" className="text-sm text-muted-foreground underline hover:no-underline">
 					Back to conversation

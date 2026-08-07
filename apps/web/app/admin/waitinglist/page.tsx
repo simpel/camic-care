@@ -12,7 +12,7 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { InviteCodesTable } from "../../../src/features/admin/invite-codes/invite-codes-table";
+import { InviteCodesTable } from "@/src/features/admin/invite-codes/invite-codes-table";
 
 export const metadata: Metadata = {
   title: "Admin: Waiting list",

@@ -16,6 +16,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	checkin_tags: "Your personal check-in tag suggestions",
 	opening_greeting: "Your homepage greeting's check-in activity line",
 	formulation: "The summary of what you shared about yourself",
+	intake_extraction: "Post-session intake re-evaluation",
 };
 
 /**

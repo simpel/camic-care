@@ -10,8 +10,8 @@ import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
-import { detectPattern, type DetectedPattern } from "../../../../src/features/api/cron/session-invites/detect";
-import { resolveInviteTechnique } from "../../../../src/features/api/cron/session-invites/resolve-technique";
+import { detectPattern, type DetectedPattern } from "@/src/features/api/cron/session-invites/detect";
+import { resolveInviteTechnique } from "@/src/features/api/cron/session-invites/resolve-technique";
 
 // One `runGenerateObject` call (the "session_invite" feature) plus a magic-
 // link mint and one Resend send per due user, times up to BATCH_SIZE users

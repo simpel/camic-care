@@ -10,8 +10,14 @@ type Line = { role: "user" | "assistant"; text: string };
 const MAIN_THREAD_EXCHANGES: Line[][] = [
   [
     { role: "user", text: "Hi, I think I'm ready to start." },
-    { role: "assistant", text: "Glad you're here. What's been on your mind lately?" },
-    { role: "user", text: "Work stress mostly, and it's been bleeding into everything else." },
+    {
+      role: "assistant",
+      text: "Glad you're here. What's been on your mind lately?",
+    },
+    {
+      role: "user",
+      text: "Work stress mostly, and it's been bleeding into everything else.",
+    },
     {
       role: "assistant",
       text: "That makes sense — work stress rarely stays contained. We can dig into that whenever you're ready.",
@@ -32,7 +38,10 @@ const MAIN_THREAD_EXCHANGES: Line[][] = [
   ],
   [
     { role: "user", text: "Back again." },
-    { role: "assistant", text: "Welcome back. Anything in particular on your mind, or just checking in?" },
+    {
+      role: "assistant",
+      text: "Welcome back. Anything in particular on your mind, or just checking in?",
+    },
   ],
 ];
 
@@ -152,7 +161,9 @@ export interface SeededSessionsResult {
  * every profile, volume driven by its activity archetype. Existing threads
  * for these profiles are cleared first — cascades to their messages and any
  * `app`-sourced conversation summaries, so this is safe to re-run. */
-export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSessionsResult> {
+export async function seedSessions(
+  profiles: SeededProfile[],
+): Promise<SeededSessionsResult> {
   const techniques = await prisma.technique.findMany({
     select: { id: true, name: true, area: { select: { name: true } } },
   });
@@ -166,7 +177,9 @@ export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSes
     where: { id: { in: profileIds } },
     data: { mainThreadId: null },
   });
-  await prisma.chatThread.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.chatThread.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   const assistantMessages: SeededAssistantMessage[] = [];
   const completedThreads: SeededCompletedThread[] = [];
@@ -219,9 +232,17 @@ export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSes
     for (let i = 0; i < volume.sessions; i++) {
       const technique = pick(techniques);
       const isNewest = i === volume.sessions - 1;
-      const inProgress = isNewest && Math.random() < (profile.activity === "new" ? 1 : 0.35);
+      const inProgress =
+        isNewest && Math.random() < (profile.activity === "new" ? 1 : 0.35);
 
-      const daysAgo = Math.max(0, Math.round(volume.spanDays - i * step - randomInt(0, Math.max(1, Math.floor(step / 2)))));
+      const daysAgo = Math.max(
+        0,
+        Math.round(
+          volume.spanDays -
+            i * step -
+            randomInt(0, Math.max(1, Math.floor(step / 2))),
+        ),
+      );
       const startAt = daysAgoAt(daysAgo);
       const title = truncateThreadTitle(`${technique.name} session`);
 
@@ -240,7 +261,9 @@ export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSes
           techniqueId: technique.id,
           status: inProgress ? "in_progress" : "completed",
           title,
-          outcomeSummary: inProgress ? null : outcomeSummary(technique.name, technique.area.name),
+          outcomeSummary: inProgress
+            ? null
+            : outcomeSummary(technique.name, technique.area.name),
           createdAt: startAt,
           updatedAt: lastAt,
         },
@@ -260,7 +283,10 @@ export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSes
       });
       for (let idx = 0; idx < messages.length; idx++) {
         if (messages[idx]!.role === "assistant") {
-          assistantMessages.push({ profileId: profile.profileId, createdAt: timestamps[idx]! });
+          assistantMessages.push({
+            profileId: profile.profileId,
+            createdAt: timestamps[idx]!,
+          });
         }
       }
 
@@ -278,6 +304,8 @@ export async function seedSessions(profiles: SeededProfile[]): Promise<SeededSes
     }
   }
 
-  console.log(`Seeded ${sessionThreadCount} session threads across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${sessionThreadCount} session threads across ${profiles.length} profiles.`,
+  );
   return { assistantMessages, completedThreads };
 }

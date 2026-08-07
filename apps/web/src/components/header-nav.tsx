@@ -9,6 +9,7 @@ export type AccountData = {
 	image: string | null;
 	isAdmin: boolean;
 	creditsBalance: number;
+	shareFeedbackData: boolean;
 };
 
 /**
@@ -27,6 +28,13 @@ export async function getHeaderAccountData(loggedIn: boolean): Promise<AccountDa
 
 	const user = session.user;
 	const entitlements = await getEntitlements(user.id);
+	
+	const { resolveProfileId } = await import("@repo/db/queries");
+	const { prisma } = await import("@repo/db");
+	const profileId = await resolveProfileId(user.id);
+	const feedbackPreference = await prisma.feedbackPreference.findUnique({
+		where: { profileId }
+	});
 
 	return {
 		name: user.name || user.email,
@@ -34,5 +42,6 @@ export async function getHeaderAccountData(loggedIn: boolean): Promise<AccountDa
 		image: user.image ?? null,
 		isAdmin: isAdminSession(session),
 		creditsBalance: entitlements.creditsBalance,
+		shareFeedbackData: feedbackPreference?.shareData ?? true,
 	};
 }

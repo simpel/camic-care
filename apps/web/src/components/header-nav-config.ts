@@ -20,6 +20,7 @@ export const ADMIN_LINKS = [
 	{ href: "/admin/waitinglist", label: "Waiting list" },
 	{ href: "/admin/usage", label: "Usage" },
 	{ href: "/admin/billing", label: "Billing" },
+	{ href: "/admin/feedback", label: "Feedback" },
 ] as const;
 
 export const mobileNavLinkClass =

@@ -9,12 +9,14 @@ import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
-import { DevUserSwitcher } from "../src/components/dev-user-switcher";
-import { getHeaderAccountData } from "../src/components/header-nav";
-import { HeaderNavMenu, HeaderNavTrigger } from "../src/components/header-nav-links";
-import { CheckoutUpgradeToast } from "../src/components/checkout-upgrade-toast";
+import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
+import { getHeaderAccountData } from "@/src/components/header-nav";
+import { HeaderNavMenu, HeaderNavTrigger } from "@/src/components/header-nav-links";
+import { CheckoutUpgradeToast } from "@/src/components/checkout-upgrade-toast";
+import { ThemeProvider } from "@/src/components/theme-provider";
 import "./globals.css";
 import { Logo } from "@/src/components/logo";
+import { FeedbackFloatingButton } from "@/src/components/feedback-floating-button";
 
 const inter = Inter({
 	subsets: ["latin"],
@@ -102,37 +104,40 @@ export default async function RootLayout({
 	const account = await getHeaderAccountData(!!session);
 
 	return (
-		<html lang="en" className={cn(inter.variable, "font-sans")}>
+		<html lang="en" className={cn(inter.variable, "font-sans")} suppressHydrationWarning>
 			<body className="font-sans">
-				<script
-					type="application/ld+json"
-					// Static, server-authored data — no user input reaches this.
-					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-				/>
-				<SiteHeader>
-					<SiteHeader.Brand>
-						<Link href="/">
-							<Logo />
-						</Link>
-					</SiteHeader.Brand>
-					<SiteHeader.Content>
-						<SiteHeader.Breadcrumb />
-						<SiteHeader.Menu>
-							<HeaderNavMenu account={account} />
-						</SiteHeader.Menu>
-					</SiteHeader.Content>
-					<SiteHeader.MenuTrigger>
-						<HeaderNavTrigger account={account} />
-					</SiteHeader.MenuTrigger>
-				</SiteHeader>
+				<ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+					<script
+						type="application/ld+json"
+						// Static, server-authored data — no user input reaches this.
+						dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+					/>
+					<SiteHeader>
+						<SiteHeader.Brand>
+							<Link href="/">
+								<Logo />
+							</Link>
+						</SiteHeader.Brand>
+						<SiteHeader.Content>
+							<SiteHeader.Breadcrumb />
+							<SiteHeader.Menu>
+								<HeaderNavMenu account={account} />
+							</SiteHeader.Menu>
+						</SiteHeader.Content>
+						<SiteHeader.MenuTrigger>
+							<HeaderNavTrigger account={account} />
+						</SiteHeader.MenuTrigger>
+					</SiteHeader>
 
-				{children}
-				<Suspense fallback={null}>
-					<CheckoutUpgradeToast />
-				</Suspense>
-				<Toaster />
-				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
-				<Analytics />
+					{children}
+					<Suspense fallback={null}>
+						<CheckoutUpgradeToast />
+					</Suspense>
+					<Toaster />
+					{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
+					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
+					<Analytics />
+				</ThemeProvider>
 			</body>
 		</html>
 	);

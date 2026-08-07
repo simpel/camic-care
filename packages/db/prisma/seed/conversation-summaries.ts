@@ -1,6 +1,11 @@
 import { prisma } from "../../src/index";
 import { buildSessionSlug } from "../../src/slug";
-import { type ActivityLevel, daysAgoAt, randomInt, sampleDistinct } from "./activity";
+import {
+  type ActivityLevel,
+  daysAgoAt,
+  randomInt,
+  sampleDistinct,
+} from "./activity";
 import type { SeededProfile } from "./dev-users";
 import type { SeededSessionsResult } from "./sessions";
 
@@ -53,7 +58,9 @@ export async function seedConversationSummaries(
   sessions: SeededSessionsResult,
 ): Promise<void> {
   const profileIds = profiles.map((p) => p.profileId);
-  await prisma.conversationSummary.deleteMany({ where: { profileId: { in: profileIds } } });
+  await prisma.conversationSummary.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
   let count = 0;
 
@@ -99,5 +106,7 @@ export async function seedConversationSummaries(
     }
   }
 
-  console.log(`Seeded ${count} conversation summaries across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${count} conversation summaries across ${profiles.length} profiles.`,
+  );
 }

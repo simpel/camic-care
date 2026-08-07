@@ -22,13 +22,13 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { auth } from "@/lib/auth";
-import { UsersTable } from "../../../src/features/admin/users/users-table";
-import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
-import { getBillingOverview } from "../../../src/features/admin/billing/tier-overview";
-import { GrowthCard } from "../../../src/features/admin/dashboard/growth-card";
-import { ProfitCard } from "../../../src/features/admin/dashboard/profit-card";
-import { UsageCard } from "../../../src/features/admin/dashboard/usage-card";
-import { WaitlistCard } from "../../../src/features/admin/dashboard/waitlist-card";
+import { UsersTable } from "@/src/features/admin/users/users-table";
+import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
+import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
+import { GrowthCard } from "@/src/features/admin/dashboard/growth-card";
+import { ProfitCard } from "@/src/features/admin/dashboard/profit-card";
+import { UsageCard } from "@/src/features/admin/dashboard/usage-card";
+import { WaitlistCard } from "@/src/features/admin/dashboard/waitlist-card";
 import {
 	computeTrend,
 	getStatsPeriodRange,

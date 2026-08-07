@@ -17,8 +17,13 @@ import { Heading } from "@repo/ui/components/heading";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { publicPageMetadata } from "@/lib/metadata";
 import { auth } from "@/lib/auth";
-import { TechniqueCta } from "../../../src/features/techniques/technique-cta";
+import { TechniqueCta } from "@/src/features/techniques/technique-cta";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import {
+	Card,
+	CardContent,
+	CardHeader,
+} from "@repo/ui/shadcn/components/ui/card";
 
 // Shared between generateMetadata and the page body so a request only ever
 // does the lookup once (React dedupes calls with identical arguments within
@@ -164,10 +169,10 @@ export default async function TechniqueDetailPage({
 			</div>
 
 			{(technique.benefitSummary || technique.variables.length > 0) && (
-				<div className="mx-auto flex container-standard flex-col gap-8 bg-accent/20 px-4 py-16 md:flex-row md:gap-16">
+				<Card className="mx-auto flex border-none shadow-none container-standard flex-col gap-8 mb-16 bg-accent/20 p-8 md:flex-row md:gap-16">
 					{technique.benefitSummary && (
 						<section className="flex flex-1 flex-col gap-4">
-							<Heading>Why it works</Heading>
+							<Heading  as="h2">Why it works</Heading>
 							<p className="max-w-prose text-lg leading-relaxed text-muted-foreground">
 								{technique.benefitSummary}
 							</p>
@@ -175,26 +180,28 @@ export default async function TechniqueDetailPage({
 					)}
 
 					{technique.variables.length > 0 && (
-						<div className="w-full shrink-0 self-start border-2 border-border bg-secondary p-6 pt-10 shadow-sm md:w-96">
-							<h2 className="-mt-10 -ml-2 mb-4 inline-block border-2 border-primary-foreground/30 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm">
-								What you&rsquo;ll bring
-							</h2>
-							<ol>
-								{technique.variables.map((variable, index) => (
-									<li key={variable.id} className="mb-4 last:mb-0">
-										<span className="font-mono text-sm text-primary">
-											{String(index + 1).padStart(2, "0")}{" "}
-										</span>
-										<span className="font-medium">{variable.label}</span>{" "}
-										<span className="text-muted-foreground">
-											{variable.placeholder ?? variable.description}
-										</span>
-									</li>
-								))}
-							</ol>
-						</div>
+						<Card className="w-full shrink-0 self-start md:w-96">
+							<CardHeader>
+								<Heading size="h3" as="h3">What you&rsquo;ll bring</Heading>
+							</CardHeader>
+							<CardContent>
+								<ol>
+									{technique.variables.map((variable, index) => (
+										<li key={variable.id} className="mb-4 last:mb-0">
+											<span className="text-sm text-primary">
+												{String(index + 1).padStart(2, "0")}{" "}
+											</span>
+											<span className="font-medium">{variable.label}</span>{" "}
+											<span className="text-muted-foreground">
+												{variable.placeholder ?? variable.description}
+											</span>
+										</li>
+									))}
+								</ol>
+							</CardContent>
+						</Card>
 					)}
-				</div>
+				</Card>
 			)}
 
 			<div className="mx-auto flex w-full max-w-prose flex-col gap-16 px-4 pb-28">

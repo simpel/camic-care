@@ -1,0 +1,341 @@
+import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type UIMessage } from "ai";
+import { runStreamText, type Defer } from "../run-llm";
+import {
+  CHAT_SYSTEM_PROMPT,
+  buildChatTools,
+  buildClientContextPrompt,
+  buildIntakeSystemPrompt,
+  buildSessionSystemPrompt,
+  buildGenericSessionSystemPrompt,
+} from "./index";
+import { refreshFormulationIfStale } from "../intake";
+import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "../safety";
+import { getEntitlements } from "@repo/billing";
+import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
+import { getIntakeState, resolveProfileId } from "@repo/db/queries";
+
+/** Age from a stored birth year, to the nearest year. Coarse on purpose:
+ * the preface says "34", never a birthday, and a year is all that ever
+ * reaches a model. */
+function ageFromBirthYear(birthYear: number | null): number | null {
+  if (birthYear === null) return null;
+  return new Date().getFullYear() - birthYear;
+}
+
+function textFromParts(message: UIMessage): string {
+  return message.parts
+    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join("");
+}
+
+/**
+ * Builds a UIMessage-shaped parts array for the assistant's turn from
+ * streamText's aggregated `content` (GenerateTextEndEvent['content']),
+ * which interleaves text and tool-call/tool-result/tool-error entries
+ * across every step of the tool loop.
+ */
+function buildAssistantParts(
+  content: readonly { type: string; [key: string]: unknown }[],
+): Record<string, unknown>[] {
+  const parts: Record<string, unknown>[] = [];
+  const indexByCallId = new Map<string, number>();
+
+  for (const item of content) {
+    if (item.type === "text" && typeof item.text === "string") {
+      parts.push({ type: "text", text: item.text });
+      continue;
+    }
+
+    if (item.type === "tool-call") {
+      const toolCallId = item.toolCallId as string;
+      const index =
+        parts.push({
+          type: `tool-${item.toolName as string}`,
+          toolCallId,
+          state: "input-available",
+          input: item.input,
+        }) - 1;
+      indexByCallId.set(toolCallId, index);
+      continue;
+    }
+
+    if (item.type === "tool-result" || item.type === "tool-error") {
+      const toolCallId = item.toolCallId as string;
+      const updated =
+        item.type === "tool-result"
+          ? {
+              type: `tool-${item.toolName as string}`,
+              toolCallId,
+              state: "output-available",
+              input: item.input,
+              output: item.output,
+            }
+          : {
+              type: `tool-${item.toolName as string}`,
+              toolCallId,
+              state: "output-error",
+              input: item.input,
+              errorText: String(item.error ?? "Tool call failed"),
+            };
+      const index = indexByCallId.get(toolCallId);
+      if (index !== undefined) {
+        parts[index] = updated;
+      } else {
+        parts.push(updated);
+      }
+    }
+  }
+
+  return parts;
+}
+
+export type ExecuteChatTurnArgs = {
+  userId: string;
+  threadId?: string;
+  message: UIMessage;
+  defer: Defer;
+};
+
+export type ExecuteChatTurnResult =
+  | { type: "not_found" }
+  | {
+      type: "usage_limit";
+      periodEnd: string | null;
+      currentPlanCredits: number | null;
+    }
+  | {
+      type: "success";
+      threadId: string;
+      threadSlug: string | null;
+      result: Awaited<ReturnType<typeof runStreamText>>;
+    };
+
+export async function executeChatTurn({
+  userId,
+  threadId,
+  message,
+  defer,
+}: ExecuteChatTurnArgs): Promise<ExecuteChatTurnResult> {
+  const profileId = await resolveProfileId(userId);
+
+  const thread = threadId
+    ? await prisma.chatThread.findUnique({
+        where: { id: threadId },
+        include: {
+          messages: { orderBy: { createdAt: "asc" } },
+          technique: {
+            select: {
+              name: true,
+              description: true,
+              prompt: true,
+              completionCriteria: true,
+              variables: {
+                select: { name: true, label: true, description: true, required: true },
+                orderBy: { order: "asc" },
+              },
+            },
+          },
+        },
+      })
+    : null;
+
+  if (threadId && !thread) {
+    return { type: "not_found" };
+  }
+  if (thread && thread.profileId !== profileId) {
+    return { type: "not_found" };
+  }
+
+  const previousMessages: UIMessage[] = (thread?.messages ?? []).map((m) => ({
+    id: m.id,
+    role: m.role as UIMessage["role"],
+    parts: m.parts as UIMessage["parts"],
+  }));
+
+  const entitlements = await getEntitlements(userId);
+  if (!entitlements.canUseLlm) {
+    const periodEnd = entitlements.periodEnd?.toISOString() ?? null;
+    const lastStored = previousMessages.at(-1);
+    const alreadyBlocked =
+      lastStored?.role === "assistant" &&
+      lastStored.parts.some((part) => part.type === "tool-upgrade_required");
+
+    const currentSubscription = await prisma.subscription.findUnique({
+      where: { profileId },
+      select: { tier: { select: { credits: true } } },
+    });
+    const currentPlanCredits = currentSubscription?.tier.credits ?? null;
+
+    if (thread && !alreadyBlocked) {
+      const returnPath =
+        thread.kind === "session" ? `/sessions/${thread.slug ?? thread.id}` : "/";
+      await prisma.$transaction([
+        prisma.chatMessage.create({
+          data: {
+            threadId: thread.id,
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-upgrade_required",
+                toolCallId: `usage-limit-${thread.id}-${Date.now()}`,
+                state: "output-available",
+                input: {},
+                output: { periodEnd, returnPath, currentPlanCredits },
+              },
+            ] as unknown as Prisma.InputJsonValue,
+          },
+        }),
+        prisma.chatThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } }),
+      ]);
+    }
+
+    return { type: "usage_limit", periodEnd, currentPlanCredits };
+  }
+
+  let activeThread =
+    thread ??
+    (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" } }));
+
+  if (!thread && message.role === "user") {
+    const title = truncateThreadTitle(textFromParts(message)) || null;
+    const [updatedThread] = await prisma.$transaction([
+      title
+        ? prisma.chatThread.update({
+            where: { id: activeThread.id },
+            data: { title, slug: buildSessionSlug(title, activeThread.id) },
+          })
+        : prisma.chatThread.findUniqueOrThrow({ where: { id: activeThread.id } }),
+      prisma.profile.updateMany({
+        where: { id: profileId, mainThreadId: null },
+        data: { mainThreadId: activeThread.id },
+      }),
+    ]);
+    activeThread = updatedThread;
+  }
+
+  const sessionTechnique =
+    thread?.kind === "session" && thread.technique ? thread.technique : null;
+
+  const intake = await getIntakeState(userId);
+  const intakeOpen = intake.status !== "complete";
+
+  const tools = buildChatTools({
+    userId,
+    threadId: activeThread.id,
+    threadSlug: activeThread.slug,
+    threadKind: thread?.kind === "session" ? "session" : "main",
+    intakeOpen,
+  });
+
+  const crisisSignal =
+    message.role === "user" ? detectCrisisSignal(textFromParts(message)) : false;
+
+  if (crisisSignal) {
+    defer(async () => {
+      try {
+        await prisma.crisisSignalEvent.create({ data: { profileId } });
+      } catch (err) {
+        console.error("[chat] failed to log crisis signal event", err);
+      }
+    });
+  }
+
+  const system = [
+    CHAT_SYSTEM_PROMPT,
+    ...(intake.formulation
+      ? [
+          buildClientContextPrompt({
+            name: intake.name,
+            age: ageFromBirthYear(intake.birthYear),
+            pronouns: intake.pronouns,
+            occupation: intake.occupation,
+            formulation: intake.formulation,
+          }),
+        ]
+      : []),
+    ...(thread?.kind === "session"
+      ? [
+          thread.technique
+            ? buildSessionSystemPrompt(thread.technique, previousMessages.length === 0)
+            : buildGenericSessionSystemPrompt(thread.title ?? "Practice Session"),
+        ]
+      : []),
+    ...(intakeOpen && !sessionTechnique
+      ? [
+          buildIntakeSystemPrompt({
+            covered: intake.notes.map((note) => note.topic),
+            name: intake.name,
+          }),
+        ]
+      : []),
+    ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
+  ].join("\n\n");
+
+  const validation = await safeValidateUIMessages<UIMessage>({
+    messages: [...previousMessages, message],
+    tools: tools as unknown as { [name: string]: import("ai").Tool<unknown, unknown> | undefined },
+  });
+  let validatedMessages: UIMessage[];
+  if (validation.success) {
+    validatedMessages = validation.data;
+  } else {
+    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
+    validatedMessages = [message];
+  }
+
+  const result = await runStreamText({
+    userId,
+    feature: "chat",
+    system,
+    messages: await convertToModelMessages(validatedMessages),
+    tools,
+    stopWhen: stepCountIs(8),
+    defer,
+    onFinish: async (event) => {
+      const assistantParts = buildAssistantParts(
+        event.content as readonly { type: string; [key: string]: unknown }[],
+      );
+
+      defer(async () => {
+        try {
+          await prisma.$transaction([
+            ...(message.role === "user"
+              ? [
+                  prisma.chatMessage.create({
+                    data: {
+                      threadId: activeThread.id,
+                      role: "user",
+                      parts: message.parts as unknown as Prisma.InputJsonValue,
+                    },
+                  }),
+                ]
+              : []),
+            prisma.chatMessage.create({
+              data: {
+                threadId: activeThread.id,
+                role: "assistant",
+                parts: assistantParts as unknown as Prisma.InputJsonValue,
+              },
+            }),
+            prisma.chatThread.update({
+              where: { id: activeThread.id },
+              data: { updatedAt: new Date() },
+            }),
+          ]);
+        } catch (err) {
+          console.error("[chat] failed to persist messages", err);
+        }
+      });
+
+      defer(() => refreshFormulationIfStale({ userId }));
+    },
+  });
+
+  return {
+    type: "success",
+    threadId: activeThread.id,
+    threadSlug: activeThread.slug,
+    result,
+  };
+}

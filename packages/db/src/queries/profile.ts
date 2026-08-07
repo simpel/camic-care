@@ -82,5 +82,25 @@ export async function seedProfileDefaults(profileId: string): Promise<void> {
       },
       update: {},
     }),
+    prisma.feedbackPreference.upsert({
+      where: { profileId },
+      create: {
+        profileId,
+        shareData: true,
+      },
+      update: {},
+    }),
   ]);
 }
+
+/**
+ * Fetch a profile's subscription row with its associated tier.
+ */
+export async function getSubscriptionWithTier(userId: string) {
+  const profileId = await resolveProfileId(userId);
+  return prisma.subscription.findUnique({
+    where: { profileId },
+    include: { tier: true },
+  });
+}
+

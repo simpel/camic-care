@@ -6,8 +6,9 @@ import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
 import { isNewVisitServer } from "@/lib/visit-session-server";
-import { HomepageComposer } from "../src/features/homepage/homepage-composer";
-import { HomepageFeatures } from "../src/features/homepage/homepage-features";
+import { HomepageComposer } from "@/src/features/homepage/homepage-composer";
+import { HomepageFeatures } from "@/src/features/homepage/homepage-features";
+import { SiteFooter } from "@/src/components/site-footer";
 import { APP_NAME } from "@/lib/app-name";
 import { Heart } from "lucide-react";
 
@@ -64,18 +65,7 @@ export default async function Home({
 			{!session && (
 				<section className="bg-accent">
 					<HomepageFeatures />
-
-					<footer className="mx-auto flex w-full container-standard text-center gap-12 justify-center py-4 text-sm">
-						<Link href="/privacy" className="underline">
-							Privacy
-						</Link>
-						<span className="inline-flex flex-wrap items-center gap-x-1.5">
-							Made with <Heart className="size-4" /> by{" "}
-							<a href="mailto:me@joelsanden.se" className="underline">
-								Joel Sandén
-							</a>
-						</span>
-					</footer>
+					<SiteFooter className="mt-0 border-t-0 px-4" />
 				</section>
 			)}
 		</div>

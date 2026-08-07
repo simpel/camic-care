@@ -37,7 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@repo/ui/shadcn/components/ui/alert-dialog";
-import { joinWaitlist } from "../../waitlist/actions";
+import { joinWaitlist } from "@/src/features/waitlist/actions";
 
 type InviteCode = Awaited<ReturnType<typeof listInviteCodes>>[number];
 type WaitlistEntry = Awaited<ReturnType<typeof listWaitlistEntries>>[number];

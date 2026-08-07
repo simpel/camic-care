@@ -41,8 +41,11 @@ export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 			) : (
 				<ChatCard.Body>
 					{reports.map((report) => (
-						<div key={report.id} className="flex flex-col gap-0.5">
-							<span>{report.subject ?? `${report.cadence} report`}</span>
+						<div
+							key={report.id}
+							className="group flex flex-col gap-0.5 rounded-lg border border-transparent bg-transparent p-2 transition-colors duration-300 hover:border-border/50 hover:bg-background/50"
+						>
+							<span className="font-medium">{report.subject ?? `${report.cadence} report`}</span>
 							<span className="text-xs text-muted-foreground">
 								{shortDate(report.periodStart)} – {shortDate(report.periodEnd)}
 								{report.sentAt ? ` · sent ${shortDate(report.sentAt)}` : ""}

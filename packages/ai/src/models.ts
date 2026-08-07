@@ -42,7 +42,8 @@ export type Feature =
   | "session_invite"
   | "checkin_tags"
   | "opening_greeting"
-  | "formulation";
+  | "formulation"
+  | "intake_extraction";
 
 /**
  * What kind of work a call is, which is what actually decides the model:
@@ -85,6 +86,7 @@ export const FEATURE_TIERS: Record<Feature, ModelTier> = {
   // rarely (on completing an intake, and after an edit) and what it produces
   // is read on every turn thereafter.
   formulation: "extraction",
+  intake_extraction: "extraction",
 };
 
 /**
@@ -130,6 +132,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   checkin_tags: 256,
   opening_greeting: 256,
   formulation: 512,
+  intake_extraction: 512,
 };
 
 /**

@@ -11,7 +11,7 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { Heading } from "@repo/ui/components/heading";
 import { publicPageMetadata } from "@/lib/metadata";
-import { JoinWaitlistForm } from "../../src/features/waitlist/join-waitlist-form";
+import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Join the waiting list",

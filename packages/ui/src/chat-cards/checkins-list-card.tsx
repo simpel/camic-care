@@ -1,5 +1,6 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
 import { formatTagLabel } from "@repo/db/constants";
 import {
 	ChatCard,
@@ -42,9 +43,14 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 			) : (
 				<ChatCard.Body>
 					{checkins.map((checkin) => (
-						<div key={checkin.id} className="flex flex-col gap-0.5">
+						<div
+							key={checkin.id}
+							className="group flex flex-col gap-0.5 rounded-lg border border-transparent bg-transparent p-2 transition-colors duration-300 hover:border-border/50 hover:bg-background/50"
+						>
 							<div className="flex items-baseline justify-between gap-3">
-								<span className="tabular-nums">{checkin.rating}</span>
+								<span className="tabular-nums">
+									<NumberFlow value={checkin.rating} />
+								</span>
 								<span className="text-xs text-muted-foreground">
 									{shortDate(checkin.createdAt)}
 								</span>

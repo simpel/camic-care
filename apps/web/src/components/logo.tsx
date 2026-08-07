@@ -12,7 +12,7 @@ function Logo({ children, className, ...props }: React.ComponentProps<"span">) {
 	return (<div className="flex items-center gap-2">
 
 		<Symbol size={46} />
-		<div className="flex items-center">
+		<div className="flex items-center text-foreground">
 
 			<span className="font-sans font-bold text-lg">
 				{appNameArray[0]}

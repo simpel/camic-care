@@ -134,7 +134,8 @@ export async function saveProfileFacts(
 export type SaveIntakeNoteInput = {
   topic: string;
   content: string;
-  source: IntakeNoteSource;
+  source?: IntakeNoteSource;
+  changeReason?: string;
 };
 
 /**
@@ -142,13 +143,16 @@ export type SaveIntakeNoteInput = {
  * (profileId, topic): revisiting a topic corrects the record rather than
  * appending a second, contradictory account of the same thing.
  *
+ * Automatically writes an append-only snapshot to `IntakeNoteRevision`
+ * for full auditability and clinical timeline tracking.
+ *
  * Also nudges a `not_started` intake into `in_progress`, so the first saved
  * note is what starts the interview rather than a separate call to say so,
  * and marks the formulation stale for the next regeneration.
  */
 export async function saveIntakeNote(
   userId: string,
-  { topic, content, source }: SaveIntakeNoteInput,
+  { topic, content, source = "model", changeReason = "user_edit" }: SaveIntakeNoteInput,
 ): Promise<void> {
   const profileId = await resolveProfileId(userId);
   await prisma.$transaction([
@@ -156,6 +160,14 @@ export async function saveIntakeNote(
       where: { profileId_topic: { profileId, topic } },
       create: { profileId, topic, content, source },
       update: { content, source },
+    }),
+    prisma.intakeNoteRevision.create({
+      data: {
+        profileId,
+        topic,
+        content,
+        changeReason,
+      },
     }),
     prisma.profile.update({
       where: { id: profileId },
@@ -183,11 +195,53 @@ export async function deleteIntakeNote(userId: string, topic: string): Promise<v
   const profileId = await resolveProfileId(userId);
   await prisma.$transaction([
     prisma.intakeNote.deleteMany({ where: { profileId, topic } }),
+    prisma.intakeNoteRevision.create({
+      data: {
+        profileId,
+        topic,
+        content: "",
+        changeReason: "deleted",
+      },
+    }),
     prisma.profile.update({
       where: { id: profileId },
       data: { formulationStale: true },
     }),
   ]);
+}
+
+export type IntakeNoteRevisionRecord = {
+  id: string;
+  topic: string;
+  content: string;
+  changeReason: string;
+  createdAt: Date;
+};
+
+/**
+ * List the audit trail of intake note revisions for a user, optionally filtered by topic.
+ * Sorted chronologically descending (newest first).
+ */
+export async function listIntakeNoteRevisions(
+  userId: string,
+  topic?: string,
+): Promise<IntakeNoteRevisionRecord[]> {
+  const profileId = await resolveProfileId(userId);
+  const revisions = await prisma.intakeNoteRevision.findMany({
+    where: {
+      profileId,
+      ...(topic ? { topic } : {}),
+    },
+    select: {
+      id: true,
+      topic: true,
+      content: true,
+      changeReason: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return revisions;
 }
 
 /** The topic slugs this person already has a note for — what

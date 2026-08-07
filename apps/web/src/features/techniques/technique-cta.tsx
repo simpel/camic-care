@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Sheet, SheetContent } from "@repo/ui/shadcn/components/ui/sheet";
 import { AuthGateContent } from "@/src/features/auth/gate-content";
-import { SessionSheet } from "../chat/session-sheet";
-import type { SessionStart } from "../chat/message-row";
+import { SessionSheet } from "@/src/features/chat/session-sheet";
+import type { SessionStart } from "@/src/features/chat/message-row";
 import { startSessionForTechnique } from "./start-session-action";
 
 /** apps/web/CLAUDE.md save-state rule 3: one stable id for this flow. */
@@ -92,10 +92,11 @@ export function TechniqueCta({
 				<Button
 					type="button"
 					size="lg"
+					className={"p-8 rounded-full text-lg"}
 					disabled={starting}
 					onClick={start}
 				>
-					Start this session
+					Start a session
 					{starting ? <Loader2 className="animate-spin" /> : <MessageSquareShare />}
 				</Button>
 			</div>

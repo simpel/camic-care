@@ -5,7 +5,7 @@ import { getEntitlements, paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { UsageAlertEmail } from "@repo/ui/emails/usage-alert";
 import { getEmailSender } from "@/lib/email-sender";
-import { pendingAlertKinds, type AlertKind } from "../../../../src/features/api/cron/usage-alerts/thresholds";
+import { pendingAlertKinds, type AlertKind } from "@/src/features/api/cron/usage-alerts/thresholds";
 
 // No model call and no magic link — one entitlements read plus at most one
 // Resend send per due profile, so this is the cheapest of the crons.

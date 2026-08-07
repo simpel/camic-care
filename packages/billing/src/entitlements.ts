@@ -468,3 +468,32 @@ export async function debitCredits(profileId: string, milliCredits: number): Pro
     });
   });
 }
+
+/**
+ * Deep wrapper for actions that spend credits. Automates the reserve-settle
+ * lifecycle structurally. Executes `reserveCredits`, calls the action with
+ * the holdId, and ensures the hold is released if the action throws or
+ * finishes without settling (e.g. a stream abort or early exit before usage
+ * recording).
+ */
+export async function withCreditReservation<T>(
+  profileId: string,
+  feature: string,
+  estimateMilliCredits: number,
+  action: (holdId: string) => Promise<T>,
+): Promise<T> {
+  const holdId = await reserveCredits(profileId, feature, estimateMilliCredits);
+  try {
+    return await action(holdId);
+  } finally {
+    // If the action successfully settled the hold (e.g. inside recordUsage),
+    // the row is already gone. releaseHold ignores missing holds natively,
+    // so this is safe to call unconditionally. It only acts if the hold
+    // was left orphaned (on error, or zero-cost exit).
+    try {
+      await releaseHold(holdId);
+    } catch (err) {
+      console.error(`[billing] withCreditReservation: failed to safely release orphaned hold ${holdId}`, err);
+    }
+  }
+}

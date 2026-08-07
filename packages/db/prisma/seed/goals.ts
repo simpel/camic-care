@@ -1,5 +1,11 @@
 import { prisma, type GoalSource, type GoalStatus } from "../../src/index";
-import { ACTIVITY_PROFILES, daysAgoAt, pick, randomInt, sampleDistinct } from "./activity";
+import {
+  ACTIVITY_PROFILES,
+  daysAgoAt,
+  pick,
+  randomInt,
+  sampleDistinct,
+} from "./activity";
 import type { SeededProfile } from "./dev-users";
 
 const GOAL_LABELS = [
@@ -82,5 +88,7 @@ export async function seedGoals(profiles: SeededProfile[]): Promise<void> {
   if (data.length > 0) {
     await prisma.goal.createMany({ data });
   }
-  console.log(`Seeded ${data.length} goals across ${profiles.length} profiles.`);
+  console.log(
+    `Seeded ${data.length} goals across ${profiles.length} profiles.`,
+  );
 }

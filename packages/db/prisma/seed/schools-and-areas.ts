@@ -74,7 +74,8 @@ const AREAS = [
     name: "Anxiety",
     slug: "anxiety",
     icon: "Waves",
-    description: "Techniques targeting excessive worry, fear, and anticipatory anxiety.",
+    description:
+      "Techniques targeting excessive worry, fear, and anticipatory anxiety.",
     heroBody: `Anxiety improves fastest when two things happen together: the worry itself gets
 challenged, and the avoidance that feeds it gets reduced. Neither alone works as well as both
 combined.
@@ -118,7 +119,8 @@ Exposure Hierarchy.`,
     name: "Depression",
     slug: "depression",
     icon: "Sunrise",
-    description: "Techniques targeting low mood, withdrawal, and loss of activity.",
+    description:
+      "Techniques targeting low mood, withdrawal, and loss of activity.",
     heroBody: `Low mood is treated most directly by changing behavior first, not by waiting for
 motivation to return. Motivation tends to follow action, not precede it.
 
@@ -162,7 +164,8 @@ changes mood on its own, but a week of small, completed actions reliably does.`,
     name: "Stress & Relaxation",
     slug: "stress-relaxation",
     icon: "Leaf",
-    description: "Techniques that reduce physiological arousal and general life stress.",
+    description:
+      "Techniques that reduce physiological arousal and general life stress.",
     heroBody: `Chronic stress is a physiological state, not only a mental one, and it responds
 directly to body-based techniques — often faster than talking through the cause does.
 
@@ -202,7 +205,8 @@ breathing alone doesn't clear, follow with Progressive Muscle Relaxation.`,
     name: "Trauma & Grounding",
     slug: "trauma-grounding",
     icon: "Anchor",
-    description: "Techniques that stabilize the present moment during dissociation or overwhelming distress.",
+    description:
+      "Techniques that stabilize the present moment during dissociation or overwhelming distress.",
     heroBody: `The fastest way to reduce dissociation or trauma-related overwhelm is to
 redirect attention to the five senses in a fixed order — not to analyze what triggered it.
 
@@ -245,7 +249,8 @@ emergency services rather than relying on grounding alone.`,
     name: "Emotion Regulation",
     slug: "emotion-regulation",
     icon: "Gauge",
-    description: "Techniques that help manage the intensity and expression of emotional responses.",
+    description:
+      "Techniques that help manage the intensity and expression of emotional responses.",
     heroBody: `A strong emotion becomes a problem when it drives an immediate decision. The
 fix is not suppressing the emotion — it's inserting a deliberate pause between feeling it and
 acting on it.
@@ -282,7 +287,8 @@ triggered it.`,
     name: "Interpersonal Effectiveness",
     slug: "interpersonal-effectiveness",
     icon: "Users",
-    description: "Techniques for asking for what you need or setting a boundary while keeping the relationship intact.",
+    description:
+      "Techniques for asking for what you need or setting a boundary while keeping the relationship intact.",
     heroBody: `Most difficult conversations fail for one of two opposite reasons: the request
 never actually gets made, or it gets made in a way that damages the relationship. A structured
 script fixes both at once.
@@ -319,7 +325,8 @@ a perfect outcome every time.`,
     name: "Distress Tolerance",
     slug: "distress-tolerance",
     icon: "LifeBuoy",
-    description: "Techniques for surviving acute crisis-level distress without making it worse.",
+    description:
+      "Techniques for surviving acute crisis-level distress without making it worse.",
     heroBody: `At crisis-level distress, the immediate goal is not understanding the cause —
 it's lowering physiological intensity fast enough that the situation doesn't get worse.
 
@@ -357,7 +364,8 @@ If distress includes a safety concern, contact a crisis line or emergency servic
     name: "Self-Criticism & Shame",
     slug: "self-criticism-shame",
     icon: "Heart",
-    description: "Techniques that address harsh self-judgment and shame with self-compassion.",
+    description:
+      "Techniques that address harsh self-judgment and shame with self-compassion.",
     heroBody: `Self-compassion after a mistake produces better outcomes than self-criticism —
 including more accountability, not less. Harsh self-judgment feels like responsibility, but it
 functions more like shame on repeat.
@@ -399,7 +407,8 @@ over time than self-criticism does.`,
     name: "Motivation & Ambivalence",
     slug: "motivation-ambivalence",
     icon: "Compass",
-    description: "Techniques for resolving ambivalence about change and building a concrete path toward a preferred future.",
+    description:
+      "Techniques for resolving ambivalence about change and building a concrete path toward a preferred future.",
     heroBody: `Ambivalence about change is not a lack of motivation — it's two real,
 competing motivations held at once. The fastest way through it is not persuasion from
 the outside, but drawing out the person's own reasons for change that are already there.

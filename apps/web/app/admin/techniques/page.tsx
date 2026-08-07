@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
-import { ReseedButton } from "../../../src/features/admin/techniques/reseed-button";
+import { ReseedButton } from "@/src/features/admin/techniques/reseed-button";
 
 export const metadata: Metadata = {
   title: "Admin: Techniques",

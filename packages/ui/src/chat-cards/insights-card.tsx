@@ -6,6 +6,7 @@ import type {
 	PatternsInsight,
 	ThemesInsight,
 } from "@repo/ai/insights";
+import NumberFlow from "@number-flow/react";
 import { formatTagLabel } from "@repo/db/constants";
 import { ChatCard, ChatCardPending, readToolOutput, type ChatCardProps } from "./chat-card";
 
@@ -32,8 +33,11 @@ function ThemesBody({ payload }: { payload: ThemesInsight }) {
 	return (
 		<ChatCard.Body>
 			{payload.themes.map((theme) => (
-				<div key={theme.label} className="flex flex-col gap-0.5">
-					<span>{theme.label}</span>
+				<div
+					key={theme.label}
+					className="group flex flex-col gap-0.5 rounded-lg border border-transparent bg-transparent p-2 transition-colors duration-300 hover:border-border/50 hover:bg-background/50"
+				>
+					<span className="font-medium">{theme.label}</span>
 					<span className="text-xs text-muted-foreground">{theme.description}</span>
 				</div>
 			))}
@@ -48,12 +52,20 @@ function EffectivenessBody({ payload }: { payload: EffectivenessInsight }) {
 	return (
 		<ChatCard.Body>
 			{payload.techniques.map((technique) => (
-				<div key={technique.slug} className="flex items-baseline justify-between gap-3">
-					<span>{technique.name}</span>
-					<span className="text-xs text-muted-foreground tabular-nums">
-						{technique.delta === null
-							? "not enough data"
-							: `${technique.delta > 0 ? "+" : ""}${technique.delta}`}
+				<div
+					key={technique.slug}
+					className="group flex items-baseline justify-between gap-3 rounded-lg border border-transparent bg-transparent p-2 transition-colors duration-300 hover:border-border/50 hover:bg-background/50"
+				>
+					<span className="font-medium">{technique.name}</span>
+					<span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+						{technique.delta === null ? (
+							"not enough data"
+						) : (
+							<>
+								{technique.delta > 0 && "+"}
+								<NumberFlow value={technique.delta} />
+							</>
+						)}
 						{technique.lowConfidence ? " · low confidence" : ""}
 					</span>
 				</div>
@@ -78,9 +90,11 @@ function PatternsBody({ payload }: { payload: PatternsInsight }) {
 		<ChatCard.Body>
 			{payload.earlyWarning?.active ? <p>{payload.earlyWarning.message}</p> : null}
 			{bestDay ? (
-				<p className="text-xs text-muted-foreground">
-					Best day: {WEEKDAY_NAMES[bestDay.weekday] ?? "—"} ({bestDay.avgRating})
-				</p>
+				<div className="flex items-center gap-1 text-xs text-muted-foreground">
+					<span>Best day: {WEEKDAY_NAMES[bestDay.weekday] ?? "—"} (</span>
+					<NumberFlow value={bestDay.avgRating} />
+					<span>)</span>
+				</div>
 			) : null}
 			{payload.triggers.length > 0 ? (
 				<p className="text-xs text-muted-foreground">

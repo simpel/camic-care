@@ -11,7 +11,7 @@ import {
 import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold } from "@repo/billing";
+import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold, withCreditReservation } from "@repo/billing";
 import { CREDIT_ESTIMATES, MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
 import { ensureModelRateCacheWarm } from "./model-rate-cache";
@@ -37,22 +37,6 @@ export type RunOpts = {
   system?: string;
   defer?: Defer;
 };
-
-/**
- * Releases a hold and never throws — the log-and-swallow counterpart to
- * `recordUsage`/`settleHold` below, used on every path where a call ended
- * without spending anything against its reservation. A failure here (same
- * posture as everywhere else in this file, per D5 in
- * docs/plans/credit-metering-hardening.md) just leaves the hold in place for
- * `sweepStaleHolds` rather than surfacing to the caller.
- */
-async function releaseHoldSafely(holdId: string): Promise<void> {
-  try {
-    await releaseHold(holdId);
-  } catch (err) {
-    console.error("Failed to release credit hold for a call that spent nothing", err);
-  }
-}
 
 /**
  * Creates the LlmUsage row for a completed call, then settles the hold this
@@ -191,12 +175,6 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
     const usage = extractUsageFromError(err);
     if (usage) {
       await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage, holdId: ctx.holdId, defer: ctx.defer });
-    } else {
-      // Nothing was spent (the call never reached the provider, or failed
-      // before generating anything) — release the hold immediately rather
-      // than leaving the user's balance short until `sweepStaleHolds` gets
-      // to it in ~15 minutes.
-      await releaseHoldSafely(ctx.holdId);
     }
     throw err;
   }
@@ -210,24 +188,21 @@ export async function runGenerateText(
 ): Promise<string> {
   const model = getModel(opts.feature);
   const profileId = await resolveProfileId(opts.userId);
-  // The real gate as of Phase 5: reserving the feature's estimate is what
-  // throws `UsageLimitError` now, replacing `assertLlmAllowed`'s loose
-  // `balance > 0` check. See D4/D6 in docs/plans/credit-metering-hardening.md.
-  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
 
-  const result = await withUsageRecording(
-    () =>
-      generateText({
-        model,
-        system: opts.system,
-        prompt: opts.prompt,
-        maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-        providerOptions: getProviderOptions(opts.feature),
-      }),
-    { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
-  );
-
-  return result.text;
+  return withCreditReservation(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature], async (holdId) => {
+    const result = await withUsageRecording(
+      () =>
+        generateText({
+          model,
+          system: opts.system,
+          prompt: opts.prompt,
+          maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+          providerOptions: getProviderOptions(opts.feature),
+        }),
+      { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
+    );
+    return result.text;
+  });
 }
 
 export async function runGenerateObject<T>(
@@ -235,25 +210,25 @@ export async function runGenerateObject<T>(
 ): Promise<T> {
   const model = getModel(opts.feature);
   const profileId = await resolveProfileId(opts.userId);
-  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
 
-  // The likeliest thrower here is `NoObjectGeneratedError` — the model
-  // returned text that didn't parse against `schema` — which still cost a
-  // full generation; `withUsageRecording` salvages usage off it before rethrowing.
-  const result = await withUsageRecording(
-    () =>
-      generateObject({
-        model,
-        system: opts.system,
-        prompt: opts.prompt,
-        schema: opts.schema,
-        maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-        providerOptions: getProviderOptions(opts.feature),
-      }),
-    { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
-  );
-
-  return result.object;
+  return withCreditReservation(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature], async (holdId) => {
+    // The likeliest thrower here is `NoObjectGeneratedError` — the model
+    // returned text that didn't parse against `schema` — which still cost a
+    // full generation; `withUsageRecording` salvages usage off it before rethrowing.
+    const result = await withUsageRecording(
+      () =>
+        generateObject({
+          model,
+          system: opts.system,
+          prompt: opts.prompt,
+          schema: opts.schema,
+          maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
+          providerOptions: getProviderOptions(opts.feature),
+        }),
+      { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
+    );
+    return result.object;
+  });
 }
 
 export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
@@ -321,7 +296,11 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     abortSignal: opts.abortSignal,
     onError: async ({ error }) => {
       console.error(`[ai] ${opts.feature} stream errored before finishing`, error);
-      await releaseHoldSafely(holdId);
+      try {
+        await releaseHold(holdId);
+      } catch (err) {
+        console.error("Failed to release credit hold for a call that spent nothing", err);
+      }
     },
     onFinish: async (event) => {
       try {

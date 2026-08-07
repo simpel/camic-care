@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@repo/db";
-import { resolveProfileId, createInviteSession } from "@repo/db/queries";
+import { resolveProfileId, launchTechniqueSession } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
-import { resolveInviteSession } from "../../../../src/features/chat/resolve-invite";
+import { resolveInviteSession } from "@/src/features/chat/resolve-invite";
 
 function redirectTo(path: string, request: Request): NextResponse {
   return NextResponse.redirect(new URL(path, request.url));
@@ -21,7 +21,7 @@ function redirectTo(path: string, request: Request): NextResponse {
  * — then skips the main-thread detour entirely (#108): a technique-matched
  * invite (`SessionInvite.techniqueId` set by the session-invites cron's
  * pure-code match) opens straight into a new session, on its own route,
- * for that technique, via `createInviteSession` (reuses createSessionThread's
+ * for that technique, via `launchTechniqueSession` (reuses createSessionThread's
  * #101 resume semantics — no parallel creation path) with the invite's
  * stored opener persisted as the session's first message. An invite whose
  * pattern matched no technique falls back to the legacy `/you?invite={id}`
@@ -67,7 +67,7 @@ export async function GET(request: Request) {
 
   const inviteSession = await resolveInviteSession(userId, invite.id);
   if (inviteSession) {
-    const started = await createInviteSession(userId, inviteSession);
+    const started = await launchTechniqueSession(userId, inviteSession);
     return redirectTo(`/sessions/${started.slug ?? started.id}`, request);
   }
 

@@ -46,6 +46,7 @@ model Profile {
   intakeStatus      IntakeStatus @default(not_started)
   intakeCompletedAt DateTime?
   intakeNotes       IntakeNote[]
+  intakeRevisions   IntakeNoteRevision[]
 
   /// The compressed, model-written summary of the intake notes, injected into
   /// the system prompt of *every* thread so what a person said once prefaces
@@ -87,6 +88,9 @@ model Profile {
 
   checkinEmailPreference CheckinEmailPreference?
   checkinPrompts         CheckinPrompt[]
+
+  feedbackPreference     FeedbackPreference?
+  feedbacks              Feedback[]
 
   checkinTagVocabulary    CheckinTagVocabulary?
   sessionInvitePreference SessionInvitePreference?
@@ -130,6 +134,23 @@ model IntakeNote {
   @@unique([profileId, topic])
   @@index([profileId])
   @@map("intake_note")
+}
+
+/// Snapshot audit log of an intake note change over time. Written automatically
+/// on every `saveIntakeNote` or `deleteIntakeNote` write, building a complete
+/// timeline of user journal evolution.
+model IntakeNoteRevision {
+  id           String   @id @default(cuid())
+  profileId    String
+  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  topic        String
+  content      String   @db.Text
+  /// Reason/trigger for this revision: "initial_intake" | "user_edit" | "session_summary" | "goal_update" | "checkin_cron" | "deleted"
+  changeReason String   @default("user_edit")
+  createdAt    DateTime @default(now())
+
+  @@index([profileId, topic, createdAt])
+  @@map("intake_note_revision")
 }
 
 model User {
@@ -1055,8 +1076,35 @@ model SessionInvite {
 
   @@unique([profileId, periodStart])
   @@index([profileId, createdAt])
+  @@index([profileId])
   @@index([techniqueId])
   @@map("session_invite")
+}
+
+model Feedback {
+  id         String   @id @default(cuid())
+  profileId  String?
+  profile    Profile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  content    String   @db.Text
+  url        String?
+  userAgent  String?
+  device     String?
+  screenSize String?
+  category   String?
+  rating     Int?
+  createdAt  DateTime @default(now())
+
+  @@index([profileId])
+  @@map("feedback")
+}
+
+model FeedbackPreference {
+  profileId String   @id
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  shareData Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@map("feedback_preference")
 }
 
 /// Opt-in (default off, deliberately — see docs/decisions/checkin-vs-session.md:

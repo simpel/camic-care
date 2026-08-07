@@ -43,7 +43,7 @@ const END_SESSION_TOAST = "end-session";
 // renders its card inline in the transcript, so re-drawing it in the footer
 // would show the same text twice — a manual end has no such card, so the
 // footer draws one.
-export function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: () => void }) {
+export function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: (completed?: boolean) => void }) {
 	const [outcome, setOutcome] = useState<SessionOutcome | null>(null);
 	const [drawWrapUp, setDrawWrapUp] = useState(false);
 	const [ending, setEnding] = useState(false);
@@ -79,12 +79,15 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 				if (!open) onDismiss();
 			}}
 		>
-			<SheetContent side="right" className="w-[90%] gap-0 sm:max-w-none">
+			<SheetContent
+				side="right"
+				className="w-[90vw] max-w-none data-[side=right]:sm:max-w-none gap-0"
+			>
 				<SheetHeader className="border-b-2 border-accent">
 					<SheetTitle>{session.techniqueName}</SheetTitle>
 					<SheetDescription>{outcome ? "Completed" : "In progress"}</SheetDescription>
 				</SheetHeader>
-				<div className="flex flex-1 flex-col overflow-y-auto px-4">
+				<div className="flex flex-1 flex-col overflow-y-auto">
 					<ChatClient
 						threadId={session.threadId}
 						initialMessages={[]}
@@ -95,6 +98,7 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 						initialInput={
 							session.resumed ? undefined : `I'd like to try the ${session.techniqueName} technique.`
 						}
+						autoSendInitialInput={!session.resumed}
 						history={session.resumed ? { auto: true } : undefined}
 						basePath="/sessions"
 						onSessionComplete={(completed) => {
@@ -113,7 +117,7 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 									backHref={null}
 								/>
 							)}
-							<Button type="button" variant="outline" onClick={onDismiss}>
+							<Button type="button" variant="outline" onClick={() => onDismiss(true)}>
 								Back to main thread
 							</Button>
 						</>

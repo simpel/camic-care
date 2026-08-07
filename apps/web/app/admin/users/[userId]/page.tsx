@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { formatMicroUsd } from "@repo/ai";
 import { PAID_STATUSES } from "@repo/billing";
-import { getCompStatusByProfileId } from "../../../../src/features/admin/users/comp-status";
+import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
 import {
   Breadcrumb,
   BreadcrumbItem,

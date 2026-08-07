@@ -22,17 +22,17 @@ export type CheckinEmailProps = {
 const SCORES = Array.from({ length: 10 }, (_, i) => i + 1);
 
 const scoreButtonStyle: React.CSSProperties = {
-  display: "block",
+  display: "inline-block",
+  width: "42px",
+  height: "42px",
+  lineHeight: "42px",
   textAlign: "center",
   fontSize: 16,
-  fontWeight: 600,
+  fontWeight: 700,
   textDecoration: "none",
   color: EMAIL_COLORS.accentForeground,
   backgroundColor: EMAIL_COLORS.accent,
-  border: `2px solid ${EMAIL_COLORS.accent}`,
-  borderRadius: 4,
-  padding: "10px 0",
-  margin: "0 4px 8px",
+  borderRadius: "50%",
 };
 
 /**
@@ -74,19 +74,10 @@ export function CheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeU
         conversation required.
       </Text>
 
-      <Section style={{ margin: "0 0 8px" }}>
+      <Section style={{ margin: "0 0 16px" }}>
         <Row>
-          {SCORES.slice(0, 5).map((score) => (
-            <Column key={score}>
-              <a href={scoreUrls[score]} style={scoreButtonStyle}>
-                {score}
-              </a>
-            </Column>
-          ))}
-        </Row>
-        <Row>
-          {SCORES.slice(5, 10).map((score) => (
-            <Column key={score}>
+          {SCORES.map((score) => (
+            <Column key={score} align="center">
               <a href={scoreUrls[score]} style={scoreButtonStyle}>
                 {score}
               </a>

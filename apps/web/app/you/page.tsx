@@ -9,9 +9,9 @@ import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { greetingForHour } from "@/lib/greeting";
-import { ChatClient } from "../../src/features/chat/chat-client";
-import { resolveInviteOpener } from "../../src/features/chat/resolve-invite";
-import { resolveTechniqueStart } from "../../src/features/chat/resolve-technique-start";
+import { ChatClient } from "@/src/features/chat/chat-client";
+import { resolveInviteOpener } from "@/src/features/chat/resolve-invite";
+import { resolveTechniqueStart } from "@/src/features/chat/resolve-technique-start";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Chat" });
 
@@ -116,7 +116,7 @@ export default async function YouPage({
 	}
 
 	return (
-		<div className="mx-auto flex h-dvh w-full flex-col px-4">
+		<div className="mx-auto flex h-dvh w-full flex-col">
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}

@@ -6,7 +6,7 @@ import { isAdminSession } from "@/lib/require-admin";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { parseStatsPeriod, STATS_PERIOD_COOKIE } from "@/lib/stats-period";
-import { StatsPeriodSelector } from "../../src/components/stats-period-selector";
+import { StatsPeriodSelector } from "@/src/components/stats-period-selector";
 
 // Applies to every /admin page — internal CMS, never indexed.
 export const metadata: Metadata = {

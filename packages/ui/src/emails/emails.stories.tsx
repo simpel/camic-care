@@ -27,17 +27,36 @@ import { WaitlistJoinPromptEmail, type WaitlistJoinPromptEmailProps } from "./wa
  */
 function EmailPreview({ children }: { children: React.ReactElement }) {
   const [html, setHtml] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const [height, setHeight] = React.useState(600);
 
   React.useEffect(() => {
     let cancelled = false;
-    render(children).then((result) => {
-      if (!cancelled) setHtml(result);
-    });
+    render(children)
+      .then((result) => {
+        if (!cancelled) {
+          setHtml(result);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, [children]);
+
+  if (error) {
+    return (
+      <div style={{ padding: 24, color: "#e53e3e", fontFamily: "sans-serif" }}>
+        <strong>Error rendering email preview:</strong>
+        <pre style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{error}</pre>
+      </div>
+    );
+  }
 
   if (!html) return null;
 

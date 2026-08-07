@@ -8,6 +8,7 @@ import {
 	Brain,
 	Check,
 	ClipboardCheck,
+	CreditCard,
 	History,
 	ListChecks,
 	NotebookPen,
@@ -55,6 +56,7 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	save_conversation_summary: "Saved a summary of this conversation",
 	goals_save: "Saved a goal",
 	goals_list: "Checked your goals",
+	billing_status: "Checked billing status",
 };
 
 // Short, comma-joinable forms of the same tools, used when several calls
@@ -69,6 +71,7 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 	save_conversation_summary: "conversation summary",
 	goals_save: "goal saved",
 	goals_list: "goal check",
+	billing_status: "billing status",
 };
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -81,6 +84,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 	save_conversation_summary: NotebookPen,
 	goals_save: Target,
 	goals_list: Target,
+	billing_status: CreditCard,
 };
 
 function toolStatusLabel(toolName: string): string {
@@ -681,14 +685,14 @@ export function ChatMessageRow({
 					const centered = CENTERED_CARD_TOOL_TYPES.has(group.part.type);
 					return (
 						<div key={i} className={cn("max-w-prose", centered && "mx-auto w-full")}>
-							<Card part={group.part} />
+							<Card part={group.part} onAction={onSelectOption} />
 						</div>
 					);
 				}
 				if (group.type === "card-group")
 					return (
 						<div key={i} className="max-w-prose">
-							<ChatCardGroup parts={group.parts} />
+							<ChatCardGroup parts={group.parts} onAction={onSelectOption} />
 						</div>
 					);
 				return (

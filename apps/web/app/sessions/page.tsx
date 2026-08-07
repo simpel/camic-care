@@ -17,7 +17,7 @@ import { listUnifiedSessions, MAX_UNIFIED_SESSIONS } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
-import { SessionRow } from "../../src/features/sessions/session-row";
+import { SessionRow } from "@/src/features/sessions/session-row";
 
 // Private/authenticated — this page lists the caller's own conversations,
 // so it must never be indexed or shared.

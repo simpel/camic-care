@@ -17,6 +17,7 @@ export {
   reserveCredits,
   settleHold,
   releaseHold,
+  withCreditReservation,
   sweepStaleHolds,
   PAID_STATUSES,
   paidProfileWhere,

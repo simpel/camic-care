@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Settings, User } from "lucide-react";
+import { useTheme } from "next-themes";
+import { Check, CreditCard, LogOut, Monitor, Moon, NotebookText, Settings, Sun, SunMoon, User, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/shadcn/components/ui/avatar";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { FeedbackDialog } from "./feedback-dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -45,15 +47,24 @@ export function AccountMenu({
 	image,
 	isAdmin,
 	creditsBalance,
+	shareFeedbackData,
 }: {
 	name: string;
 	email: string;
 	image: string | null;
 	isAdmin: boolean;
 	creditsBalance: number;
+	shareFeedbackData: boolean;
 }) {
 	const [signingOut, setSigningOut] = useState(false);
+	const [mounted, setMounted] = useState(false);
+	const [showFeedback, setShowFeedback] = useState(false);
+	const { theme, setTheme } = useTheme();
 	const pathname = usePathname();
+
+	useEffect(() => {
+		setMounted(true);
+	}, []);
 
 	function isCurrent(href: string) {
 		return pathname === href || pathname.startsWith(`${href}/`);
@@ -157,15 +168,23 @@ export function AccountMenu({
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>Account</DropdownMenuLabel>
 					<DropdownMenuItem
-						render={<Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} />}
+						render={<Link href="/account/profile" aria-current={pathname === "/profile" ? "page" : undefined} />}
 						className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
 					>
 						<User /> Profile
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						render={
+							<Link href="/account/about-you" aria-current={pathname === "/about-you" ? "page" : undefined} />
+						}
+						className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+					>
+						<NotebookText /> About you
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						render={
 							<Link
-								href="/profile/settings"
+								href="/account/settings"
 								aria-current={pathname.startsWith("/profile/settings") ? "page" : undefined}
 							/>
 						}
@@ -176,7 +195,7 @@ export function AccountMenu({
 					<DropdownMenuItem
 						render={
 							<Link
-								href="/profile/billing"
+								href="/account/billing"
 								aria-current={pathname.startsWith("/profile/billing") ? "page" : undefined}
 							/>
 						}
@@ -184,12 +203,42 @@ export function AccountMenu({
 					>
 						<CreditCard /> Billing
 					</DropdownMenuItem>
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger>
+							<SunMoon /> Theme
+						</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent className="w-36">
+							<DropdownMenuItem onClick={() => setTheme("light")} className="justify-between">
+								<span className="flex items-center gap-2">
+									<Sun className="size-4" /> Light
+								</span>
+								{mounted && theme === "light" && <Check className="size-4" />}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => setTheme("dark")} className="justify-between">
+								<span className="flex items-center gap-2">
+									<Moon className="size-4" /> Dark
+								</span>
+								{mounted && theme === "dark" && <Check className="size-4" />}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => setTheme("system")} className="justify-between">
+								<span className="flex items-center gap-2">
+									<Monitor className="size-4" /> System
+								</span>
+								{mounted && theme === "system" && <Check className="size-4" />}
+							</DropdownMenuItem>
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
+				<DropdownMenuItem onClick={() => setShowFeedback(true)}>
+					<MessageSquare /> Feedback
+				</DropdownMenuItem>
 				<DropdownMenuItem disabled={signingOut} onClick={handleLogout}>
+					<LogOut />
 					{signingOut ? "Signing out…" : "Log out"}
 				</DropdownMenuItem>
 			</DropdownMenuContent>
+			<FeedbackDialog open={showFeedback} onOpenChange={setShowFeedback} defaultShareData={shareFeedbackData} />
 		</DropdownMenu>
 	);
 }

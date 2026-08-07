@@ -34,7 +34,7 @@ vi.mock("@repo/billing", () => ({ switchSubscriptionTier }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: getSession } } }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
 
-const { POST } = await import("../../../../../app/api/billing/switch-tier/route");
+const { POST } = await import("@/app/api/billing/switch-tier/route");
 
 function request(body: unknown) {
   return new Request("https://example.com/api/billing/switch-tier", {

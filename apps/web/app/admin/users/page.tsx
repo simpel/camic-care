@@ -5,7 +5,7 @@ import { prisma } from "@repo/db";
 import { getUsageCostByProfile } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
 import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
-import { getCompStatusByProfileId } from "../../../src/features/admin/users/comp-status";
+import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -18,7 +18,7 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { auth } from "@/lib/auth";
-import { UsersTable } from "../../../src/features/admin/users/users-table";
+import { UsersTable } from "@/src/features/admin/users/users-table";
 
 export const metadata: Metadata = {
   title: "Admin: Users",

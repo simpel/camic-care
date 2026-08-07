@@ -7,14 +7,21 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { auth } from "@/lib/auth";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { relativeTime } from "@/lib/relative-time";
-import { BackRow } from "../../../src/components/back-row";
-import { ChatClient } from "../../../src/features/chat/chat-client";
-import { ThreadHistoryView } from "../../../src/features/chat/thread-history-view";
+import { ChatClient } from "@/src/features/chat/chat-client";
+import { ThreadHistoryView } from "@/src/features/chat/thread-history-view";
 import { SessionWrapUp } from "@repo/ui/chat-cards";
 
 // A generic, static title — this page renders the user's own private
@@ -38,7 +45,33 @@ function hasCompletionCard(messages: { parts: unknown }[]): boolean {
 function Crumb({ title }: { title: string }) {
   return (
     <BreadcrumbPortal>
-      <BackRow label={title} />
+      <Breadcrumb>
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              render={<Link href="/" />}
+              className="text-accent-foreground/70 hover:text-accent-foreground"
+            >
+              Home
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="text-accent-foreground/50" />
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              render={<Link href="/sessions" />}
+              className="text-accent-foreground/70 hover:text-accent-foreground"
+            >
+              Sessions
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="text-accent-foreground/50" />
+          <BreadcrumbItem>
+            <BreadcrumbPage className="text-accent-foreground">
+              {title}
+            </BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
     </BreadcrumbPortal>
   );
 }
@@ -122,7 +155,7 @@ export default async function SessionDetailPage({
 
         <div
           className={cn(
-            "mx-auto flex w-full container-chat flex-1 flex-col px-4",
+            "mx-auto flex w-full container-narrow flex-1 flex-col",
             isSession && "border-2 border-accent",
           )}
         >

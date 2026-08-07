@@ -13,7 +13,7 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { publicPageMetadata } from "@/lib/metadata";
-import { TechniqueMiniCard } from "../../src/features/techniques/technique-mini-card";
+import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Techniques",

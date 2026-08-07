@@ -2,9 +2,16 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, User, FlaskConical, Hourglass, Copy, LogOut, Zap } from "lucide-react";
+import { ShieldCheck, User, FlaskConical, Hourglass, Copy, LogOut, Zap, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import {
+  getDevUsersAction,
+  getCurrentCreditsAction,
+  switchDevUserAction,
+  getWaitlistCodeAction,
+  getMainThreadTranscriptAction,
+} from "./dev-actions";
 import {
   Popover,
   PopoverContent,
@@ -29,16 +36,22 @@ export function DevUserSwitcher() {
   const [loading, setLoading] = useState(true);
   const [waitlistCode, setWaitlistCode] = useState<string | null>(null);
   const [credits, setCredits] = useState<{ current: number; max: number } | null>(null);
+  const [copyingConversation, setCopyingConversation] = useState(false);
 
   useEffect(() => {
     // Fetch available dev users from the database
-    fetch("/api/dev/users")
-      .then((res) => res.json())
-      .then((data) => {
-        setDevUsers(data.users || []);
+    getDevUsersAction()
+      .then((users) => {
+        if (users.length > 0) {
+          setDevUsers(users);
+        } else {
+          setDevUsers([
+            { id: "dev-seed-user", name: "Dev User", email: "dev-user@local.test", isAdmin: false },
+            { id: "dev-seed-admin", name: "Dev Admin", email: "dev-admin@local.test", isAdmin: true },
+          ]);
+        }
       })
       .catch(() => {
-        // Fallback if endpoint not available yet
         setDevUsers([
           { id: "dev-seed-user", name: "Dev User", email: "dev-user@local.test", isAdmin: false },
           { id: "dev-seed-admin", name: "Dev Admin", email: "dev-admin@local.test", isAdmin: true },
@@ -47,24 +60,26 @@ export function DevUserSwitcher() {
       .finally(() => setLoading(false));
 
     // Fetch current credits
-    fetch("/api/dev/current-credits")
-      .then((res) => res.json())
+    getCurrentCreditsAction()
       .then((data) => {
-        setCredits({ current: data.credits, max: data.maxCredits });
+        setCredits(data);
       })
       .catch(() => setCredits(null));
   }, [open]);
 
   function switchTo(userId: string) {
     startTransition(async () => {
-      const res = await fetch("/api/dev/switch-user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user: userId }),
-      });
-      if (res.ok) {
-        setOpen(false);
-        router.push("/you");
+      try {
+        const res = await switchDevUserAction(userId);
+        if (res.success && res.token) {
+          setOpen(false);
+          window.location.href = `/api/auth/magic-link/verify?token=${res.token}&callbackURL=/you`;
+        } else {
+          toast.error(res.error || "Failed to switch user");
+        }
+      } catch (err) {
+        console.error("[DevUserSwitcher] exception caught:", err);
+        toast.error("An unexpected error occurred while switching user");
       }
     });
   }
@@ -73,16 +88,17 @@ export function DevUserSwitcher() {
     startTransition(async () => {
       await authClient.signOut();
       setOpen(false);
-      router.push("/sign-in");
+      window.location.href = "/sign-in";
     });
   }
 
   function fetchWaitlistCode() {
     startWaitlistTransition(async () => {
-      const res = await fetch("/api/dev/waitlist-code", { method: "POST" });
-      if (res.ok) {
-        const { code } = (await res.json()) as { code: string; email: string };
-        setWaitlistCode(code);
+      const data = await getWaitlistCodeAction();
+      if (data?.code) {
+        setWaitlistCode(data.code);
+      } else {
+        toast.error("Failed to fetch invite code");
       }
     });
   }
@@ -91,6 +107,27 @@ export function DevUserSwitcher() {
     if (!waitlistCode) return;
     navigator.clipboard.writeText(waitlistCode);
     toast.success("Invite code copied");
+  }
+
+  async function copyMainThreadConversation() {
+    setCopyingConversation(true);
+    try {
+      const res = await getMainThreadTranscriptAction();
+      if (!res.success) {
+        toast.error(res.error || "Failed to fetch conversation");
+        return;
+      }
+      if (!res.transcript) {
+        toast.info("No main thread conversation found");
+        return;
+      }
+      await navigator.clipboard.writeText(res.transcript);
+      toast.success("Main thread conversation copied");
+    } catch {
+      toast.error("Failed to copy conversation");
+    } finally {
+      setCopyingConversation(false);
+    }
   }
 
   // Group users by type
@@ -222,6 +259,19 @@ export function DevUserSwitcher() {
               </Button>
             </>
           )}
+
+          <p className="px-1 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+            Main thread conversation
+          </p>
+          <Button
+            variant="ghost"
+            className="justify-start w-full"
+            disabled={copyingConversation}
+            onClick={copyMainThreadConversation}
+          >
+            <MessageSquare className="w-4 h-4" />
+            Copy conversation
+          </Button>
 
           <p className="px-1 pt-3 pb-1 text-xs font-medium text-muted-foreground">
             Waitlist invite code

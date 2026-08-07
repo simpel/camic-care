@@ -103,3 +103,4 @@ export async function setSessionInviteEnabled(enabled: boolean): Promise<SetSess
 	revalidatePath("/profile/settings");
 	return { ok: true };
 }
+
