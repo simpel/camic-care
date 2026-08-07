@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Fraunces, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
@@ -134,6 +135,7 @@ export default async function RootLayout({
 				<Toaster />
 				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
 				<Analytics />
+				<SpeedInsights />
 			</body>
 		</html>
 	);
