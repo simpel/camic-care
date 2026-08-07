@@ -17,7 +17,7 @@ import { ThemeProvider } from "@/src/components/theme-provider";
 import "./globals.css";
 import { Logo } from "@/src/components/logo";
 import { FeedbackFloatingButton } from "@/src/components/feedback-floating-button";
-
+import { SpeedInsights } from "@vercel/speed-insights/next"
 const inter = Inter({
 	subsets: ["latin"],
 	weight: ["100", "200", "400", "500", "600", "700"],
