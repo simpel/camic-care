@@ -70,9 +70,14 @@ function SiteHeaderContent({
 		<div
 			data-slot="site-header-content"
 			className={cn(
-				"col-start-1 row-start-1 mx-auto flex h-full min-w-0 w-full container-standard items-center justify-between gap-4 px-4 pointer-events-none [&>*]:pointer-events-auto empty:hidden",
+				"col-start-1 row-start-1 mx-auto flex h-full min-w-0 w-full container-standard items-center justify-between gap-4 pointer-events-none [&>*]:pointer-events-auto empty:hidden",
 				className,
 			)}
+			style={{
+				paddingLeft: "max(1rem, calc(15rem - max(0px, (100vw - 80rem) / 2)))",
+				paddingRight: "max(1rem, calc(6rem - max(0px, (100vw - 80rem) / 2)))",
+				...props.style,
+			}}
 			{...props}
 		>
 			{children}
