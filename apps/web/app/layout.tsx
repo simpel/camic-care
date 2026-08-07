@@ -138,6 +138,7 @@ export default async function RootLayout({
 					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
 					<Analytics />
 				</ThemeProvider>
+				<SpeedInsights/>
 			</body>
 		</html>
 	);
