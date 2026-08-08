@@ -32,6 +32,9 @@
     "@repo/ui": "workspace:*",
     "@tanstack/react-table": "^8.21.3",
     "@types/mdx": "^2.0.14",
+    "@types/node": "^22.15.3",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "ai": "^7.0.32",
@@ -59,13 +62,10 @@
     "@repo/typescript-config": "workspace:*",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "^22.15.3",
-    "@types/react": "19.2.2",
-    "@types/react-dom": "19.2.2",
     "dotenv-cli": "^11.0.0",
     "eslint": "^9.39.1",
     "tailwindcss": "^4",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "vitest": "^4.1.10"
   }
 }
