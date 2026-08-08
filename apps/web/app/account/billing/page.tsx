@@ -7,13 +7,7 @@ import { resolveProfileId } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import { getDailyCreditBalance } from "@repo/db/queries";
 import { CreditChart } from "@/src/features/profile/billing/credit-chart";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@repo/ui/shadcn/components/ui/card";
+
 import { AlertTriangle } from "lucide-react";
 import {
 	Breadcrumb,

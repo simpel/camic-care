@@ -1,6 +1,6 @@
 "use server";
 
-import { headers, cookies } from "next/headers";
+import { headers } from "next/headers";
 import { auth, DEV_MAGIC_LINK_HEADER } from "@/lib/auth";
 import { prisma } from "@repo/db";
 import { resolveProfileId, inviteEmail, getMainThreadConversation } from "@repo/db/queries";

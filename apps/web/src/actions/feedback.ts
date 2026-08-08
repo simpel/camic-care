@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@repo/db";
-import { createFeedback, resolveProfileId } from "@repo/db/queries";
+import { resolveProfileId } from "@repo/db/queries";
 
 export async function submitFeedback(
   content: string,

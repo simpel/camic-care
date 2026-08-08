@@ -1,15 +1,12 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import {
 	getAdminDigestWindowMetrics,
 	getAdminUsageActivity,
-	getUsageCostByProfile,
 	getWaitlistStats,
 } from "@repo/db/queries";
-import { formatUsageUsd } from "@repo/billing/plans";
-import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -21,9 +18,6 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { auth } from "@/lib/auth";
-import { UsersTable } from "@/src/features/admin/users/users-table";
-import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
 import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import { GrowthCard } from "@/src/features/admin/dashboard/growth-card";
 import { ProfitCard } from "@/src/features/admin/dashboard/profit-card";
@@ -41,12 +35,7 @@ export const metadata: Metadata = {
 	title: "Admin: Dashboard",
 };
 
-/** Start of the current calendar month, UTC — matches LlmCostPanel's window
- * so the per-user cost badges below match the figure its table breaks down
- * by model. */
-function monthStart(now: Date): Date {
-	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
+
 
 export default async function AdminDashboardPage() {
 	const now = new Date();
@@ -55,19 +44,15 @@ export default async function AdminDashboardPage() {
 	const { from, to, prevFrom, prevTo } = getStatsPeriodRange(period, now);
 
 	const [
-		session,
 		users,
 		windowMetrics,
 		prevWindowMetrics,
 		usageActivity,
 		prevUsageActivity,
-		basePriceUsdCents,
 		prevUserCount,
 		billingOverview,
-		monthCostByProfile,
 		waitlistStats,
 	] = await Promise.all([
-		auth.api.getSession({ headers: await headers() }),
 		prisma.user.findMany({
 			include: {
 				profile: {
@@ -84,10 +69,8 @@ export default async function AdminDashboardPage() {
 		getAdminDigestWindowMetrics(prevFrom, prevTo),
 		getAdminUsageActivity(from, to),
 		getAdminUsageActivity(prevFrom, prevTo),
-		getBasePriceUsdCents(),
 		prisma.user.count({ where: { createdAt: { lt: from } } }),
 		getBillingOverview({ from, to, prevFrom, prevTo }),
-		getUsageCostByProfile({ from: monthStart(now), to: now }),
 		getWaitlistStats(),
 	]);
 
@@ -96,37 +79,6 @@ export default async function AdminDashboardPage() {
 	const costStat = billingOverview.stats.find((stat) => stat.label === "AI cost")!;
 	const marginStat = billingOverview.stats.find((stat) => stat.label === "Margin")!;
 
-	const costByProfileId = new Map(
-		monthCostByProfile.map((row) => [row.profileId, row.costMicroUsd]),
-	);
-	const planPriceMicroUsd = basePriceUsdCents * 10_000;
-
-	// Whether a paying user's subscription is actually an admin comp — checked
-	// against Stripe, not the local DB (see apps/web/app/admin/users/page.tsx
-	// and @repo/billing's `isCompSubscription` for why). Needed so this page's
-	// embedded UsersTable doesn't offer "revoke free access" against a real
-	// paying subscriber either.
-	const compByProfileId = await getCompStatusByProfileId(users);
-
-	const usersWithFreePaidTier = users.map((user) => {
-		// `FreePaidTier` no longer exists — a comp is a real subscription (see
-		// docs/plans/credits-billing-migration.md), so "paid" is just "has a
-		// subscription in a paid status", same predicate as `paidProfileWhere`.
-		const isPaid =
-			!!user.profile.subscription &&
-			PAID_STATUSES.includes(user.profile.subscription.status);
-		const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
-		const costMicroUsd = costByProfileId.get(user.profile.id) ?? 0;
-		return {
-			...user,
-			_count: { techniqueUsages: user.profile._count.techniqueUsages },
-			freePaidTier: isComp,
-			isPaid,
-			isComp,
-			costLabel: formatUsageUsd(costMicroUsd),
-			losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
-		};
-	});
 
 	return (
 		<div className="flex flex-col">

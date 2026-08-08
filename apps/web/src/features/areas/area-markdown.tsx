@@ -87,7 +87,7 @@ export function AreaMarkdown({
 
         return (
           <Markdown
-            // eslint-disable-next-line react/no-array-index-key
+             
             key={index}
             remarkPlugins={[remarkGfm]}
             components={AREA_MARKDOWN_COMPONENTS}

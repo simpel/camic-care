@@ -1,11 +1,10 @@
 import * as React from "react";
-import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Symbol } from "./symbol";
 import { APP_NAME } from "@/lib/app-name";
 
 /** Symbol + wordmark. `children` is the app name, split on whitespace: the
  * first word renders `font-bold`, the rest `font-thin`. */
-function Logo({ children, className, ...props }: React.ComponentProps<"span">) {
+function Logo() {
 
 	const appNameArray = APP_NAME.split(" ")
 

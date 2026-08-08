@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
-import { useRouter } from "next/navigation";
+
 import { ShieldCheck, User, FlaskConical, Hourglass, Copy, LogOut, Zap, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
@@ -28,7 +28,7 @@ interface DevUser {
 }
 
 export function DevUserSwitcher() {
-  const router = useRouter();
+
   const [pending, startTransition] = useTransition();
   const [waitlistPending, startWaitlistTransition] = useTransition();
   const [open, setOpen] = useState(false);

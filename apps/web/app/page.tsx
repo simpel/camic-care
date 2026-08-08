@@ -1,6 +1,5 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import type { Metadata } from "next";
 
 import { auth } from "@/lib/auth";
@@ -10,7 +9,6 @@ import { HomepageComposer } from "@/src/features/homepage/homepage-composer";
 import { HomepageFeatures } from "@/src/features/homepage/homepage-features";
 import { SiteFooter } from "@/src/components/site-footer";
 import { APP_NAME } from "@/lib/app-name";
-import { Heart } from "lucide-react";
 
 // The homepage's title matches the root layout's default exactly, so it's
 // set as `absolute` here to skip the "%s | {APP_NAME}" template rather than

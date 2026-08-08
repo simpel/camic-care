@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { usePathname } from "next/navigation";
+
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -43,7 +43,7 @@ export function FeedbackDialog({ open, onOpenChange, defaultShareData = true }: 
   const [rating, setRating] = useState<string[]>([]);
   const [shareData, setShareData] = useState(defaultShareData);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const pathname = usePathname();
+
 
   async function handleSubmit() {
     if (!content.trim()) return;
@@ -57,6 +57,7 @@ export function FeedbackDialog({ open, onOpenChange, defaultShareData = true }: 
         window.location.href,
         window.navigator.userAgent,
         `${window.innerWidth}x${window.innerHeight}`,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (window.navigator as any).userAgentData?.platform || window.navigator.platform || "Unknown",
         category,
         rating.length > 0 && rating[0] ? parseInt(rating[0]) : null,

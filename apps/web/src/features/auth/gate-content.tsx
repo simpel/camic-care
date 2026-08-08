@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { DialogHeader, DialogTitle } from "@repo/ui/shadcn/components/ui/dialog";
-import { APP_NAME } from "@/lib/app-name";
 import { SignInForm } from "@/src/features/sign-in/sign-in-form";
 import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 import { Logo } from "@/src/components/logo";

@@ -16,7 +16,6 @@ import {
 	FormLabel,
 	FormMessage,
 } from "@repo/ui/shadcn/components/ui/form";
-import { cn } from "@repo/ui/shadcn/lib/utils";
 import { joinWaitlist } from "./actions";
 import { waitlistSchema, type WaitlistFormValues } from "./schema";
 

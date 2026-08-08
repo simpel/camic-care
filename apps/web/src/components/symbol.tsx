@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { APP_NAME } from "@/lib/app-name";
 
