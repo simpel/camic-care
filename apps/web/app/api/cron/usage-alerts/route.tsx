@@ -129,7 +129,7 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
     });
     claimId = claim.id;
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    if (typeof err === "object" && err !== null && (err as any).code === "P2002") {
       // Another pass got here first.
       return "skipped";
     }

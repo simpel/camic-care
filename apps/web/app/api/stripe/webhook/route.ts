@@ -120,7 +120,7 @@ export async function POST(request: Request) {
       data: { id: event.id, type: event.type, attempts: 1 },
     });
   } catch (err) {
-    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+    if (typeof err !== "object" || err === null || (err as any).code !== "P2002") {
       throw err;
     }
     // Already claimed. If it also completed, this is a duplicate delivery and
