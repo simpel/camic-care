@@ -61,7 +61,7 @@ export default async function Home({
 			</section>
 
 			{!session && (
-				<section className="bg-accent">
+				<section className="border-t border-border/40 bg-muted/30">
 					<HomepageFeatures />
 					<SiteFooter className="mt-0 border-t-0 px-4" />
 				</section>
