@@ -36,6 +36,7 @@
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/blob": "^2.7.0",
     "@vercel/speed-insights": "^2.0.0",
     "ai": "^7.0.32",
     "better-auth": "^1.6.25",

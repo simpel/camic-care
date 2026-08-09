@@ -2,9 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
+import { getArticleImagesBySlug, type ArticleImageRow } from "@repo/db/queries";
 import { GUIDES, INSIGHT_ARTICLES, type Article } from "@/lib/learn";
 import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
+import { ArticleThumbnail } from "@/src/features/learn/article-thumbnail";
 
 export const metadata: Metadata = publicPageMetadata({
 	title: "Learn",
@@ -13,26 +15,30 @@ export const metadata: Metadata = publicPageMetadata({
 	path: "/learn",
 });
 
-function ArticleCard({ article }: { article: Article }) {
+function ArticleCard({ article, images }: { article: Article; images: ArticleImageRow[] | undefined }) {
 	return (
 		<Link
 			href={`/learn/${article.slug}`}
-			className="group flex flex-col gap-2"
+			className="group flex flex-col gap-3"
 		>
-			<span className="font-heading text-xs font-normal text-muted-foreground">
-				{article.category} · {article.readMinutes} min read
-			</span>
-			<h3 className="text-lg leading-snug font-medium text-balance group-hover:underline">
-				{article.title}
-			</h3>
-			<p className="text-sm text-muted-foreground text-balance">
-				{article.hook}
-			</p>
+			<ArticleThumbnail title={article.title} images={images} />
+			<div className="flex flex-col gap-2">
+				<span className="font-heading text-xs font-normal text-muted-foreground">
+					{article.category} · {article.readMinutes} min read
+				</span>
+				<h3 className="text-lg leading-snug font-medium text-balance group-hover:underline">
+					{article.title}
+				</h3>
+				<p className="text-sm text-muted-foreground text-balance">
+					{article.hook}
+				</p>
+			</div>
 		</Link>
 	);
 }
 
-export default function LearnIndexPage() {
+export default async function LearnIndexPage() {
+	const imagesBySlug = await getArticleImagesBySlug();
 	const jsonLd = {
 		"@context": "https://schema.org",
 		"@type": "CollectionPage",
@@ -82,7 +88,7 @@ export default function LearnIndexPage() {
 				</div>
 				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
 					{GUIDES.map((article) => (
-						<ArticleCard key={article.slug} article={article} />
+						<ArticleCard key={article.slug} article={article} images={imagesBySlug.get(article.slug)} />
 					))}
 				</div>
 				<Link
@@ -107,7 +113,7 @@ export default function LearnIndexPage() {
 				</div>
 				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
 					{INSIGHT_ARTICLES.map((article) => (
-						<ArticleCard key={article.slug} article={article} />
+						<ArticleCard key={article.slug} article={article} images={imagesBySlug.get(article.slug)} />
 					))}
 				</div>
 			</section>

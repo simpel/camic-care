@@ -13,7 +13,8 @@
     "./intake": "./src/intake/index.ts",
     "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",
-    "./summaries": "./src/summaries/index.ts"
+    "./summaries": "./src/summaries/index.ts",
+    "./admin-image": "./src/admin-image.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

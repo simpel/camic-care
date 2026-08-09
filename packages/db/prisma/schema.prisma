@@ -1199,3 +1199,35 @@ model AdminDigestLog {
   @@index([windowEnd])
   @@map("admin_digest_log")
 }
+
+/// An admin-generated hero image for a /learn article (apps/web/lib/learn.ts
+/// `slug`s — articles are static MDX, not a DB table, so this only ever
+/// stores the image, not the article itself). One row per (slug, viewport,
+/// mode): regenerating a slot overwrites its row via upsert rather than
+/// accumulating history, since only the latest image per slot is ever
+/// rendered. `prompt` is the fully-resolved prompt actually sent to the
+/// model (base template + motif + lighting substituted) — kept for
+/// audit/regeneration, distinct from `motif`, which is just the admin's
+/// free-text input.
+model ArticleImage {
+  id        String   @id @default(cuid())
+  slug      String
+  /// "desktop" | "tablet" | "mobile" — validated in app code (see
+  /// apps/web/src/features/admin/learn-images), not a DB enum, same
+  /// convention as TechniqueUsage.source.
+  viewport  String
+  /// "light" | "dark" — same motif and composition, different lighting,
+  /// paired with the app's `next-themes` light/dark support.
+  mode      String   @default("light")
+  url       String
+  motif     String   @db.Text
+  prompt    String   @db.Text
+  model     String
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([slug, viewport, mode])
+  @@index([slug])
+  @@map("article_image")
+}

@@ -31,6 +31,14 @@ generation.
   `apps/web/app/api/cron/credit-hold-sweep`. There's no Stripe usage meter to
   report to anymore — the `LlmUsage` row is the only record of what a call
   cost, read by the admin cost/margin views.
+  - **Deliberate exception: `src/admin-image.ts`** (`generateArticleImage`)
+    calls the AI SDK's `generateImage` directly, bypassing `run-llm.ts`. It
+    generates /learn article hero images for admins — there is no `Profile`
+    to charge (it's not a user-facing paid feature) and no meaningful token
+    budget to reserve against (image generation is priced per-image, not
+    per-token, and `MAX_OUTPUT_TOKENS`/`CREDIT_ESTIMATES` are both
+    token-shaped). If image generation grows a second caller, or needs
+    cost tracking, revisit rather than copying the bypass.
 - Model selection lives in `src/models.ts` only, and goes through a **tier**:
   each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
   `extraction` for schema-pinned background calls, `conversation` for in-app
@@ -79,12 +87,17 @@ generation.
   the user can't spend tokens. LLM calls are skipped entirely below
   minimum-data thresholds — empty payloads are a first-class state the UI
   renders as "not enough data yet".
-- Subpath exports: `./insights`, `./insights/kinds`, `./chat`, `./reports`.
-  `./insights/kinds` exists because the barrel pulls in Prisma via
-  `getInsight` — **client components must import shared constants from
-  `@repo/ai/insights/kinds` (or use `import type` from the barrel), never
-  value-import the barrels**, or the production build breaks bundling `pg`
-  into the browser.
+- Subpath exports: `./insights`, `./insights/kinds`, `./chat`, `./reports`,
+  `./admin-image`. `./insights/kinds` exists because the barrel pulls in
+  Prisma via `getInsight` — **client components must import shared constants
+  from `@repo/ai/insights/kinds` (or use `import type` from the barrel),
+  never value-import the barrels**, or the production build breaks bundling
+  `pg` into the browser. `./admin-image` (`src/admin-image.ts`) is the same
+  fix for the same reason: it has no Prisma dependency itself, but the
+  barrel it would otherwise be re-exported through does (via `run-llm.ts`).
+  The admin learn-images form imports `VIEWPORT_LABELS`, `MODE_LABELS`, and
+  `estimateCostUsd` client-side to render its cost estimate as the admin
+  checks boxes — always from `@repo/ai/admin-image`, never `@repo/ai`.
 - Insight payloads, report content, and chat outputs are validated with the
   zod schemas in `src/insights/types.ts` / `src/reports/generate.ts`; keep
   schemas lenient (defaults, `.catch`) so malformed LLM output degrades
