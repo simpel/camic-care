@@ -33,6 +33,14 @@ export const metadata: Metadata = {
 	alternates: {
 		canonical: "./",
 	},
+	icons: {
+		icon: [
+			{ url: "/icon", sizes: "32x32", type: "image/png" },
+			{ url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+		],
+		shortcut: "/favicon.ico",
+		apple: "/apple-icon",
+	},
 	title: {
 		default: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
 		template: `%s | ${APP_NAME}`,

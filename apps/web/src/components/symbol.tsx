@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
+import fs from "node:fs";
+import path from "node:path";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { APP_NAME } from "@/lib/app-name";
 
@@ -7,7 +9,21 @@ interface SymbolProps extends React.ComponentPropsWithoutRef<"img"> {
 	variant?: "auto" | "light" | "dark";
 }
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+function getSymbolSrc(filename: string): string {
+	if (typeof window === "undefined") {
+		try {
+			const filePath = path.join(process.cwd(), "public", filename);
+			if (fs.existsSync(filePath)) {
+				const buffer = fs.readFileSync(filePath);
+				return `data:image/png;base64,${buffer.toString("base64")}`;
+			}
+		} catch {
+			// Fallback to absolute URL if filesystem read fails
+		}
+	}
+	const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+	return `${appUrl}/${filename}`;
+}
 
 /**
  * Brand mark — two overlapping gradient blobs. Used standalone as the
@@ -23,7 +39,7 @@ function Symbol({ size, style, className, variant = "auto", ...props }: SymbolPr
 	if (variant === "light") {
 		return (
 			<img
-				src={`${appUrl}/symbol.png`}
+				src={getSymbolSrc("symbol.png")}
 				alt={APP_NAME}
 				width={width}
 				height={height}
@@ -42,7 +58,7 @@ function Symbol({ size, style, className, variant = "auto", ...props }: SymbolPr
 	if (variant === "dark") {
 		return (
 			<img
-				src={`${appUrl}/symbol_dark.png`}
+				src={getSymbolSrc("symbol_dark.png")}
 				alt={APP_NAME}
 				width={width}
 				height={height}
