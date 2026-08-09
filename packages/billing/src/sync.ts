@@ -157,7 +157,7 @@ export async function ensureBillingAccountFromCheckoutSession(
   } catch (err) {
     // Lost a race with a concurrent webhook delivery for the same session —
     // the other request already wrote the row, so there's nothing left to do.
-    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+    if (typeof err !== "object" || err === null || (err as any).code !== "P2002") {
       throw err;
     }
   }

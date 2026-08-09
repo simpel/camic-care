@@ -36,7 +36,7 @@ export async function joinWaitlist(email: string): Promise<JoinWaitlistOutcome> 
     await prisma.waitlistEntry.create({ data: { email } });
     return "created";
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (typeof error === "object" && error !== null && (error as any).code === "P2002") {
       return "already-joined";
     }
     throw error;

@@ -222,7 +222,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       select: { id: true },
     });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    if (typeof err === "object" && err !== null && (err as any).code === "P2002") {
       return "skipped";
     }
     throw err;
