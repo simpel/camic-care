@@ -12,3 +12,4 @@ export * from "./admin-usage";
 export * from "./admin-usage-metrics";
 export * from "./billing";
 export * from "./feedback";
+export * from "./article-images";

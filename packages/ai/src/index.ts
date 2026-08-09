@@ -36,3 +36,17 @@ export {
   type RunStreamTextOpts,
 } from "./run-llm";
 export { redactPii, buildCorpusEntry } from "./redact";
+export {
+  MODEL_CATALOG,
+  MODEL_LABELS,
+  estimateCostUsd,
+  VIEWPORT_LABELS,
+  MODE_LABELS,
+  BASE_PROMPT_TEMPLATE,
+  buildArticleImagePrompt,
+  generateArticleImage,
+  type ArticleViewport,
+  type ArticleImageMode,
+  type ArticleImageModelId,
+  type GeneratedArticleImage,
+} from "./admin-image";
