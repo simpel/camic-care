@@ -21,23 +21,19 @@ import { waitlistSchema, type WaitlistFormValues } from "./schema";
 
 /**
  * `variant` controls layout only, not behavior — "inline" is the homepage
- * marketing placement (label-less, side-by-side input+button), "stacked" is
- * for embedding inside AuthGateContent's dialog/sheet flows, which want a
- * visible FormLabel and a full-width button under the input.
- *
- * `size` scales the input+button up for a page where the form is the whole
- * point (e.g. /waitlist) — "xl" beyond shadcn's own size scale (whose
- * largest, `lg`, is still a compact toolbar-scale control), so this
- * overrides height/text/padding directly via className rather than adding
- * an app-specific size to the shared primitives in packages/ui/src/shadcn
- * (never hand-edited — see packages/ui/CLAUDE.md).
+ * marketing placement, "stacked" is for standard dialog/sheet flows, and
+ * "integrated" is an ultra-compact single-field input with inline submit button inside right edge.
  */
 export function JoinWaitlistForm({
 	variant = "inline",
 	size = "default",
+	buttonText,
+	placeholder,
 }: {
-	variant?: "inline" | "stacked";
+	variant?: "inline" | "stacked" | "integrated";
 	size?: "default" | "xl";
+	buttonText?: string;
+	placeholder?: string;
 }) {
 	const router = useRouter();
 	const [joined, setJoined] = useState(false);
@@ -55,11 +51,6 @@ export function JoinWaitlistForm({
 			toast.error(result.message);
 			return;
 		}
-		// "inline" is the standalone /waitlist page — navigate to the shared
-		// confirmation page (also the /api/waitlist/join email-link's landing
-		// spot). "stacked" is embedded in a Dialog/Sheet (AuthGateContent), where
-		// a full navigation would be jarring mid-composer — swap the form for an
-		// inline message instead, same as before.
 		if (variant === "inline") {
 			router.push("/waitlist/joined");
 			return;
@@ -69,9 +60,45 @@ export function JoinWaitlistForm({
 
 	if (joined) {
 		return (
-			<p className="text-accent-foreground/80 text-sm">
+			<p className="text-accent-foreground/80 text-sm font-medium">
 				You&apos;re on the list — we&apos;ll email you when it&apos;s your turn.
 			</p>
+		);
+	}
+
+	if (variant === "integrated") {
+		return (
+			<Form {...form}>
+				<form onSubmit={form.handleSubmit(onSubmit)} className="relative flex w-full items-center">
+					<FormField
+						control={form.control}
+						name="email"
+						render={({ field }) => (
+							<FormItem className="w-full">
+								<FormControl>
+									<Input
+										type="email"
+										placeholder={placeholder ?? "e.g. name@company.com"}
+										disabled={pending}
+										className="h-11 pr-28 text-sm"
+										{...field}
+									/>
+								</FormControl>
+								<FormMessage />
+							</FormItem>
+						)}
+					/>
+					<Button
+						type="submit"
+						size="sm"
+						disabled={pending}
+						className="absolute right-1 top-1 bottom-1 h-auto rounded-md px-3.5 text-xs font-medium"
+					>
+						{pending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+						<span>{pending ? "Joining…" : (buttonText ?? "Join")}</span>
+					</Button>
+				</form>
+			</Form>
 		);
 	}
 
@@ -98,7 +125,7 @@ export function JoinWaitlistForm({
 							<FormControl>
 								<Input
 									type="email"
-									placeholder={variant === "stacked" ? "e.g. name@company.com" : "carl.jung@example.com"}
+									placeholder={placeholder ?? (variant === "stacked" ? "e.g. name@company.com" : "carl.jung@example.com")}
 									aria-label={variant === "stacked" ? undefined : "Email"}
 									disabled={pending}
 									{...field}
@@ -113,7 +140,7 @@ export function JoinWaitlistForm({
 					disabled={pending}
 				>
 					{pending ? <Loader2 className="animate-spin" /> : <Send />}
-					{pending ? "Joining…" : "Join the waiting list"}
+					{pending ? "Joining…" : (buttonText ?? "Join the waiting list")}
 				</Button>
 			</form>
 		</Form>

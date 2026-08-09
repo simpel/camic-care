@@ -101,3 +101,24 @@ pnpm --filter @repo/mcp check-types
    - Add subtle hover states to interactive list items or cards to make them feel responsive.
    - Use Tailwind's `group`, `transition-colors duration-300`, `hover:border-border/50` (or `hover:border-primary/50`), and `hover:bg-background/50` for standard row interactions.
    - For entrance animations, favor `animate-in fade-in-0 slide-in-from-bottom-1 duration-300` (already applied on chat shells).
+
+---
+
+## 7. Multi-Agent & Worktree Conventions
+
+1. **Worktree Isolation for Concurrent Agent Sessions**:
+   - When running multiple AI agents concurrently (e.g. Claude Code CLI and Antigravity), **each agent session MUST run in its own dedicated git worktree**.
+   - Create a worktree linked to a separate feature branch:
+     `git worktree add ../camic-health-claude -b feature/claude-<task-name>`
+     `git worktree add ../camic-health-antigravity -b feature/ag-<task-name>`
+   - Clean up worktrees when tasks and PRs are completed: `git worktree remove ../camic-health-claude`.
+
+2. **Branch & PR Discipline**:
+   - Never edit files directly on `preview` or `main`.
+   - Prefix agent feature branches clearly (`claude/<feature>` or `antigravity/<feature>`).
+   - Always target `preview` for Pull Requests (`gh pr create --base preview`).
+
+3. **Shared Package & Migration Protection**:
+   - Do not edit shared packages (`@repo/db`, `@repo/ui`) concurrently across agents without rebasing.
+   - Rebase feature branches on latest `preview` before creating PRs (`git rebase preview`).
+   - If running dev servers concurrently in separate worktrees, specify distinct ports (e.g. `PORT=3001 pnpm --filter web dev`).

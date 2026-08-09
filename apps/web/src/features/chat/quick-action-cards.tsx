@@ -3,14 +3,9 @@
 import type { ReactNode } from "react";
 import { Compass, SmilePlus, Sparkles, Target, type LucideIcon } from "lucide-react";
 
-/** The fixed quick-start row (#118's card-based redesign), shared by the
- * signed-in main thread's fresh-visit home screen and the logged-out
- * homepage composer — the same four actions either way, since the point is
- * to advertise what the app does before there's anything to react to yet.
- * For a signed-in visitor each one sends its message exactly like a
- * present_choices button tap, so the model reaches for the matching tool on
- * the very first turn; for a logged-out one, `onAction` gates into sign-in
- * instead (see HomepageComposer). */
+/** The quick-start feature cards row, shown on the signed-in home screen.
+ * For a signed-in visitor each one sends its message so the model reaches for the
+ * matching tool on the very first turn. */
 export const QUICK_ACTIONS: { label: string; description: string; message: string; icon: LucideIcon }[] = [
 	{
 		label: "Check in",
@@ -46,12 +41,11 @@ export function QuickActionCards({
 	disabled?: boolean;
 	onAction: (message: string) => void;
 	/** An extra card slotted in ahead of the fixed set — the signed-in home
-	 * screen's resume-session offer, which isn't one of `QUICK_ACTIONS` since
-	 * it doesn't send a chat message at all. */
+	 * screen's resume-session offer. */
 	leading?: ReactNode;
 }) {
 	return (
-		<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+		<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4 my-2">
 			{leading}
 			{QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
 				<button
@@ -59,11 +53,13 @@ export function QuickActionCards({
 					type="button"
 					disabled={disabled}
 					onClick={() => onAction(message)}
-					className="flex flex-row items-center gap-2 rounded-lg bg-secondary p-3 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 sm:flex-col sm:items-start sm:gap-2 sm:p-4"
+					className="group flex flex-col items-start gap-2 rounded-xl border border-border/50 bg-secondary/60 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:bg-accent/80 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
 				>
-					<Icon className="size-4 shrink-0 sm:size-5" />
-					<span className="text-sm font-medium">{label}</span>
-					<span className="hidden text-xs text-muted-foreground sm:block">{description}</span>
+					<div className="flex items-center gap-2">
+						<Icon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground sm:size-5" />
+						<span className="text-sm font-semibold tracking-tight text-foreground">{label}</span>
+					</div>
+					<p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
 				</button>
 			))}
 		</div>
