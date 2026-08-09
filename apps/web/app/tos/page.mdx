@@ -1,10 +1,12 @@
 import { ContactEmail } from "../privacy/contact-email";
 import { APP_NAME } from "../../lib/app-name";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata = {
+export const metadata = publicPageMetadata({
 	title: "Terms of Service",
 	description: `Terms of Service for ${APP_NAME} — usage conditions, plan billing, reflection tooling disclaimers, and user responsibilities.`,
-};
+	path: "/tos",
+});
 
 # Terms of Service
 

@@ -7,14 +7,17 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 // own — kept in sync with the per-page `robots: { index: false }` metadata
 // on each of these routes (see apps/web/CLAUDE.md's page inventory).
 const DISALLOWED_PATHS = [
+	"/account",
 	"/admin",
 	"/api",
-	"/sessions",
-	"/profile",
+	"/checkout",
 	"/claim",
+	"/history",
 	"/invite",
+	"/sessions",
 	"/sign-in",
 	"/techniques/*/edit",
+	"/you",
 ];
 
 export default function robots(): MetadataRoute.Robots {

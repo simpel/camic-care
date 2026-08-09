@@ -5,9 +5,10 @@ import { ARTICLES } from "@/lib/learn";
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-	const techniques = await prisma.technique.findMany({
-		select: { slug: true, updatedAt: true },
-	});
+	const [techniques, areas] = await Promise.all([
+		prisma.technique.findMany({ select: { slug: true, updatedAt: true } }),
+		prisma.area.findMany({ select: { slug: true, updatedAt: true } }),
+	]);
 
 	const staticRoutes: MetadataRoute.Sitemap = [
 		{ url: appUrl, changeFrequency: "weekly", priority: 1 },
@@ -30,5 +31,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		priority: 0.7,
 	}));
 
-	return [...staticRoutes, ...articleRoutes, ...techniqueRoutes];
+	const areaRoutes: MetadataRoute.Sitemap = areas.map((area) => ({
+		url: `${appUrl}/areas/${area.slug}`,
+		lastModified: area.updatedAt,
+		changeFrequency: "monthly",
+		priority: 0.8,
+	}));
+
+	return [...staticRoutes, ...articleRoutes, ...areaRoutes, ...techniqueRoutes];
 }
