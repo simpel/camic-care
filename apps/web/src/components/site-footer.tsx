@@ -15,6 +15,9 @@ export function SiteFooter({ className }: { className?: string }) {
 				<Link href="/privacy" className="underline hover:text-foreground">
 					Privacy
 				</Link>
+				<Link href="/tos" className="underline hover:text-foreground">
+					Terms
+				</Link>
 				<span className="inline-flex items-center gap-x-1.5">
 					Made with <Heart className="size-4 text-red-500 fill-red-500" /> by{" "}
 					<a href="mailto:me@joelsanden.se" className="underline hover:text-foreground">

@@ -1,5 +1,6 @@
 import { ModelsUsed } from "../../src/features/privacy/models-used";
 import { APP_NAME } from "../../lib/app-name";
+import { ContactEmail } from "./contact-email";
 
 export const metadata = {
 	title: "Privacy",
@@ -8,226 +9,114 @@ export const metadata = {
 
 # Privacy
 
-_Last updated August 3, 2026._
+_Last updated August 9, 2026._
 
-{APP_NAME} is a one-person project, built and run by
-[Joel Sandén](mailto:me@joelsanden.se). This page describes, in plain
-language, what data the app collects, what it's used for, who else sees
-it, and what to do if you want it gone. If anything here is unclear,
-email [me@joelsanden.se](mailto:me@joelsanden.se) — that's a real inbox,
-not a form that goes nowhere.
+{APP_NAME} is an independent project, built and operated by Joel Sandén based in Sweden (EU). This page describes, in plain language, what data the app collects, what it's used for, who else sees it, and what to do if you want it gone. If anything here is unclear, email <ContactEmail /> — that's a real inbox, not a form that goes nowhere.
 
 ## Two very different ways you might use this
 
-Most of what {APP_NAME} offers — the technique library, session history,
-mood check-ins — works as an MCP connector **inside Claude**. When you
-use it that way, your actual conversation happens inside Claude, and is
-governed by [Anthropic's own privacy policy](https://www.anthropic.com/legal/privacy),
-not this one. What {APP_NAME}'s own servers see from that is narrow: which
-tool Claude called, whether it succeeded, how long it took, and — for
-technique-related calls — which technique. Never the conversation itself,
-never your prompt, never Claude's reply.
+Most of what {APP_NAME} offers — the technique library, session history, mood check-ins, goal tracking — can be used as an MCP connector **inside Claude**. When you use it that way, your actual conversation transcript happens inside Claude, and is governed by [Anthropic's own privacy policy](https://www.anthropic.com/legal/privacy), not this one. What {APP_NAME}'s own servers receive during an MCP session is limited to tool calls and execution metadata (which tool Claude called, whether it succeeded, how long it took, and which technique was referenced). When Claude calls tools to save explicit artifacts on your behalf — such as a mood check-in, goal, or end-of-session summary — those specific structured items are saved to {APP_NAME}'s database. {APP_NAME}'s servers never receive or store the full raw conversation transcript from Claude.
 
-Every signed-up account also gets a second surface — every account,
-free or paid, since there's no feature gate, only a monthly AI-credit
-allowance: an in-app AI chat and generated insights/reports that run on
-{APP_NAME}'s own servers, not inside Claude. Those are covered in more
-detail below.
+Every signed-up account also gets a second surface — every account, free or paid, since there's no feature gate, only a monthly AI-credit allowance: an in-app AI chat and generated insights/reports that run on {APP_NAME}'s own servers, not inside Claude. Those are covered in more detail below.
 
 ## What we collect
 
-**Account.** Email, and optionally a name/avatar if you sign in with
-Google. There's no guest/anonymous mode — every account is created via
-a magic sign-in link or a social login. An unused account isn't
-automatically deleted — it just sits there until you ask us to remove
-it (see [Retention and deletion](#retention-and-deletion)).
+**Account.** Email, and optionally a name/avatar if you sign in with Google. There's no guest/anonymous mode — every account is created via a magic sign-in link or a social login. An unused account isn't automatically deleted — it sits there until you ask us to remove it or until purged during periodic maintenance (see [Retention and deletion](#retention-and-deletion)).
 
-**Sessions.** Signing in creates a session record: a session token, an
-expiry, and — standard for most web sessions — the IP address and browser
-user-agent used to sign in. This is what keeps you logged in; it's not
-used for tracking beyond that.
+**Sessions.** Signing in creates a session record: a session token, an expiry, and — standard for most web sessions — the IP address and browser user-agent used to sign in. This is what keeps you logged in; it's not used for tracking beyond that.
 
-**What you actually log.** Mood check-ins (a 1-10 rating plus an optional
-note), technique usage (which technique, when), and conversation
-summaries — a short recap, not a transcript. For an MCP session, Claude
-writes this recap at the end; the actual conversation happens inside
-Claude and never reaches our servers at all. For an in-app chat, we
-distill the same kind of recap from the thread afterward. This is the
-data most insights are built from. In-app chat also keeps its own full
-history — see the next paragraph.
+**What you actually log.** Mood check-ins (a 1-10 rating plus an optional note and tags), technique usage (which technique, when), saved goals (goals and progress milestones you choose to keep), and conversation summaries — a short recap written at the end of a session, not a full transcript. For an MCP session, Claude writes this recap at the end; the actual conversation happens inside Claude and never reaches our servers at all. For an in-app chat, a background worker distills the same kind of recap from the thread afterward. This is the primary data most insights are built from. In-app chat also keeps its own full message history — see the next paragraph.
 
-**AI-feature data.** Every account, free or paid, can use these: cached
-AI-generated insights (themes, technique effectiveness, patterns), sent
-progress reports, your report cadence preference, and — unlike the
-session summaries above — the full message history of any in-app chat
-you use, stored as-is so the conversation can pick back up later.
+**AI-feature data.** Every account, free or paid, can use these: cached AI-generated insights (themes, technique effectiveness, patterns), personal check-in tag suggestions, sent progress reports, your report and reminder preferences, and — unlike the session summaries above — the full message history of any in-app chat you use, stored as-is so the conversation can pick back up later.
 
-**Billing.** Every account, including the free ($0) tier, has a real
-subscription so this always exists: a Stripe customer ID and a mirror
-of your subscription — plan, status, and renewal dates — not your card
-number. It's a flat-rate plan; there's no billed overage. See
-[Payments](#payments) below.
+**Billing.** Every account, including the free ($0) tier, has a real subscription record in Stripe: a Stripe customer ID and a mirror of your subscription — plan, status, and renewal dates — not your card number. It's a flat-rate plan; there is no billed overage. See [Payments](#payments) below.
 
-**Usage metering.** For AI features that call a model on our own
-servers, we record how many tokens each call used — never the prompt or
-the response, just the count, so usage (and your remaining monthly AI
-credits) can be tracked accurately.
+**Usage metering.** For AI features that call a model on our own servers, we record how many tokens each call used — never the raw prompt or response, just token counts and modeled micro-USD costs, so usage (and your remaining monthly AI credits) can be tracked accurately and plan allowances enforced.
 
-We run no advertising or behavioral-tracking script. The one exception
-is [Vercel Web Analytics](https://vercel.com/docs/analytics), which
-gives us aggregate, cookie-less page-view counts — it doesn't identify
-you or track you across sites. The only cookies we set are our sign-in
-system's own — a session cookie plus a couple of short-lived helper
-cookies used during the sign-in flow itself — nothing for tracking.
+We run no advertising or behavioral-tracking scripts. The one exception is [Vercel Web Analytics](https://vercel.com/docs/analytics), which gives us aggregate, cookie-less page-view counts — it doesn't identify you or track you across sites. The only cookies we set are our sign-in system's own — a session cookie plus short-lived helper cookies used during sign-in — nothing for tracking.
 
 ## How the AI features handle your data
 
-These features call a language model on our own servers (not inside
-Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway).
-We pick a model per feature mainly for cost and capability, and that
-choice — including which company's model it is — can change over time.
-Rather than name a specific provider here and risk this page going
-stale the next time we do, here's what's actually configured right now:
+These features call a language model on our own servers (not inside Claude), routed through the [Vercel AI Gateway](https://vercel.com/ai-gateway). We pick a model per feature mainly for cost and capability, and that choice — including which company's model it is — can change over time. Rather than name a specific provider here and risk this page going stale the next time we do, here's what's actually configured right now:
 
 <ModelsUsed />
 
-**Insights (themes, effectiveness, patterns) and progress reports** are
-built from your saved summaries and check-ins, put through a filter
-first, every time:
+**No AI Model Training.** We access AI language models exclusively via commercial API endpoints. Neither we nor our API model providers (such as OpenAI, Anthropic, or Google via Vercel AI Gateway) use your prompts, check-in notes, summaries, or chat messages to train foundation AI models.
 
-- Email addresses and phone-number-like text are stripped out
-  automatically before anything is sent. This is a best-effort filter,
-  not a guarantee — please avoid typing someone else's contact details
-  into a note if you can help it.
+**Insights (themes, effectiveness, patterns) and progress reports** are built from your saved summaries and check-ins, put through a privacy filter first, every time:
+
+- Email addresses and phone-number-like text are stripped out automatically before anything is sent. This is a best-effort filter, not a guarantee — please avoid typing someone else's contact details into a note if you can help it.
 - You're addressed only as "the user" in these prompts, never by name.
 - Timestamps are collapsed to the day, never the exact time.
 
-**In-app chat works more like an ordinary AI chat product** — what you
-type goes to the model close to as-is, in real time, so we don't run the
-same filtering step there. If you ask the assistant to look something
-up (a past session, a check-in), the tool result — including its exact
-timestamp — becomes part of what the model sees for that reply. If
-you'd rather keep something out of a chat prompt entirely, not
-mentioning it there is the more private option, or use the MCP
-connector inside Claude instead, which never reaches our model-calling
-code at all.
+**In-app chat and background summarization** work more like standard AI chat features — what you type goes to the model close to as-is, in real time, so we don't run the same anonymization filter step there. If you ask the assistant to look something up (a past session, a check-in), the tool result — including its exact timestamp — becomes part of what the model sees for that reply. If you'd rather keep something out of a chat prompt entirely, not mentioning it there is the more private option, or use the MCP connector inside Claude instead, which never reaches our model-calling code at all. When an in-app chat thread ends, a background worker generates a summary so your overall session history stays up to date.
 
-**Crisis-safety detection in in-app chat** — the in-app chat scans your
-message text for language that may indicate acute distress or self-harm
-risk, using a deterministic keyword match — not a clinical or diagnostic
-assessment — so it can proactively lead its reply with crisis-support
-resources (a local hotline number). Only a content-free record that this
-check occurred is stored (never the message text itself). This check runs
-only for the in-app chat, not for conversations through the MCP
-connector in Claude.
+**Crisis-safety detection in in-app chat** — the in-app chat scans your message text for language that may indicate acute distress or self-harm risk, using a deterministic keyword match — not a clinical or diagnostic assessment — so it can proactively lead its reply with crisis-support resources (a local hotline number). Only a content-free record that this safety check occurred is stored (never the message text itself). This check runs only for the in-app chat, not for conversations through the MCP connector in Claude.
 
-**Across both:** prompt and response content is never logged or stored
-by us beyond what's already described on this page — there's no
-separate "AI request log." What we keep afterward is a token count, for
-billing, and — for insights — the resulting structured output (e.g.
-"recurring theme: work stress"), not the raw text that produced it.
-In-app chat is the one exception: the messages themselves are kept in
-full as your chat history, as described above, so the conversation can
-continue later.
+**Across both:** prompt and response content is never logged or stored by us beyond what's already described on this page — there's no separate "AI request log." What we keep afterward is a token count and cost record, for credit metering, and — for insights — the resulting structured output (e.g. "recurring theme: work stress"), not the raw text that produced it. In-app chat is the one exception: the messages themselves are kept in full as your chat history, as described above, so the conversation can continue later.
 
-None of this is a clinical read on you. It's reflection tooling built on
-top of what you've already shared — it doesn't evaluate, diagnose, or
-treat anything. See [how the insights actually work](/learn) for the
-full picture, including what they can't tell you.
+None of this is a clinical read on you. It's reflection tooling built on top of what you've already shared — it doesn't evaluate, diagnose, or treat anything. See [how the insights actually work](/learn) for the full picture, including what they can't tell you.
 
 ## Who else sees it
 
-We don't sell data, and we don't share it for advertising. The
-below are the outside services this app relies on to run at all — each
-sees only what it needs to do its job:
+We don't sell data, and we don't share it for advertising. The below are the outside services this app relies on to run at all — each sees only what it needs to do its job:
 
-- **Neon** — hosts the Postgres database everything above lives in.
-- **Vercel** — hosts the app itself, routes AI model calls through the
-  AI Gateway described above, and provides the cookie-less page-view
-  analytics mentioned above.
-- **Anthropic** — the MCP connector runs inside Claude, Anthropic's
-  product; see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
-- **Whichever model provider(s) are configured for the AI features that
-  run on our own servers** — see the live list in
-  [How the AI features handle your data](#how-the-ai-features-handle-your-data),
-  which is the one place on this page that names a specific model, kept
-  accurate automatically rather than hardcoded here.
-- **Resend** — sends every email this app sends to users; see
-  [Emails we send](#emails-we-send) for the full list.
-- **Stripe** — handles all payment processing for the paid tier.
+- **Neon** — hosts the managed Postgres database everything above lives in.
+- **Vercel** — hosts the app infrastructure itself, routes AI model calls through the Vercel AI Gateway described above, and provides the cookie-less page-view analytics mentioned above.
+- **Anthropic** — the MCP connector runs inside Claude, Anthropic's product; see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Whichever model provider(s) are configured for the AI features that run on our own servers** — see the live list in [How the AI features handle your data](#how-the-ai-features-handle-your-data), which is the one place on this page that names specific models, kept accurate automatically rather than hardcoded here.
+- **Resend** — sends every email this app sends to users; see [Emails we send](#emails-we-send) for the full list.
+- **Stripe** — handles payment processing and subscription records for paid tiers.
 - **Google** — if you choose to sign in with Google rather than email.
 
 ## Payments
 
-If you subscribe to a paid plan, Stripe handles the actual payment.
-We never see or store your card number — only a Stripe customer ID and
-your subscription status (active, canceled, and so on), which is how the
-app knows what you're entitled to.
+If you subscribe to a paid plan, Stripe handles the actual payment. We never see or store your credit card details — only a Stripe customer ID and your subscription status (active, canceled, etc.), which is how the app knows what credit allowance you're entitled to.
 
 ## Emails we send
 
-A sign-in link when you log in without a password, a weekly or monthly
-progress report (opt-in), a daily or weekly check-in reminder (opt-in),
-and a pattern-triggered session-invite email if your check-ins suggest
-a technique might help right now — all available to any signed-up
-account, free or paid. Every recurring one of these has a one-click
-unsubscribe link that works without logging in, and the same toggling
-is in your account settings. Turning off any of these doesn't touch any
-saved session or check-in data — it only stops those specific emails.
+The app sends four main types of email to users:
 
-**Check-in reminders** — an optional email that nudges you if you haven't
-logged a mood check-in yet during the current day (if you picked daily)
-or the current week (if you picked weekly). It's off by default, and only
-runs for accounts that have explicitly enabled it. If you've already
-checked in that period, the reminder won't send — it's meant to gently help
-a habit form, not add pressure. Like progress reports, each reminder carries
-a one-click unsubscribe link that works without logging in.
+1. **Sign-in links** — sent on demand when you log in without a password.
+2. **Progress reports** — weekly or monthly narrative progress recaps (opt-in).
+3. **Check-in reminders** — daily or weekly nudges if you haven't logged a mood check-in yet during the period (opt-in).
+4. **Session invites** — occasional pattern-triggered invitations when your check-ins suggest a technique might help right now (opt-in).
 
-**Usage-limit notice** — any account gets one email per billing period
-if their AI usage passes 80% of what's included in their plan. This
-one's transactional (it's about the plan itself, not a habit or content
-nudge), so it has no unsubscribe link or preference toggle.
+Every recurring or optional email includes a one-click unsubscribe link that works without logging in, and preferences can be toggled anytime in your account settings. Turning off any of these emails does not affect any saved session, goal, or check-in data.
+
+**Usage-limit notice** — an account gets one transactional email per billing period if AI usage passes 80% of what's included in its plan allowance. This notice is transactional (it concerns account status, not marketing), so it does not contain an unsubscribe link.
+
+## Security and data protection
+
+We take reasonable technical and organizational measures to safeguard your personal data:
+
+- **In transit:** All web traffic and API communications are encrypted using standard TLS/HTTPS.
+- **At rest:** User data is stored in managed Postgres databases provided by Neon with encryption at rest.
+- **Payments:** Payment card data is processed directly by Stripe in compliance with PCI-DSS standards.
 
 ## Retention and deletion
 
-Right now, deleting your account isn't a self-service button in the
-app yet — email [me@joelsanden.se](mailto:me@joelsanden.se) and ask, and
-we'll delete it. The data model behind the app is built so that once an
-account is deleted, everything tied to it — sessions, check-ins,
-conversation summaries, cached insights, reports, chat history, usage
-records — is deleted along with it in the same operation, not left
-behind in some other table.
+Deleting your account can be requested anytime by emailing <ContactEmail />. The data model behind the app is engineered so that once an account deletion is executed, everything tied to it — sessions, check-ins, goals, conversation summaries, cached insights, progress reports, chat history, and usage records — is deleted along with it in the same operation, not left behind in orphaned tables.
 
-If you'd rather just stop receiving something specific, see
-[Emails we send](#emails-we-send) above for reports, or email us for
-anything else.
+If you would like to pause or adjust specific feature emails without deleting your account, see [Emails we send](#emails-we-send) above or adjust your settings under your account profile.
 
-## Your choices
+## Your choices and rights
 
-- **Ask what we have.** Email us and we'll tell you.
-- **Ask us to delete it.** See [Retention and deletion](#retention-and-deletion).
-- **Turn off emails.** See [Emails we send](#emails-we-send).
+- **Access & Data Export.** Email us to receive a copy of your stored personal data.
+- **Rectification.** Update your profile details directly in settings or ask us to correct inaccuracies.
+- **Deletion (Erasure).** See [Retention and deletion](#retention-and-deletion) to remove your account and all associated data.
+- **Manage Communications.** Toggle optional report, reminder, or session invite emails at any time in account settings.
 
-If you're in a jurisdiction with specific data rights (for example the
-EU/UK's GDPR or California's CCPA) and want to exercise them formally,
-email us and we'll do our best to help — this is a small, independently
-run project rather than one with a dedicated legal/privacy team, so
-please be patient with us.
+If you are located in the European Economic Area (EEA), UK, California, or another jurisdiction with formal data privacy regulations (e.g. GDPR or CCPA) and wish to exercise statutory data rights, email <ContactEmail />. As a small independent project, requests are handled directly by the developer, so please allow reasonable time for processing.
 
 ## Not a clinical service
 
-{APP_NAME} — the app and this policy both — is reflection tooling, not
-clinical assessment, diagnosis, or treatment, and using it doesn't create
-a relationship with a healthcare provider. If you're struggling, please
-consider reaching out to a qualified mental health professional, or, if
-you're in crisis, a local emergency service or crisis line.
+{APP_NAME} — the app and this policy both — is reflection tooling, not clinical assessment, diagnosis, or treatment, and using it doesn't create a relationship with a healthcare provider. If you're struggling, please consider reaching out to a qualified mental health professional, or, if you're in crisis, a local emergency service or crisis line.
 
 ## Changes to this page
 
-If this policy changes in a way that matters, we'll update the date at
-the top. Checking back occasionally is the best way to stay current.
+If this policy changes in a way that matters, we'll update the date at the top. Checking back occasionally is the best way to stay current.
 
 ## Contact
 
-[me@joelsanden.se](mailto:me@joelsanden.se) — for anything on this page,
-including data requests and deletion.
+Email <ContactEmail /> for any privacy questions, data access requests, or account deletion.
