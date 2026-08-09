@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
 	typescript: {
 		ignoreBuildErrors: true,
 	},
+	async redirects() {
+		return [
+			{
+				source: "/signin",
+				destination: "/sign-in",
+				permanent: true,
+			},
+		];
+	},
 };
 
 const withMDX = createMDX({});

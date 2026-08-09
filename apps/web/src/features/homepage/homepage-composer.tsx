@@ -19,35 +19,10 @@ import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
 
-// A single non-LLM, code-only assistant-styled line — the same
-// ephemeral-template approach as the old return landing's greeting (#102) —
-// frames what this is without reintroducing the marketing prose that used
-// to live below the fold here.
 const DEFAULT_GREETING =
 	"I can guide you through evidence-based therapy techniques — CBT, ACT, DBT and more. What's on your mind?";
 const GREETING_WORDS = DEFAULT_GREETING.split(" ");
 
-/**
- * The start-a-visit landing (#118, later split into `/`/`/you`/`/history`):
- * a composer-only startpage — no marketing content, which already lives at
- * /techniques. Shared by logged-in and logged-out visitors
- * alike (`app/page.tsx` is a pure landing now, never the live thread) — the
- * only difference is what happens on submit:
- *
- * - Logged out: stashes the typed message and opens an inline join-waitlist
- *   dialog (`JoinWaitlistDialog`) instead of navigating to /waitlist —
- *   pre-launch, the product stays gated (see proxy.ts), so this echoes that
- *   gate rather than a bare sign-in form. The dialog also offers an
- *   invite-code and a login view for the two groups who shouldn't be asked
- *   to join. The message survives the magic-link/OAuth/invite round trip
- *   (and onboarding, if any) via `sessionStorage`, consumed once by `/you`'s
- *   own mount effect once the visitor is back and logged in.
- * - Logged in: stashes the message and navigates straight to `/you`, no
- *   dialog — `/you`'s mount effect sends it the same way.
- *
- * When visited from a technique detail page (via ?technique=), the composer
- * is prefilled with a starter message about that technique (#121).
- */
 export function HomepageComposer({
 	loggedIn = false,
 	techniqueSlug,
@@ -96,15 +71,6 @@ export function HomepageComposer({
 		})();
 	}, [techniqueSlug]);
 
-	// Shared by the composer's own submit and a quick-action card tap — both
-	// are "the visitor committed to a message", just spelled differently: one
-	// types it, the other picks a preset. Either way the message is stashed
-	// (see the component doc comment) — logged in, that's immediately
-	// followed by a navigation to `/you`; logged out, sign-in opens first and
-	// `/you` only follows once that completes. Deliberately doesn't touch the
-	// startpage UI itself when logged out — dismissing the dialog without
-	// signing in must land back on the exact same startpage, not a
-	// conversation view that never had a real session behind it.
 	function sendText(text: string) {
 		const trimmed = text.trim();
 		if (!trimmed) return;
