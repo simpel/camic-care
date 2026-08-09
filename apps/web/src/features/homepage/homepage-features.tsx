@@ -35,17 +35,17 @@ export async function HomepageFeatures() {
 
 	return (
 		<>
-			<section className="relative px-4 py-32">
+			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
-					<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+					<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
 						Everything you need, in one conversation.
 					</h2>
 
 					<div className="grid grid-cols-1 gap-x-8 gap-y-16 sm:grid-cols-2 sm:gap-y-12">
 						{FEATURES.map(({ title, description }) => (
 							<div key={title} className="flex flex-col gap-3">
-								<h3 className="text-xl font-medium text-accent-foreground">{title}</h3>
-								<p className="text-base text-accent-foreground/70 text-balance">
+								<h3 className="text-xl font-medium text-foreground">{title}</h3>
+								<p className="text-base text-muted-foreground text-balance">
 									{description}
 								</p>
 							</div>
@@ -54,13 +54,13 @@ export async function HomepageFeatures() {
 				</div>
 			</section>
 
-			<section className="relative px-4 py-32">
+			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
 							Not sure where to start?
 						</h2>
-						<p className="container-standard text-lg text-balance text-accent-foreground/70">
+						<p className="container-standard text-lg text-balance text-muted-foreground">
 							Short, practical reads on what you might be going through — each
 							one opens straight into a technique you can talk through.
 						</p>
@@ -74,12 +74,12 @@ export async function HomepageFeatures() {
 								className="group flex flex-col gap-2"
 							>
 								<div className="flex items-center justify-between gap-2">
-									<h3 className="text-xl font-medium text-accent-foreground underline-offset-4 group-hover:underline">
+									<h3 className="text-xl font-medium text-foreground underline-offset-4 group-hover:underline">
 										{title}
 									</h3>
-									<ArrowRight className="size-5 shrink-0 text-accent-foreground/50" />
+									<ArrowRight className="size-5 shrink-0 text-muted-foreground" />
 								</div>
-								<p className="text-base text-accent-foreground/70 text-balance">
+								<p className="text-base text-muted-foreground text-balance">
 									{hook}
 								</p>
 							</Link>
@@ -94,13 +94,13 @@ export async function HomepageFeatures() {
 				</div>
 			</section>
 
-			<section className="relative px-4 py-32">
+			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
 							A technique for every moment.
 						</h2>
-						<p className="container-standard text-lg text-balance text-accent-foreground/70">
+						<p className="container-standard text-lg text-balance text-muted-foreground">
 							{areas.length} areas of evidence-based therapy, each one guiding
 							a real conversation instead of a worksheet.
 						</p>
@@ -114,12 +114,12 @@ export async function HomepageFeatures() {
 								className="group flex flex-col gap-2"
 							>
 								<div className="flex items-center justify-between gap-2">
-									<h3 className="text-xl font-medium text-accent-foreground underline-offset-4 group-hover:underline">
+									<h3 className="text-xl font-medium text-foreground underline-offset-4 group-hover:underline">
 										{name}
 									</h3>
-									<ArrowRight className="size-5 shrink-0 text-accent-foreground/50" />
+									<ArrowRight className="size-5 shrink-0 text-muted-foreground" />
 								</div>
-								<p className="text-base text-accent-foreground/70 text-balance">
+								<p className="text-base text-muted-foreground text-balance">
 									{description}
 								</p>
 							</Link>
@@ -134,12 +134,12 @@ export async function HomepageFeatures() {
 				</div>
 			</section>
 
-			<section className="relative px-4 py-32">
+			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-6">
-					<h2 className="container-standard text-4xl font-medium text-balance text-accent-foreground sm:text-5xl">
+					<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
 						Your conversations stay yours.
 					</h2>
-					<p className="container-standard text-lg text-balance text-accent-foreground/70">
+					<p className="container-standard text-lg text-balance text-muted-foreground">
 						No conversation content is ever sold or shared. Delete your data any
 						time, straight from the app.
 					</p>
