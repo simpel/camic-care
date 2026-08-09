@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Heart } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { ThemeFooterToggle } from "./theme-toggle";
+import { AppName } from "./app-name";
 
 export function SiteFooter({ className }: { className?: string }) {
 	return (
@@ -12,6 +13,7 @@ export function SiteFooter({ className }: { className?: string }) {
 			)}
 		>
 			<div className="flex items-center gap-6">
+				<AppName />
 				<Link href="/privacy" className="underline hover:text-foreground">
 					Privacy
 				</Link>

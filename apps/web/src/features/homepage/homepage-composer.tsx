@@ -33,7 +33,7 @@ export function HomepageComposer({
 	const router = useRouter();
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
-	const bodyRef = useRef<HTMLParagraphElement>(null);
+	const bodyRef = useRef<HTMLHeadingElement>(null);
 	const questionRef = useRef<HTMLParagraphElement>(null);
 	const promptContainerRef = useRef<HTMLDivElement>(null);
 
@@ -103,7 +103,7 @@ export function HomepageComposer({
 		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-3">
-					<p ref={bodyRef} className="text-xl text-muted-foreground text-balance">
+					<h1 ref={bodyRef} className="text-xl text-muted-foreground text-balance">
 						{PREFIX_WORDS.map((word, i) => (
 							<Fragment key={`pre-${i}`}>
 								<span className="inline-block">{word}</span>{" "}
@@ -118,7 +118,7 @@ export function HomepageComposer({
 								{i < BODY_WORDS.length - 1 ? " " : ""}
 							</Fragment>
 						))}
-					</p>
+					</h1>
 
 					<p ref={questionRef} className="text-xl font-medium text-foreground text-balance">
 						What's on your mind?
