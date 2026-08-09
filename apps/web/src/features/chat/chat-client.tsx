@@ -51,6 +51,7 @@ import {
 	type SessionOutcome,
 	type SessionStart,
 } from "./message-row";
+import { AppName } from "@/src/components/app-name";
 
 type ChatErrorInfo =
 	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
@@ -594,7 +595,7 @@ export function ChatClient({
 					</PromptInputFooter>
 				</PromptInput>
 				<p className="pt-2 pb-6 text-center text-xs text-muted-foreground">
-					{APP_NAME}{" "}AI and can make mistakes. It isn&rsquo;t a substitute for care from a
+					<AppName />{" "}can make mistakes. It isn&rsquo;t a substitute for care from a
 					qualified professional.
 				</p>
 			</div>

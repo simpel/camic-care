@@ -12,16 +12,16 @@ import {
 	PromptInputTextarea,
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
-import { APP_NAME } from "@/lib/app-name";
+import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
 import { QuickActionCards } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
 
-const DEFAULT_GREETING =
-	"I can guide you through evidence-based therapy techniques — CBT, ACT, DBT and more. What's on your mind?";
-const GREETING_WORDS = DEFAULT_GREETING.split(" ");
+const PREFIX_WORDS = ["Welcome", "to"];
+const BODY_WORDS =
+	"Whether you're feeling overwhelmed, stuck, or just need to process your day, I'm here to guide you step-by-step through proven therapeutic techniques.".split(" ");
 
 export function HomepageComposer({
 	loggedIn = false,
@@ -33,21 +33,33 @@ export function HomepageComposer({
 	const router = useRouter();
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
-	const greetingRef = useRef<HTMLParagraphElement>(null);
+	const bodyRef = useRef<HTMLParagraphElement>(null);
+	const questionRef = useRef<HTMLParagraphElement>(null);
+	const promptContainerRef = useRef<HTMLDivElement>(null);
 
-	useGSAP(
-		() => {
-			if (!greetingRef.current) return;
-			gsap.from(greetingRef.current.children, {
+	useGSAP(() => {
+		if (!bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
+
+		const tl = gsap.timeline();
+
+		tl.from(bodyRef.current.children, {
+			opacity: 0,
+			y: 10,
+			duration: 0.5,
+			stagger: 0.035,
+			ease: "power2.out",
+		}).from(
+			[questionRef.current, promptContainerRef.current],
+			{
 				opacity: 0,
-				y: 12,
-				duration: 0.8,
-				stagger: 0.14,
+				y: 16,
+				duration: 0.7,
+				stagger: 0,
 				ease: "power2.out",
-			});
-		},
-		{ scope: greetingRef }
-	);
+			},
+			"-=0.1"
+		);
+	});
 
 	useEffect(() => {
 		if (!techniqueSlug) {
@@ -89,18 +101,34 @@ export function HomepageComposer({
 
 	return (
 		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
-			<p ref={greetingRef} className="text-xl text-muted-foreground text-balance">
-				{GREETING_WORDS.map((word, i) => (
-					<Fragment key={i}>
-						<span className="inline-block">{word}</span>
-						{i < GREETING_WORDS.length - 1 ? " " : ""}
-					</Fragment>
-				))}
-			</p>
+			<div className="flex flex-col gap-4">
+				<div className="flex flex-col gap-3">
+					<p ref={bodyRef} className="text-xl text-muted-foreground text-balance">
+						{PREFIX_WORDS.map((word, i) => (
+							<Fragment key={`pre-${i}`}>
+								<span className="inline-block">{word}</span>{" "}
+							</Fragment>
+						))}
+						<span className="inline-block">
+							<AppName />.
+						</span>{" "}
+						{BODY_WORDS.map((word, i) => (
+							<Fragment key={`body-${i}`}>
+								<span className="inline-block">{word}</span>
+								{i < BODY_WORDS.length - 1 ? " " : ""}
+							</Fragment>
+						))}
+					</p>
 
-			<div className="flex flex-col gap-6">
-				<QuickActionCards onAction={sendText} />
+					<p ref={questionRef} className="text-xl font-medium text-foreground text-balance">
+						What's on your mind?
+					</p>
+				</div>
 
+				{loggedIn && <QuickActionCards onAction={sendText} />}
+			</div>
+
+			<div ref={promptContainerRef} className="flex flex-col gap-4">
 				<PromptInput onSubmit={handleSubmit}>
 					<PromptInputBody>
 						<PromptInputTextarea
@@ -116,8 +144,9 @@ export function HomepageComposer({
 						/>
 					</PromptInputFooter>
 				</PromptInput>
+
 				<p className="text-center text-xs text-muted-foreground">
-					{APP_NAME}{" "}AI and can make mistakes. It isn&rsquo;t a substitute for care from a
+					<AppName />{" "}can make mistakes. It isn&rsquo;t a substitute for care from a
 					qualified professional.
 				</p>
 			</div>
