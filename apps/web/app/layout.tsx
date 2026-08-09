@@ -30,6 +30,9 @@ const SITE_DESCRIPTION =
 
 export const metadata: Metadata = {
 	metadataBase: new URL(appUrl),
+	alternates: {
+		canonical: "./",
+	},
 	title: {
 		default: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
 		template: `%s | ${APP_NAME}`,

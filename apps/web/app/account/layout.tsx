@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import { AccountNav } from "@/src/components/account-nav";
+import { privatePageMetadata } from "@/lib/metadata";
+
+export const metadata: Metadata = privatePageMetadata({ title: "Account" });
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
 	return (

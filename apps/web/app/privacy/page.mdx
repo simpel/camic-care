@@ -1,11 +1,13 @@
 import { ModelsUsed } from "../../src/features/privacy/models-used";
 import { APP_NAME } from "../../lib/app-name";
 import { ContactEmail } from "./contact-email";
+import { publicPageMetadata } from "@/lib/metadata";
 
-export const metadata = {
+export const metadata = publicPageMetadata({
 	title: "Privacy",
 	description: `What ${APP_NAME} collects, why, who it's shared with, and how to get it deleted.`,
-};
+	path: "/privacy",
+});
 
 # Privacy
 
