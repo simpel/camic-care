@@ -1,13 +1,17 @@
 import { put } from "@vercel/blob";
-import type { ArticleImageMode, ArticleViewport } from "@repo/db/queries";
+
+/** The two content kinds that generate hero images through the same
+ * pipeline (`@repo/ai/admin-image`) — sets the blob pathname prefix so a
+ * /learn article and a technique with the same slug never collide. */
+export type HeroImageKind = "learn" | "techniques";
 
 /**
- * Uploads a generated article hero image to the "camic-blob" Vercel Blob
- * store (public access — these are served straight into /learn pages) and
- * returns its public URL. Pathname is deterministic
- * (`learn/{slug}/{viewport}-{mode}.png`) with `allowOverwrite`, so
- * regenerating a slot replaces the same object instead of accumulating
- * orphaned blobs under a random suffix.
+ * Uploads a generated hero image (a /learn article's, or a technique's) to
+ * the "camic-blob" Vercel Blob store (public access — these are served
+ * straight into public pages) and returns its public URL. Pathname is
+ * deterministic (`{kind}/{slug}.png`) with `allowOverwrite`, so
+ * regenerating a subject's image replaces the same object instead of
+ * accumulating orphaned blobs under a random suffix.
  *
  * Because of `allowOverwrite`, the pathname (and therefore the CDN/browser-
  * cached URL) stays identical across a regenerate — overwriting the blob's
@@ -15,11 +19,12 @@ import type { ArticleImageMode, ArticleViewport } from "@repo/db/queries";
  * URL. Solved at the call site instead of here: every `<img>` that renders
  * this `url` appends a cache-busting `?v=` (the row's `updatedAt`), which
  * forces a fresh fetch on every regenerate regardless of `Cache-Control` —
- * see `image-lightbox.tsx` and `article-thumbnail.tsx`. That's sufficient
- * on its own, so this deliberately leaves `cacheControlMaxAge` at its
- * default (one month): nothing today renders the bare `url` without the
- * query param, and there's no reason to trade away normal CDN caching for a
- * problem the query param already prevents.
+ * see `hero-image-thumbnail.tsx`, `article-thumbnail.tsx`, and
+ * `technique-thumbnail.tsx`. That's sufficient on its own, so this
+ * deliberately leaves `cacheControlMaxAge` at its default (one month):
+ * nothing today renders the bare `url` without the query param, and
+ * there's no reason to trade away normal CDN caching for a problem the
+ * query param already prevents.
  *
  * Passes `BLOB_READ_WRITE_TOKEN` explicitly when set: `@vercel/blob`'s auth
  * resolution (`resolveBlobAuth`) checks an explicit `token` option *before*
@@ -31,15 +36,14 @@ import type { ArticleImageMode, ArticleViewport } from "@repo/db/queries";
  * unchanged if OIDC ever gets enabled for Development and the token is
  * removed.
  */
-export async function uploadArticleImage(args: {
+export async function uploadHeroImage(args: {
+  kind: HeroImageKind;
   slug: string;
-  viewport: ArticleViewport;
-  mode: ArticleImageMode;
   bytes: Uint8Array;
   mediaType: string;
 }): Promise<string> {
   const extension = args.mediaType.split("/")[1] || "png";
-  const pathname = `learn/${args.slug}/${args.viewport}-${args.mode}.${extension}`;
+  const pathname = `${args.kind}/${args.slug}.${extension}`;
 
   const blob = await put(pathname, Buffer.from(args.bytes), {
     access: "public",

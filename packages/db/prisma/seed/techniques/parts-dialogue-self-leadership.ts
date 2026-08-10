@@ -10,6 +10,8 @@ export const PartsDialogueSelfLeadershipTechnique: TechniqueSeed = {
   area: "Self-Criticism & Shame",
   icon: "users",
   usageCount: 21,
+  imagePrompt:
+    "A round wooden tray with several small, distinctly shaped figures arranged loosely around its rim, one open seat empty at the center — a slightly larger, calm figure standing just outside the tray, reaching to guide one small figure gently toward the empty seat.",
   evidenceSource:
     "Schwartz, R.C. (1995, 2021). Internal Family Systems Therapy (2nd ed.). Guilford Press. Hodgdon, H.B. et al. (2022). Internal Family Systems (IFS) therapy for posttraumatic stress: Results from a randomized controlled trial. Journal of Aggression, Maltreatment & Trauma. IFS is listed in SAMHSA's National Registry of Evidence-based Programs and Practices; the evidence base is growing but smaller in RCT volume than CBT/DBT/ACT.",
   indications:

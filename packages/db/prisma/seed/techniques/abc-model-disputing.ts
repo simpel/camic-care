@@ -10,6 +10,8 @@ export const AbcModelDisputingTechnique: TechniqueSeed = {
   area: "Anxiety",
   icon: "scale",
   usageCount: 27,
+  imagePrompt:
+    "A small figure kneeling over a three-segment hinged rule laid out on the ground, unfolding it one joint at a time into a straight line, each segment a distinct thickness — the last segment folded back to interrogate the one before it.",
   evidenceSource:
     "Ellis, A. (1962). Reason and Emotion in Psychotherapy. Lyle Stuart. Ellis, A., & Dryden, W. (2007). The Practice of Rational Emotive Behavior Therapy (2nd ed.). Springer. David, D., Cotet, C., Matu, S., Mogoase, C., & Stefan, S. (2018). 50 years of rational-emotive and cognitive-behavioral therapy: A systematic review and meta-analysis. Journal of Clinical Psychology, 74(3), 304–318.",
   indications:

@@ -10,6 +10,8 @@ export const DearManTechnique: TechniqueSeed = {
   area: "Interpersonal Effectiveness",
   icon: "message-circle",
   usageCount: 48,
+  imagePrompt:
+    "A hand holding a small flip-card index on a single ring, six stiff cards each cut a slightly different length so the next one always peeks out — one card folded back at a time, fixed order, script rather than improvisation.",
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
   indications:

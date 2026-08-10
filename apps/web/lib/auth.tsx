@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { magicLink, mcp } from "better-auth/plugins";
+import { admin, magicLink, mcp } from "better-auth/plugins";
 import { after } from "next/server";
 import { render } from "@react-email/render";
 import { Resend } from "resend";
@@ -61,6 +61,19 @@ export const auth = betterAuth({
         type: "string",
         input: false,
         defaultValue: "user",
+      },
+      banned: {
+        type: "boolean",
+        input: false,
+        defaultValue: false,
+      },
+      banReason: {
+        type: "string",
+        input: false,
+      },
+      banExpires: {
+        type: "date",
+        input: false,
       },
       // The durable Profile every User resolves to (see
       // docs/decisions/profile-vs-user.md). Server-set only (`input: false`)
@@ -167,6 +180,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    admin(),
     magicLink({
       sendMagicLink: async ({ email, token, url }, ctx) => {
         if (

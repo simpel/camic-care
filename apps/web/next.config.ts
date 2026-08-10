@@ -13,6 +13,18 @@ const nextConfig: NextConfig = {
 	typescript: {
 		ignoreBuildErrors: true,
 	},
+	// Admin-generated hero images (lib/hero-image-storage.ts) live in the
+	// "camic-blob" Vercel Blob store, served from a per-store subdomain of
+	// this host — wildcarded since the subdomain isn't the literal
+	// BLOB_STORE_ID and isn't known until the store is provisioned.
+	images: {
+		remotePatterns: [
+			{
+				protocol: "https",
+				hostname: "**.public.blob.vercel-storage.com",
+			},
+		],
+	},
 	async redirects() {
 		return [
 			{

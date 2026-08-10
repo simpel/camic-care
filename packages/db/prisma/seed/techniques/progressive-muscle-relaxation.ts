@@ -10,6 +10,8 @@ export const ProgressiveMuscleRelaxationTechnique: TechniqueSeed = {
   area: "Stress & Relaxation",
   icon: "muscle",
   usageCount: 201,
+  imagePrompt:
+    "A small figure seated with eyes closed, one hand clenched around a soft, palm-sized grip object divided into ribbed segments running end to end — one segment squeezed tight while the rest of the hand sits slack and released.",
   evidenceSource:
     "Jacobson, E. (1938). Progressive Relaxation. Chicago: University of Chicago Press. Bernstein, D.A., & Borkovec, T.D. (1973). Progressive Relaxation Training: A Manual for the Helping Professions. Research Press.",
   indications:

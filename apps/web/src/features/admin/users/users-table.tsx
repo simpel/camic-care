@@ -23,6 +23,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Input } from "@repo/ui/shadcn/components/ui/input";
+import { Label } from "@repo/ui/shadcn/components/ui/label";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import {
   DropdownMenu,
@@ -39,6 +41,7 @@ import {
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -60,6 +63,8 @@ interface User {
   name: string | null;
   email: string;
   role: string;
+  banned?: boolean | null;
+  banReason?: string | null;
   createdAt: Date;
   _count: { techniqueUsages: number };
   /** True only for an admin comp subscription (verified against Stripe's
@@ -110,6 +115,38 @@ async function updateRole(userId: string, role: Role) {
   return response.json();
 }
 
+async function toggleUserSuspension(
+  userId: string,
+  banned: boolean,
+  banReason?: string | null,
+) {
+  const response = await fetch(`/api/admin/users/${userId}/suspend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ banned, banReason }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update user suspension");
+  }
+
+  return response.json();
+}
+
+async function deleteUserAccount(userId: string) {
+  const response = await fetch(`/api/admin/users/${userId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to delete user");
+  }
+
+  return response.json();
+}
+
 export function UsersTable({
   initialUsers,
   currentUserId,
@@ -123,6 +160,10 @@ export function UsersTable({
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [suspendTargetUser, setSuspendTargetUser] = useState<User | null>(null);
+  const [suspendReasonInput, setSuspendReasonInput] = useState<string>("");
+  const [deleteTargetUser, setDeleteTargetUser] = useState<User | null>(null);
 
   const columns: ColumnDef<User>[] = [
     {
@@ -141,11 +182,19 @@ export function UsersTable({
     },
     {
       accessorKey: "role",
-      header: "Role",
+      header: "Role / Status",
       cell: ({ row }) => (
-        <div>
+        <div className="flex items-center gap-1.5 flex-wrap">
           {row.original.role === "admin" && (
             <Badge variant="secondary">Admin</Badge>
+          )}
+          {row.original.banned && (
+            <Badge
+              variant="destructive"
+              title={row.original.banReason || "Account suspended"}
+            >
+              Suspended
+            </Badge>
           )}
         </div>
       ),
@@ -215,18 +264,21 @@ export function UsersTable({
               }
             />
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => router.push(`/admin/users/${row.original.id}`)}>
+              <DropdownMenuItem
+                onClick={() => router.push(`/admin/users/${row.original.id}`)}
+              >
                 View usage
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {/* Only offer "grant" for a free user, and "revoke" for an
-               * actual comp — never for a real paying subscriber, whose
-               * subscription the revoke endpoint must not be able to touch.
-               * (row.original.isPaid && !row.original.isComp) intentionally
-               * renders no item here. */}
               {!row.original.isPaid && (
                 <DropdownMenuItem
-                  onClick={() => handleToggleFreePaidTier(row.original.id, row.original.email, false)}
+                  onClick={() =>
+                    handleToggleFreePaidTier(
+                      row.original.id,
+                      row.original.email,
+                      false,
+                    )
+                  }
                   disabled={loadingUserId === row.original.id}
                 >
                   Grant free paid access
@@ -234,7 +286,13 @@ export function UsersTable({
               )}
               {row.original.isComp && (
                 <DropdownMenuItem
-                  onClick={() => handleToggleFreePaidTier(row.original.id, row.original.email, true)}
+                  onClick={() =>
+                    handleToggleFreePaidTier(
+                      row.original.id,
+                      row.original.email,
+                      true,
+                    )
+                  }
                   disabled={loadingUserId === row.original.id}
                 >
                   Revoke free paid access
@@ -273,7 +331,33 @@ export function UsersTable({
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled className="text-xs text-muted-foreground cursor-default">
+              <DropdownMenuItem
+                disabled={
+                  row.original.id === currentUserId ||
+                  loadingUserId === row.original.id
+                }
+                onClick={() => {
+                  setSuspendTargetUser(row.original);
+                  setSuspendReasonInput(row.original.banReason || "");
+                }}
+              >
+                {row.original.banned ? "Unsuspend user" : "Suspend user"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                disabled={
+                  row.original.id === currentUserId ||
+                  loadingUserId === row.original.id
+                }
+                onClick={() => setDeleteTargetUser(row.original)}
+              >
+                Delete user
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled
+                className="text-xs text-muted-foreground cursor-default"
+              >
                 {row.original.email}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -297,13 +381,6 @@ export function UsersTable({
     },
   });
 
-  /**
-   * Shared runner for row actions: shows a per-user pending toast (keyed by
-   * userId so a second action on the same row replaces rather than stacks),
-   * resolves it to a success toast, and — since toasts are for pending/
-   * success only — routes failures to the error AlertDialog instead of a
-   * toast.
-   */
   const runUserAction = async <T,>({
     userId,
     pendingMessage,
@@ -371,6 +448,46 @@ export function UsersTable({
         ),
     });
 
+  const handleToggleSuspension = (
+    userId: string,
+    email: string,
+    banned: boolean,
+    banReason?: string | null,
+  ) =>
+    runUserAction({
+      userId,
+      pendingMessage: banned
+        ? `Suspending ${email}…`
+        : `Unsuspending ${email}…`,
+      successMessage: banned
+        ? `${email} has been suspended`
+        : `${email} has been unsuspended`,
+      action: () => toggleUserSuspension(userId, banned, banReason),
+      onSuccess: () => {
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId
+              ? { ...user, banned, banReason: banned ? banReason ?? null : null }
+              : user,
+          ),
+        );
+        setSuspendTargetUser(null);
+        setSuspendReasonInput("");
+      },
+    });
+
+  const handleDeleteUser = (userId: string, email: string) =>
+    runUserAction({
+      userId,
+      pendingMessage: `Deleting ${email}…`,
+      successMessage: `User ${email} deleted`,
+      action: () => deleteUserAccount(userId),
+      onSuccess: () => {
+        setUsers((prevUsers) => prevUsers.filter((user) => user.id !== userId));
+        setDeleteTargetUser(null);
+      },
+    });
+
   return (
     <div className="rounded-md border">
       <Table>
@@ -403,6 +520,110 @@ export function UsersTable({
         </TableBody>
       </Table>
 
+      {/* Suspend Confirmation Dialog */}
+      <AlertDialog
+        open={suspendTargetUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSuspendTargetUser(null);
+            setSuspendReasonInput("");
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {suspendTargetUser?.banned
+                ? "Unsuspend user account?"
+                : "Suspend user account?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {suspendTargetUser?.banned
+                ? `Unsuspending ${suspendTargetUser.email} will restore their access to the application.`
+                : `Suspending ${suspendTargetUser?.email} will immediately revoke active sign-in sessions and block access.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {!suspendTargetUser?.banned && (
+            <div className="py-2 flex flex-col gap-2">
+              <Label htmlFor="suspend-reason" className="text-sm font-medium">
+                Reason (optional)
+              </Label>
+              <Input
+                id="suspend-reason"
+                placeholder="e.g. Terms violation, requested hold"
+                value={suspendReasonInput}
+                onChange={(e) => setSuspendReasonInput(e.target.value)}
+              />
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={loadingUserId !== null}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant={suspendTargetUser?.banned ? "default" : "destructive"}
+              disabled={loadingUserId !== null}
+              onClick={() => {
+                if (suspendTargetUser) {
+                  handleToggleSuspension(
+                    suspendTargetUser.id,
+                    suspendTargetUser.email,
+                    !suspendTargetUser.banned,
+                    suspendReasonInput.trim() || null,
+                  );
+                }
+              }}
+            >
+              {loadingUserId === suspendTargetUser?.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : suspendTargetUser?.banned ? (
+                "Unsuspend user"
+              ) : (
+                "Suspend user"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog
+        open={deleteTargetUser !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTargetUser(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete user account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {deleteTargetUser?.email}? This action cannot be undone and will permanently delete the user account, profile, and all associated data.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={loadingUserId !== null}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={loadingUserId !== null}
+              onClick={() => {
+                if (deleteTargetUser) {
+                  handleDeleteUser(deleteTargetUser.id, deleteTargetUser.email);
+                }
+              }}
+            >
+              {loadingUserId === deleteTargetUser?.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Delete user"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Error Alert Dialog */}
       <AlertDialog
         open={errorMessage !== null}
         onOpenChange={(open) => {

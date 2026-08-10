@@ -1,14 +1,17 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { ArticleSchema } from "../../../src/features/learn/article-schema";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "When You Can't Get Moving",
-	description:
-		"Low mood, flat motivation, and the avoidance loop that keeps both going — plus behavioral activation, values work, and self-compassion, the approaches that work backwards from it.",
-	path: "/learn/low-motivation",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "When You Can't Get Moving",
+		description:
+			"Low mood, flat motivation, and the avoidance loop that keeps both going — plus behavioral activation, values work, and self-compassion, the approaches that work backwards from it.",
+		path: "/learn/low-motivation",
+		image: await articleOgImage("low-motivation", "When You Can't Get Moving"),
+	});
+}
 
 <ArticleSchema slug="low-motivation" />
 

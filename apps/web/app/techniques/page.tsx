@@ -13,6 +13,7 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { publicPageMetadata } from "@/lib/metadata";
+import { getTechniqueImagesBySlug } from "@repo/db/queries";
 import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
 export const metadata: Metadata = publicPageMetadata({
@@ -23,10 +24,13 @@ export const metadata: Metadata = publicPageMetadata({
 });
 
 export default async function TechniquesPage() {
-	const techniques = await prisma.technique.findMany({
-		include: { school: true, area: true },
-		orderBy: { name: "asc" },
-	});
+	const [techniques, imagesBySlug] = await Promise.all([
+		prisma.technique.findMany({
+			include: { school: true, area: true },
+			orderBy: { name: "asc" },
+		}),
+		getTechniqueImagesBySlug(),
+	]);
 
 	const areas = new Map<string, { name: string; techniques: typeof techniques }>();
 	for (const technique of techniques) {
@@ -84,7 +88,11 @@ export default async function TechniquesPage() {
 						<Section.Heading>{area.name}</Section.Heading>
 						<Section.Content className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
 							{area.techniques.map((technique) => (
-								<TechniqueMiniCard key={technique.id} technique={technique} />
+								<TechniqueMiniCard
+									key={technique.id}
+									technique={technique}
+									image={imagesBySlug.get(technique.slug)}
+								/>
 							))}
 						</Section.Content>
 					</Section>

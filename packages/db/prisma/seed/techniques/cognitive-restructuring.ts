@@ -10,6 +10,8 @@ export const CognitiveRestructuringTechnique: TechniqueSeed = {
   area: "Anxiety",
   icon: "brain",
   usageCount: 389,
+  imagePrompt:
+    "A hand holding a small handheld balance level at chest height — two shallow trays on a slender pivoting beam, one holding a single smooth stone, the other empty, waiting for something to be set down and weighed against it.",
   evidenceSource:
     "Beck, A.T. (1979). Cognitive Therapy of Depression. New York: Guilford Press. Beck, J.S. (2011). Cognitive Behavior Therapy: Basics and Beyond (2nd ed.). Guilford Press.",
   indications:

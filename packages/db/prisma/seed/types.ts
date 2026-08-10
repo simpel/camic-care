@@ -27,5 +27,12 @@ export type TechniqueSeed = {
   icon: string;
   usageCount: number;
   completionCriteria: string;
+  /** What the invented instrument for this technique should depict — see
+   * `packages/ai/src/admin-image.ts`'s doc comment for how this feeds the
+   * shared design-language template (technique kind: framed as something
+   * picked up and used, not a decorative symbol). Same brief seeds all
+   * three viewport prompts; an admin can differentiate them per viewport
+   * from the edit form afterwards. */
+  imagePrompt: string;
   variables: VariableSeed[];
 };

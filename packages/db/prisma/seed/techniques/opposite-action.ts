@@ -10,6 +10,8 @@ export const OppositeActionTechnique: TechniqueSeed = {
   area: "Emotion Regulation",
   icon: "refresh-cw",
   usageCount: 71,
+  imagePrompt:
+    "A small figure braced with both hands against a stiff two-position lever set into a low base, pushing it firmly away from the worn groove where it usually rests, holding it at the opposite end against its own spring-back.",
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press. Barlow, D.H. et al. (2011). Unified Protocol for Transdiagnostic Treatment of Emotional Disorders. Oxford University Press (opposite-action principle also central to this related approach).",
   indications:

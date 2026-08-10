@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getArticleImagesBySlug } from "@repo/db/queries";
+import { prisma } from "@repo/db";
+import { getArticles, getArticleImagesBySlug, getTechniqueImagesBySlug } from "@repo/db/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -12,16 +13,44 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { ARTICLES } from "@/lib/learn";
-import { LearnImageGeneratorForm } from "@/src/features/admin/learn-images/generator-form";
-import { ArticleImageGallery } from "@/src/features/admin/learn-images/image-gallery";
+import { ContentTable, type ContentRow } from "@/src/features/admin/content/content-table";
 
 export const metadata: Metadata = {
-  title: "Admin: Learn Images",
+  title: "Admin: Content",
 };
 
-export default async function AdminLearnImagesPage() {
-  const imagesBySlug = await getArticleImagesBySlug();
+export default async function AdminContentPage() {
+  const [articles, techniques, articleImagesBySlug, techniqueImagesBySlug] = await Promise.all([
+    getArticles(),
+    prisma.technique.findMany({ include: { area: true }, orderBy: { name: "asc" } }),
+    getArticleImagesBySlug(),
+    getTechniqueImagesBySlug(),
+  ]);
+
+  const rows: ContentRow[] = [
+    ...articles.map(
+      (article): ContentRow => ({
+        id: article.id,
+        type: "article",
+        title: article.title,
+        subtitle: article.category,
+        editHref: `/admin/content/article/${article.id}`,
+        previewHref: `/admin/content/article/${article.id}/preview`,
+        image: articleImagesBySlug.get(article.slug) ?? null,
+      }),
+    ),
+    ...techniques.map(
+      (technique): ContentRow => ({
+        id: technique.id,
+        type: "technique",
+        title: technique.name,
+        subtitle: technique.area.name,
+        editHref: `/admin/content/technique/${technique.id}`,
+        previewHref: `/admin/content/technique/${technique.id}/preview`,
+        image: techniqueImagesBySlug.get(technique.slug) ?? null,
+      }),
+    ),
+  ].sort((a, b) => a.title.localeCompare(b.title));
 
   return (
     <div className="flex flex-col">
@@ -47,7 +76,7 @@ export default async function AdminLearnImagesPage() {
             </BreadcrumbItem>
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
-              <BreadcrumbPage className="text-accent-foreground">Learn Images</BreadcrumbPage>
+              <BreadcrumbPage className="text-accent-foreground">Content</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
@@ -56,22 +85,15 @@ export default async function AdminLearnImagesPage() {
       <PageIntro>
         <PageIntro.Main>
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
-          <PageIntro.Title>Learn Images</PageIntro.Title>
+          <PageIntro.Title>Content</PageIntro.Title>
+
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col gap-10 px-4 pb-16">
+      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
         <Section>
-          <Section.Heading>Generate</Section.Heading>
           <Section.Content>
-            <LearnImageGeneratorForm articles={ARTICLES} />
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Generated so far</Section.Heading>
-          <Section.Content>
-            <ArticleImageGallery articles={ARTICLES} imagesBySlug={imagesBySlug} />
+            <ContentTable rows={rows} />
           </Section.Content>
         </Section>
       </div>

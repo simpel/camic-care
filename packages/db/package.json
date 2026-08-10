@@ -7,13 +7,15 @@
     ".": "./src/index.ts",
     "./queries": "./src/queries/index.ts",
     "./constants": "./src/constants.ts",
-    "./seed/techniques": "./prisma/seed/techniques.ts"
+    "./seed/techniques": "./prisma/seed/techniques.ts",
+    "./seed/articles": "./prisma/seed/articles.ts"
   },
   "scripts": {
     "build": "prisma generate && prisma migrate deploy && node scripts/seed-if-preview.mjs",
     "check-types": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:reset": "prisma migrate reset",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed/index.ts"

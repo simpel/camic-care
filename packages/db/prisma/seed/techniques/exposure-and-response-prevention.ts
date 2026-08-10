@@ -10,6 +10,8 @@ export const ExposureAndResponsePreventionTechnique: TechniqueSeed = {
   area: "Anxiety",
   icon: "shield-off",
   usageCount: 41,
+  imagePrompt:
+    "A small figure seated beside a fixed hourglass with no way to flip it, sand already running, one hand resting near — but not on — a single unmarked button under a hinged guard, watching the sand rather than reaching for it.",
   evidenceSource:
     "Foa, E.B., & Kozak, M.J. (1986). Emotional processing of fear: Exposure to corrective information. Psychological Bulletin, 99(1), 20–35. Abramowitz, J.S. (2006). The psychological treatment of obsessive-compulsive disorder. Canadian Journal of Psychiatry, 51(7), 407–416. IOCDF Clinical Practice Guidelines for OCD treatment cite ERP as first-line, with average symptom reductions of roughly 60%.",
   indications:

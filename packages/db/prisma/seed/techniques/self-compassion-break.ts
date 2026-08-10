@@ -10,6 +10,8 @@ export const SelfCompassionBreakTechnique: TechniqueSeed = {
   area: "Self-Criticism & Shame",
   icon: "heart",
   usageCount: 118,
+  imagePrompt:
+    "A pair of hands cupping a smooth, warm-toned stone against a chest, its surface worn soft at the center from repeated handling — held still, not worked or turned, just kept close.",
   evidenceSource:
     "Neff, K.D. (2003). Self-compassion: An alternative conceptualization of a healthy attitude toward oneself. Self and Identity, 2(2), 85–101. Neff, K.D., & Germer, C.K. (2013). A pilot study and randomized controlled trial of the Mindful Self-Compassion program. Journal of Clinical Psychology, 69(1), 28–44.",
   indications:

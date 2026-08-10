@@ -31,9 +31,10 @@ generation.
   `apps/web/app/api/cron/credit-hold-sweep`. There's no Stripe usage meter to
   report to anymore — the `LlmUsage` row is the only record of what a call
   cost, read by the admin cost/margin views.
-  - **Deliberate exception: `src/admin-image.ts`** (`generateArticleImage`)
+  - **Deliberate exception: `src/admin-image.ts`** (`generateHeroImage`)
     calls the AI SDK's `generateImage` directly, bypassing `run-llm.ts`. It
-    generates /learn article hero images for admins — there is no `Profile`
+    generates /learn article and technique detail-page hero images for
+    admins — there is no `Profile`
     to charge (it's not a user-facing paid feature) and no meaningful token
     budget to reserve against (image generation is priced per-image, not
     per-token, and `MAX_OUTPUT_TOKENS`/`CREDIT_ESTIMATES` are both
@@ -95,9 +96,15 @@ generation.
   `pg` into the browser. `./admin-image` (`src/admin-image.ts`) is the same
   fix for the same reason: it has no Prisma dependency itself, but the
   barrel it would otherwise be re-exported through does (via `run-llm.ts`).
-  The admin learn-images form imports `VIEWPORT_LABELS`, `MODE_LABELS`, and
-  `estimateCostUsd` client-side to render its cost estimate as the admin
-  checks boxes — always from `@repo/ai/admin-image`, never `@repo/ai`.
+  The admin hero-images generator imports `MODEL_CATALOG`/`MODEL_LABELS` and
+  `estimateCostUsd` client-side to render its cost estimate — always from
+  `@repo/ai/admin-image`, never `@repo/ai`.
+  `/admin/images` also reads `costForGatewayModel`, the reverse lookup
+  `estimateCostUsd` doesn't provide: `ArticleImage`/`TechniqueImage.model`
+  stores the Gateway id (`generateHeroImage`'s return, e.g.
+  `"google/imagen-4.0-ultra-generate-001"`), not the shorter
+  `ArticleImageModelId` catalog key, so totaling *historical* spend from
+  already-generated rows has to go id → cost rather than key → cost.
 - Insight payloads, report content, and chat outputs are validated with the
   zod schemas in `src/insights/types.ts` / `src/reports/generate.ts`; keep
   schemas lenient (defaults, `.catch`) so malformed LLM output degrades

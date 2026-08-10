@@ -10,6 +10,8 @@ export const RadicalAcceptanceTechnique: TechniqueSeed = {
   area: "Distress Tolerance",
   icon: "shield",
   usageCount: 54,
+  imagePrompt:
+    "A pair of hands turning over a single solid form cast in one continuous piece of stone, no seams, hinges, or moving parts anywhere on it — held and turned, exactly as it already is, nothing left to adjust.",
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press. Linehan, M.M. (2014). DBT Skills Training Handouts and Worksheets (2nd ed.). Guilford Press.",
   indications:

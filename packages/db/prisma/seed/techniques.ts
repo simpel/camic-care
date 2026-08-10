@@ -70,6 +70,8 @@ export async function seedTechniques() {
       where: { name: technique.area },
     });
 
+    const imagePrompts = { imagePrompt: technique.imagePrompt };
+
     const record = await prisma.technique.upsert({
       where: { name: technique.name },
       update: {
@@ -89,8 +91,17 @@ export async function seedTechniques() {
         completionCriteria: technique.completionCriteria,
         schoolId: school.id,
         areaId: area.id,
+        ...imagePrompts,
       },
       create: {
+        // Deterministic, not the default cuid(): /admin/content/technique/[id]
+        // routes and links by id now, and a generated hero image is keyed by
+        // slug (see technique-images.ts) rather than id — but a fixed id
+        // still means a fresh reseed on an empty database reproduces the
+        // same admin URLs instead of shuffling them. Only set on `create`;
+        // an existing row's id is never rewritten (`techniqueVariable`,
+        // `chatThread`, and `sessionInvite` all carry a real FK to it).
+        id: `technique-${slugify(technique.name)}`,
         name: technique.name,
         slug: slugify(technique.name),
         description: technique.description,
@@ -108,6 +119,7 @@ export async function seedTechniques() {
         completionCriteria: technique.completionCriteria,
         schoolId: school.id,
         areaId: area.id,
+        ...imagePrompts,
       },
     });
 

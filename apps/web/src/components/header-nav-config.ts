@@ -8,7 +8,6 @@ export const SECONDARY_LINKS = [
 
 /** Content-management admin links, grouped under the "Admin" toplevel item. */
 export const CONTENT_ADMIN_LINKS = [
-	{ href: "/admin/techniques", label: "Techniques" },
 	{ href: "/admin/schools", label: "Schools" },
 	{ href: "/admin/areas", label: "Areas" },
 ] as const;

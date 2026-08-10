@@ -10,6 +10,8 @@ export const DiaphragmaticBreathingTechnique: TechniqueSeed = {
   area: "Stress & Relaxation",
   icon: "wind",
   usageCount: 417,
+  imagePrompt:
+    "A small figure holding a handheld bellows of pleated material and two wooden paddles against their chest, expanding slowly under gentle pressure and settling back on its own — no valve, no quick pump, one unhurried breath given a shape.",
   evidenceSource:
     "Clark, D.M. (1986). A cognitive approach to panic. Behaviour Research and Therapy, 24(4), 461–470. Chen, Y.F. et al. (2017). The effectiveness of diaphragmatic breathing relaxation training for reducing anxiety. Perspectives in Psychiatric Care, 53(4), 329–336.",
   indications:

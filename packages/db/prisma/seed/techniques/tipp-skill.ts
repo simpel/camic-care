@@ -10,6 +10,8 @@ export const TippSkillTechnique: TechniqueSeed = {
   area: "Distress Tolerance",
   icon: "alert-circle",
   usageCount: 174,
+  imagePrompt:
+    "A hand gripping a palm-sized object with four distinct faces meeting at a central grip — cool metal, a ridged hold, a slow-breathing paced groove, a soft compressible pad — the thumb moving from one face to the next without setting it down.",
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
   indications:

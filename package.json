@@ -9,6 +9,7 @@
     "check-types": "turbo run check-types",
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter db exec prisma migrate dev",
+    "db:reset": "pnpm --filter db exec prisma migrate reset",
     "db:deploy": "turbo run db:deploy",
     "db:studio": "turbo run db:studio",
     "db:seed": "turbo run db:seed",

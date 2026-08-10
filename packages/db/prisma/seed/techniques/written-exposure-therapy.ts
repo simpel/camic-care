@@ -10,6 +10,8 @@ export const WrittenExposureTherapyTechnique: TechniqueSeed = {
   area: "Trauma & Grounding",
   icon: "pen-line",
   usageCount: 24,
+  imagePrompt:
+    "A small figure's hand resting on a fountain pen in a shallow groove alongside a fixed-duration sand timer, the two sized to sit together as one set, poised to pick up the pen only while the sand is still running.",
   evidenceSource:
     "Sloan, D.M., & Marx, B.P. (2019). Written Exposure Therapy for PTSD: A Brief Treatment Approach for Mental Health Professionals. American Psychological Association. Sloan, D.M. et al. (2018). A brief exposure-based treatment vs cognitive processing therapy for PTSD: A randomized noninferiority clinical trial. JAMA Psychiatry, 75(3), 233–239.",
   indications:

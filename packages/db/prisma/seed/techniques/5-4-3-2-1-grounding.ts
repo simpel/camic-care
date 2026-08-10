@@ -10,6 +10,8 @@ export const Grounding54321Technique: TechniqueSeed = {
   area: "Trauma & Grounding",
   icon: "focus",
   usageCount: 482,
+  imagePrompt:
+    "A pair of cupped hands holding a small object with five distinct facets around its body — cool metal, rough stone, smooth wood, woven fiber, soft leather — a thumb resting on one facet at a time, turning it to the next.",
   evidenceSource:
     "Widely used sensory grounding technique in trauma-informed care, consistent with DBT distress tolerance grounding skills (Linehan, M.M. (1993, 2014). DBT Skills Training Manual. Guilford Press) and mindfulness-based present-moment awareness practices.",
   indications:

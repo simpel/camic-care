@@ -10,6 +10,8 @@ export const MiracleQuestionScalingTechnique: TechniqueSeed = {
   area: "Motivation & Ambivalence",
   icon: "sparkles",
   usageCount: 26,
+  imagePrompt:
+    "A hand dragging a sliding marker along a short curved gauge numbered zero to ten, a small figure standing just behind the gauge, watching where the marker comes to rest right now rather than where it might end up.",
   evidenceSource:
     "de Shazer, S. (1988). Clues: Investigating Solutions in Brief Therapy. Norton. Kim, J.S. (2008). Examining the effectiveness of solution-focused brief therapy: A meta-analysis. Research on Social Work Practice, 18(2), 107–116. Gingerich, W.J., & Peterson, L.T. (2013). Effectiveness of solution-focused brief therapy: A systematic qualitative review of controlled outcome studies. Research on Social Work Practice, 23(3), 266–283.",
   indications:

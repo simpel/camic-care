@@ -1,13 +1,16 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Triggers & Goals",
-	description:
-		"How Camic Health extracts recurring triggers and stated goals from your session summaries, how it's computed, and what it can't tell you.",
-	path: "/learn/triggers-and-goals",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Triggers & Goals",
+		description:
+			"How Camic Health extracts recurring triggers and stated goals from your session summaries, how it's computed, and what it can't tell you.",
+		path: "/learn/triggers-and-goals",
+		image: await articleOgImage("triggers-and-goals", "Triggers & Goals"),
+	});
+}
 
 # Triggers & goals
 
@@ -38,7 +41,7 @@ goals, then groups similar mentions together so "my sister calling" and
 of two unrelated ones — it's extraction, not judgment. Second, you can
 explicitly save goals during any conversation with a status (mentioned,
 progressing, or achieved), and those become a durable record you can ask
-Claude to list back at any time, tracked over time independently from the
+the assistant to list back at any time, tracked over time independently from the
 inferred list but drawing from the same conversations that feed the
 extraction. Both
 rely on what you've actually said; the model isn't deciding which of your

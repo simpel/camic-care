@@ -10,6 +10,8 @@ export const GradedExposureHierarchyTechnique: TechniqueSeed = {
   area: "Anxiety",
   icon: "ladder",
   usageCount: 63,
+  imagePrompt:
+    "A small figure standing on a low step of a short stepped ramp cast as one solid object, each step a slightly different height rising toward a marked top rung, one hand resting on a sliding marker ready to move it up one notch.",
   evidenceSource:
     "Wolpe, J. (1958). Psychotherapy by Reciprocal Inhibition. Stanford University Press. Foa, E.B., & Kozak, M.J. (1986). Emotional processing of fear: Exposure to corrective information. Psychological Bulletin, 99(1), 20–35. Craske, M.G. et al. (2014). Maximizing exposure therapy: An inhibitory learning approach. Behaviour Research and Therapy, 58, 10–23.",
   indications:

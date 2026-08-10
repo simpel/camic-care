@@ -1,8 +1,8 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@repo/db";
+import { getArticles } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { GUIDES } from "@/lib/learn";
 
 // Below-the-fold only (#118 kept the composer the sole above-the-fold
 // surface) — a big, visual pass over the same feature set lib/pricing.ts
@@ -21,7 +21,7 @@ const FEATURES = [
 	{
 		title: "Persistent memory",
 		description:
-			"Claude recalls your past sessions, so every conversation picks up where the last one left off.",
+			"The assistant recalls your past sessions, so every conversation picks up where the last one left off.",
 	},
 	{
 		title: "Progress reports",
@@ -31,7 +31,11 @@ const FEATURES = [
 ] as const;
 
 export async function HomepageFeatures() {
-	const areas = await prisma.area.findMany({ orderBy: { name: "asc" } });
+	const [areas, articles] = await Promise.all([
+		prisma.area.findMany({ orderBy: { name: "asc" } }),
+		getArticles(),
+	]);
+	const guides = articles.filter((a) => a.category === "Guide");
 
 	return (
 		<>
@@ -67,7 +71,7 @@ export async function HomepageFeatures() {
 					</div>
 
 					<div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
-						{GUIDES.map(({ slug, title, hook }) => (
+						{guides.map(({ slug, title, hook }) => (
 							<Link
 								key={slug}
 								href={`/learn/${slug}`}

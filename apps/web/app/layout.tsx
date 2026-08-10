@@ -26,7 +26,7 @@ const inter = Inter({
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 const SITE_DESCRIPTION =
-	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
+	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond with interactive AI chat, personalized insights, and progress tracking.";
 
 export const metadata: Metadata = {
 	metadataBase: new URL(appUrl),
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 		apple: "/apple-icon",
 	},
 	title: {
-		default: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		default: `${APP_NAME} — Guided therapeutic techniques & interactive AI support`,
 		template: `%s | ${APP_NAME}`,
 	},
 	description: SITE_DESCRIPTION,
@@ -57,7 +57,8 @@ export const metadata: Metadata = {
 		"dialectical behavior therapy",
 		"mental health",
 		"self-guided therapy",
-		"Claude",
+		"AI assistant",
+		"interactive therapy",
 		"AI therapy support",
 	],
 	authors: [{ name: "Joel Sandén", url: "mailto:me@joelsanden.se" }],
@@ -68,13 +69,13 @@ export const metadata: Metadata = {
 		type: "website",
 		url: "/",
 		siteName: APP_NAME,
-		title: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		title: `${APP_NAME} — Guided therapeutic techniques & interactive AI support`,
 		description: SITE_DESCRIPTION,
 		locale: "en_US",
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: `${APP_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		title: `${APP_NAME} — Guided therapeutic techniques & interactive AI support`,
 		description: SITE_DESCRIPTION,
 	},
 	robots: {

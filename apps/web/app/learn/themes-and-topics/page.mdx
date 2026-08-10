@@ -1,17 +1,20 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Themes & Topics",
-	description:
-		"How Camic Health finds recurring themes across your session summaries, how it's computed, and what it can and can't tell you.",
-	path: "/learn/themes-and-topics",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Themes & Topics",
+		description:
+			"How Camic Health finds recurring themes across your session summaries, how it's computed, and what it can and can't tell you.",
+		path: "/learn/themes-and-topics",
+		image: await articleOgImage("themes-and-topics", "Themes & Topics"),
+	});
+}
 
 # Themes & topics
 
-Talk to Claude (or the in-app chat) about the same thing enough times and a
+Talk to the in-app AI assistant about the same thing enough times and a
 shape starts to emerge — work stress that keeps circling back, a relationship that keeps
 coming up, a pattern of self-criticism that shows up under a dozen
 different names. Themes & topics is Camic Health's attempt to notice that shape
@@ -19,7 +22,7 @@ for you, so you don't have to hold the whole history in your head.
 
 ## What it actually is
 
-After a session, Claude (or the in-app chat) saves a short summary — not a transcript, a
+After a session, the AI assistant saves a short summary — not a transcript, a
 summary, written the way you'd describe the conversation to a friend. Over
 time, those summaries accumulate. The themes insight looks across all of
 them and pulls out the topics and threads that keep recurring: things like
@@ -65,8 +68,8 @@ up, whether it's improving, or what to do about it — for that, the
 [technique effectiveness](/learn/technique-effectiveness) insights are
 better starting points, alongside an actual conversation with someone
 qualified. It also only knows what you've chosen to bring into a session;
-if something big is happening that you haven't talked through with
-Claude or the in-app chat, it stays invisible to this feature, same as it would to any
+if something big is happening that you haven't talked through in
+the in-app chat, it stays invisible to this feature, same as it would to any
 notebook you hadn't written in.
 
 <ArticleCta

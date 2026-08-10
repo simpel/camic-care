@@ -2,6 +2,7 @@ import "dotenv/config";
 import { seedDevUsers } from "./dev-users";
 import { seedSchoolsAndAreas } from "./schools-and-areas";
 import { seedTechniques } from "./techniques";
+import { seedArticles } from "./articles";
 import { seedTechniqueUsage } from "./technique-usage";
 import { seedSessions } from "./sessions";
 import { seedConversationSummaries } from "./conversation-summaries";
@@ -26,6 +27,7 @@ async function main() {
   const profiles = await seedDevUsers();
   await seedSchoolsAndAreas();
   await seedTechniques();
+  await seedArticles();
   await seedWaitlist();
 
   // seedSessions needs techniques (just seeded) and profiles (just seeded);

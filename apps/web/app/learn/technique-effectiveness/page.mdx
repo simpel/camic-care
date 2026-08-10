@@ -1,13 +1,16 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Technique Effectiveness",
-	description:
-		"How Camic Health correlates technique usage with mood in the following 48 hours, how it's computed, and an honest note on sample size.",
-	path: "/learn/technique-effectiveness",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Technique Effectiveness",
+		description:
+			"How Camic Health correlates technique usage with mood in the following 48 hours, how it's computed, and an honest note on sample size.",
+		path: "/learn/technique-effectiveness",
+		image: await articleOgImage("technique-effectiveness", "Technique Effectiveness"),
+	});
+}
 
 # Technique effectiveness
 
@@ -18,7 +21,7 @@ tend to move after you used a given technique?
 
 ## What it actually is
 
-Whenever you work through a technique with Claude (or the in-app chat),
+Whenever you work through a technique in an AI chat session,
 that's logged with a timestamp. Separately, your mood check-ins are also timestamped. This
 insight lines the two up: for each time you used a technique, it looks at
 your mood ratings in the roughly 48 hours that followed, and compares

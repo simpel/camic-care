@@ -1,14 +1,17 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { ArticleSchema } from "../../../src/features/learn/article-schema";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Riding Out an Urge Without Acting on It",
-	description:
-		"Anger, cravings, the impulse to lash out or shut down — how to put a beat between feeling and action, with STOPP, opposite action, TIPP, and radical acceptance.",
-	path: "/learn/riding-out-urges",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Riding Out an Urge Without Acting on It",
+		description:
+			"Anger, cravings, the impulse to lash out or shut down — how to put a beat between feeling and action, with STOPP, opposite action, TIPP, and radical acceptance.",
+		path: "/learn/riding-out-urges",
+		image: await articleOgImage("riding-out-urges", "Riding Out an Urge Without Acting on It"),
+	});
+}
 
 <ArticleSchema slug="riding-out-urges" />
 

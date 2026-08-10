@@ -10,6 +10,8 @@ export const ValuesClarificationTechnique: TechniqueSeed = {
   area: "Depression",
   icon: "compass",
   usageCount: 44,
+  imagePrompt:
+    "A small figure holding out a small brass compass with no needle, only a fixed engraved star at true north and a rotating outer ring, turning the ring with one hand to line their own bearing up against the fixed star.",
   evidenceSource:
     "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press. Wilson, K.G., & Murrell, A.R. (2004). Values work in acceptance and commitment therapy. In Hayes et al. (Eds.), Mindfulness and Acceptance. Guilford Press.",
   indications:

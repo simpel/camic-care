@@ -10,6 +10,8 @@ export const CognitiveProcessingTherapyWorksheetTechnique: TechniqueSeed = {
   area: "Trauma & Grounding",
   icon: "file-text",
   usageCount: 19,
+  imagePrompt:
+    "A small figure seated with a slim hinged slate across their lap, a fixed grid of shallow ruled channels pressed into its surface, filling in one line at a time with a tethered stylus — the grid never changing shape, only what's written into it.",
   evidenceSource:
     "Resick, P.A., Monson, C.M., & Chard, K.M. (2016). Cognitive Processing Therapy for PTSD: A Comprehensive Manual. Guilford Press. Resick, P.A. et al. (2002). A comparison of cognitive-processing therapy with prolonged exposure and a waiting condition for PTSD. Journal of Consulting and Clinical Psychology, 70(4), 867–879. CPT is a VA/DoD and APA-recommended first-line PTSD treatment.",
   indications:

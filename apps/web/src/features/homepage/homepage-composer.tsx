@@ -36,30 +36,57 @@ export function HomepageComposer({
 	const bodyRef = useRef<HTMLHeadingElement>(null);
 	const questionRef = useRef<HTMLParagraphElement>(null);
 	const promptContainerRef = useRef<HTMLDivElement>(null);
+	const cardsRef = useRef<HTMLDivElement>(null);
 
-	useGSAP(() => {
-		if (!bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
+	useGSAP(
+		() => {
+			if (!bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
 
-		const tl = gsap.timeline();
+			const tl = gsap.timeline();
 
-		tl.from(bodyRef.current.children, {
-			opacity: 0,
-			y: 10,
-			duration: 0.5,
-			stagger: 0.035,
-			ease: "power2.out",
-		}).from(
-			[questionRef.current, promptContainerRef.current],
-			{
+			// 1. Fade in the body text word by word
+			if (bodyRef.current.children.length > 0) {
+				tl.from(Array.from(bodyRef.current.children), {
+					opacity: 0,
+					y: 10,
+					duration: 0.4,
+					stagger: 0.03,
+					ease: "power2.out",
+					clearProps: "opacity,transform",
+				});
+			}
+
+			// 2. Fade in "What's on your mind?"
+			tl.from(
+				questionRef.current,
+				{
+					opacity: 0,
+					y: 10,
+					duration: 0.4,
+					ease: "power2.out",
+					clearProps: "opacity,transform",
+				},
+				"-=0.1"
+			);
+
+			// 3. Directly after text animation is done, fade in cards & prompt input
+			const targetsToFade: (Element | HTMLElement)[] = [];
+			if (cardsRef.current && cardsRef.current.children.length > 0) {
+				targetsToFade.push(...Array.from(cardsRef.current.children));
+			}
+			targetsToFade.push(promptContainerRef.current);
+
+			tl.from(targetsToFade, {
 				opacity: 0,
-				y: 16,
-				duration: 0.7,
-				stagger: 0,
+				y: 14,
+				duration: 0.5,
+				stagger: 0.06,
 				ease: "power2.out",
-			},
-			"-=0.1"
-		);
-	});
+				clearProps: "opacity,transform",
+			});
+		},
+		{ dependencies: [loggedIn] }
+	);
 
 	useEffect(() => {
 		if (!techniqueSlug) {
@@ -125,7 +152,7 @@ export function HomepageComposer({
 					</p>
 				</div>
 
-				{loggedIn && <QuickActionCards onAction={sendText} />}
+				{loggedIn && <QuickActionCards ref={cardsRef} onAction={sendText} />}
 			</div>
 
 			<div ref={promptContainerRef} className="flex flex-col gap-4">

@@ -15,11 +15,11 @@ _Last updated August 9, 2026._
 
 {APP_NAME} is an independent project, built and operated by Joel Sandén based in Sweden (EU). This page describes, in plain language, what data the app collects, what it's used for, who else sees it, and what to do if you want it gone. If anything here is unclear, email <ContactEmail /> — that's a real inbox, not a form that goes nowhere.
 
-## Two very different ways you might use this
+## Interactive web app & optional integrations
 
-Most of what {APP_NAME} offers — the technique library, session history, mood check-ins, goal tracking — can be used as an MCP connector **inside Claude**. When you use it that way, your actual conversation transcript happens inside Claude, and is governed by [Anthropic's own privacy policy](https://www.anthropic.com/legal/privacy), not this one. What {APP_NAME}'s own servers receive during an MCP session is limited to tool calls and execution metadata (which tool Claude called, whether it succeeded, how long it took, and which technique was referenced). When Claude calls tools to save explicit artifacts on your behalf — such as a mood check-in, goal, or end-of-session summary — those specific structured items are saved to {APP_NAME}'s database. {APP_NAME}'s servers never receive or store the full raw conversation transcript from Claude.
+The primary way to use {APP_NAME} is our in-app web experience — every account has access to interactive in-app AI chat, guided technique sessions, mood check-ins, goal tracking, and personalized insights/reports that run directly on our servers.
 
-Every signed-up account also gets a second surface — every account, free or paid, since there's no feature gate, only a monthly AI-credit allowance: an in-app AI chat and generated insights/reports that run on {APP_NAME}'s own servers, not inside Claude. Those are covered in more detail below.
+Optionally, you can also use {APP_NAME}'s technique library, check-ins, and session history via an MCP connector inside external clients like Anthropic's Claude. When you use an external client like Claude, your conversation transcript happens inside that client and is governed by their privacy policy (e.g. [Anthropic's Privacy Policy](https://www.anthropic.com/legal/privacy)). What {APP_NAME}'s servers receive during an MCP tool session is limited to tool calls and execution metadata (which tool was called, whether it succeeded, how long it took, and which technique was referenced). When tools are called to save explicit artifacts — such as a mood check-in, goal, or end-of-session summary — those structured items are saved to {APP_NAME}'s database. Our servers never receive or store raw conversation transcripts from external MCP clients.
 
 ## What we collect
 
@@ -65,7 +65,7 @@ We don't sell data, and we don't share it for advertising. The below are the out
 
 - **Neon** — hosts the managed Postgres database everything above lives in.
 - **Vercel** — hosts the app infrastructure itself, routes AI model calls through the Vercel AI Gateway described above, and provides the cookie-less page-view analytics mentioned above.
-- **Anthropic** — the MCP connector runs inside Claude, Anthropic's product; see [Two very different ways you might use this](#two-very-different-ways-you-might-use-this).
+- **Anthropic** — if you choose to connect an optional MCP connector inside Claude; see [Interactive web app & optional integrations](#interactive-web-app--optional-integrations).
 - **Whichever model provider(s) are configured for the AI features that run on our own servers** — see the live list in [How the AI features handle your data](#how-the-ai-features-handle-your-data), which is the one place on this page that names specific models, kept accurate automatically rather than hardcoded here.
 - **Resend** — sends every email this app sends to users; see [Emails we send](#emails-we-send) for the full list.
 - **Stripe** — handles payment processing and subscription records for paid tiers.

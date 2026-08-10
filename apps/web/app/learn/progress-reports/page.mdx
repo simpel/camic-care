@@ -1,13 +1,16 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Progress Reports",
-	description:
-		"What's in Camic Health's emailed progress report, how often it arrives, how the cadence works, and how to turn it off.",
-	path: "/learn/progress-reports",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Progress Reports",
+		description:
+			"What's in Camic Health's emailed progress report, how often it arrives, how the cadence works, and how to turn it off.",
+		path: "/learn/progress-reports",
+		image: await articleOgImage("progress-reports", "Progress Reports"),
+	});
+}
 
 # Progress reports
 

@@ -152,7 +152,7 @@ export default async function AdminUserDetailPage({
         </Breadcrumb>
       </BreadcrumbPortal>
 
-      <PageIntro>
+      <PageIntro className="pt-0 px-0 pb-6">
         <PageIntro.Main>
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>{user.name || user.email}</PageIntro.Title>
@@ -160,7 +160,7 @@ export default async function AdminUserDetailPage({
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+      <div className="flex w-full flex-col gap-6">
         <Section>
           <Section.Heading>Subscription</Section.Heading>
           <Section.Content>

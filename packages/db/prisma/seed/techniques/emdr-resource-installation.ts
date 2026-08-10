@@ -10,6 +10,8 @@ export const EmdrResourceInstallationTechnique: TechniqueSeed = {
   area: "Trauma & Grounding",
   icon: "waves",
   usageCount: 22,
+  imagePrompt:
+    "A pair of hands, palms up, each cradling one of two matched weights joined by a short flexible bar that rocks side to side between them at an even, unhurried pace, while a single steadying object rests fixed between the wrists.",
   evidenceSource:
     "Shapiro, F. (2001, 2018). Eye Movement Desensitization and Reprocessing (EMDR) Therapy: Basic Principles, Protocols, and Procedures (3rd ed.). Guilford Press. de Jongh, A. et al. (2024). State of the science: Eye movement desensitization and reprocessing (EMDR) therapy. Journal of Traumatic Stress. EMDR is recommended as a first-line PTSD treatment by the WHO, APA, and VA/DoD clinical practice guidelines, backed by more than 30 randomized controlled trials.",
   indications:

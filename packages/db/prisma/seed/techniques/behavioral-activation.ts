@@ -10,6 +10,8 @@ export const BehavioralActivationTechnique: TechniqueSeed = {
   area: "Depression",
   icon: "zap",
   usageCount: 142,
+  imagePrompt:
+    "A hand pressing down on a compact mechanical counter mounted on a low stand, a single stiff ratchet lever advancing one notch and locking — a small figure standing back, watching the notch hold rather than slide back.",
   evidenceSource:
     "Jacobson, N.S., Martell, C.R., & Dimidjian, S. (2001). Behavioral activation treatment for depression: Returning to contextual roots. Clinical Psychology: Science and Practice, 8(3), 255–270. Dimidjian, S. et al. (2006). Randomized trial comparing behavioral activation, cognitive therapy, and antidepressant medication. Journal of Consulting and Clinical Psychology, 74(4), 658–670.",
   indications:

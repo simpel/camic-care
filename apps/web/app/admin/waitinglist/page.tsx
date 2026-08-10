@@ -56,7 +56,7 @@ export default async function AdminWaitinglistPage() {
         </Breadcrumb>
       </BreadcrumbPortal>
 
-      <PageIntro>
+      <PageIntro className="pt-0 px-0 pb-6">
         <PageIntro.Main>
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>Waiting list</PageIntro.Title>
@@ -67,7 +67,7 @@ export default async function AdminWaitinglistPage() {
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
+      <div className="flex w-full flex-col gap-6">
         <Section>
           <Section.Content>
             <InviteCodesTable initialCodes={inviteCodes} initialEntries={waitlistEntries} />

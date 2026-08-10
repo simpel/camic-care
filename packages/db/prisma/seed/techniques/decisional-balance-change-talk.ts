@@ -10,6 +10,8 @@ export const DecisionalBalanceChangeTalkTechnique: TechniqueSeed = {
   area: "Motivation & Ambivalence",
   icon: "scale",
   usageCount: 31,
+  imagePrompt:
+    "A pair of hands cradling a shallow twin-chambered vessel joined at the base by a narrow channel, small weights loose in each side — one weight held between two fingers, about to be set into a chamber, visibly tipping the whole vessel toward it.",
   evidenceSource:
     "Miller, W.R., & Rollnick, S. (2013). Motivational Interviewing: Helping People Change (3rd ed.). Guilford Press. Lundahl, B., & Burke, B.L. (2009). The effectiveness and applicability of motivational interviewing: A practice-friendly review of four meta-analyses. Journal of Clinical Psychology, 65(11), 1232–1245. Moderate effect sizes (d = .25-.57) vs. no-treatment for behavior change, most consistently for substance use, diet/exercise adherence.",
   indications:

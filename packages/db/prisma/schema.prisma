@@ -161,7 +161,10 @@ model User {
   updatedAt     DateTime @updatedAt
   emailVerified Boolean  @default(false)
   image         String?
-  role          String   @default("user")
+  role          String    @default("user")
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
 
   // Every User resolves to exactly one Profile. Created together (a Profile is
   // minted in the Better Auth `user.create.before` hook, see apps/web/lib/
@@ -338,6 +341,12 @@ model Technique {
   benefitSummary     String?             @db.Text
   bestForSummary     String?             @db.Text
   safetyNote         String?             @db.Text
+  /// Admin-authored brief describing what the invented product photo for
+  /// this technique should depict (the "what") — fed into
+  /// `@repo/ai/admin-image`'s shared design-language template (the "how").
+  /// One image per technique, used everywhere it appears — no per-viewport
+  /// or per-mode variants.
+  imagePrompt        String?             @db.Text
   icon               String?
   usageCount         Int                 @default(0)
   schoolId           String
@@ -1200,34 +1209,76 @@ model AdminDigestLog {
   @@map("admin_digest_log")
 }
 
-/// An admin-generated hero image for a /learn article (apps/web/lib/learn.ts
-/// `slug`s — articles are static MDX, not a DB table, so this only ever
-/// stores the image, not the article itself). One row per (slug, viewport,
-/// mode): regenerating a slot overwrites its row via upsert rather than
-/// accumulating history, since only the latest image per slot is ever
-/// rendered. `prompt` is the fully-resolved prompt actually sent to the
-/// model (base template + motif + lighting substituted) — kept for
-/// audit/regeneration, distinct from `motif`, which is just the admin's
-/// free-text input.
+/// A /learn article's canonical metadata (apps/web/app/learn/<slug>/page.mdx
+/// still holds the rendered body copy — this is the CMS-editable record
+/// around it: card copy, category, and the `imagePrompt` admin-authored
+/// brief for `@repo/ai/admin-image`'s hero-image generator). Mirrors
+/// `Technique`'s DB-backed, admin-editable pattern rather than the old
+/// static-array-in-app-code approach.
+model Article {
+  id      String @id @default(cuid())
+  slug    String @unique
+  /// "Guide" | "Insight" | "Report" — validated in app code (see
+  /// apps/web/lib/learn.ts), not a DB enum, same convention as
+  /// ArticleImage.viewport/mode and TechniqueUsage.source.
+  category String
+  title   String
+  /// One-line hook shown first on the card — the reason to click.
+  hook    String
+  /// Short description used as the card tagline and index blurb.
+  tagline String
+  /// Rough read time in minutes, shown on the card.
+  readMinutes Int
+  /// Presentation order within its category (Guides, then the Insight/
+  /// Report transparency docs) — app code sorts by this, not by slug or
+  /// insertion order, since the guide sequence is a deliberate editorial
+  /// choice (top-of-funnel problems first).
+  order   Int    @default(0)
+  /// Admin-authored brief describing what the invented product photo for
+  /// this article should depict (the "what") — fed into
+  /// `@repo/ai/admin-image`'s shared design-language template (the "how").
+  /// One image per article, used everywhere it appears — no per-viewport or
+  /// per-mode variants. Null until an admin fills it in from the article's
+  /// edit page.
+  imagePrompt String? @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("article")
+}
+
+/// An admin-generated hero image for a /learn article. One row per slug —
+/// one image, used everywhere the article's image appears (card, detail
+/// page, OpenGraph); regenerating overwrites the row via upsert rather than
+/// accumulating history. `prompt` is the fully-resolved prompt actually
+/// sent to the model (base template + Article.imagePrompt substituted) —
+/// kept for audit/regeneration.
 model ArticleImage {
   id        String   @id @default(cuid())
-  slug      String
-  /// "desktop" | "tablet" | "mobile" — validated in app code (see
-  /// apps/web/src/features/admin/learn-images), not a DB enum, same
-  /// convention as TechniqueUsage.source.
-  viewport  String
-  /// "light" | "dark" — same motif and composition, different lighting,
-  /// paired with the app's `next-themes` light/dark support.
-  mode      String   @default("light")
+  slug      String   @unique
   url       String
-  motif     String   @db.Text
   prompt    String   @db.Text
   model     String
   createdBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([slug, viewport, mode])
-  @@index([slug])
   @@map("article_image")
+}
+
+/// An admin-generated hero image for a technique's detail page — same shape
+/// and generation pipeline as `ArticleImage` (see its doc comment), keyed by
+/// `Technique.slug` rather than a relation for the same reason: consistent
+/// with how `ArticleImage` stays a loose slug join instead of an FK.
+model TechniqueImage {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  url       String
+  prompt    String   @db.Text
+  model     String
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("technique_image")
 }

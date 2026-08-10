@@ -1,12 +1,9 @@
 import Link from "next/link";
-import { headers } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { auth } from "@/lib/auth";
-import { isAdminSession } from "@/lib/require-admin";
+import { getArticleImage } from "@repo/db/queries";
 import { privatePageMetadata } from "@/lib/metadata";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -17,33 +14,23 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
-import { TechniqueEditForm } from "@/src/features/techniques/slug/edit/technique-edit-form";
+import { ArticleEditForm } from "@/src/features/admin/articles/article-edit-form";
 
-export const metadata: Metadata = privatePageMetadata({ title: "Edit technique" });
+export const metadata: Metadata = privatePageMetadata({ title: "Edit article" });
 
-export default async function TechniqueEditPage({
+export default async function ArticleContentEditPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ id: string }>;
 }) {
-  const { slug } = await params;
+  const { id } = await params;
 
-  const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
-  if (!session) {
-    redirect(signInUrl(h.get(PATHNAME_HEADER)));
-  }
-  if (!isAdminSession(session)) {
+  const article = await prisma.article.findUnique({ where: { id } });
+  if (!article) {
     notFound();
   }
 
-  const technique = await prisma.technique.findUnique({
-    where: { slug },
-    include: { variables: { orderBy: { order: "asc" } } },
-  });
-  if (!technique) {
-    notFound();
-  }
+  const image = await getArticleImage(article.slug);
 
   return (
     <div className="flex flex-col">
@@ -61,17 +48,15 @@ export default async function TechniqueEditPage({
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
               <BreadcrumbLink
-                render={<Link href="/admin/techniques" />}
+                render={<Link href="/admin/content" />}
                 className="text-accent-foreground/70 hover:text-accent-foreground"
               >
-                Techniques
+                Content
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
-              <BreadcrumbPage className="text-accent-foreground">
-                {technique.name}
-              </BreadcrumbPage>
+              <BreadcrumbPage className="text-accent-foreground">{article.title}</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
@@ -79,13 +64,13 @@ export default async function TechniqueEditPage({
 
       <PageIntro>
         <PageIntro.Main>
-          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
-          <PageIntro.Title>{technique.name}</PageIntro.Title>
+          <PageIntro.Eyebrow>Admin · Article</PageIntro.Eyebrow>
+          <PageIntro.Title>{article.title}</PageIntro.Title>
         </PageIntro.Main>
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
-        <TechniqueEditForm technique={technique} />
+        <ArticleEditForm article={article} image={image} />
       </div>
     </div>
   );

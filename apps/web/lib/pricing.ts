@@ -13,7 +13,7 @@
  * existing call sites (which render "this column's features") don't need
  * individual rewrites — both columns now correctly show the same list.
  */
-import { ARTICLES, LEARN_SLUGS } from "./learn";
+import { LEARN_SLUGS } from "./learn";
 
 export type PricingFeature = {
 	label: string;
@@ -27,7 +27,7 @@ export type PricingFeature = {
  * feature per row — never combine features into a single bullet.
  */
 export const ALL_FEATURES: PricingFeature[] = [
-	{ label: "Full techniques library, guided through Claude" },
+	{ label: "Full techniques library with step-by-step guidance" },
 	{
 		label: "AI insights: themes & emotional trajectory",
 		learnSlugs: LEARN_SLUGS.themes,
@@ -40,12 +40,12 @@ export const ALL_FEATURES: PricingFeature[] = [
 		label: "AI insights: patterns, triggers & goals",
 		learnSlugs: LEARN_SLUGS.patterns,
 	},
-	{ label: "In-app AI chat — no Claude needed" },
+	{ label: "Interactive in-app AI chat" },
 	{
 		label: "Weekly & monthly email progress reports",
 		learnSlugs: LEARN_SLUGS.report,
 	},
-	{ label: "Persistent memory — Claude recalls your past conversations" },
+	{ label: "Persistent memory across your sessions" },
 	{ label: "Mood check-ins & tracking over time" },
 	{ label: "Session history you can browse and revisit" },
 	{ label: "Session analysis: technique & mood breakdown with trends" },
@@ -62,14 +62,10 @@ export const FREE_FEATURES: PricingFeature[] = ALL_FEATURES;
 /** @deprecated Alias of `ALL_FEATURES` — see `FREE_FEATURES`. */
 export const PAID_FEATURES: PricingFeature[] = ALL_FEATURES;
 
-/** Resolves a feature's learnSlugs to the /learn article titles, for
- * rendering "Learn more" links next to a feature row. */
-export function learnLinksFor(feature: PricingFeature): { slug: string; title: string }[] {
-	if (!feature.learnSlugs) return [];
-	return feature.learnSlugs
-		.map((slug) => {
-			const article = ARTICLES.find((a) => a.slug === slug);
-			return article ? { slug, title: article.title } : null;
-		})
-		.filter((v): v is { slug: string; title: string } => v !== null);
+/** Resolves a feature's learnSlugs for rendering "Learn more" links next to
+ * a feature row. `learnSlugs` are hand-picked, known-valid /learn slugs
+ * (see `LEARN_SLUGS` above), so this is just a wrapper shape — no article
+ * lookup needed since callers only ever link by slug, never render title. */
+export function learnLinksFor(feature: PricingFeature): { slug: string }[] {
+	return (feature.learnSlugs ?? []).map((slug) => ({ slug }));
 }

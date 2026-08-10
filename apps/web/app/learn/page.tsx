@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
-import { getArticleImagesBySlug, type ArticleImageRow } from "@repo/db/queries";
-import { GUIDES, INSIGHT_ARTICLES, type Article } from "@/lib/learn";
+import { getArticleImagesBySlug, getArticles, type ArticleImageRow } from "@repo/db/queries";
+import type { Article } from "@repo/db";
 import { APP_NAME } from "@/lib/app-name";
 import { publicPageMetadata } from "@/lib/metadata";
 import { ArticleThumbnail } from "@/src/features/learn/article-thumbnail";
@@ -15,13 +15,13 @@ export const metadata: Metadata = publicPageMetadata({
 	path: "/learn",
 });
 
-function ArticleCard({ article, images }: { article: Article; images: ArticleImageRow[] | undefined }) {
+function ArticleCard({ article, image }: { article: Article; image: ArticleImageRow | undefined }) {
 	return (
 		<Link
 			href={`/learn/${article.slug}`}
 			className="group flex flex-col gap-3"
 		>
-			<ArticleThumbnail title={article.title} images={images} />
+			<ArticleThumbnail title={article.title} image={image} />
 			<div className="flex flex-col gap-2">
 				<span className="font-heading text-xs font-normal text-muted-foreground">
 					{article.category} · {article.readMinutes} min read
@@ -38,14 +38,16 @@ function ArticleCard({ article, images }: { article: Article; images: ArticleIma
 }
 
 export default async function LearnIndexPage() {
-	const imagesBySlug = await getArticleImagesBySlug();
+	const [articles, imagesBySlug] = await Promise.all([getArticles(), getArticleImagesBySlug()]);
+	const guides = articles.filter((a) => a.category === "Guide");
+	const insightArticles = articles.filter((a) => a.category !== "Guide");
 	const jsonLd = {
 		"@context": "https://schema.org",
 		"@type": "CollectionPage",
 		name: `Learn — ${APP_NAME}`,
 		description:
 			"Practical mental-health guides and plain-language explanations of how Camic Health's insights work.",
-		hasPart: [...GUIDES, ...INSIGHT_ARTICLES].map((a) => ({
+		hasPart: articles.map((a) => ({
 			"@type": "Article",
 			headline: a.title,
 			abstract: a.tagline,
@@ -87,8 +89,8 @@ export default async function LearnIndexPage() {
 					</p>
 				</div>
 				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
-					{GUIDES.map((article) => (
-						<ArticleCard key={article.slug} article={article} images={imagesBySlug.get(article.slug)} />
+					{guides.map((article) => (
+						<ArticleCard key={article.slug} article={article} image={imagesBySlug.get(article.slug)} />
 					))}
 				</div>
 				<Link
@@ -112,8 +114,8 @@ export default async function LearnIndexPage() {
 					</p>
 				</div>
 				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
-					{INSIGHT_ARTICLES.map((article) => (
-						<ArticleCard key={article.slug} article={article} images={imagesBySlug.get(article.slug)} />
+					{insightArticles.map((article) => (
+						<ArticleCard key={article.slug} article={article} image={imagesBySlug.get(article.slug)} />
 					))}
 				</div>
 			</section>

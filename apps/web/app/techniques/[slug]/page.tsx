@@ -18,6 +18,8 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { publicPageMetadata } from "@/lib/metadata";
 import { auth } from "@/lib/auth";
 import { TechniqueCta } from "@/src/features/techniques/technique-cta";
+import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
+import { getTechniqueImage } from "@repo/db/queries";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import {
 	Card,
@@ -44,13 +46,14 @@ export async function generateMetadata({
 	params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
 	const { slug } = await params;
-	const technique = await getTechnique(slug);
+	const [technique, ogImage] = await Promise.all([getTechnique(slug), getTechniqueImage(slug)]);
 	if (!technique) return {};
 
 	return publicPageMetadata({
 		title: technique.name,
 		description: technique.tagline ?? technique.description,
 		path: `/techniques/${technique.slug}`,
+		image: ogImage && { url: ogImage.url, alt: technique.name },
 	});
 }
 
@@ -61,9 +64,10 @@ export default async function TechniqueDetailPage({
 }) {
 	const { slug } = await params;
 
-	const [technique, session] = await Promise.all([
+	const [technique, session, heroImage] = await Promise.all([
 		getTechnique(slug),
 		auth.api.getSession({ headers: await headers() }),
+		getTechniqueImage(slug),
 	]);
 
 	if (!technique) {
@@ -75,6 +79,7 @@ export default async function TechniqueDetailPage({
 		"@type": "DefinedTerm",
 		name: technique.name,
 		description: technique.description,
+		...(heroImage ? { image: heroImage.url } : {}),
 		inDefinedTermSet: {
 			"@type": "DefinedTermSet",
 			name: `${APP_NAME} techniques`,
@@ -124,6 +129,7 @@ export default async function TechniqueDetailPage({
 			</BreadcrumbPortal>
 
 			<div className="mx-auto flex w-full max-w-prose flex-col items-start gap-4 px-4 pt-20 pb-8">
+				<TechniqueThumbnail title={technique.name} image={heroImage ?? undefined} />
 				<Link
 					href={`/areas/${technique.area.slug}`}
 					className="font-heading text-lg font-normal text-muted-foreground hover:underline"

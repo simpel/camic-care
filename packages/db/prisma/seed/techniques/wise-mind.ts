@@ -10,6 +10,8 @@ export const WiseMindTechnique: TechniqueSeed = {
   area: "Emotion Regulation",
   icon: "compass",
   usageCount: 39,
+  imagePrompt:
+    "A hand hovering just above a small dial mounted upright, two weighted pointers on independent pivots — one warm-toned, one cool-toned — swinging freely until they settle to rest balanced against each other at a marked center point.",
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
   indications:

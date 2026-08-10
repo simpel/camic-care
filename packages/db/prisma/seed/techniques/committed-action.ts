@@ -10,6 +10,8 @@ export const CommittedActionTechnique: TechniqueSeed = {
   area: "Depression",
   icon: "flag",
   usageCount: 33,
+  imagePrompt:
+    "A small figure gripping a ratchet wrench with a fine-toothed head, turning it one small click at a time toward a marked bearing fixed in the ground ahead of them — each click holding fast, never slipping back on its own.",
   evidenceSource:
     "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press.",
   indications:

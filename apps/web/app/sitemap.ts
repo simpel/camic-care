@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@repo/db";
-import { ARTICLES } from "@/lib/learn";
+import { getArticles } from "@repo/db/queries";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-	const [techniques, areas] = await Promise.all([
+	const [articles, techniques, areas] = await Promise.all([
+		getArticles(),
 		prisma.technique.findMany({ select: { slug: true, updatedAt: true } }),
 		prisma.area.findMany({ select: { slug: true, updatedAt: true } }),
 	]);
@@ -18,8 +19,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		{ url: `${appUrl}/tos`, changeFrequency: "yearly", priority: 0.3 },
 	];
 
-	const articleRoutes: MetadataRoute.Sitemap = ARTICLES.map((article) => ({
+	const articleRoutes: MetadataRoute.Sitemap = articles.map((article) => ({
 		url: `${appUrl}/learn/${article.slug}`,
+		lastModified: article.updatedAt,
 		changeFrequency: "monthly",
 		priority: 0.5,
 	}));

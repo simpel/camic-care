@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
 		name: APP_NAME,
 		short_name: APP_NAME,
 		description:
-			"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond, guided through real conversation with Claude.",
+			"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond with interactive AI chat and personalized insights.",
 		start_url: "/",
 		display: "standalone",
 		background_color: "#fdf8ec",

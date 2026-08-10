@@ -21,14 +21,15 @@ export default async function AdminFeedbackPage() {
   const feedbacks = await getFeedbacks();
 
   return (
-    <div className="flex flex-col gap-8 pb-16">
-      <PageIntro className="px-6 py-8">
+    <div className="flex flex-col">
+      <PageIntro className="pt-0 px-0 pb-6">
         <PageIntro.Main>
+          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>Feedback</PageIntro.Title>
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="px-6">
+      <div className="flex w-full flex-col gap-6">
         <Section>
           <Section.Heading>All Feedback</Section.Heading>
           <Section.Content>

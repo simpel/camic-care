@@ -1,14 +1,17 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { ArticleSchema } from "../../../src/features/learn/article-schema";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Turning Down a Harsh Inner Critic",
-	description:
-		"Where the critical voice comes from, why arguing with it rarely works, and the self-compassion, reframing, and parts-work techniques that soften it.",
-	path: "/learn/self-criticism",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Turning Down a Harsh Inner Critic",
+		description:
+			"Where the critical voice comes from, why arguing with it rarely works, and the self-compassion, reframing, and parts-work techniques that soften it.",
+		path: "/learn/self-criticism",
+		image: await articleOgImage("self-criticism", "Turning Down a Harsh Inner Critic"),
+	});
+}
 
 <ArticleSchema slug="self-criticism" />
 

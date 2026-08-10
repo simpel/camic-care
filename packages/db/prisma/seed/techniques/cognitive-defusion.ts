@@ -10,6 +10,8 @@ export const CognitiveDefusionTechnique: TechniqueSeed = {
   area: "Emotion Regulation",
   icon: "cloud-off",
   usageCount: 97,
+  imagePrompt:
+    "A hand lifting a small flat token free of a shallow tray by a single weak magnetic point, setting it down just beside the tray instead of back inside it — the tray's shape unchanged either way.",
   evidenceSource:
     "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press.",
   indications:

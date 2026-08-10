@@ -1,14 +1,17 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
 import { ArticleSchema } from "../../../src/features/learn/article-schema";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "How to Stop a Panic Attack",
-	description:
-		"What a panic attack is, why it feels like danger when you're safe, and three grounding techniques — 5-4-3-2-1, paced breathing, and TIPP — you can start using right now.",
-	path: "/learn/panic-attacks",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "How to Stop a Panic Attack",
+		description:
+			"What a panic attack is, why it feels like danger when you're safe, and three grounding techniques — 5-4-3-2-1, paced breathing, and TIPP — you can start using right now.",
+		path: "/learn/panic-attacks",
+		image: await articleOgImage("panic-attacks", "How to Stop a Panic Attack"),
+	});
+}
 
 <ArticleSchema slug="panic-attacks" />
 

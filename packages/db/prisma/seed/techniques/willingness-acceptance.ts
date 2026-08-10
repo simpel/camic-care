@@ -10,6 +10,8 @@ export const WillingnessAcceptanceTechnique: TechniqueSeed = {
   area: "Anxiety",
   icon: "hand",
   usageCount: 29,
+  imagePrompt:
+    "A pair of hands unfolding a hinged wooden shell from a closed fist-sized form into an open, upturned cup shape, the loose hinges giving way under only light pressure — resting easiest fully open rather than shut.",
   evidenceSource:
     "Hayes, S.C., Strosahl, K.D., & Wilson, K.G. (1999/2012). Acceptance and Commitment Therapy: An Experiential Approach to Behavior Change. New York: Guilford Press. Eifert, G.H., & Forsyth, J.P. (2005). Acceptance and Commitment Therapy for Anxiety Disorders. New Harbinger.",
   indications:

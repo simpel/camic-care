@@ -8,6 +8,8 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { parseStatsPeriod, STATS_PERIOD_COOKIE } from "@/lib/stats-period";
 import { StatsPeriodSelector } from "@/src/components/stats-period-selector";
 
+import { AdminNav } from "@/src/components/admin-nav";
+
 // Applies to every /admin page — internal CMS, never indexed.
 export const metadata: Metadata = {
 	...privatePageMetadata({ title: "Admin" }),
@@ -30,7 +32,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
 	return (
 		<>
-			{children}
+			<div className="mx-auto flex w-full container-standard lg:grid lg:grid-cols-[240px_minmax(0,1fr)] gap-8 px-4 pb-16 pt-20">
+				<aside className="hidden lg:block w-full sticky top-24 self-start">
+					<AdminNav variant="desktop" />
+				</aside>
+
+				<aside className="block lg:hidden w-full mb-8">
+					<AdminNav variant="mobile" />
+				</aside>
+
+				<main className="flex w-full min-w-0 flex-col gap-6">
+					{children}
+				</main>
+			</div>
+
 			<div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
 				<div className="pointer-events-auto rounded-full bg-background shadow-lg">
 					<StatsPeriodSelector value={period} />

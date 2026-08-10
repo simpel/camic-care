@@ -10,6 +10,8 @@ export const StoppSkillTechnique: TechniqueSeed = {
   area: "Emotion Regulation",
   icon: "pause-circle",
   usageCount: 256,
+  imagePrompt:
+    "A hand pressing down with sustained, deliberate weight on a single raised button set into a heavy, unmovable base, a thin ring of five small marks etched around its collar — a small figure standing very still just behind the hand, waiting.",
   evidenceSource:
     "Popularized within CBT self-help and skills-training resources (e.g. Vivyan, C. (2009). STOPP skill sheet, Get Self Help / NHS IAPT materials), grounded in Beck's cognitive model and DBT-style impulse-control skills (Linehan, M.M., 1993).",
   indications:

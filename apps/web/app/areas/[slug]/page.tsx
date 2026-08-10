@@ -14,6 +14,7 @@ import { Heading } from "@repo/ui/components/heading";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { publicPageMetadata } from "@/lib/metadata";
+import { getTechniqueImagesBySlug } from "@repo/db/queries";
 import { AreaMarkdown } from "@/src/features/areas/area-markdown";
 import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
@@ -51,7 +52,7 @@ export default async function AreaDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const area = await getArea(slug);
+  const [area, techniqueImagesBySlug] = await Promise.all([getArea(slug), getTechniqueImagesBySlug()]);
 
   if (!area) {
     notFound();
@@ -134,7 +135,11 @@ export default async function AreaDetailPage({
 
             <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
               {area.techniques.map((technique) => (
-                <TechniqueMiniCard key={technique.id} technique={technique} />
+                <TechniqueMiniCard
+                  key={technique.id}
+                  technique={technique}
+                  image={techniqueImagesBySlug.get(technique.slug)}
+                />
               ))}
             </div>
           </section>

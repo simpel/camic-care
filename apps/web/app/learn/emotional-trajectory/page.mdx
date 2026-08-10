@@ -1,13 +1,16 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Emotional Trajectory",
-	description:
-		"How Camic Health tracks tone over time alongside your mood check-ins, how it's computed, and what it can and can't tell you.",
-	path: "/learn/emotional-trajectory",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Emotional Trajectory",
+		description:
+			"How Camic Health tracks tone over time alongside your mood check-ins, how it's computed, and what it can and can't tell you.",
+		path: "/learn/emotional-trajectory",
+		image: await articleOgImage("emotional-trajectory", "Emotional Trajectory"),
+	});
+}
 
 # Emotional trajectory
 

@@ -1,13 +1,16 @@
 import { Disclaimer } from "../../../src/features/learn/disclaimer";
 import { ArticleCta } from "../../../src/features/learn/article-cta";
-import { publicPageMetadata } from "@/lib/metadata";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
 
-export const metadata = publicPageMetadata({
-	title: "Mood Patterns",
-	description:
-		"How Camic Health surfaces weekday and time-of-day mood patterns, and how it gently flags a sustained mood decline.",
-	path: "/learn/mood-patterns",
-});
+export async function generateMetadata() {
+	return publicPageMetadata({
+		title: "Mood Patterns",
+		description:
+			"How Camic Health surfaces weekday and time-of-day mood patterns, and how it gently flags a sustained mood decline.",
+		path: "/learn/mood-patterns",
+		image: await articleOgImage("mood-patterns", "Mood Patterns"),
+	});
+}
 
 # Mood patterns
 

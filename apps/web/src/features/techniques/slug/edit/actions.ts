@@ -14,7 +14,16 @@ const EDITABLE_TEXT_FIELDS = [
   "benefitSummary",
   "bestForSummary",
   "safetyNote",
+  "imagePrompt",
 ] as const;
+
+function revalidateTechniquePaths(slug: string, id: string) {
+  revalidatePath(`/techniques/${slug}`);
+  revalidatePath("/techniques");
+  revalidatePath("/admin/content");
+  revalidatePath(`/admin/content/technique/${id}`);
+  revalidatePath(`/admin/content/technique/${id}/preview`);
+}
 
 export async function updateTechniqueField(techniqueId: string, field: string, value: string) {
   await requireAdmin();
@@ -28,8 +37,7 @@ export async function updateTechniqueField(techniqueId: string, field: string, v
     data: { [field]: value },
   });
 
-  revalidatePath(`/techniques/${technique.slug}`);
-  revalidatePath(`/techniques/${technique.slug}/edit`);
+  revalidateTechniquePaths(technique.slug, technique.id);
 }
 
 export async function updateTriggerExamples(techniqueId: string, value: string[]) {
@@ -42,6 +50,5 @@ export async function updateTriggerExamples(techniqueId: string, value: string[]
     data: { triggerExamples },
   });
 
-  revalidatePath(`/techniques/${technique.slug}`);
-  revalidatePath(`/techniques/${technique.slug}/edit`);
+  revalidateTechniquePaths(technique.slug, technique.id);
 }
