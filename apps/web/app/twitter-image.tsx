@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
-import { BRAND_BACKGROUND, brandMarkStyle, wordmarkParts, wordmarkTextStyle } from "@repo/ui/components/brand-image";
+import { BRAND_BACKGROUND, wordmarkParts, wordmarkTextStyle } from "@repo/ui/components/brand-image";
 import { loadWordmarkFont } from "@/src/components/brand-image";
+import { Symbol } from "@/src/components/symbol";
 import { APP_NAME } from "@/lib/app-name";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export default async function TwitterImage() {
 					backgroundColor: BRAND_BACKGROUND,
 				}}
 			>
-				<div style={{ ...brandMarkStyle(110), flexShrink: 0 }} />
+				<Symbol size={110} variant="light" />
 				<div style={{ ...wordmarkTextStyle(140), marginLeft: 32 }}>
 					{first}
 					{second && <span style={{ fontWeight: 100 }}>{second}</span>}
