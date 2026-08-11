@@ -15,7 +15,7 @@ import { publicPageMetadata } from "@/lib/metadata";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Terms of Service",
 	description:
-		`Terms of Service for ${APP_NAME} — usage conditions, plan billing, reflection tooling disclaimers, and user responsibilities.`,
+		`Terms of Service for ${APP_NAME}: usage conditions, plan billing, reflection tooling disclaimers, and user responsibilities.`,
 	path: "/tos",
 });
 

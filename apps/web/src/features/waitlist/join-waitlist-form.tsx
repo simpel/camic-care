@@ -61,7 +61,7 @@ export function JoinWaitlistForm({
 	if (joined) {
 		return (
 			<p className="text-accent-foreground/80 text-sm font-medium">
-				You&apos;re on the list — we&apos;ll email you when it&apos;s your turn.
+				You&apos;re on the list. We&apos;ll email you when it&apos;s your turn.
 			</p>
 		);
 	}

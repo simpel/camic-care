@@ -149,7 +149,7 @@ export function HomepageComposer({
 				</PromptInput>
 
 				<p className="text-center text-xs text-muted-foreground">
-					<AppName />{" "}can make mistakes. It isn&rsquo;t a substitute for care from a
+					<AppName />{" "}can make mistakes. It isn&apos;t a substitute for care from a
 					qualified professional.
 				</p>
 			</div>

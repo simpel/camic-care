@@ -27,8 +27,8 @@ export function CheckoutUpgradeToast() {
 		if (upgraded) {
 			toast.success(
 				credits
-					? `Subscription started — ${credits} credits/month. Welcome aboard!`
-					: `Subscription started — welcome aboard!`
+					? `Subscription started: ${credits} credits/month. Welcome aboard!`
+					: `Subscription started. Welcome aboard!`
 			);
 		} else {
 			toast.success(credits ? `${credits} credits added to your account!` : "Credits added to your account!");

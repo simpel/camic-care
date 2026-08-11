@@ -85,7 +85,7 @@ function NoteField({
 								<Textarea
 									rows={4}
 									disabled={pending}
-									placeholder="Nothing here yet — you can write it yourself, or it'll fill in as you talk."
+									placeholder="Nothing here yet, you can write it yourself, or it'll fill in as you talk."
 									className="max-w-prose"
 									{...field}
 									onBlur={() => {
@@ -115,7 +115,7 @@ function NoteField({
 export function NotesForm({ notes }: { notes: Record<string, string> }) {
 	return (
 		<Section>
-			<Section.Heading>What you&rsquo;ve shared</Section.Heading>
+			<Section.Heading>What you&apos;ve shared</Section.Heading>
 			<Section.Content>
 				{INTAKE_TOPICS.map((topic) => (
 					<NoteField

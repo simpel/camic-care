@@ -21,7 +21,7 @@ const FEATURES = [
 	{
 		title: "Guided techniques",
 		description:
-			"The full library of CBT, ACT, DBT and more — walked through step by step, in conversation.",
+			"The full library of CBT, ACT, DBT and more, walked through step by step, in conversation.",
 	},
 	{
 		title: "AI insights",
@@ -36,7 +36,7 @@ const FEATURES = [
 	{
 		title: "Progress reports",
 		description:
-			"Weekly and monthly reports, delivered straight to your inbox — no dashboard required.",
+			"Weekly and monthly reports, delivered straight to your inbox, no dashboard required.",
 	},
 ] as const;
 
@@ -82,7 +82,7 @@ export async function HomepageFeatures() {
 							Not sure where to start?
 						</h2>
 						<p className="container-standard text-lg text-balance text-muted-foreground">
-							Short, practical reads on what you might be going through — each
+							Short, practical reads on what you might be going through, each
 							one opens straight into a technique you can talk through.
 						</p>
 					</div>
@@ -129,7 +129,7 @@ export async function HomepageFeatures() {
 							A few to try first.
 						</h2>
 						<p className="container-standard text-lg text-balance text-muted-foreground">
-							The most-used techniques in the library — each one opens
+							The most-used techniques in the library, each one opens
 							straight into a guided conversation.
 						</p>
 					</div>
@@ -210,7 +210,7 @@ export async function HomepageFeatures() {
 							Get early access
 						</h2>
 						<p className="text-lg text-muted-foreground text-balance max-w-prose">
-							We&rsquo;re onboarding gradually. Leave your email and we&rsquo;ll send you an
+							We&apos;re onboarding gradually. Leave your email and we&apos;ll send you an
 							invite.
 						</p>
 					</div>

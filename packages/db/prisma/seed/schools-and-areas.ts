@@ -84,19 +84,17 @@ combined.
 
 Anxiety is a feedback loop, not a single event. A worry appears, it feels threatening, so the
 situation gets avoided. Avoidance brings short-term relief. That relief teaches the brain the
-threat was real — so the next encounter feels bigger, not smaller.
+threat was real, so the next encounter feels bigger, not smaller.
 
-Two mechanisms keep the loop running:
-
-- **Distorted threat estimation.** Worry tends to overweight worst-case outcomes and
-  underweight the evidence against them.
-- **Negative reinforcement.** Escaping a feared situation reduces anxiety immediately, which
-  strengthens the urge to escape again next time.
+Two mechanisms keep the loop running. Distorted threat estimation means worry tends to
+overweight worst-case outcomes and underweight the evidence against them. Negative
+reinforcement means escaping a feared situation reduces anxiety immediately, which strengthens
+the urge to escape again next time.
 
 ## Correcting the Thought
 
 **Cognitive Restructuring** interrupts the first mechanism. It walks a specific worry through a
-fixed sequence — state the thought, list the evidence for and against it, then write a more
+fixed sequence: state the thought, list the evidence for and against it, then write a more
 accurate alternative. The goal is precision, not positivity: a worry doesn't need to be
 disproven, just weighed against what's actually known.
 
@@ -107,7 +105,7 @@ disproven, just weighed against what's actually known.
 The other half of the loop needs a different tool. [Graded Exposure Hierarchy](/library/techniques/graded-exposure-hierarchy)
 ranks avoided situations from mildly uncomfortable to most feared, then works up that ladder one
 confirmed step at a time. Each completed step provides direct evidence against the threat
-estimate, which is what actually updates it — reassurance alone does not.
+estimate, which is what actually updates it. Reassurance alone does not.
 
 ## Next Steps
 
@@ -128,7 +126,7 @@ motivation to return. Motivation tends to follow action, not precede it.
 
 Depression narrows activity. Tasks that used to feel worthwhile start to feel pointless, so they
 get skipped. Skipping removes a source of accomplishment or connection, which lowers mood
-further — a cycle that is easy to miss from the inside because each individual skip feels
+further, a cycle that is easy to miss from the inside because each individual skip feels
 minor.
 
 | Stage | What happens | Effect on mood |
@@ -141,23 +139,21 @@ minor.
 ## The Corrective Technique
 
 **Behavioral Activation** breaks the cycle at the avoidance stage. Rather than requiring
-motivation as a precondition, it schedules one small, specific, low-effort action — independent
-of how much anyone feels like doing it — and treats the resulting mood shift as the outcome,
+motivation as a precondition, it schedules one small, specific, low-effort action, independent
+of how much anyone feels like doing it, and treats the resulting mood shift as the outcome,
 not the input.
 
 {{technique:behavioral-activation}}
 
-Three properties make an activity a good starting point:
-
-1. **Specific.** "A ten-minute walk at 5pm," not "get more exercise."
-2. **Low-effort.** Small enough that skipping it has no good excuse.
-3. **Previously valued.** Something that mattered before mood dropped, even if it currently
-   feels pointless.
+Three properties make an activity a good starting point: specific ("a ten-minute walk at
+5pm," not "get more exercise"), low-effort (small enough that skipping it has no good excuse),
+and previously valued (something that mattered before mood dropped, even if it currently feels
+pointless).
 
 ## Next Steps
 
 Pick one activity that fits all three properties above and schedule it for today, not
-"sometime this week." Behavioral Activation works through repetition — one action rarely
+"sometime this week." Behavioral Activation works through repetition. One action rarely
 changes mood on its own, but a week of small, completed actions reliably does.`,
   },
   {
@@ -167,7 +163,7 @@ changes mood on its own, but a week of small, completed actions reliably does.`,
     description:
       "Techniques that reduce physiological arousal and general life stress.",
     heroBody: `Chronic stress is a physiological state, not only a mental one, and it responds
-directly to body-based techniques — often faster than talking through the cause does.
+directly to body-based techniques, often faster than talking through the cause does.
 
 ## What Stress Does to the Body
 
@@ -175,9 +171,9 @@ Sustained stress keeps the sympathetic nervous system engaged past the point it'
 shallow breathing, elevated heart rate, and chronically tensed muscle groups. The body stays
 prepared for a threat that has already passed, and it does not stand down automatically.
 
-- **Breath shortens and moves to the chest**, reducing oxygen efficiency.
-- **Muscle groups — jaw, shoulders, neck — stay contracted** without conscious awareness.
-- **Baseline heart rate and blood pressure stay elevated**, even at rest.
+The breath shortens and moves to the chest, reducing oxygen efficiency. Muscle groups (jaw,
+shoulders, neck) stay contracted without conscious awareness. Baseline heart rate and blood
+pressure stay elevated, even at rest.
 
 ## The Fastest Lever
 
@@ -191,7 +187,7 @@ props, which makes it the right starting point under acute time pressure.
 ## For Tension Breathing Doesn't Clear
 
 [Progressive Muscle Relaxation](/library/techniques/progressive-muscle-relaxation) works on the same
-system from a different angle — deliberately tensing a muscle group for several seconds, then
+system from a different angle: deliberately tensing a muscle group for several seconds, then
 releasing it, producing a felt contrast between "tense" and "relaxed" that's easier to recognize
 and reproduce later. It takes longer than a breathing exercise but reaches tension that breath
 alone sometimes doesn't.
@@ -208,14 +204,14 @@ breathing alone doesn't clear, follow with Progressive Muscle Relaxation.`,
     description:
       "Techniques that stabilize the present moment during dissociation or overwhelming distress.",
     heroBody: `The fastest way to reduce dissociation or trauma-related overwhelm is to
-redirect attention to the five senses in a fixed order — not to analyze what triggered it.
+redirect attention to the five senses in a fixed order, not to analyze what triggered it.
 
 ## What Dissociation Does
 
 When a trauma response or acute distress becomes intense enough, attention shifts away from
 the present environment and toward the threat the nervous system is reacting to, whether or
 not that threat is currently present. The result is a felt sense of unreality or detachment
-from the immediate surroundings — a state in which reasoning or reflection is not yet
+from the immediate surroundings, a state in which reasoning or reflection is not yet
 accessible.
 
 Stabilizing that state has to come before understanding it. Trying to process or make sense of
@@ -234,7 +230,7 @@ distress while still dissociated tends to prolong it rather than resolve it.
 | 5 | Taste | Name one thing you can taste |
 
 Each step anchors attention to a verifiable, present-tense detail rather than an internal
-narrative. The sequence is deliberately mechanical — it does not require insight or emotional
+narrative. The sequence is deliberately mechanical: it does not require insight or emotional
 processing to work, which is what makes it usable in the moment distress is highest.
 
 {{technique:5-4-3-2-1-grounding}}
@@ -252,19 +248,19 @@ emergency services rather than relying on grounding alone.`,
     description:
       "Techniques that help manage the intensity and expression of emotional responses.",
     heroBody: `A strong emotion becomes a problem when it drives an immediate decision. The
-fix is not suppressing the emotion — it's inserting a deliberate pause between feeling it and
+fix is not suppressing the emotion. It's inserting a deliberate pause between feeling it and
 acting on it.
 
 ## Why Intense Emotion Impairs Judgment
 
 A surge of anger, hurt, or fear activates the same fast, reflexive response system regardless
-of whether the situation calls for a reflex. That system is built for speed, not accuracy —
-it produces a reaction before the slower, more accurate evaluative system has had time to
+of whether the situation calls for a reflex. That system is built for speed, not accuracy.
+It produces a reaction before the slower, more accurate evaluative system has had time to
 weigh in. Decisions made in that window are disproportionately reactive.
 
 ## Pausing the Reaction
 
-**The STOPP Skill** is a five-step sequence — Stop, Take a breath, Observe, Pull back, Proceed —
+**The STOPP Skill** is a five-step sequence (Stop, Take a breath, Observe, Pull back, Proceed)
 that delays the reflexive reaction long enough for the evaluative system to engage. It does not
 ask the emotion to go away; it asks for a five-second delay before acting on it.
 
@@ -298,10 +294,10 @@ script fixes both at once.
 Under interpersonal stress, people tend toward one of two patterns, and neither reliably gets
 the outcome they want:
 
-- **Staying silent or hinting.** The need goes unmet, and unspoken resentment tends to surface
-  somewhere else, later, worse.
-- **Escalating or over-explaining.** The request gets buried in justification, or delivered
-  with enough heat that the other person responds to the tone instead of the content.
+Staying silent or hinting leaves the need unmet, and unspoken resentment tends to surface
+somewhere else, later, worse. Escalating or over-explaining buries the request in
+justification, or delivers it with enough heat that the other person responds to the tone
+instead of the content.
 
 Both patterns come from the same root: no structure for separating the facts, the feeling, and
 the ask.
@@ -310,7 +306,7 @@ the ask.
 
 **DEAR MAN** replaces improvisation with a fixed sequence: Describe the facts objectively,
 Express the feeling with an "I" statement, Assert the request or refusal clearly, and Reinforce
-the benefit to the other person of agreeing — held together by staying Mindful of the one goal,
+the benefit to the other person of agreeing, held together by staying Mindful of the one goal,
 Appearing confident, and being willing to Negotiate.
 
 {{technique:dear-man}}
@@ -318,7 +314,7 @@ Appearing confident, and being willing to Negotiate.
 ## Next Steps
 
 Draft the script before the actual conversation happens, not during it. Practice saying it out
-loud once beforehand — the goal is a request that's both clear and relationship-preserving, not
+loud once beforehand. The goal is a request that's both clear and relationship-preserving, not
 a perfect outcome every time.`,
   },
   {
@@ -327,12 +323,12 @@ a perfect outcome every time.`,
     icon: "LifeBuoy",
     description:
       "Techniques for surviving acute crisis-level distress without making it worse.",
-    heroBody: `At crisis-level distress, the immediate goal is not understanding the cause —
-it's lowering physiological intensity fast enough that the situation doesn't get worse.
+    heroBody: `At crisis-level distress, the immediate goal is not understanding the cause.
+It's lowering physiological intensity fast enough that the situation doesn't get worse.
 
 ## Why Thought-Based Techniques Fail Here
 
-Most emotion regulation techniques rely on a working evaluative system — the capacity to
+Most emotion regulation techniques rely on a working evaluative system: the capacity to
 observe a thought, weigh evidence, or reframe a belief. Crisis-level distress temporarily
 disables that capacity. A technique that assumes it is available will not work at this
 intensity, which is why a different, purely physiological approach is needed first.
@@ -344,12 +340,12 @@ non-cognitive levers:
 
 | Letter | Action | Physiological effect |
 | --- | --- | --- |
-| T | Temperature — cold water on the face | Triggers the dive reflex, rapidly lowering heart rate |
+| T | Temperature (cold water on the face) | Triggers the dive reflex, rapidly lowering heart rate |
 | I | Intense exercise (brief, vigorous) | Burns off stress hormones already in circulation |
 | P | Paced breathing (longer exhale than inhale) | Activates the parasympathetic nervous system |
 | P | Paired muscle relaxation | Releases physical tension held during acute stress |
 
-Each lever works within minutes because it bypasses cognition entirely — none require the
+Each lever works within minutes because it bypasses cognition entirely: none require the
 evaluative system that crisis-level distress temporarily disables.
 
 {{technique:tipp-skill}}
@@ -366,14 +362,14 @@ If distress includes a safety concern, contact a crisis line or emergency servic
     icon: "Heart",
     description:
       "Techniques that address harsh self-judgment and shame with self-compassion.",
-    heroBody: `Self-compassion after a mistake produces better outcomes than self-criticism —
+    heroBody: `Self-compassion after a mistake produces better outcomes than self-criticism,
 including more accountability, not less. Harsh self-judgment feels like responsibility, but it
 functions more like shame on repeat.
 
 ## Why Self-Criticism Backfires
 
 Self-criticism activates the same threat-response system as an external attack. Under
-prolonged threat activation, the nervous system prioritizes defense over learning — which
+prolonged threat activation, the nervous system prioritizes defense over learning, which
 makes it a poor mechanism for actually changing behavior after a mistake, even though it feels
 proportionate to the error.
 
@@ -386,11 +382,10 @@ proportionate to the error.
 
 **The Self-Compassion Break** is a brief, structured three-part response to a setback:
 
-1. **Mindfulness.** Name the difficulty plainly: "this is a moment of struggle."
-2. **Common humanity.** Recognize the difficulty as part of shared human experience, not a
-   personal or unique failing.
-3. **Self-kindness.** Offer the same tone and words you would offer a friend in the same
-   situation.
+Mindfulness names the difficulty plainly: "this is a moment of struggle." Common humanity
+recognizes the difficulty as part of shared human experience, not a personal or unique
+failing. Self-kindness offers the same tone and words you'd offer a friend in the same
+situation.
 
 This is not the same as letting yourself off the hook. It replaces a threat response with a
 state in which reflection and correction are actually possible.
@@ -409,7 +404,7 @@ over time than self-criticism does.`,
     icon: "Compass",
     description:
       "Techniques for resolving ambivalence about change and building a concrete path toward a preferred future.",
-    heroBody: `Ambivalence about change is not a lack of motivation — it's two real,
+    heroBody: `Ambivalence about change is not a lack of motivation. It's two real,
 competing motivations held at once. The fastest way through it is not persuasion from
 the outside, but drawing out the person's own reasons for change that are already there.
 
@@ -420,17 +415,17 @@ effect: arguing for one side of an ambivalence pushes the person to defend the o
 loud, which strengthens it. Change that lasts tends to come from reasons the person states
 themselves, not reasons supplied by someone else.
 
-- **Ambivalence is normal, not a character flaw.** Wanting two incompatible things at once is
-  the expected state before a real change, not a sign the person isn't trying.
-- **Argued-for change rarely sticks.** Motivation imposed externally fades once the external
-  pressure is removed; motivation the person voices themselves tends to persist.
-- **Vague goals stall.** "I should get healthier" rarely converts to action; a specific,
-  visualized preferred future does.
+Ambivalence is normal, not a character flaw: wanting two incompatible things at once is the
+expected state before a real change, not a sign the person isn't trying. Argued-for change
+rarely sticks, since motivation imposed externally fades once the external pressure is
+removed, while motivation the person voices themselves tends to persist. And vague goals
+stall: "I should get healthier" rarely converts to action, but a specific, visualized
+preferred future does.
 
 ## Resolving the Ambivalence
 
-**Decisional Balance & Change Talk** makes the competing motivations explicit — the reasons to
-change and the reasons to stay the same, both taken seriously — then asks questions designed to
+**Decisional Balance & Change Talk** makes the competing motivations explicit: the reasons to
+change and the reasons to stay the same, both taken seriously, then asks questions designed to
 draw out the person's own "change talk" (their stated reasons, ability, and intent to change)
 rather than arguing them into it.
 
@@ -439,7 +434,7 @@ rather than arguing them into it.
 ## Building the Concrete Path
 
 Once ambivalence has genuinely shifted toward change, [Miracle Question & Scaling](/library/techniques/miracle-question-scaling)
-shifts from *why* change to *what it would look like* — building a specific, vivid picture of
+shifts from *why* change to *what it would look like*, building a specific, vivid picture of
 the preferred future and locating exactly where the person stands on the way there right now.
 
 ## Next Steps

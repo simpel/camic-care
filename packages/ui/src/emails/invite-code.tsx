@@ -25,7 +25,7 @@ export type InviteCodeEmailProps = {
 export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCodeEmailProps) {
   return (
     <EmailLayout
-      previewText="You're in — here's your invite code"
+      previewText="You're in: here's your invite code"
       settingsUrl={privacyUrl}
       settingsLabel="Privacy"
       disclaimer={`You're receiving this because you joined the ${APP_NAME} waiting list.`}
@@ -34,7 +34,7 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCod
         You&rsquo;re in
       </Heading>
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-        A spot opened up. Use the code below to unlock {APP_NAME}.
+        A spot opened up. Use the code below to start using {APP_NAME}.
       </Text>
       {note && (
         <Text

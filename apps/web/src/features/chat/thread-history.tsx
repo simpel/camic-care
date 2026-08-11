@@ -116,7 +116,7 @@ export function useThreadHistory(
 			setHasMore(page.hasMore && page.nextCursor !== null);
 		} catch (err) {
 			console.error("[chat] failed to load earlier messages", err);
-			toast.error("Couldn’t load earlier messages");
+			toast.error("Couldn't load earlier messages");
 		} finally {
 			inFlight.current = false;
 			setLoading(false);
@@ -212,7 +212,7 @@ export function HistoryTop({
 					Show earlier messages
 				</Button>
 			) : (
-				<span className="text-xs italic text-muted-foreground">That’s the start of this thread.</span>
+				<span className="text-xs italic text-muted-foreground">That's the start of this thread.</span>
 			)}
 		</div>
 	);

@@ -16,7 +16,7 @@ import { publicPageMetadata } from "@/lib/metadata";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Library",
 	description:
-		"Everything to read, browse, or practice — guides on what you're going through, the full technique catalog, and interactive exercises.",
+		"Everything to read, browse, or practice: guides on what you're going through, the full technique catalog, and interactive exercises.",
 	path: "/library",
 });
 
@@ -66,7 +66,7 @@ export default function LibraryPage() {
 						Library
 					</Heading>
 					<p className="max-w-xl text-lg text-muted-foreground text-balance">
-						Everything to read, browse, or practice — guides on what you're
+						Everything to read, browse, or practice: guides on what you're
 						going through, the full technique catalog, and interactive
 						exercises.
 					</p>

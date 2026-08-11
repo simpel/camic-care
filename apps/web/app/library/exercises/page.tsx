@@ -21,7 +21,7 @@ import { listAllExercises } from "@repo/db/queries";
 export const metadata: Metadata = publicPageMetadata({
   title: "Exercises",
   description:
-    "Interactive tools to practice in the moment — grounding, breathing, thought records and more, each one a widget you work through step by step.",
+    "Interactive tools to practice in the moment: grounding, breathing, thought records and more, each one a widget you work through step by step.",
   path: "/library/exercises",
 });
 
@@ -79,8 +79,8 @@ export default async function ExercisesPage() {
         <PageIntro.Main>
           <PageIntro.Title>Interactive exercises</PageIntro.Title>
           <PageIntro.Description>
-            {exercises.length} tools to practice right now — grounding,
-            breathing, thought records and more — each one a step-by-step
+            {exercises.length} tools to practice right now (grounding,
+            breathing, thought records and more), each one a step-by-step
             widget instead of a worksheet.
           </PageIntro.Description>
         </PageIntro.Main>

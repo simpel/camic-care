@@ -46,7 +46,7 @@ export default function WaitlistPage() {
 					<div className="flex flex-col items-center gap-3">
 						<Heading as="h1">Join the waiting list</Heading>
 						<p className="text-lg text-muted-foreground text-balance max-w-prose">
-							We&rsquo;re onboarding gradually. Leave your email and we&rsquo;ll send you an
+							We&apos;re onboarding gradually. Leave your email and we&apos;ll send you an
 							invite.
 						</p>
 					</div>

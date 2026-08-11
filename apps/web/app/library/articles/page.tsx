@@ -11,7 +11,7 @@ import { ArticleThumbnail } from "@/src/features/articles/article-thumbnail";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Articles",
 	description:
-		"Practical guides to what you're going through — panic, spiralling thoughts, low motivation, harsh self-talk — and a plain-language look at how Camic Health's insights work.",
+		"Practical guides to what you're going through (panic, spiralling thoughts, low motivation, harsh self-talk) and a plain-language look at how Camic Health's insights work.",
 	path: "/library/articles",
 });
 
@@ -44,7 +44,7 @@ export default async function ArticlesIndexPage() {
 	const jsonLd = {
 		"@context": "https://schema.org",
 		"@type": "CollectionPage",
-		name: `Articles — ${APP_NAME}`,
+		name: `Articles | ${APP_NAME}`,
 		description:
 			"Practical mental-health guides and plain-language explanations of how Camic Health's insights work.",
 		hasPart: articles.map((a) => ({
@@ -71,9 +71,9 @@ export default async function ArticlesIndexPage() {
 					Articles
 				</Heading>
 				<p className="max-w-xl text-lg text-muted-foreground text-balance">
-					Short, practical reads on what you might be going through — and how
+					Short, practical reads on what you might be going through, and how
 					to work with it. No sign-up needed to read any of them; when
-					you&rsquo;re ready, every guide opens straight into a technique you
+					you&apos;re ready, every guide opens straight into a technique you
 					can talk through.
 				</p>
 			</div>
@@ -109,7 +109,7 @@ export default async function ArticlesIndexPage() {
 					</Heading>
 					<p className="max-w-xl text-muted-foreground text-balance">
 						Every insight {APP_NAME} shows you is built from something you
-						already shared. Here&rsquo;s what each one reads, how it&rsquo;s
+						already shared. Here&apos;s what each one reads, how it&apos;s
 						computed, and where its limits are.
 					</p>
 				</div>

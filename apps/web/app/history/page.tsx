@@ -39,7 +39,7 @@ export default async function HistoryPage() {
 				<ThreadHistoryView threadId={mainThread.id} anchorId={mainThread.latestMessageId} />
 			) : (
 				<p className="py-8 text-center text-sm text-muted-foreground">
-					Nothing here yet — start a conversation first.
+					Nothing here yet. Start a conversation first.
 				</p>
 			)}
 		</div>

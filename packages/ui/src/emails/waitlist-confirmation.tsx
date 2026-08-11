@@ -28,7 +28,7 @@ export function WaitlistConfirmationEmail({ privacyUrl }: WaitlistConfirmationEm
       </Heading>
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: 0 }}>
         We&rsquo;re letting people in a few at a time. We&rsquo;ll email you an invite code as
-        soon as a spot opens up &mdash; no need to do anything else in the meantime.
+        soon as a spot opens up. No need to do anything else in the meantime.
       </Text>
     </EmailLayout>
   );

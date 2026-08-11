@@ -19,7 +19,7 @@ import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card
 export const metadata: Metadata = publicPageMetadata({
 	title: "Techniques",
 	description:
-		"Browse every therapeutic technique in Camic Health's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
+		"Browse every therapeutic technique in Camic Health's library: evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
 	path: "/library/techniques",
 });
 
@@ -85,8 +85,8 @@ export default async function TechniquesPage() {
 					<PageIntro.Title>A technique for every moment</PageIntro.Title>
 					<PageIntro.Description>
 						{techniques.length}{" "}evidence-based techniques from CBT, ACT, DBT
-						and beyond, organized by the area of life they help with most
-						&mdash; each one guides a real conversation, not just a worksheet.
+						and beyond, organized by the area of life they help with most.
+						Each one guides a real conversation, not just a worksheet.
 					</PageIntro.Description>
 				</PageIntro.Main>
 			</PageIntro>

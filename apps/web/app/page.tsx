@@ -13,7 +13,7 @@ import { APP_NAME } from "@/lib/app-name";
 // The homepage's title matches the root layout's default exactly, so it's
 // set as `absolute` here to skip the "%s | {APP_NAME}" template rather than
 // doubling up the site name.
-const HOME_TITLE = `${APP_NAME} — Guided therapeutic techniques & interactive AI support`;
+const HOME_TITLE = `${APP_NAME}: Guided therapeutic techniques & interactive AI support`;
 const HOME_DESCRIPTION =
 	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond with interactive AI chat, personalized insights, and progress tracking.";
 

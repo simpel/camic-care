@@ -69,7 +69,7 @@ export default async function SessionsPage() {
 				<PageIntro.Main>
 					<PageIntro.Title>Sessions</PageIntro.Title>
 					<PageIntro.Description>
-						Every technique session and saved conversation, in one place — pick up an
+						Every technique session and saved conversation, in one place: pick up an
 						ongoing one where you left off, or look back on one you finished.
 					</PageIntro.Description>
 				</PageIntro.Main>
@@ -78,7 +78,7 @@ export default async function SessionsPage() {
 			<div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
 				{sessions.length === 0 ? (
 					<p className="py-8 text-center text-sm text-muted-foreground">
-						No sessions yet — start a technique from{" "}
+						No sessions yet. Start a technique from{" "}
 						<Link href="/library/techniques" className="underline hover:no-underline">
 							the library
 						</Link>{" "}
