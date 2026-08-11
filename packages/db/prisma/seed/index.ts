@@ -11,6 +11,7 @@ import { seedGoals } from "./goals";
 import { seedLlmUsage } from "./llm-usage";
 import { seedMcpToolEvents } from "./mcp-tool-events";
 import { seedWaitlist } from "./waitlist";
+import { seedModelPresets } from "./model-presets";
 
 async function main() {
   // On Vercel, NODE_ENV is "production" for both preview and production
@@ -29,6 +30,7 @@ async function main() {
   await seedTechniques();
   await seedArticles();
   await seedWaitlist();
+  await seedModelPresets();
 
   // seedSessions needs techniques (just seeded) and profiles (just seeded);
   // conversation-summaries and llm-usage need the threads/messages it

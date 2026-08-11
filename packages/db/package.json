@@ -8,7 +8,8 @@
     "./queries": "./src/queries/index.ts",
     "./constants": "./src/constants.ts",
     "./seed/techniques": "./prisma/seed/techniques.ts",
-    "./seed/articles": "./prisma/seed/articles.ts"
+    "./seed/articles": "./prisma/seed/articles.ts",
+    "./seed/model-presets": "./prisma/seed/model-presets.ts"
   },
   "scripts": {
     "build": "prisma generate && prisma migrate deploy && node scripts/seed-if-preview.mjs",
