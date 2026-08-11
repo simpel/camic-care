@@ -41,8 +41,8 @@ export {
   MODEL_LABELS,
   estimateCostUsd,
   buildHeroImagePrompt,
-  generateHeroImage,
   type HeroImageKind,
   type ArticleImageModelId,
   type GeneratedHeroImage,
 } from "./admin-image";
+export { generateHeroImage } from "./admin-image-generate";

@@ -1,3 +1,5 @@
+import "server-only";
+
 // Post-session intake extraction pipeline (@repo/ai/intake/extraction).
 //
 // Analyzes a completed session's summary against a user's current intake notes

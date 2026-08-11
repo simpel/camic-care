@@ -1,3 +1,4 @@
+import "server-only";
 import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type UIMessage } from "ai";
 import { runStreamText, type Defer } from "../run-llm";
 import {

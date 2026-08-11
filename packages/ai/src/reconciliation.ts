@@ -1,3 +1,4 @@
+import "server-only";
 import { createGateway } from "@ai-sdk/gateway";
 import { prisma } from "@repo/db";
 import { getUsageCostSummary } from "@repo/db/queries";

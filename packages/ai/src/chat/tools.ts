@@ -1,3 +1,4 @@
+import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import {

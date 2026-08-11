@@ -14,7 +14,8 @@
     "./safety": "./src/safety/index.ts",
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts",
-    "./admin-image": "./src/admin-image.ts"
+    "./admin-image": "./src/admin-image.ts",
+    "./admin-image-generate": "./src/admin-image-generate.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
@@ -25,6 +26,7 @@
     "@repo/billing": "workspace:*",
     "@repo/db": "workspace:*",
     "ai": "^7.0.32",
+    "server-only": "^0.0.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
