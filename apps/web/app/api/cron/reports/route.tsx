@@ -10,7 +10,7 @@ import {
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@repo/ui/emails/progress-report";
-import { learnUrl } from "@/lib/learn";
+import { articleUrl } from "@/lib/articles";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
 
@@ -96,8 +96,8 @@ function toMarkdown(content: ReportContent): string {
   const lines: string[] = [`# ${content.subject}`, "", content.greeting, ""];
   for (const section of content.sections) {
     lines.push(`## ${section.heading}`, "", section.body);
-    if (section.learnSlug) {
-      lines.push("", `[Learn more](${learnUrl(section.learnSlug, { absolute: true })})`);
+    if (section.articleSlug) {
+      lines.push("", `[Learn more](${articleUrl(section.articleSlug, { absolute: true })})`);
     }
     lines.push("");
   }

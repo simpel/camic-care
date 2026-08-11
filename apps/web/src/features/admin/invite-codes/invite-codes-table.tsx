@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Send, UserPlus } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
+import { PageIntro } from "@repo/ui/components/page-intro";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import type { listInviteCodes, listWaitlistEntries } from "@repo/db/queries";
 import {
@@ -447,20 +448,31 @@ export function InviteCodesTable({
 
   return (
     <div className="flex flex-col gap-6">
+      <PageIntro className="pt-0 px-0 pb-6">
+        <PageIntro.Main>
+          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
+          <PageIntro.Title>Waiting list</PageIntro.Title>
+          <PageIntro.Description>
+            Every invite is bound to one email — signup itself is rejected for anyone without an
+            active code.
+          </PageIntro.Description>
+        </PageIntro.Main>
+        <PageIntro.Actions>
+          <AddToWaitlistDialog onAdded={refresh} />
+        </PageIntro.Actions>
+      </PageIntro>
+
       <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
         <StatTile label="Not invited" value={notInvitedCount} />
         <StatTile label="Invited" value={invitedCount} />
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <Heading size="h4">Invites</Heading>
-          <p className="text-muted-foreground text-sm">
-            Add people to the waitlist, then select who to invite — each invite is bound to one
-            email and signup is rejected for anyone without an active code.
-          </p>
-        </div>
-        <AddToWaitlistDialog onAdded={refresh} />
+      <div className="flex flex-col gap-2">
+        <Heading size="h4">Invites</Heading>
+        <p className="text-muted-foreground text-sm">
+          Add people to the waitlist, then select who to invite — each invite is bound to one
+          email and signup is rejected for anyone without an active code.
+        </p>
       </div>
 
       {selectedList.length > 0 && (

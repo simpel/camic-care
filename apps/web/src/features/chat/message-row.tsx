@@ -3,17 +3,20 @@
 import { type AnchorHTMLAttributes, type ComponentType } from "react";
 import type { UIMessage } from "ai";
 import {
+	Activity,
 	AlertCircle,
 	BookOpen,
 	Brain,
 	Check,
 	ClipboardCheck,
 	CreditCard,
+	Dumbbell,
 	History,
 	ListChecks,
 	NotebookPen,
 	Scissors,
 	Search,
+	Sparkles,
 	Target,
 	type LucideIcon,
 } from "lucide-react";
@@ -28,20 +31,29 @@ import {
 	type ChatCardProps,
 } from "@repo/ui/chat-cards";
 import { UpgradeRequiredCard } from "./upgrade-required-card";
+import { SessionReferenceCard } from "./session-reference-card";
 
-// Same one-tool-one-card map as `@repo/ui`'s `CHAT_CARDS`, with
-// `tool-upgrade_required` added in — its card lives here, not in
-// `@repo/ui`, because its CTA is a dialog backed by app-only
-// `/api/billing/*` routes (see `upgrade-required-card.tsx`).
+// Same one-tool-one-card map as `@repo/ui`'s `CHAT_CARDS`, with two synthetic,
+// app-local additions: `tool-upgrade_required` (its CTA is a dialog backed by
+// app-only `/api/billing/*` routes, see `upgrade-required-card.tsx`) and
+// `tool-session_reference` (#124 — the pointer left in the main thread when a
+// session elsewhere completes; app-local because its link target is a page
+// route, `@repo/ui` has no business knowing this app's URL shape).
 const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	...SHARED_CHAT_CARDS,
 	"tool-upgrade_required": UpgradeRequiredCard,
+	"tool-session_reference": SessionReferenceCard,
 };
 
 // System-level notices, not assistant speech: a paywall stop and a session's
-// end-of-line receipt. Centered in the thread instead of sitting on the
-// assistant's left edge like the rest of its turn.
-const CENTERED_CARD_TOOL_TYPES = new Set<string>(["tool-upgrade_required", "tool-session_complete"]);
+// end-of-line receipt (in its own thread, or — tool-session_reference — a
+// pointer to one elsewhere). Centered in the thread instead of sitting on
+// the assistant's left edge like the rest of its turn.
+const CENTERED_CARD_TOOL_TYPES = new Set<string>([
+	"tool-upgrade_required",
+	"tool-session_complete",
+	"tool-session_reference",
+]);
 
 // Friendly, non-technical status lines for tool calls — mirrors the tool
 // names in packages/ai/src/chat/tools.ts. Anything not listed here (there
@@ -57,6 +69,9 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	goals_save: "Saved a goal",
 	goals_list: "Checked your goals",
 	billing_status: "Checked billing status",
+	exercises_list: "Checked available exercises",
+	exercise_present: "Prepared interactive exercise",
+	exercise_save: "Saved exercise submission",
 };
 
 // Short, comma-joinable forms of the same tools, used when several calls
@@ -72,6 +87,9 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 	goals_save: "goal saved",
 	goals_list: "goal check",
 	billing_status: "billing status",
+	exercises_list: "exercise catalog",
+	exercise_present: "exercise widget",
+	exercise_save: "exercise saved",
 };
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -85,6 +103,9 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 	goals_save: Target,
 	goals_list: Target,
 	billing_status: CreditCard,
+	exercises_list: Dumbbell,
+	exercise_present: Sparkles,
+	exercise_save: Activity,
 };
 
 function toolStatusLabel(toolName: string): string {
@@ -399,7 +420,6 @@ function MoodScaleButtons({
 						type="button"
 						variant="outline"
 						size="sm"
-						className="w-9 tabular-nums"
 						disabled={!interactive}
 						onClick={() => onSelect(String(rating))}
 					>
@@ -491,7 +511,6 @@ export function TruncatedNotice({ onContinue, disabled }: { onContinue: () => vo
 				type="button"
 				variant="link"
 				size="sm"
-				className="h-auto p-0 text-xs"
 				disabled={disabled}
 				onClick={onContinue}
 			>

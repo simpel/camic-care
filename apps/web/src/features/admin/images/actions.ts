@@ -57,15 +57,15 @@ export async function generateImagesBulk(rawInput: unknown): Promise<GenerateIma
   if (results.some((r) => r.status === "ok")) {
     revalidatePath("/admin/images");
     revalidatePath("/admin/content");
-    revalidatePath("/learn");
-    revalidatePath("/techniques");
+    revalidatePath("/library/articles");
+    revalidatePath("/library/techniques");
     for (const s of subjects) {
       revalidatePath(`/admin/content/${s.kind}/${s.id}`);
       revalidatePath(`/admin/content/${s.kind}/${s.id}/preview`);
       if (s.kind === "article") {
-        revalidatePath(`/learn/${s.subject.slug}`);
+        revalidatePath(`/library/articles/${s.subject.slug}`);
       } else {
-        revalidatePath(`/techniques/${s.subject.slug}`);
+        revalidatePath(`/library/techniques/${s.subject.slug}`);
       }
     }
   }

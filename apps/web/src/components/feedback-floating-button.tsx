@@ -11,7 +11,7 @@ export function FeedbackFloatingButton({ shareFeedbackData }: { shareFeedbackDat
   return (
     <>
       <Button
-        className="fixed bottom-4 left-4 z-50 rounded-full shadow-md gap-2"
+        className="fixed bottom-4 left-4 z-50 gap-2"
         onClick={() => setOpen(true)}
       >
         <MessageSquare className="size-4" />

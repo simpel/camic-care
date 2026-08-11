@@ -6,7 +6,7 @@ export const metadata: Metadata = privatePageMetadata({ title: "Account" });
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
 	return (
-		<div className="w-full lg:grid lg:grid-cols-[240px_minmax(0,1fr)_240px] gap-8 px-4 pb-16 pt-20">
+		<div className="mx-auto w-full container-standard lg:grid lg:grid-cols-[240px_minmax(0,1fr)_240px] gap-8 px-4 pb-16 pt-20">
 			<aside className="hidden lg:block w-full sticky top-24 self-start">
 				<AccountNav variant="desktop" />
 			</aside>

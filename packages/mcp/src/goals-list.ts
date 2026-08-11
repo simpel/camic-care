@@ -21,7 +21,7 @@ export type GoalListItem = {
   url: string;
 };
 
-export type ListGoalsResult = { paid: true; goals: GoalListItem[] };
+export type ListGoalsResult = { goals: GoalListItem[] };
 
 /**
  * The user's saved goals, most recent first.
@@ -35,7 +35,6 @@ export async function listGoals(
   const goals = await listGoalsQuery(userId, limit);
 
   return {
-    paid: true,
     goals: goals.map((goal) => ({ ...goal, url: goalsUrl() })),
   };
 }

@@ -1,10 +1,10 @@
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
-  listSessions as listSessionsQuery,
+  listUnifiedSessions,
 } from "@repo/db/queries";
 import { requestContext } from "./request-context";
-import { sessionUrlFor } from "./site-url";
+import { sessionUrl } from "./site-url";
 
 export { DEFAULT_SESSIONS_LIST_LIMIT, MAX_SESSIONS_LIST_LIMIT };
 
@@ -12,15 +12,18 @@ export type SessionListItem = {
   id: string;
   title: string;
   createdAt: Date;
+  status: "in_progress" | "completed";
+  technique: string | null;
   url: string;
 };
 
-export type ListSessionsResult = { paid: true; sessions: SessionListItem[] };
+export type ListSessionsResult = { sessions: SessionListItem[] };
 
 /**
- * Lightweight index of a user's saved sessions (title + date only, no
- * summary text) so browsing many of them stays cheap. Call sessions_get
- * with an id for the full summary.
+ * Lightweight index of the user's sessions across both surfaces — saved
+ * Claude conversations and in-app technique sessions — most recent first,
+ * title/date/status only (no summary text, to keep this cheap when there
+ * are many). Call sessions_get with an id for the full detail.
  */
 export async function listSessions(
   limit: number = DEFAULT_SESSIONS_LIST_LIMIT,
@@ -28,10 +31,16 @@ export async function listSessions(
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const sessions = await listSessionsQuery(userId, limit);
+  const sessions = await listUnifiedSessions(userId, limit);
 
   return {
-    paid: true,
-    sessions: sessions.map((session) => ({ ...session, url: sessionUrlFor(session) })),
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      title: session.title,
+      createdAt: session.date,
+      status: session.status,
+      technique: session.technique,
+      url: sessionUrl(session.id, session.slug),
+    })),
   };
 }

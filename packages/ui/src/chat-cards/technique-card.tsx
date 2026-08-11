@@ -75,7 +75,7 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 					{techniques.map((tech) => {
 						const techName = tech.name ?? tech.title ?? "Technique";
 						const techDesc = tech.description ?? tech.summary ?? "";
-						const techUrl = tech.url ?? `/techniques/${tech.slug}`;
+						const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
 
 						return (
 							<div

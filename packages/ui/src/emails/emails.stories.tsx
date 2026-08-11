@@ -140,17 +140,17 @@ const reportContent: ReportContent = {
     {
       heading: "Themes & topics",
       body: "Work stress came up less this week than in the previous two — a pattern worth noticing.",
-      learnSlug: "themes-and-topics",
+      articleSlug: "themes-and-topics",
     },
     {
       heading: "Mood patterns",
       body: "Your ratings were highest on weekday mornings and dipped slightly on Sunday evenings.",
-      learnSlug: "mood-patterns",
+      articleSlug: "mood-patterns",
     },
     {
       heading: "Technique effectiveness",
       body: "Box breathing sessions were followed by a noticeably better mood within 48 hours.",
-      learnSlug: "technique-effectiveness",
+      articleSlug: "technique-effectiveness",
     },
   ],
   encouragement: "Small, steady check-ins like these add up — keep it going.",

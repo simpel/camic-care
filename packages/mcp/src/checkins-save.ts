@@ -20,7 +20,7 @@ export type SavedMoodCheckin = {
 };
 
 /** There's no free/paid feature split — every user's check-ins persist and
- * are readable back immediately (see `paid-gate.ts`). */
+ * are readable back immediately (see `@repo/mcp/CLAUDE.md`). */
 export async function saveMoodCheckin({
   rating,
   note,

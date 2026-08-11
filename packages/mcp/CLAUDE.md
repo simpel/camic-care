@@ -33,11 +33,13 @@ Better Auth session check before delegating to `mcpHandler`.
   contract** — connected assistants parse it. Don't reorder fields,
   rename keys, or "improve" wording in existing tool responses or
   descriptions.
-- There's no free/paid feature split — every tool runs for every user; the
-  only gate is AI credits (see `paid-gate.ts`'s `outOfCreditsMessage`).
-  Credit gating happens **inside** a handler (see `insights-deep.ts`:
-  `getEntitlements()` from `@repo/billing`, out-of-credits copy linking to
-  `/profile/billing` via `site-url.ts`'s `pricingUrl()`). Never register
+- There's no free/paid feature split — every tool runs for every user, and
+  no MCP tool gates per-call on AI credits: `billing_status.ts` is a plain
+  read (`getEntitlements()` from `@repo/billing`) so a client can check
+  balance, but nothing here spends. LLM compute (insights) runs on a daily
+  cron (`apps/web/app/api/cron/insights-refresh`), never inside a tool
+  call — `insights-get.ts` only ever reads the cache
+  (`getCachedInsightWithMeta` from `@repo/ai/insights`). Never register
   tools conditionally per user — stateless mode gives you no reliable
   per-request registration point, and a stable tool list with gated behavior
   is what MCP clients expect.

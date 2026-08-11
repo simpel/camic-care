@@ -14,9 +14,9 @@ const DISALLOWED_PATHS = [
 	"/claim",
 	"/history",
 	"/invite",
+	"/library/exercises",
 	"/sessions",
 	"/sign-in",
-	"/techniques/*/edit",
 	"/you",
 ];
 

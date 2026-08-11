@@ -71,7 +71,7 @@ export default async function AreaDetailPage({
         "@type": "ListItem",
         position: index + 1,
         name: technique.name,
-        url: `${baseUrl}/techniques/${technique.slug}`,
+        url: `${baseUrl}/library/techniques/${technique.slug}`,
       })),
     },
   };
@@ -101,7 +101,7 @@ export default async function AreaDetailPage({
             <BreadcrumbSeparator className="text-accent-foreground/50" />
             <BreadcrumbItem>
               <BreadcrumbLink
-                render={<Link href="/techniques" />}
+                render={<Link href="/library/techniques" />}
                 className="text-accent-foreground/70 hover:text-accent-foreground"
               >
                 Techniques

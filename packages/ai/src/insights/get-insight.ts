@@ -96,6 +96,12 @@ async function fingerprint(profileId: string, windowDays: number): Promise<strin
 
 /**
  * Reads (and, when needed/allowed, recomputes) one insight for a user.
+ * **Cron-only** — the only call site is the daily insights-refresh cron
+ * (`apps/web/app/api/cron/insights-refresh`), plus `reports/generate.ts`
+ * (itself only ever invoked from a cron). Nothing on a request/response
+ * path (a chat turn, an MCP tool call) may call this — LLM spend belongs on
+ * a schedule, not behind a tool call. Tool-facing reads use
+ * `getCachedInsightWithMeta` instead, which never computes.
  *
  * - A cached row is returned as-is (`stale: false`) if its `inputHash`
  *   still matches the current data fingerprint and it's younger than
@@ -112,7 +118,7 @@ async function fingerprint(profileId: string, windowDays: number): Promise<strin
  * error — it's discarded and recomputed under the same entitlement rules
  * as an outdated hash would be.
  */
-export async function getInsight<K extends InsightKind>(
+export async function refreshInsight<K extends InsightKind>(
   userId: string,
   kind: K,
   windowDays = 90,
@@ -203,4 +209,31 @@ export async function getCachedInsight<K extends InsightKind>(
   if (!cached) return null;
   const result = SCHEMAS[kind].safeParse(cached.payload);
   return result.success ? (result.data as InsightPayloadFor<K>) : null;
+}
+
+/**
+ * Same pure read as `getCachedInsight`, plus `computedAt`/`stale` — for the
+ * chat and MCP `insights_get` tools, whose output shape (payload +
+ * freshness) is a UI/model-facing contract. `stale` here is purely
+ * time-based (older than `CACHE_TTL_MS`) rather than fingerprint-based: a
+ * tool-facing read must never compute a fingerprint just to decide whether
+ * to say "this might be outdated" — that's the insights-refresh cron's job.
+ */
+export async function getCachedInsightWithMeta<K extends InsightKind>(
+  userId: string,
+  kind: K,
+  windowDays = 90,
+): Promise<GetInsightResult<K> | null> {
+  const profileId = await resolveProfileId(userId);
+  const cached = await prisma.insight.findUnique({
+    where: { profileId_kind_windowDays: { profileId, kind, windowDays } },
+  });
+  if (!cached) return null;
+  const result = SCHEMAS[kind].safeParse(cached.payload);
+  if (!result.success) return null;
+  return {
+    payload: result.data as InsightPayloadFor<K>,
+    computedAt: cached.computedAt,
+    stale: Date.now() - cached.computedAt.getTime() >= CACHE_TTL_MS,
+  };
 }

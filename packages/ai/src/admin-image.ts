@@ -1,8 +1,9 @@
 import { gateway } from "@ai-sdk/gateway";
 import { generateImage, type JSONValue } from "ai";
+import { prisma } from "@repo/db";
 
 /**
- * Admin-only image generation for /learn article and technique detail-page
+ * Admin-only image generation for /library/articles article and technique detail-page
  * hero images (apps/web/src/features/admin/hero-images), sharing one
  * pipeline and model catalog across both — see `HeroImageKind` for the one
  * thing that differs between them (which prompt template applies). One
@@ -100,8 +101,8 @@ export function costForGatewayModel(gatewayId: string): number | undefined {
   return COST_BY_GATEWAY_ID[gatewayId];
 }
 
-/** Which content type a hero image is for — `/learn` article vs technique
- * detail page. Each gets its own prompt template (`HERO_PROMPT_TEMPLATES`
+/** Which content type a hero image is for — `/library/articles` article vs
+ * technique detail page. Each gets its own prompt template (`HERO_PROMPT_TEMPLATES`
  * below): same shared design language, different framing of what the
  * invented object *is*, so the two surfaces don't end up reading as one
  * undifferentiated image set. */
@@ -366,6 +367,21 @@ export async function generateHeroImage(args: {
     prompt,
     ...config.params,
   });
+
+  try {
+    await prisma.llmUsage.create({
+      data: {
+        feature: "admin-image",
+        model: config.gatewayId,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        costMicroUsd: Math.round(config.costPerImageUsd * 1_000_000),
+      },
+    });
+  } catch (err) {
+    console.error("Failed to record image generation usage", err);
+  }
 
   return {
     bytes: result.image.uint8Array,

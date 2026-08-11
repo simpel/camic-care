@@ -90,19 +90,21 @@ export default async function BillingPage() {
 				</Breadcrumb>
 			</BreadcrumbPortal>
 
-			<PageIntro className="pt-0 px-0 pb-6 flex flex-wrap items-start justify-between gap-4 md:grid-cols-2">
-				<PageIntro.Main className="max-w-prose">
-					<PageIntro.Title>Billing</PageIntro.Title>
+			<PageIntro className="pt-0 px-0 pb-6">
+				<PageIntro.Main className="max-w-none w-full">
+					<div className="flex w-full flex-wrap items-center justify-between gap-4">
+						<PageIntro.Title>Billing</PageIntro.Title>
+						<PageIntro.Actions>
+							<UpgradeButton returnPath="/account/billing" />
+							{hasSubscription && <ManageSubscriptionButton />}
+						</PageIntro.Actions>
+					</div>
 					<PageIntro.Description className="max-w-prose">
 						{hasSubscription
 							? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
 							: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
 					</PageIntro.Description>
 				</PageIntro.Main>
-				<div className="flex flex-wrap items-center gap-3 pt-2">
-					<UpgradeButton returnPath="/account/billing" />
-					{hasSubscription && <ManageSubscriptionButton />}
-				</div>
 			</PageIntro>
 
 			<div className="flex flex-col gap-6">

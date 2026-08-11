@@ -33,11 +33,11 @@ export async function generateHeroImages(rawInput: unknown): Promise<GenerateHer
   revalidatePath("/admin/content");
   revalidatePath("/admin/images");
   if (input.kind === "article") {
-    revalidatePath(`/learn/${subject.slug}`);
-    revalidatePath("/learn");
+    revalidatePath(`/library/articles/${subject.slug}`);
+    revalidatePath("/library/articles");
   } else {
-    revalidatePath(`/techniques/${subject.slug}`);
-    revalidatePath("/techniques");
+    revalidatePath(`/library/techniques/${subject.slug}`);
+    revalidatePath("/library/techniques");
   }
 
   return { status: "ok" };

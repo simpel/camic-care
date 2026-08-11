@@ -23,7 +23,7 @@ import {
   AccordionTrigger,
 } from "@repo/ui/shadcn/components/ui/accordion";
 import { SectionIntro } from "@repo/ui/components/section";
-import { ARTICLE_CATEGORY_VALUES } from "@/lib/learn";
+import { ARTICLE_CATEGORY_VALUES } from "@/lib/articles";
 import { HeroImageGenerator } from "@/src/features/admin/hero-images/hero-image-generator";
 import type { HeroImageRow } from "@/src/features/admin/hero-images/hero-image-thumbnail";
 import { updateArticleField, updateArticleReadMinutes } from "./actions";
@@ -171,7 +171,7 @@ export function ArticleEditForm({ article, image }: { article: Article; image: H
           <AccordionItem value="card-copy" className="data-open:bg-transparent">
             <AccordionTrigger>Card copy</AccordionTrigger>
             <AccordionContent className="flex flex-col gap-4">
-              <SectionIntro>Shown on the /learn index and homepage cards.</SectionIntro>
+              <SectionIntro>Shown on the /library/articles index and homepage cards.</SectionIntro>
 
               <FormField
                 control={form.control}

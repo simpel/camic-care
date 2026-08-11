@@ -207,6 +207,41 @@ export default async function AdminUsagePage() {
         </Section>
 
         <Section>
+          <Section.Heading>Most used interactive exercises</Section.Heading>
+          <Section.Content>
+            {usageMetrics.topExercises.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No exercise submissions recorded in this period.</p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {usageMetrics.topExercises.map((exercise) => (
+                  <div
+                    key={exercise.id}
+                    className="flex items-center justify-between gap-4 rounded-xl border border-border/60 p-4"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-base font-medium">{exercise.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        Category: {exercise.category}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-6 text-sm tabular-nums">
+                      <div className="flex flex-col items-end">
+                        <span className="font-semibold">{exercise.submissionCount} completions</span>
+                        <span className="text-xs text-muted-foreground">
+                          {exercise.avgDistressDrop !== null
+                            ? `Avg relief: -${exercise.avgDistressDrop.toFixed(1)} pts`
+                            : "No SUDs recorded"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section.Content>
+        </Section>
+
+        <Section>
           <Section.Heading>Tool activity</Section.Heading>
           <Section.Intro>
             Last {STATS_PERIOD_LABELS[period]}. Sessions are derived from

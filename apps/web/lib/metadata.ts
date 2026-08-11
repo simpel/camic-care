@@ -16,7 +16,7 @@ export type PageOgImage = { url: string; width?: number; height?: number; alt?: 
 /**
  * Metadata for a public, indexable page: title/description plus matching
  * OpenGraph/Twitter overrides and a canonical URL. Pass `image` (e.g. a
- * /learn article's or technique's generated hero image, via
+ * /library/articles article's or technique's generated hero image, via
  * `getArticleImage`/`getTechniqueImage`) to share that subject's own
  * picture instead of the site-wide wordmark — falls back to the wordmark
  * when omitted or `null` (nothing generated for that slug yet, a normal,

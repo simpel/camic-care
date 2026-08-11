@@ -250,7 +250,7 @@ export const CommitCopyButton = ({
 
   return (
     <Button
-      className={cn("size-7 shrink-0", className)}
+      className={cn("shrink-0", className)}
       onClick={copyToClipboard}
       size="icon"
       variant="ghost"

@@ -704,6 +704,50 @@ export async function completeSessionThread(
   };
 }
 
+export type SessionCompletionNoticeInput = {
+  sessionThreadId: string;
+  techniqueName: string | null;
+  outcomeSummary: string | null;
+  /** Pre-built link back to the session. Constructed by the caller (packages/ai's
+   * session_complete tool, which already builds this same URL for its own
+   * return value) rather than here — this package's CLAUDE.md keeps
+   * presentation/URLs out of the query layer. */
+  url: string;
+};
+
+/**
+ * Leaves a durable pointer in the caller's main thread when a technique
+ * session finishes (#124). Without this, the only trace of a completed
+ * session back in the main thread was a same-tab toast — gone on reload, and
+ * with no way to find the session again by scrolling back through history.
+ * Call only once per completion (guard on `CompletedSessionThread.justCompleted`
+ * from `completeSessionThread`) — a no-op when the caller has no main thread
+ * yet.
+ */
+export async function appendSessionCompletionNotice(
+  userId: string,
+  { sessionThreadId, techniqueName, outcomeSummary, url }: SessionCompletionNoticeInput,
+): Promise<void> {
+  const mainThread = await getMainThread(userId);
+  if (!mainThread || mainThread.id === sessionThreadId) return;
+
+  await prisma.chatMessage.create({
+    data: {
+      threadId: mainThread.id,
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-session_reference",
+          toolCallId: `session-ref-${sessionThreadId}`,
+          state: "output-available",
+          input: {},
+          output: { techniqueName, outcomeSummary, url },
+        },
+      ] as unknown as Prisma.InputJsonValue,
+    },
+  });
+}
+
 const UNTITLED_CHAT_TITLE = "Untitled conversation";
 
 /**
@@ -820,6 +864,82 @@ export async function countUnifiedSessions(userId: string): Promise<number> {
   return summaryCount + threadCount;
 }
 
+export type UnifiedSessionDetail = {
+  id: string;
+  slug: string | null;
+  source: SessionSource;
+  title: string;
+  date: Date;
+  status: "in_progress" | "completed";
+  outcomeSummary: string | null;
+  technique: string | null;
+};
+
+export type GetUnifiedSessionResult =
+  | { status: "not_found" }
+  | { status: "ok"; session: UnifiedSessionDetail };
+
+/**
+ * Full detail for one session across either surface, scoped to the
+ * requesting user so an id can't be used to read another user's session —
+ * mirrors the lookup apps/web/app/sessions/[slug]/page.tsx does inline
+ * (technique-driven ChatThread first, ConversationSummary fallback).
+ */
+export async function getUnifiedSession(
+  userId: string,
+  id: string,
+): Promise<GetUnifiedSessionResult> {
+  const profileId = await resolveProfileId(userId);
+
+  const thread = await prisma.chatThread.findFirst({
+    where: { id, profileId, kind: "session" },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      updatedAt: true,
+      status: true,
+      outcomeSummary: true,
+      technique: { select: { name: true } },
+    },
+  });
+  if (thread) {
+    return {
+      status: "ok",
+      session: {
+        id: thread.id,
+        slug: thread.slug,
+        source: "app",
+        title: thread.title ?? UNTITLED_CHAT_TITLE,
+        date: thread.updatedAt,
+        status: thread.status === "completed" ? "completed" : "in_progress",
+        outcomeSummary: thread.outcomeSummary,
+        technique: thread.technique?.name ?? null,
+      },
+    };
+  }
+
+  const summary = await prisma.conversationSummary.findFirst({
+    where: { id, profileId, source: "claude" },
+    select: { id: true, title: true, slug: true, createdAt: true, summary: true },
+  });
+  if (!summary) return { status: "not_found" };
+
+  return {
+    status: "ok",
+    session: {
+      id: summary.id,
+      slug: summary.slug,
+      source: "claude",
+      title: summary.title,
+      date: summary.createdAt,
+      status: "completed",
+      outcomeSummary: summary.summary,
+      technique: null,
+    },
+  };
+}
+
 /** One in-app chat thread awaiting a summary, with its transcript. */
 export type ThreadNeedingSummary = {
   id: string;
@@ -925,7 +1045,7 @@ export async function analyzeSessions(
       where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
     prisma.chatThread.count({
-      where: { profileId, kind: "main", updatedAt: { gte: since } },
+      where: { profileId, kind: "session", updatedAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { profileId, createdAt: { gte: since } },

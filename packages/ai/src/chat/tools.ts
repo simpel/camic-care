@@ -11,8 +11,10 @@ import {
   searchTechniques,
   getTechnique,
   resolveTechniqueRef,
-  listSessions,
-  getSession,
+  listUnifiedSessions,
+  getUnifiedSession,
+  analyzeSessions,
+  DEFAULT_ANALYSIS_WINDOW_DAYS,
   saveMoodCheckin,
   saveThreadSummary,
   createSessionThread,
@@ -20,6 +22,7 @@ import {
   saveGoal,
   listGoals,
   completeSessionThread,
+  appendSessionCompletionNotice,
   listRecentCheckins,
   getCheckinTrend,
   listNarrativeReports,
@@ -34,6 +37,9 @@ import {
   getCoveredIntakeTopics,
   completeIntake,
   getSubscriptionWithTier,
+  listExercisesForTechnique,
+  listAllExercises,
+  saveExerciseSubmission,
 } from "@repo/db/queries";
 import { getEntitlements } from "@repo/billing";
 import {
@@ -44,9 +50,8 @@ import {
 } from "./intake-topics";
 // Imported from the module rather than @repo/ai/insights' barrel: the barrel
 // also pulls in the compute pipeline, and this only ever reads the cache.
-import { getInsight } from "../insights/get-insight";
+import { getCachedInsightWithMeta } from "../insights/get-insight";
 import type { InsightKind } from "../insights/kinds";
-import { refreshCheckinTagVocabulary } from "../insights/checkin-tags";
 
 const DEFAULT_APP_URL = "http://localhost:3000";
 
@@ -65,7 +70,7 @@ function siteUrl(path: string): string {
 }
 
 function techniqueUrl(slug: string): string {
-  return siteUrl(`/techniques/${slug}`);
+  return siteUrl(`/library/techniques/${slug}`);
 }
 
 /** Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
@@ -249,8 +254,10 @@ export function buildChatTools({
 
     sessions_list: tool({
       description:
-        "List this user's saved sessions, most recent first — id, title, and " +
-        "when it was saved (no summary text, to keep this cheap when there are " +
+        "List this user's sessions across both surfaces — saved Claude " +
+        "conversations and in-app technique sessions — most recent first: id, " +
+        "title, status ('in_progress'/'completed'), technique (if any), and when " +
+        "it was last active (no summary text, to keep this cheap when there are " +
         "many). Call this when the user wants to browse or review their session " +
         "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
         "Call sessions_get with an id for the full summary. Each entry includes a " +
@@ -268,32 +275,42 @@ export function buildChatTools({
           ),
       }),
       execute: async ({ limit }) => {
-        const sessions = await listSessions(userId, limit);
+        const sessions = await listUnifiedSessions(userId, limit);
         return sessions.map((s) => ({
-          ...s,
-          createdAt: s.createdAt.toISOString(),
-          url: sessionUrlFor(s),
+          id: s.id,
+          title: s.title,
+          createdAt: s.date.toISOString(),
+          status: s.status,
+          technique: s.technique,
+          url: sessionUrl(s.id, s.slug),
         }));
       },
     }),
 
     sessions_get: tool({
       description:
-        "Fetch the full title and summary of one past session by id. Call " +
-        "sessions_list first to find the id. Includes a `url` to this session on " +
-        "the website — link the title to it when you refer back to it.",
+        "Fetch the full title and summary of one past session by id, from either " +
+        "surface — a saved Claude conversation or an in-app technique session. Call " +
+        "sessions_list first to find the id. An in-progress technique session has no " +
+        "summary yet — the `status` field says which. Includes a `url` to this " +
+        "session on the website — link the title to it when you refer back to it.",
       inputSchema: z.object({
         id: z.string().min(1).describe("Session id, from sessions_list"),
       }),
       execute: async ({ id }) => {
-        const result = await getSession(userId, id);
+        const result = await getUnifiedSession(userId, id);
         if (result.status === "not_found") {
           return { error: `No session found for id "${id}".` };
         }
+        const { session } = result;
         return {
-          ...result.session,
-          createdAt: result.session.createdAt.toISOString(),
-          url: sessionUrlFor(result.session),
+          id: session.id,
+          title: session.title,
+          summary: session.outcomeSummary ?? "This session is still in progress; no summary yet.",
+          createdAt: session.date.toISOString(),
+          status: session.status,
+          technique: session.technique,
+          url: sessionUrl(session.id, session.slug),
         };
       },
     }),
@@ -348,6 +365,38 @@ export function buildChatTools({
       },
     }),
 
+    sessions_analyze: tool({
+      description:
+        "Pattern-level view across the user's history over a time window: how " +
+        "many sessions were saved, how many techniques were used, the " +
+        "breakdown of technique usage by therapeutic school (e.g. CBT vs DBT vs " +
+        "ACT), and whether usage is trending up, down, or steady versus the " +
+        "prior equal-length window. Call this instead of reading many sessions " +
+        "one by one when the user asks something like 'what patterns do you " +
+        "see?', 'what approach have we been leaning on?', or 'how am I doing " +
+        "overall?'. Note the school breakdown reflects which techniques were " +
+        "used, not the content of saved summaries — there's no reliable way to " +
+        "classify freeform summary text by school. Also reports the user's " +
+        "average mood check-in (1-10, from checkins_save) for the window versus " +
+        "the prior one, so you can see whether they're actually feeling better " +
+        "over time, not just how much they've been using techniques.",
+      inputSchema: z.object({
+        windowDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(365)
+          .optional()
+          .describe(
+            `Size of the analysis window in days (default ${DEFAULT_ANALYSIS_WINDOW_DAYS})`,
+          ),
+      }),
+      execute: async ({ windowDays }) => {
+        const analysis = await analyzeSessions(userId, windowDays);
+        return { ...analysis, url: mainThreadUrl() };
+      },
+    }),
+
     checkins_save: tool({
       description:
         "Record how the user is feeling right now as a single 1-10 rating (1 = " +
@@ -382,15 +431,6 @@ export function buildChatTools({
       }),
       execute: async ({ rating, note, tags }) => {
         const saved = await saveMoodCheckin(userId, { rating, note, tags, source: "app" });
-        // Best-effort: keeps the tag chips checkins_save's own `tags` param
-        // draws from fresh as new material comes in. Its own fingerprint/TTL
-        // gate makes most calls a cheap no-op, so this runs inline rather
-        // than needing a page-view trigger the way it used to.
-        try {
-          await refreshCheckinTagVocabulary(userId);
-        } catch (err) {
-          console.error(`[chat] check-in tag vocabulary refresh failed for ${userId}`, err);
-        }
         return { ...saved, createdAt: saved.createdAt.toISOString() };
       },
     }),
@@ -566,8 +606,9 @@ export function buildChatTools({
           .describe("Which insight to fetch: 'themes', 'effectiveness', or 'patterns'"),
       }),
       execute: async ({ kind }) => {
-        // Cache-only read — this tool adds no new LLM path of its own.
-        const result = await getInsight(userId, kind);
+        // Cache-only read — never computes. Freshness comes from the daily
+        // insights-refresh cron, not from this call.
+        const result = await getCachedInsightWithMeta(userId, kind);
         if (!result) {
           return { kind, empty: true as const };
         }
@@ -845,6 +886,101 @@ export function buildChatTools({
             }),
           }
         : {}),
+
+      exercises_list: tool({
+        description:
+          "List interactive therapeutic exercises available for a technique or in the catalog " +
+          "(e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer').",
+        inputSchema: z.object({
+          techniqueIdOrSlug: z
+            .string()
+            .optional()
+            .describe("Optional technique ID or slug to filter exercises by"),
+        }),
+        execute: async ({ techniqueIdOrSlug }) => {
+          try {
+            const exercises = techniqueIdOrSlug
+              ? await listExercisesForTechnique(techniqueIdOrSlug)
+              : await listAllExercises();
+            return { exercises };
+          } catch (err) {
+            console.error("[chat] failed to list exercises", err);
+            return { error: "Could not list exercises just now." };
+          }
+        },
+      }),
+
+      exercise_present: tool({
+        description:
+          "Present an interactive exercise widget directly in the chat UI for the user to complete. " +
+          "Pass `exerciseSlug` (e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer'), " +
+          "optional `instructions` for guidance, and optional `initialData` object to pre-fill state based on current conversation.",
+        inputSchema: z.object({
+          exerciseSlug: z
+            .string()
+            .describe("Slug of the exercise to present"),
+          instructions: z
+            .string()
+            .optional()
+            .describe("Optional customized guidance or instructions for the user"),
+          initialData: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .describe("Optional key-value object to prefill exercise fields from conversation context"),
+        }),
+        execute: async ({ exerciseSlug, instructions, initialData }) => {
+          return {
+            exerciseSlug,
+            instructions: instructions ?? null,
+            initialData: initialData ?? null,
+            threadId: threadId ?? null,
+          };
+        },
+      }),
+
+      exercise_save: tool({
+        description:
+          "Save the user's completed exercise submission data, summary, and distress drop. " +
+          "Automatically called when a user completes an interactive exercise card in chat.",
+        inputSchema: z.object({
+          exerciseSlug: z
+            .string()
+            .describe("Slug of the exercise completed"),
+          data: z
+            .record(z.string(), z.unknown())
+            .describe("JSON payload containing user input / completed fields"),
+          summary: z
+            .string()
+            .optional()
+            .describe("Brief summary of what was completed (e.g. balanced thought or key insight)"),
+          distressDrop: z
+            .number()
+            .optional()
+            .describe("Net drop in distress level (e.g., pre-SUDs minus post-SUDs)"),
+        }),
+        execute: async ({ exerciseSlug, data, summary, distressDrop }) => {
+          try {
+            const submission = await saveExerciseSubmission({
+              userId,
+              exerciseSlug,
+              threadId: threadId ?? null,
+              data: data as unknown as Parameters<typeof saveExerciseSubmission>[0]["data"],
+              summary: summary ?? null,
+              distressDrop: distressDrop ?? null,
+            });
+            return {
+              saved: true,
+              submissionId: submission.id,
+              exerciseSlug,
+              summary: submission.summary,
+              distressDrop: submission.distressDrop,
+            };
+          } catch (err) {
+            console.error("[chat] failed to save exercise submission", err);
+            return { error: "Could not save exercise submission just now." };
+          }
+        },
+      }),
     });
     return tools;
   }
@@ -855,6 +991,8 @@ export function buildChatTools({
   // technique searches are stripped to keep the session single-focused.
   return {
     present_choices: tools.present_choices!,
+    exercise_present: tools.exercise_present!,
+    exercise_save: tools.exercise_save!,
     session_complete: tool({
       description:
         "Close this practice session once its exercise has run its course — the " +
@@ -884,11 +1022,27 @@ export function buildChatTools({
             threadId,
             outcomeSummary,
           });
+          const url = threadUrl(completed.id, completed.slug);
+          // Only on the call that actually closed it (#124) — a second
+          // session_complete on an already-completed thread would otherwise
+          // drop a duplicate pointer in the main thread.
+          if (completed.justCompleted) {
+            try {
+              await appendSessionCompletionNotice(userId, {
+                sessionThreadId: threadId,
+                techniqueName: completed.techniqueName,
+                outcomeSummary: completed.outcomeSummary,
+                url,
+              });
+            } catch (err) {
+              console.error("[chat] failed to notify main thread of session completion", err);
+            }
+          }
           return {
             techniqueName: completed.techniqueName,
             title: completed.title,
             outcomeSummary: completed.outcomeSummary,
-            url: threadUrl(completed.id, completed.slug),
+            url,
             mainThreadUrl: mainThreadUrl(),
           };
         } catch (err) {

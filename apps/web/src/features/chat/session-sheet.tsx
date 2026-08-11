@@ -1,30 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetFooter,
-	SheetHeader,
-	SheetTitle,
-} from "@repo/ui/shadcn/components/ui/sheet";
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/ui/shadcn/components/ui/dialog";
 import { SessionWrapUp } from "@repo/ui/chat-cards";
-import { toast } from "sonner";
 import { ChatClient } from "./chat-client";
-import { completeSession } from "./session-actions";
 import type { SessionOutcome, SessionStart } from "./message-row";
 
-/** One toast id for the whole end-session flow (apps/web/CLAUDE.md save-state
- * rule 3) — tapping End session twice replaces its own toast. */
-const END_SESSION_TOAST = "end-session";
-
 // A session lives in a fully distinct screen (#105): technique name, an
-// in-progress indicator, and its own accent — a bottom ChoiceSheet reads as
-// "pick one and keep talking here", but a session is its own place, hence the
-// wide side sheet with a nested, independently-scoped ChatClient rather than
+// in-progress indicator, and its own accent — a near-fullscreen dialog (not a
+// side sheet, #123 — sized to the viewport minus a small margin, which reads
+// better than a fixed-width panel once the composer + transcript have to fit
+// on a phone) with a nested, independently-scoped ChatClient rather than
 // folding its messages into the main thread's own transcript.
 //
 // Page-agnostic by construction (#121 follow-up): a `SessionStart` can come
@@ -34,63 +28,37 @@ const END_SESSION_TOAST = "end-session";
 // startTechniqueSession. Either way this component only needs the resulting
 // thread id and a dismiss handler; it doesn't care who opened it.
 //
-// Ending it (#117) has two triggers and one path: the model calling
-// session_complete (which the nested ChatClient reports back via
-// onSessionComplete) and this footer's End session control (the
-// completeSession server action). Both flip the thread to completed; both end
-// on the same wrap-up, then a hand-back to wherever it was opened from. The
-// difference is only where the wrap-up is drawn: the model's own call already
-// renders its card inline in the transcript, so re-drawing it in the footer
-// would show the same text twice — a manual end has no such card, so the
-// footer draws one.
-export function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: (completed?: boolean) => void }) {
+// Ending it (#117) is the model calling session_complete — either the
+// exercise finishing naturally or the composer's "End session" button asking
+// for it — reported back via onSessionComplete. Leaving is a separate thing
+// (#123): X/Esc/backdrop, or navigating away entirely, just closes this
+// dialog and leaves the session thread exactly as it was — in_progress,
+// resumable later via the SessionStartRow card still sitting in the main
+// thread (message-row.tsx) or `/sessions`. Only "Back to main thread" (once
+// `outcome` is set) or the composer's own button end anything; nothing here
+// asks the closing question as a side effect of the user just trying to
+// leave.
+export function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: (outcome?: SessionOutcome) => void }) {
 	const [outcome, setOutcome] = useState<SessionOutcome | null>(null);
 	const [drawWrapUp, setDrawWrapUp] = useState(false);
-	const [ending, setEnding] = useState(false);
-
-	async function endSession() {
-		if (ending || outcome) return;
-		setEnding(true);
-		toast.loading("Ending session…", { id: END_SESSION_TOAST });
-		try {
-			const result = await completeSession(session.threadId);
-			if (!result.ok) {
-				toast.error("Couldn’t end this session", { id: END_SESSION_TOAST });
-				return;
-			}
-			toast.success("Session ended", { id: END_SESSION_TOAST });
-			setOutcome({
-				toolCallId: `manual:${session.threadId}`,
-				techniqueName: result.techniqueName ?? session.techniqueName,
-				outcomeSummary: result.outcomeSummary,
-			});
-			setDrawWrapUp(true);
-		} catch {
-			toast.error("Couldn’t end this session", { id: END_SESSION_TOAST });
-		} finally {
-			setEnding(false);
-		}
-	}
 
 	return (
-		<Sheet
+		<Dialog
 			open
 			onOpenChange={(open) => {
-				if (!open) onDismiss();
+				if (!open) onDismiss(outcome ?? undefined);
 			}}
 		>
-			<SheetContent
-				side="right"
-				className="w-[90vw] max-w-none data-[side=right]:sm:max-w-none gap-0"
-			>
-				<SheetHeader className="border-b-2 border-accent">
-					<SheetTitle>{session.techniqueName}</SheetTitle>
-					<SheetDescription>{outcome ? "Completed" : "In progress"}</SheetDescription>
-				</SheetHeader>
+			<DialogContent className="top-4 right-4 bottom-4 left-4 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none">
+				<DialogHeader className="border-b-2 border-accent p-4 sm:p-6">
+					<DialogTitle>{session.techniqueName}</DialogTitle>
+					<DialogDescription>{outcome ? "Completed" : "In progress"}</DialogDescription>
+				</DialogHeader>
 				<div className="flex flex-1 flex-col overflow-y-auto">
 					<ChatClient
 						threadId={session.threadId}
 						initialMessages={[]}
+						isSession
 						// A resumed session (#101) opens on what the user already did
 						// in it, loaded straight away — and with an empty composer,
 						// since "I'd like to try…" is the wrong thing to say halfway
@@ -107,28 +75,21 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 						}}
 					/>
 				</div>
-				<SheetFooter>
-					{outcome ? (
-						<>
-							{drawWrapUp && (
-								<SessionWrapUp
-									techniqueName={outcome.techniqueName}
-									outcomeSummary={outcome.outcomeSummary}
-									backHref={null}
-								/>
-							)}
-							<Button type="button" variant="outline" onClick={() => onDismiss(true)}>
-								Back to main thread
-							</Button>
-						</>
-					) : (
-						<Button type="button" variant="outline" disabled={ending} onClick={endSession}>
-							{ending && <Loader2 className="animate-spin" />}
-							End session
+				{outcome && (
+					<DialogFooter className="p-4 sm:p-6">
+						{drawWrapUp && (
+							<SessionWrapUp
+								techniqueName={outcome.techniqueName}
+								outcomeSummary={outcome.outcomeSummary}
+								backHref={null}
+							/>
+						)}
+						<Button type="button" variant="outline" onClick={() => onDismiss(outcome)}>
+							Back to main thread
 						</Button>
-					)}
-				</SheetFooter>
-			</SheetContent>
-		</Sheet>
+					</DialogFooter>
+				)}
+			</DialogContent>
+		</Dialog>
 	);
 }

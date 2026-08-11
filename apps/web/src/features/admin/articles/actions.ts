@@ -10,8 +10,8 @@ function revalidateArticlePaths(slug: string, id: string) {
   revalidatePath("/admin/content");
   revalidatePath(`/admin/content/article/${id}`);
   revalidatePath(`/admin/content/article/${id}/preview`);
-  revalidatePath(`/learn/${slug}`);
-  revalidatePath("/learn");
+  revalidatePath(`/library/articles/${slug}`);
+  revalidatePath("/library/articles");
 }
 
 export async function updateArticleField(articleId: string, field: string, value: string) {

@@ -21,7 +21,7 @@ export const metadata: Metadata = publicPageMetadata({
 });
 
 // Pure gate page (#118 follow-up): the techniques list this used to render
-// below the form is public on its own now (/techniques), so this page has
+// below the form is public on its own now (/library/techniques), so this page has
 // one job left — get an email. No card chrome (the design system reserves
 // Card for a genuinely distinct object, not a form wrapper).
 export default function WaitlistPage() {

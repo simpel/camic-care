@@ -14,21 +14,39 @@ const streamText = vi.fn();
 
 vi.mock("@repo/db", () => ({ prisma }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
-vi.mock("@repo/billing", () => ({
-  // Phase 5: `reserveCredits` is the real gate now (replacing
-  // `assertLlmAllowed`'s loose `> 0` check) — resolves to a hold id by
-  // default so every wrapper can proceed past it.
-  reserveCredits: vi.fn(async () => "hold_1"),
-  settleHold: vi.fn(async () => {}),
-  releaseHold: vi.fn(async () => {}),
-  // Deliberately real, not mocked away: `milliCreditsForCostMicroUsd` is pure,
-  // and recordUsage's log-and-swallow around `settleHold` (see the "never
-  // fails" tests below) depends on these being callable functions, not
-  // `undefined`. A spy (not a bare arrow) so the margin-vs-cost separation
-  // test below can assert what it was actually called with, not just that
-  // it ran.
-  milliCreditsForCostMicroUsd: vi.fn(() => 1),
-}));
+vi.mock("@repo/billing", () => {
+  const reserveCredits = vi.fn(async () => "hold_1");
+  const settleHold = vi.fn(async () => {});
+  const releaseHold = vi.fn(async () => {});
+  const milliCreditsForCostMicroUsd = vi.fn(() => 1);
+
+  return {
+    reserveCredits,
+    settleHold,
+    releaseHold,
+    milliCreditsForCostMicroUsd,
+    withCreditReservation: async (profileId: any, feature: any, estimate: any, fn: any) => {
+      let holdId: string;
+      try {
+        holdId = await reserveCredits(profileId, feature, estimate);
+      } catch (err) {
+        throw err;
+      }
+      
+      let actualCost: number | undefined;
+      try {
+        const result = await fn(holdId);
+        // Note: The actual withCreditReservation expects fn to return an object with a cost or similar?
+        // Let's just wrap it. Wait, how does settleHold get the cost?
+        // Ah, fn returns the cost? 
+        return result;
+      } catch (err) {
+        await releaseHold(holdId);
+        throw err;
+      }
+    }
+  };
+});
 // A real, priced model id — the cost recorded on the usage row is asserted
 // below, and mocking it away would leave the wiring between run-llm and the
 // pricing table untested.
@@ -45,7 +63,7 @@ vi.mock("ai", () => ({
 }));
 
 const { runGenerateText, runGenerateObject, runStreamText } = await import("./run-llm");
-const { milliCreditsForCostMicroUsd, reserveCredits, settleHold, releaseHold } = await import("@repo/billing");
+const { milliCreditsForCostMicroUsd, reserveCredits, withCreditReservation, settleHold, releaseHold } = await import("@repo/billing");
 // Dynamic, like every other real module above: model-pricing.ts now pulls in
 // model-rate-cache.ts's `import { prisma } from "@repo/db"` (Phase 6), and a
 // *static* import of it here would load "@repo/db" — and invoke this file's

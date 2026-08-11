@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PATHNAME_HEADER } from "@/lib/redirect";
+import { getSessionCookie } from "better-auth/cookies";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+
+// Route prefixes that require a session. Every page under these still runs
+// its own authoritative `auth.api.getSession()` check (see apps/web/CLAUDE.md
+// — this cookie check is optimistic only, per Better Auth's own docs: it
+// proves a session cookie exists, not that it's still valid). What it buys
+// is redirecting *before* the root layout (and its header/avatar) ever
+// renders — a middleware redirect is a real HTTP 3xx, so the client treats
+// it as a fresh navigation instead of the soft-nav segment swap that leaves
+// a shared layout like the header mounted from a stale, pre-expiry render.
+// Without this, an expired-session visitor could see the header's avatar
+// (last rendered before expiry) right up until the page-level check bounces
+// them to /sign-in.
+const PROTECTED_PREFIXES = ["/account", "/history", "/sessions"];
+
+function isProtectedPath(pathname: string) {
+  return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 // proxy.ts (Next 16's renamed middleware.ts) used to also gate every page
-// behind an existing session or a redeemed-invite cookie (see git history —
-// the site-access gate). That's gone: the invite gate is now enforced at
-// actual account-creation time (lib/auth.ts's `user.create.before` hook), not
-// at page-visit time, so every page here is reachable and each authed page
-// (`/you`, `/history`, `/sessions/*`, `/profile/*`) does its own
-// `auth.api.getSession` check and redirects to `/sign-in` itself.
+// behind a redeemed-invite cookie (see git history — the site-access gate).
+// That's gone: the invite gate is now enforced at actual account-creation
+// time (lib/auth.ts's `user.create.before` hook), not at page-visit time.
+// `PROTECTED_PREFIXES` above is a narrower, session-only gate covering just
+// `/account/*`, `/history`, `/sessions/*` — `/you` deliberately isn't in it:
+// logged-out visitors there redirect to `/` (the shared logged-in/out
+// landing), not `/sign-in`, so there's no stale-authed-header flash to guard
+// against. Every page under a protected prefix still does its own
+// `auth.api.getSession` check and redirects to `/sign-in` itself — that
+// remains the actual security boundary; this middleware only short-circuits
+// the no-cookie case earlier.
 
 // The MCP OAuth + transport endpoints must be reachable cross-origin by
 // browser-based MCP clients (claude.ai) and the OAuth discovery flow. Better
@@ -43,6 +66,10 @@ export function proxy(req: NextRequest) {
       response.headers.set(key, value);
     }
     return response;
+  }
+
+  if (isProtectedPath(pathname) && !getSessionCookie(req)) {
+    return NextResponse.redirect(new URL(signInUrl(pathname + req.nextUrl.search), req.url));
   }
 
   // Page routes: expose the current path (+ query) so authed layouts/pages

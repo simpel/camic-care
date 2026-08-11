@@ -13,21 +13,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
 	const staticRoutes: MetadataRoute.Sitemap = [
 		{ url: appUrl, changeFrequency: "weekly", priority: 1 },
-		{ url: `${appUrl}/techniques`, changeFrequency: "weekly", priority: 0.9 },
-		{ url: `${appUrl}/learn`, changeFrequency: "monthly", priority: 0.6 },
+		{ url: `${appUrl}/library`, changeFrequency: "weekly", priority: 0.8 },
+		{ url: `${appUrl}/library/techniques`, changeFrequency: "weekly", priority: 0.9 },
+		{ url: `${appUrl}/library/articles`, changeFrequency: "monthly", priority: 0.6 },
 		{ url: `${appUrl}/privacy`, changeFrequency: "yearly", priority: 0.3 },
 		{ url: `${appUrl}/tos`, changeFrequency: "yearly", priority: 0.3 },
 	];
 
 	const articleRoutes: MetadataRoute.Sitemap = articles.map((article) => ({
-		url: `${appUrl}/learn/${article.slug}`,
+		url: `${appUrl}/library/articles/${article.slug}`,
 		lastModified: article.updatedAt,
 		changeFrequency: "monthly",
 		priority: 0.5,
 	}));
 
 	const techniqueRoutes: MetadataRoute.Sitemap = techniques.map((technique) => ({
-		url: `${appUrl}/techniques/${technique.slug}`,
+		url: `${appUrl}/library/techniques/${technique.slug}`,
 		lastModified: technique.updatedAt,
 		changeFrequency: "monthly",
 		priority: 0.7,

@@ -14,7 +14,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/navigation-menu";
 import type { AccountData } from "./header-nav";
 import { AccountMenu } from "./account-menu";
-import { SECONDARY_LINKS, CONTENT_ADMIN_LINKS, ADMIN_LINKS } from "./header-nav-config";
+import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS } from "./header-nav-config";
 
 /** True when `pathname` is `href` itself or a route nested under it, so a
  * link to a section stays marked current on its detail pages too. */
@@ -24,19 +24,20 @@ function isCurrent(pathname: string, href: string): boolean {
 
 /**
  * The centered `SiteHeader.Menu` slot (#124) — toplevel inline nav for
- * logged-in users, hidden below `lg`. Sessions/Techniques/Learn are plain
- * links; Admin (admin-only) opens a dropdown grouping the content-management
- * and operational admin links. Mobile reaches the same links via
- * `AccountMenu` instead, since this slot is hidden there.
+ * logged-in users, hidden below `lg`. Sessions and Insights are visible
+ * main-menu links; Library is a folded dropdown submenu; Admin
+ * (admin-only) opens a dropdown grouping admin links.
  */
 export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 	const pathname = usePathname();
 	if (!account) return null;
 
+	const isLibraryActive = LIBRARY_NAV_SECTION.items.some((item) => isCurrent(pathname, item.href));
+
 	return (
 		<NavigationMenu>
 			<NavigationMenuList>
-				{SECONDARY_LINKS.map((l) => (
+				{MAIN_NAV_LINKS.map((l) => (
 					<NavigationMenuItem key={l.href}>
 						<NavigationMenuLink
 							render={<Link href={l.href} />}
@@ -48,39 +49,55 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 					</NavigationMenuItem>
 				))}
 
+				<NavigationMenuItem>
+					<NavigationMenuTrigger data-active={isLibraryActive || undefined}>
+						Library
+					</NavigationMenuTrigger>
+					<NavigationMenuContent>
+						<div className="flex w-56 flex-col gap-3 p-1">
+							<div>
+								{LIBRARY_NAV_SECTION.title && (
+									<p className="px-2 py-1 text-xs text-muted-foreground">{LIBRARY_NAV_SECTION.title}</p>
+								)}
+								<div className="flex flex-col gap-0.5">
+									{LIBRARY_NAV_SECTION.items.map((l) => (
+										<NavigationMenuLink
+											key={l.href}
+											render={<Link href={l.href} />}
+											data-active={isCurrent(pathname, l.href) || undefined}
+										>
+											{l.label}
+										</NavigationMenuLink>
+									))}
+								</div>
+							</div>
+						</div>
+					</NavigationMenuContent>
+				</NavigationMenuItem>
+
 				{account.isAdmin && (
 					<NavigationMenuItem>
 						<NavigationMenuTrigger>Admin</NavigationMenuTrigger>
 						<NavigationMenuContent>
 							<div className="flex w-56 flex-col gap-3 p-1">
-								<div>
-									<p className="px-2 py-1 text-xs text-muted-foreground">Content</p>
-									<div className="flex flex-col gap-0.5">
-										{CONTENT_ADMIN_LINKS.map((l) => (
-											<NavigationMenuLink
-												key={l.href}
-												render={<Link href={l.href} />}
-												data-active={isCurrent(pathname, l.href) || undefined}
-											>
-												{l.label}
-											</NavigationMenuLink>
-										))}
+								{ADMIN_NAV_SECTIONS.map((section) => (
+									<div key={section.title || "admin"}>
+										{section.title && (
+											<p className="px-2 py-1 text-xs text-muted-foreground">{section.title}</p>
+										)}
+										<div className="flex flex-col gap-0.5">
+											{section.items.map((l) => (
+												<NavigationMenuLink
+													key={l.href}
+													render={<Link href={l.href} />}
+													data-active={isCurrent(pathname, l.href) || undefined}
+												>
+													{l.label}
+												</NavigationMenuLink>
+											))}
+										</div>
 									</div>
-								</div>
-								<div>
-									<p className="px-2 py-1 text-xs text-muted-foreground">Admin</p>
-									<div className="flex flex-col gap-0.5">
-										{ADMIN_LINKS.map((l) => (
-											<NavigationMenuLink
-												key={l.href}
-												render={<Link href={l.href} />}
-												data-active={isCurrent(pathname, l.href) || undefined}
-											>
-												{l.label}
-											</NavigationMenuLink>
-										))}
-									</div>
-								</div>
+								))}
 							</div>
 						</NavigationMenuContent>
 					</NavigationMenuItem>

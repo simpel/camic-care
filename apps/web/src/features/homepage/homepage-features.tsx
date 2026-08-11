@@ -1,8 +1,17 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@repo/db";
-import { getArticles } from "@repo/db/queries";
+import { getArticleImagesBySlug, getArticles, getTechniqueImagesBySlug } from "@repo/db/queries";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { ArticleThumbnail } from "@/src/features/articles/article-thumbnail";
+import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
+
+// Small preview beside a homepage leadin row's title/hook text — distinct
+// from the full-width card thumbnail on the /library/articles and
+// /library/techniques index pages, which stack the image above the text
+// instead.
+const LEADIN_THUMBNAIL_CLASSNAME = "aspect-square w-20 shrink-0 rounded-md sm:w-24";
+const FEATURED_TECHNIQUE_COUNT = 3;
 
 // Below-the-fold only (#118 kept the composer the sole above-the-fold
 // surface) — a big, visual pass over the same feature set lib/pricing.ts
@@ -31,10 +40,17 @@ const FEATURES = [
 ] as const;
 
 export async function HomepageFeatures() {
-	const [areas, articles] = await Promise.all([
-		prisma.area.findMany({ orderBy: { name: "asc" } }),
-		getArticles(),
-	]);
+	const [areas, articles, articleImagesBySlug, featuredTechniques, techniqueImagesBySlug] =
+		await Promise.all([
+			prisma.area.findMany({ orderBy: { name: "asc" } }),
+			getArticles(),
+			getArticleImagesBySlug(),
+			prisma.technique.findMany({
+				orderBy: { usageCount: "desc" },
+				take: FEATURED_TECHNIQUE_COUNT,
+			}),
+			getTechniqueImagesBySlug(),
+		]);
 	const guides = articles.filter((a) => a.category === "Guide");
 
 	return (
@@ -70,30 +86,78 @@ export async function HomepageFeatures() {
 						</p>
 					</div>
 
-					<div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
 						{guides.map(({ slug, title, hook }) => (
 							<Link
 								key={slug}
-								href={`/learn/${slug}`}
-								className="group flex flex-col gap-2"
+								href={`/library/articles/${slug}`}
+								className="group flex items-center gap-4"
 							>
-								<div className="flex items-center justify-between gap-2">
-									<h3 className="text-xl font-medium text-foreground underline-offset-4 group-hover:underline">
-										{title}
-									</h3>
-									<ArrowRight className="size-5 shrink-0 text-muted-foreground" />
+								<ArticleThumbnail
+									title={title}
+									image={articleImagesBySlug.get(slug)}
+									className={LEADIN_THUMBNAIL_CLASSNAME}
+								/>
+								<div className="flex flex-col gap-1">
+									<div className="flex items-center justify-between gap-2">
+										<h3 className="text-xl font-medium text-foreground underline-offset-4 group-hover:underline">
+											{title}
+										</h3>
+										<ArrowRight className="size-5 shrink-0 text-muted-foreground" />
+									</div>
+									<p className="text-base text-muted-foreground text-balance">
+										{hook}
+									</p>
 								</div>
-								<p className="text-base text-muted-foreground text-balance">
-									{hook}
-								</p>
 							</Link>
 						))}
 					</div>
 
 					<div>
-						<Button variant="outline" render={<Link href="/learn" />} nativeButton={false}>
+						<Button variant="outline" render={<Link href="/library/articles" />} nativeButton={false}>
 							Read all guides
 						</Button>
+					</div>
+				</div>
+			</section>
+
+			<section className="relative px-4 py-20 sm:py-28">
+				<div className="mx-auto flex w-full container-standard flex-col gap-16">
+					<div className="flex flex-col gap-4">
+						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
+							A few to try first.
+						</h2>
+						<p className="container-standard text-lg text-balance text-muted-foreground">
+							The most-used techniques in the library — each one opens
+							straight into a guided conversation.
+						</p>
+					</div>
+
+					<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+						{featuredTechniques.map(({ id, slug, name, tagline, description }) => (
+							<Link
+								key={id}
+								href={`/library/techniques/${slug}`}
+								className="group flex items-center gap-4"
+							>
+								<TechniqueThumbnail
+									title={name}
+									image={techniqueImagesBySlug.get(slug)}
+									className={LEADIN_THUMBNAIL_CLASSNAME}
+								/>
+								<div className="flex flex-col gap-1">
+									<div className="flex items-center justify-between gap-2">
+										<h3 className="text-xl font-medium text-foreground underline-offset-4 group-hover:underline">
+											{name}
+										</h3>
+										<ArrowRight className="size-5 shrink-0 text-muted-foreground" />
+									</div>
+									<p className="text-base text-muted-foreground text-balance">
+										{tagline ?? description}
+									</p>
+								</div>
+							</Link>
+						))}
 					</div>
 				</div>
 			</section>
@@ -131,7 +195,7 @@ export async function HomepageFeatures() {
 					</div>
 
 					<div>
-						<Button variant="outline" render={<Link href="/techniques" />} nativeButton={false}>
+						<Button variant="outline" render={<Link href="/library/techniques" />} nativeButton={false}>
 							Browse all techniques
 						</Button>
 					</div>

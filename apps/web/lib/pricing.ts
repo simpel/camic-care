@@ -13,12 +13,12 @@
  * existing call sites (which render "this column's features") don't need
  * individual rewrites — both columns now correctly show the same list.
  */
-import { LEARN_SLUGS } from "./learn";
+import { ARTICLE_SLUGS } from "./articles";
 
 export type PricingFeature = {
 	label: string;
-	/** /learn slugs (see lib/learn.ts) that explain this feature in depth. */
-	learnSlugs?: string[];
+	/** /library/articles slugs (see lib/articles.ts) that explain this feature in depth. */
+	articleSlugs?: string[];
 };
 
 /**
@@ -30,20 +30,20 @@ export const ALL_FEATURES: PricingFeature[] = [
 	{ label: "Full techniques library with step-by-step guidance" },
 	{
 		label: "AI insights: themes & emotional trajectory",
-		learnSlugs: LEARN_SLUGS.themes,
+		articleSlugs: ARTICLE_SLUGS.themes,
 	},
 	{
 		label: "AI insights: technique effectiveness",
-		learnSlugs: LEARN_SLUGS.effectiveness,
+		articleSlugs: ARTICLE_SLUGS.effectiveness,
 	},
 	{
 		label: "AI insights: patterns, triggers & goals",
-		learnSlugs: LEARN_SLUGS.patterns,
+		articleSlugs: ARTICLE_SLUGS.patterns,
 	},
 	{ label: "Interactive in-app AI chat" },
 	{
 		label: "Weekly & monthly email progress reports",
-		learnSlugs: LEARN_SLUGS.report,
+		articleSlugs: ARTICLE_SLUGS.report,
 	},
 	{ label: "Persistent memory across your sessions" },
 	{ label: "Mood check-ins & tracking over time" },
@@ -51,7 +51,7 @@ export const ALL_FEATURES: PricingFeature[] = [
 	{ label: "Session analysis: technique & mood breakdown with trends" },
 	{
 		label: "Goal tracking over time",
-		learnSlugs: LEARN_SLUGS.patterns,
+		articleSlugs: ARTICLE_SLUGS.patterns,
 	},
 ];
 
@@ -62,10 +62,11 @@ export const FREE_FEATURES: PricingFeature[] = ALL_FEATURES;
 /** @deprecated Alias of `ALL_FEATURES` — see `FREE_FEATURES`. */
 export const PAID_FEATURES: PricingFeature[] = ALL_FEATURES;
 
-/** Resolves a feature's learnSlugs for rendering "Learn more" links next to
- * a feature row. `learnSlugs` are hand-picked, known-valid /learn slugs
- * (see `LEARN_SLUGS` above), so this is just a wrapper shape — no article
- * lookup needed since callers only ever link by slug, never render title. */
-export function learnLinksFor(feature: PricingFeature): { slug: string }[] {
-	return (feature.learnSlugs ?? []).map((slug) => ({ slug }));
+/** Resolves a feature's articleSlugs for rendering "Learn more" links next to
+ * a feature row. `articleSlugs` are hand-picked, known-valid /library/articles
+ * slugs (see `ARTICLE_SLUGS` above), so this is just a wrapper shape — no
+ * article lookup needed since callers only ever link by slug, never render
+ * title. */
+export function articleLinksFor(feature: PricingFeature): { slug: string }[] {
+	return (feature.articleSlugs ?? []).map((slug) => ({ slug }));
 }

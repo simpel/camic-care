@@ -56,7 +56,7 @@ export function insightsUrl(): string {
  * this is the signed-in billing page, which is the only place tiers are
  * shown now. */
 export function pricingUrl(): string {
-  return siteUrl("/profile/billing");
+  return siteUrl("/account/billing");
 }
 
 export function goalsUrl(): string {
@@ -65,5 +65,12 @@ export function goalsUrl(): string {
 
 /** A technique's detail page. */
 export function techniqueUrl(slug: string): string {
-  return siteUrl(`/techniques/${slug}`);
+  return siteUrl(`/library/techniques/${slug}`);
+}
+
+/** An exercise's standalone page, where the interactive widget actually
+ * renders — MCP has no way to render one inline, so this is a link, not a
+ * payload. */
+export function exerciseUrl(slug: string): string {
+  return siteUrl(`/library/exercises/${slug}`);
 }

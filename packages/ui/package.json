@@ -8,6 +8,7 @@
     "./shadcn/components/*": "./src/shadcn/components/*.tsx",
     "./chat-cards": "./src/chat-cards/index.ts",
     "./chat-cards/checkins-chart": "./src/chat-cards/checkins-chart.tsx",
+    "./exercises": "./src/exercises/index.ts",
     "./emails/lib/*": "./src/emails/lib/*.ts",
     "./emails/components/*": "./src/emails/components/*.tsx",
     "./emails/*": "./src/emails/*.tsx",

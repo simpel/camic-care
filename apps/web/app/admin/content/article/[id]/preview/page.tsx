@@ -121,7 +121,7 @@ export default async function ArticlePreviewPage({
         </Section>
 
         <Link
-          href={`/learn/${article.slug}`}
+          href={`/library/articles/${article.slug}`}
           target="_blank"
           rel="noreferrer"
           className="w-fit text-sm font-medium underline underline-offset-2"

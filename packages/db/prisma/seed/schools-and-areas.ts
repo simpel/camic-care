@@ -104,7 +104,7 @@ disproven, just weighed against what's actually known.
 
 ## Reducing the Avoidance
 
-The other half of the loop needs a different tool. [Graded Exposure Hierarchy](/techniques/graded-exposure-hierarchy)
+The other half of the loop needs a different tool. [Graded Exposure Hierarchy](/library/techniques/graded-exposure-hierarchy)
 ranks avoided situations from mildly uncomfortable to most feared, then works up that ladder one
 confirmed step at a time. Each completed step provides direct evidence against the threat
 estimate, which is what actually updates it — reassurance alone does not.
@@ -190,7 +190,7 @@ props, which makes it the right starting point under acute time pressure.
 
 ## For Tension Breathing Doesn't Clear
 
-[Progressive Muscle Relaxation](/techniques/progressive-muscle-relaxation) works on the same
+[Progressive Muscle Relaxation](/library/techniques/progressive-muscle-relaxation) works on the same
 system from a different angle — deliberately tensing a muscle group for several seconds, then
 releasing it, producing a felt contrast between "tense" and "relaxed" that's easier to recognize
 and reproduce later. It takes longer than a breathing exercise but reaches tension that breath
@@ -272,7 +272,7 @@ ask the emotion to go away; it asks for a five-second delay before acting on it.
 
 ## Working With the Thought
 
-Once the spike has passed, [Cognitive Defusion](/techniques/cognitive-defusion) works on the
+Once the spike has passed, [Cognitive Defusion](/library/techniques/cognitive-defusion) works on the
 thought that came with it. Reframing "I am a failure" as "I'm having the thought that I am a
 failure" creates enough distance to observe the thought rather than automatically believe and
 act on it.
@@ -438,7 +438,7 @@ rather than arguing them into it.
 
 ## Building the Concrete Path
 
-Once ambivalence has genuinely shifted toward change, [Miracle Question & Scaling](/techniques/miracle-question-scaling)
+Once ambivalence has genuinely shifted toward change, [Miracle Question & Scaling](/library/techniques/miracle-question-scaling)
 shifts from *why* change to *what it would look like* — building a specific, vivid picture of
 the preferred future and locating exactly where the person stands on the way there right now.
 

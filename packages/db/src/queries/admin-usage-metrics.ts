@@ -13,8 +13,19 @@ export type TopTechnique = {
   appCount: number;
 };
 
+export type TopExercise = {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  submissionCount: number;
+  avgDistressDrop: number | null;
+};
+
 export type AdminUsageMetrics = {
   topTechniques: TopTechnique[];
+  topExercises: TopExercise[];
+  totalExerciseSubmissions: number;
   sessionsPerDay: DailyCount[];
   checkinsPerDay: DailySourceCount[];
   userMessagesPerDay: DailyCount[];
@@ -98,7 +109,7 @@ async function countPerDaySplitBySource(
 export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminUsageMetrics> {
   const windowClause = Prisma.sql`"createdAt" >= ${from} AND "createdAt" < ${to}`;
 
-  const [topTechniquesRaw, sessionsPerDay, checkinsPerDay, userMessagesPerDay, activeProfiles] =
+  const [topTechniquesRaw, topExercisesRaw, sessionsPerDay, checkinsPerDay, userMessagesPerDay, activeProfiles] =
     await Promise.all([
       prisma.$queryRaw<
         { id: string; name: string; slug: string; area: string; mcpCount: bigint; appCount: bigint }[]
@@ -113,6 +124,20 @@ export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminU
         WHERE u."createdAt" >= ${from} AND u."createdAt" < ${to}
         GROUP BY t.id, t.name, t.slug, a.name
         ORDER BY COUNT(u.id) DESC
+        LIMIT 8
+      `),
+      prisma.$queryRaw<
+        { id: string; name: string; slug: string; category: string; submissionCount: bigint; avgDistressDrop: number | null }[]
+      >(Prisma.sql`
+        SELECT
+          e.id, e.name, e.slug, e.category,
+          COUNT(es.id) AS "submissionCount",
+          AVG(es."distressDrop") AS "avgDistressDrop"
+        FROM exercise_submission es
+        JOIN exercise e ON e.id = es."exerciseId"
+        WHERE es."createdAt" >= ${from} AND es."createdAt" < ${to}
+        GROUP BY e.id, e.name, e.slug, e.category
+        ORDER BY COUNT(es.id) DESC
         LIMIT 8
       `),
       countPerDay(Prisma.sql`chat_thread`, Prisma.sql`kind = 'session' AND ${windowClause}`, from, to),
@@ -138,6 +163,17 @@ export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminU
   const numDays = Math.max(userMessagesPerDay.length, 1);
   const messagesPerUserPerDay = activeUsers > 0 ? totalUserMessages / activeUsers / numDays : 0;
 
+  const topExercises = topExercisesRaw.map((row) => ({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    category: row.category,
+    submissionCount: Number(row.submissionCount),
+    avgDistressDrop: row.avgDistressDrop !== null ? Number(row.avgDistressDrop) : null,
+  }));
+
+  const totalExerciseSubmissions = topExercises.reduce((sum, e) => sum + e.submissionCount, 0);
+
   return {
     topTechniques: topTechniquesRaw.map((row) => ({
       id: row.id,
@@ -147,6 +183,8 @@ export async function getAdminUsageMetrics(from: Date, to: Date): Promise<AdminU
       mcpCount: Number(row.mcpCount),
       appCount: Number(row.appCount),
     })),
+    topExercises,
+    totalExerciseSubmissions,
     sessionsPerDay,
     checkinsPerDay,
     userMessagesPerDay,

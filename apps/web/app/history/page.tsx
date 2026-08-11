@@ -30,7 +30,7 @@ export default async function HistoryPage() {
 
 	return (
 		<div className="mx-auto flex w-full container-narrow flex-1 flex-col px-4">
-			<p className="pt-8">
+			<p className="pt-20">
 				<Link href="/you" className="text-sm text-muted-foreground underline hover:no-underline">
 					Back to conversation
 				</Link>

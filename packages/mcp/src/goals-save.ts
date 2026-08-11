@@ -21,7 +21,7 @@ export type SavedGoal = {
 
 /**
  * There's no free/paid feature split — every user's goals persist and are
- * listable immediately (see `paid-gate.ts`).
+ * listable immediately (see `@repo/mcp/CLAUDE.md`).
  *
  * `source` is always "extracted" here: a goals_save tool call is inherently
  * the assistant offering to persist something surfaced in conversation, not

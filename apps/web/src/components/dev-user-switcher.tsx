@@ -279,7 +279,7 @@ export function DevUserSwitcher() {
           {waitlistCode ? (
             <Button
               variant="ghost"
-              className="w-full justify-start font-mono text-xs"
+              className="w-full justify-start"
               onClick={copyWaitlistCode}
             >
               <Copy className="w-4 h-4" />

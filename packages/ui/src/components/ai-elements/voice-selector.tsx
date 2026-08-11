@@ -510,7 +510,7 @@ export const VoiceSelectorPreview = ({
   return (
     <Button
       aria-label={playing ? "Pause preview" : "Play preview"}
-      className={cn("size-6", className)}
+      className={className}
       disabled={loading}
       onClick={handleClick}
       size="icon-sm"

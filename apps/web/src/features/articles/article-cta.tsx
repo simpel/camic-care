@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { MessageSquareShare } from "lucide-react";
+import { searchTechniques } from "@repo/db/queries";
+import { Heading } from "@repo/ui/components/heading";
+import { buttonVariants } from "@repo/ui/shadcn/components/ui/button";
+import { cn } from "@repo/ui/shadcn/lib/utils";
+import { APP_NAME } from "@/lib/app-name";
+
+/**
+ * End-of-article conversion block, rendered on every /learn page just above
+ * the crisis <Disclaimer />. Reading a /learn article is always open (these
+ * are public, indexable pages — no waitlist gate on the content itself); this
+ * is the one place that invites the reader to act on what they just read.
+ *
+ * When `relatedQuery` is set, it surfaces up to three matching techniques
+ * from the catalog — the same pg_trgm search the chat uses
+ * (`searchTechniques`, non-mutating, no usage logged) — each with its own
+ * primary "Try in a session" button that deep-links into the prefilled
+ * composer (`/?technique=slug`). This is the top-of-funnel → composer path,
+ * and it keeps /learn structurally linked to the technique library that gives
+ * it SEO weight.
+ */
+export async function ArticleCta({
+	headline,
+	body,
+	relatedQuery,
+}: {
+	headline?: string;
+	body?: string;
+	/** Fuzzy phrase matched against the technique catalog for related cards. */
+	relatedQuery?: string;
+}) {
+	const related = relatedQuery
+		? (await searchTechniques({ query: relatedQuery })).slice(0, 3)
+		: [];
+
+	return (
+		<section
+			aria-labelledby="article-cta-heading"
+			className="mt-4 flex flex-col gap-6 border-2 border-border bg-accent/20 p-6 shadow-sm sm:p-8"
+		>
+			<div className="flex flex-col gap-2">
+				<Heading as="h2" size="h4" id="article-cta-heading">
+					{headline ?? `Try it in your own words`}
+				</Heading>
+				<p className="text-muted-foreground text-balance">
+					{body ??
+						`${APP_NAME} walks you through evidence-based techniques in a real conversation — and turns what you share into the insights described above. Start whenever you're ready.`}
+				</p>
+			</div>
+
+			{related.length > 0 && (
+				<ul className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
+					{related.map((t) => (
+						<li key={t.slug} className="flex flex-col gap-3">
+							<Link
+								href={`/library/techniques/${t.slug}`}
+								className="group flex flex-col gap-1"
+							>
+								<span className="font-heading text-xs font-normal text-muted-foreground">
+									{t.school}
+								</span>
+								<span className="font-medium group-hover:underline">
+									{t.name}
+								</span>
+								<span className="text-sm text-muted-foreground text-balance">
+									{t.description}
+								</span>
+							</Link>
+							<Link
+								href={`/?technique=${encodeURIComponent(t.slug)}`}
+								className={cn(buttonVariants({ size: "sm" }), "self-start")}
+							>
+								Try in a session
+								<MessageSquareShare />
+							</Link>
+						</li>
+					))}
+				</ul>
+			)}
+
+			<Link
+				href="/library/techniques"
+				className="group inline-flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-accent-foreground"
+			>
+				Browse all techniques
+			</Link>
+		</section>
+	);
+}

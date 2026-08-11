@@ -24,10 +24,11 @@ export const metadata: Metadata = privatePageMetadata({ title: "Chat" });
 export default async function YouPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ technique?: string; invite?: string }>;
+	searchParams: Promise<{ technique?: string; invite?: string; input?: string; message?: string }>;
 }) {
 	const session = await auth.api.getSession({ headers: await headers() });
-	const { technique: techniqueSlug, invite: inviteId } = await searchParams;
+	const { technique: techniqueSlug, invite: inviteId, input: queryInput, message: queryMessage } = await searchParams;
+	const requestedInput = queryInput || queryMessage || undefined;
 
 	if (!session) {
 		// A technique/invite deep link reaches `/you` directly regardless of
@@ -37,6 +38,7 @@ export default async function YouPage({
 		const params = new URLSearchParams();
 		if (techniqueSlug) params.set("technique", techniqueSlug);
 		if (inviteId) params.set("invite", inviteId);
+		if (requestedInput) params.set("input", requestedInput);
 		const query = params.toString();
 		redirect(query ? `/?${query}` : "/");
 	}
@@ -119,7 +121,8 @@ export default async function YouPage({
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}
-				initialInput={techniqueStart?.starterInput}
+				initialInput={requestedInput ?? techniqueStart?.starterInput}
+				autoSendInitialInput={Boolean(requestedInput)}
 				// A message stashed by the `/` landing composer (#118) — either
 				// by a logged-in visitor navigating straight here, or a
 				// logged-out one crossing the sign-in round trip — is sent here,

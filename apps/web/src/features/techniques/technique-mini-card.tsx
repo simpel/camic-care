@@ -18,7 +18,7 @@ export function TechniqueMiniCard({
 }) {
 	return (
 		<Link
-			href={`/techniques/${technique.slug}`}
+			href={`/library/techniques/${technique.slug}`}
 			className="group flex flex-col gap-3"
 		>
 			<TechniqueThumbnail title={technique.name} image={image} />

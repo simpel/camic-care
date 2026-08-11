@@ -18,8 +18,8 @@ const EDITABLE_TEXT_FIELDS = [
 ] as const;
 
 function revalidateTechniquePaths(slug: string, id: string) {
-  revalidatePath(`/techniques/${slug}`);
-  revalidatePath("/techniques");
+  revalidatePath(`/library/techniques/${slug}`);
+  revalidatePath("/library/techniques");
   revalidatePath("/admin/content");
   revalidatePath(`/admin/content/technique/${id}`);
   revalidatePath(`/admin/content/technique/${id}/preview`);

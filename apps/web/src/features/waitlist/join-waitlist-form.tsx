@@ -92,7 +92,7 @@ export function JoinWaitlistForm({
 						type="submit"
 						size="sm"
 						disabled={pending}
-						className="absolute right-1 top-1 bottom-1 h-auto rounded-md px-3.5 text-xs font-medium"
+						className="absolute right-1 top-1 bottom-1"
 					>
 						{pending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
 						<span>{pending ? "Joining…" : (buttonText ?? "Join")}</span>

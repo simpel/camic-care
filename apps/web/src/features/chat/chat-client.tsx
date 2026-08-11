@@ -30,6 +30,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@repo/ui/shadcn/components/ui/sheet";
+import { toast } from "sonner";
 import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
@@ -141,6 +142,10 @@ function getRandomPlaceholder() {
 // mounted, past hydration entirely.
 const DEFAULT_PLACEHOLDER = INPUT_PLACEHOLDERS[0];
 
+/** Stable id (apps/web/CLAUDE.md save-state rule 3) for the toast fired when
+ * a session wraps up and hands back to the main thread. */
+const SESSION_COMPLETE_TOAST = "session-complete";
+
 export function ChatClient({
 	threadId,
 	initialMessages,
@@ -152,6 +157,7 @@ export function ChatClient({
 	onSessionComplete,
 	autoSendPendingMessage = false,
 	trackVisit = false,
+	isSession = false,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -193,6 +199,14 @@ export function ChatClient({
 	 * session sheet) never passes this — it's always mid-thing, never a
 	 * "visit" of its own. */
 	trackVisit?: boolean;
+	/** Whether `threadId` is a technique/practice session rather than the
+	 * main thread — swaps the composer's quick-action row (goals, insights,
+	 * ...) for the single End session action, since none of those tools exist
+	 * in a session thread. Can't be inferred from `onSessionComplete` alone:
+	 * `/sessions/{slug}`'s permalink view for an in-progress session renders
+	 * this same component with no completion callback to hand it, since
+	 * nothing there needs telling. Defaults to false (the main-thread row). */
+	isSession?: boolean;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
@@ -429,6 +443,15 @@ export function ChatClient({
 		sendMessage({ text: option });
 	}
 
+	// The composer's End session button — routes into the conversation so the
+	// model still gets to ask its closing question (system-prompt.ts's "How
+	// this session ends") before calling session_complete, rather than
+	// closing client-side.
+	function requestEndSession() {
+		if (!isSession) return;
+		selectOption("I'd like to end this session now.");
+	}
+
 	function markSessionStartHandled(toolCallId: string) {
 		setHandledSessionStartIds((handled) =>
 			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
@@ -478,14 +501,48 @@ export function ChatClient({
 			: null;
 	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
 
-	function dismissSessionSheet(completed?: boolean) {
+	// The main thread's own completion handling (#123/#124): the model's
+	// session_complete wrap-up — shown inline in the session dialog itself —
+	// is already the closer, so this doesn't fake a user message ("I
+	// completed the practice session...") to nudge a reaction out of the
+	// model; it just toasts and, alongside `completeSessionThread`'s own
+	// server-side persist (`appendSessionCompletionNotice`), echoes the same
+	// durable "View session" card into this thread's *local* messages —
+	// otherwise it wouldn't show up here until a reload fetched it fresh.
+	// `outcome` is undefined for a plain dismiss (X/Esc/backdrop, or "Back to
+	// main thread" on a session the user never actually finished) — nothing
+	// to react to, the session just stays open for later (#123: leaving a
+	// session isn't the same as ending it).
+	function dismissSessionSheet(outcome?: SessionOutcome) {
+		const session = manualSessionStart ?? activeSessionStart;
 		if (manualSessionStart) {
 			setManualSessionStart(null);
 		} else if (activeSessionStart) {
 			markSessionStartHandled(activeSessionStart.toolCallId);
 		}
-		if (completed && !isBusy && !onSessionComplete) {
-			selectOption("I completed the practice session. I'd like to check in on how I feel now.");
+		if (outcome && session) {
+			toast.success("Session complete", { id: SESSION_COMPLETE_TOAST });
+			const referenceId = `session-ref-${outcome.toolCallId}`;
+			setMessages((current) => [
+				...current,
+				{
+					id: referenceId,
+					role: "assistant",
+					parts: [
+						{
+							type: "tool-session_reference",
+							toolCallId: referenceId,
+							state: "output-available",
+							input: {},
+							output: {
+								techniqueName: outcome.techniqueName,
+								outcomeSummary: outcome.outcomeSummary,
+								url: `/sessions/${session.slug ?? session.threadId}`,
+							},
+						},
+					],
+				} as UIMessage,
+			]);
 		}
 	}
 
@@ -572,20 +629,38 @@ export function ChatClient({
 					</PromptInputBody>
 					<PromptInputFooter>
 						<PromptInputTools>
-							{/* The quick-start row's actions, always reachable here (#118)
-							    — so switching a technique or logging a check-in mid-
-							    conversation is one tap, not a retyped message. */}
-							{QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
+							{isSession ? (
+								// None of the main-thread quick actions (goals, insights, ...)
+								// exist inside a session — swap the row for the one action
+								// that does: asking to end. This sends the request into the
+								// conversation itself rather than closing the thread client-
+								// side, so the model still gets to ask its closing question
+								// (system-prompt.ts's "How this session ends") before calling
+								// session_complete.
 								<PromptInputButton
-									key={label}
+									size="sm"
 									disabled={isBusy}
-									onClick={() => selectOption(message)}
-									aria-label={label}
-									tooltip={{ content: `${label} — ${description}` }}
+									onClick={requestEndSession}
+									aria-label="End session"
 								>
-									<Icon className="size-4" />
+									End session
 								</PromptInputButton>
-							))}
+							) : (
+								// The quick-start row's actions, always reachable here (#118)
+								// — so switching a technique or logging a check-in mid-
+								// conversation is one tap, not a retyped message.
+								QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
+									<PromptInputButton
+										key={label}
+										disabled={isBusy}
+										onClick={() => selectOption(message)}
+										aria-label={label}
+										tooltip={{ content: `${label} — ${description}` }}
+									>
+										<Icon className="size-4" />
+									</PromptInputButton>
+								))
+							)}
 						</PromptInputTools>
 						<PromptInputSubmit
 							status={status}

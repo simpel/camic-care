@@ -166,7 +166,7 @@ export default async function SessionDetailPage({
               <p className="py-8 text-center text-sm text-muted-foreground">Nothing here yet.</p>
             )
           ) : (
-            <ChatClient threadId={thread.id} initialMessages={initialMessages} />
+            <ChatClient threadId={thread.id} initialMessages={initialMessages} isSession={isSession} />
           )}
           {isCompletedSession &&
             !hasCompletionCard(thread.messages) && (

@@ -16,7 +16,7 @@ export type SavedConversationSummary = {
 };
 
 /** There's no free/paid feature split — every user's summaries persist and
- * are recallable immediately (see `paid-gate.ts`). */
+ * are recallable immediately (see `@repo/mcp/CLAUDE.md`). */
 export async function saveConversationSummary({
   title,
   summary,

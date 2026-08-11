@@ -92,7 +92,6 @@ export function TechniqueCta({
 				<Button
 					type="button"
 					size="lg"
-					className={"p-8 rounded-full text-lg"}
 					disabled={starting}
 					onClick={start}
 				>

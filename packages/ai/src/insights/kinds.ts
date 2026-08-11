@@ -9,12 +9,13 @@ export type InsightKind = "themes" | "effectiveness" | "patterns";
 export const INSIGHT_KINDS: InsightKind[] = ["themes", "effectiveness", "patterns"];
 
 /**
- * Maps each insight kind to the /learn article slug(s) that explain how it's
- * computed — surfaced as "How this works" links next to the insight cards
- * (the insights_get chat tool) and usable anywhere else that needs
- * to link an insight back to its explainer without hard-coding slugs.
+ * Maps each insight kind to the /library/articles article slug(s) that
+ * explain how it's computed — surfaced as "How this works" links next to
+ * the insight cards (the insights_get chat tool) and usable anywhere else
+ * that needs to link an insight back to its explainer without hard-coding
+ * slugs.
  */
-export const INSIGHT_LEARN_SLUGS: Record<InsightKind, string[]> = {
+export const INSIGHT_ARTICLE_SLUGS: Record<InsightKind, string[]> = {
   themes: ["themes-and-topics", "emotional-trajectory"],
   effectiveness: ["technique-effectiveness"],
   patterns: ["mood-patterns", "triggers-and-goals"],

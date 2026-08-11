@@ -345,7 +345,7 @@ export const StackTraceCopyButton = memo(
 
     return (
       <Button
-        className={cn("size-7", className)}
+        className={className}
         onClick={copyToClipboard}
         size="icon"
         variant="ghost"

@@ -1,7 +1,7 @@
 import { createGateway } from "@ai-sdk/gateway";
 import { prisma } from "@repo/db";
 import { getUsageCostSummary } from "@repo/db/queries";
-import { MODEL_PRICES } from "./model-pricing";
+import { FALLBACK_PRICE, MODEL_PRICES } from "./model-pricing";
 import { refreshModelRateCache } from "./model-rate-cache";
 
 /**
@@ -252,23 +252,11 @@ export async function reconcileModelRates(opts?: {
 
     const existing = existingByModel.get(row.model);
     const seed = MODEL_PRICES[row.model];
-    const currentShape: RateShape | undefined = existing
+    const currentShape: RateShape = existing
       ? { input: existing.input, cachedInput: existing.cachedInput ?? undefined, output: existing.output }
       : seed
         ? { input: seed.input, cachedInput: seed.cachedInput, output: seed.output }
-        : undefined;
-
-    if (!currentShape) {
-      skipped++;
-      results.push({
-        model: row.model,
-        sampleSize,
-        observedFactor: Number.NaN,
-        applied: false,
-        reason: "no MODEL_PRICES seed and no existing ModelRate — nothing to scale a factor against",
-      });
-      continue;
-    }
+        : { input: FALLBACK_PRICE.input, cachedInput: FALLBACK_PRICE.cachedInput, output: FALLBACK_PRICE.output };
 
     const modeledCostUsd = modeled.costMicroUsd / 1_000_000;
     const observedFactor = row.totalCost / modeledCostUsd;

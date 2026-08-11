@@ -49,10 +49,7 @@ export const ArtifactClose = ({
   ...props
 }: ArtifactCloseProps) => (
   <Button
-    className={cn(
-      "size-8 p-0 text-muted-foreground hover:text-foreground",
-      className
-    )}
+    className={className}
     size={size}
     type="button"
     variant={variant}
@@ -108,10 +105,7 @@ export const ArtifactAction = ({
 }: ArtifactActionProps) => {
   const button = (
     <Button
-      className={cn(
-        "size-8 p-0 text-muted-foreground hover:text-foreground",
-        className
-      )}
+      className={className}
       size={size}
       type="button"
       variant={variant}

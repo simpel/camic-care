@@ -95,6 +95,7 @@ model Profile {
   checkinTagVocabulary    CheckinTagVocabulary?
   sessionInvitePreference SessionInvitePreference?
   sessionInvites          SessionInvite[]
+  exerciseSubmissions     ExerciseSubmission[]
 
   @@map("profile")
 }
@@ -357,6 +358,7 @@ model Technique {
   usages             TechniqueUsage[]
   chatThreads        ChatThread[]
   sessionInvites     SessionInvite[]
+  exercises          TechniqueExercise[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -440,7 +442,7 @@ model MoodCheckin {
 /// is only regenerated when the underlying history actually changed, and
 /// `computedAt` bounds it by a TTL on top of that. Deliberately its own table
 /// rather than a fourth Insight `kind` — the three insight kinds are wired to
-/// the /you/insights cards, their /learn explainers, and the insights_deep
+/// the /you/insights cards, their /library/articles explainers, and the insights_deep
 /// tool, and a tag vocabulary is none of those things.
 model CheckinTagVocabulary {
   id         String   @id @default(cuid())
@@ -725,8 +727,8 @@ model StripeWebhookEvent {
 
 model LlmUsage {
   id                 String    @id @default(cuid())
-  profileId          String
-  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profileId          String?
+  profile            Profile?   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   feature            String
   model              String
   inputTokens        Int
@@ -972,6 +974,7 @@ model ChatThread {
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
   slug           String?              @unique
+  exerciseSubmissions ExerciseSubmission[]
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
   messages       ChatMessage[]
@@ -1209,7 +1212,7 @@ model AdminDigestLog {
   @@map("admin_digest_log")
 }
 
-/// A /learn article's canonical metadata (apps/web/app/learn/<slug>/page.mdx
+/// A /library/articles article's canonical metadata (apps/web/app/library/articles/<slug>/page.mdx
 /// still holds the rendered body copy — this is the CMS-editable record
 /// around it: card copy, category, and the `imagePrompt` admin-authored
 /// brief for `@repo/ai/admin-image`'s hero-image generator). Mirrors
@@ -1219,7 +1222,7 @@ model Article {
   id      String @id @default(cuid())
   slug    String @unique
   /// "Guide" | "Insight" | "Report" — validated in app code (see
-  /// apps/web/lib/learn.ts), not a DB enum, same convention as
+  /// apps/web/lib/articles.ts), not a DB enum, same convention as
   /// ArticleImage.viewport/mode and TechniqueUsage.source.
   category String
   title   String
@@ -1241,13 +1244,15 @@ model Article {
   /// per-mode variants. Null until an admin fills it in from the article's
   /// edit page.
   imagePrompt String? @db.Text
+  /// Clinical and empirical research citations grounding this article.
+  evidenceSources String[] @default([]) @map("evidence_sources")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@map("article")
 }
 
-/// An admin-generated hero image for a /learn article. One row per slug —
+/// An admin-generated hero image for a /library/articles article. One row per slug —
 /// one image, used everywhere the article's image appears (card, detail
 /// page, OpenGraph); regenerating overwrites the row via upsert rather than
 /// accumulating history. `prompt` is the fully-resolved prompt actually
@@ -1282,3 +1287,53 @@ model TechniqueImage {
 
   @@map("technique_image")
 }
+
+model Exercise {
+  id               String               @id @default(cuid())
+  slug             String               @unique
+  name             String               @unique
+  description      String               @db.Text
+  category         String
+  defaultConfig    Json?
+  techniqueAccess  TechniqueExercise[]
+  submissions      ExerciseSubmission[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@map("exercise")
+}
+
+model TechniqueExercise {
+  id          String    @id @default(cuid())
+  techniqueId String
+  exerciseId  String
+  technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+  exercise    Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([techniqueId, exerciseId])
+  @@index([techniqueId])
+  @@index([exerciseId])
+  @@map("technique_exercise")
+}
+
+model ExerciseSubmission {
+  id           String      @id @default(cuid())
+  profileId    String
+  exerciseId   String
+  threadId     String?
+  data         Json
+  summary      String?     @db.Text
+  distressDrop Int?
+  profile      Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  exercise     Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  thread       ChatThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([profileId])
+  @@index([exerciseId])
+  @@index([threadId])
+  @@map("exercise_submission")
+}
+

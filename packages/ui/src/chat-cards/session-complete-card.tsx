@@ -25,13 +25,19 @@ export function SessionWrapUp({
 	techniqueName,
 	outcomeSummary,
 	backHref = "/",
+	linkLabel = "Back to main thread",
 }: {
 	techniqueName?: string | null;
 	outcomeSummary?: string | null;
-	/** Where "Back to main thread" points. The sheet passes nothing and
-	 * closes itself instead — it's already sitting on top of the main
-	 * thread. */
+	/** Where the footer link points. The sheet passes nothing and closes
+	 * itself instead — it's already sitting on top of the main thread. */
 	backHref?: string | null;
+	/** Label for the footer link — "Back to main thread" everywhere this card
+	 * renders inside the session itself, "View session" when
+	 * session-reference-card.tsx reuses this same presentation for the
+	 * pointer left in the *main* thread (#124), where "back" would be wrong
+	 * (you're already there). */
+	linkLabel?: string;
 }) {
 	return (
 		<ChatCard>
@@ -45,7 +51,7 @@ export function SessionWrapUp({
 			) : (
 				<ChatCard.Empty>You ended this session. Nothing was recorded as its outcome.</ChatCard.Empty>
 			)}
-			{backHref ? <ChatCard.Footer href={backHref}>Back to main thread</ChatCard.Footer> : null}
+			{backHref ? <ChatCard.Footer href={backHref}>{linkLabel}</ChatCard.Footer> : null}
 		</ChatCard>
 	);
 }

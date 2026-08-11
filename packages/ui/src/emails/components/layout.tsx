@@ -52,10 +52,10 @@ export type EmailLayoutProps = {
    * check-in prompts, session invites) must pass one.
    */
   unsubscribeUrl?: string;
-  /** Absolute URL to an explainer article (e.g. /learn/progress-reports).
-   * Omit to drop the "How this works" footer link — not every email type
-   * has a dedicated article to point at. */
-  learnUrl?: string;
+  /** Absolute URL to an explainer article (e.g.
+   * /library/articles/progress-reports). Omit to drop the "How this works"
+   * footer link — not every email type has a dedicated article to point at. */
+  articleUrl?: string;
   /** Footer link label for the settings link. Defaults to the report
    * wording; other email types override it. */
   settingsLabel?: string;
@@ -76,7 +76,7 @@ export function EmailLayout({
   previewText,
   settingsUrl,
   unsubscribeUrl,
-  learnUrl,
+  articleUrl,
   settingsLabel = "Report settings",
   disclaimer = DEFAULT_DISCLAIMER,
   children,
@@ -136,10 +136,10 @@ export function EmailLayout({
               <Link href={settingsUrl} style={{ color: EMAIL_COLORS.accent }}>
                 {settingsLabel}
               </Link>
-              {learnUrl && (
+              {articleUrl && (
                 <>
                   {" · "}
-                  <Link href={learnUrl} style={{ color: EMAIL_COLORS.accent }}>
+                  <Link href={articleUrl} style={{ color: EMAIL_COLORS.accent }}>
                     How this works
                   </Link>
                 </>

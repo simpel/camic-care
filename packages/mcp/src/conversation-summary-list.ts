@@ -17,7 +17,6 @@ export type ConversationSummaryListItem = {
 };
 
 export type ListConversationSummariesResult = {
-  paid: true;
   summaries: ConversationSummaryListItem[];
 };
 
@@ -30,7 +29,6 @@ export async function listConversationSummaries(
   const summaries = await listConversationSummariesQuery(userId, limit);
 
   return {
-    paid: true,
     summaries: summaries.map((summary) => ({ ...summary, url: sessionUrlFor(summary) })),
   };
 }

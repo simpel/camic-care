@@ -79,7 +79,7 @@ export default async function SessionsPage() {
 				{sessions.length === 0 ? (
 					<p className="py-8 text-center text-sm text-muted-foreground">
 						No sessions yet — start a technique from{" "}
-						<Link href="/techniques" className="underline hover:no-underline">
+						<Link href="/library/techniques" className="underline hover:no-underline">
 							the library
 						</Link>{" "}
 						to begin one.

@@ -7,10 +7,11 @@ import { getStripe } from "./stripe";
  *
  * Stripe is the source of truth for tier definitions (price, name,
  * description, credits) — this module keeps the local `PriceTier` mirror
- * current in response to `price.*`/`product.*` webhook events. There is no
- * manual admin sync button and no backfill script: tiers must be
- * created/updated in Stripe *after* the webhook endpoint is registered, or
- * they never reach the local `PriceTier` mirror (webhooks aren't retroactive).
+ * current in response to `price.*`/`product.*` webhook events. A Price
+ * created (or tagged `app_tier`/given `credits` metadata) before the webhook
+ * endpoint was registered never reaches `PriceTier` this way (webhooks
+ * aren't retroactive) — `syncAllPriceTiers` below and
+ * `scripts/bootstrap-price-tier.ts` are the two recovery paths for that.
  */
 
 /** Only Products carrying this metadata tag are synced — everything else
@@ -187,6 +188,33 @@ export async function getBasePriceUsdCents(): Promise<number> {
     );
   }
   return tier.unitAmountCents;
+}
+
+export type CatalogSyncSummary = {
+  productsScanned: number;
+  activeTiers: number;
+};
+
+/**
+ * Full resync: lists every Product in the Stripe account and re-syncs every
+ * Price on each `app_tier`-tagged one, upserting/deactivating `PriceTier`
+ * rows to match. Reuses `syncProductPrices` — the exact function the
+ * `product.*` webhook handler calls — so this is not a parallel write path;
+ * it just drives it across the whole catalog instead of one product. For
+ * recovering a `PriceTier` table that's empty or stale (a database reset, or
+ * prices that changed while the webhook endpoint was down), not the
+ * steady-state path, which stays webhook-driven. Exposed via the "Resync
+ * catalog" button on `/admin/billing`.
+ */
+export async function syncAllPriceTiers(): Promise<CatalogSyncSummary> {
+  const stripe = getStripe();
+  let productsScanned = 0;
+  for await (const product of stripe.products.list({ limit: 100 })) {
+    productsScanned++;
+    await syncProductPrices(product);
+  }
+  const activeTiers = await prisma.priceTier.count({ where: { active: true } });
+  return { productsScanned, activeTiers };
 }
 
 /** Webhook route entry point — dispatches one `price.*`/`product.*` event. */

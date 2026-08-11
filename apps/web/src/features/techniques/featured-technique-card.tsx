@@ -13,7 +13,7 @@ export function FeaturedTechniqueCard({
 }) {
 	return (
 		<Link
-			href={`/techniques/${technique.slug}`}
+			href={`/library/techniques/${technique.slug}`}
 			className="group flex flex-col gap-4 border-2 border-border bg-secondary p-6 shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-colors hover:bg-accent hover:text-accent-foreground"
 		>
 			<p className="font-heading text-sm font-normal text-muted-foreground group-hover:text-accent-foreground/80">

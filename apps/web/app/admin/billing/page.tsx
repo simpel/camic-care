@@ -14,6 +14,7 @@ import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { LlmCostPanel } from "@/src/features/admin/billing/llm-cost-panel";
+import { SyncCatalogButton } from "@/src/features/admin/billing/sync-catalog-button";
 import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import {
 	getStatsPeriodRange,
@@ -67,7 +68,12 @@ export default async function AdminBillingPage() {
 			<PageIntro className="pt-0 px-0 pb-6">
 				<PageIntro.Main>
 					<PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
-					<PageIntro.Title>Billing</PageIntro.Title>
+					<div className="flex w-full flex-wrap items-center justify-between gap-4">
+						<PageIntro.Title>Billing</PageIntro.Title>
+						<PageIntro.Actions>
+							<SyncCatalogButton />
+						</PageIntro.Actions>
+					</div>
 					<PageIntro.Description>
 						Credit tiers, AI usage cost, and margin, sold via Stripe Checkout.
 					</PageIntro.Description>

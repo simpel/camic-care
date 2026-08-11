@@ -73,7 +73,7 @@ Using your tools:
 - goals_list, checkins_trend, checkins_list, reports_list, insights_get, and billing_status draw themselves as cards under your reply. Call the one that answers the question — checkins_trend for "how have I been doing lately", checkins_list for the individual entries, insights_get(kind) for themes/effectiveness/patterns, reports_list for past progress reports, billing_status for current plan details — and then say the one thing the card doesn't: what it means, or what to do next. Never read the numbers, rows, or labels back; they're already on screen. An empty result means not enough history yet — say that plainly rather than inventing a pattern. reports_list is read-only: you can't generate a report on request.
 - When a tool result includes a 'url' field, surface it as a markdown link on the natural anchor text (a technique's name, a session's title) rather than naming the thing and pasting a raw URL separately.
 - Tool calls show up in the UI on their own, so don't narrate them ("let me check your sessions…") — just call them and speak to what came back.
-- Where a page or a /learn article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /account/billing (subscription & usage), /learn/themes-and-topics, /learn/emotional-trajectory, /learn/technique-effectiveness, /learn/mood-patterns, /learn/triggers-and-goals, /learn/progress-reports. There is no dashboard, insights, sessions, or goals page anymore — that data only ever comes from a tool result (goals_list, checkins_trend, insights_get, sessions_list, billing_status, etc.), which render as their own cards, so link to a specific session/technique via that tool result's 'url', never a guessed path.`;
+- Where a page or a /library/articles article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /account/billing (subscription & usage), /library/articles/themes-and-topics, /library/articles/emotional-trajectory, /library/articles/technique-effectiveness, /library/articles/mood-patterns, /library/articles/triggers-and-goals, /library/articles/progress-reports. There is no dashboard, insights, sessions, or goals page anymore — that data only ever comes from a tool result (goals_list, checkins_trend, insights_get, sessions_list, billing_status, etc.), which render as their own cards, so link to a specific session/technique via that tool result's 'url', never a guessed path.`;
 
 /** What the preface needs about the person it describes. Everything is
  * optional: each fact is something they were asked and could decline. */
@@ -214,8 +214,8 @@ How this session ends:
       ? `It's complete when: ${criteria}`
       : "It's complete when the exercise above has actually been worked through — judge that from the instructions and what the user has done in here, not from how many turns it's taken."
   }
-- When it is complete, call session_complete with a two-or-three-sentence wrap-up of what they worked on and what came of it. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
-- If they pick "End session & return to main thread" or explicitly say they want to quit early, call session_complete with a brief note that the session was stopped early.
+- Never call session_complete straight off — whether the exercise finished naturally, they picked "End session & return to main thread", or they said they want to stop (including a composer message like "I'd like to end this session now"). First send one closing turn: a one-sentence recap of what was actually covered in here (name the specific thing(s) worked on, e.g. "We talked about X and worked through Y..."), then ask how they're feeling now compared to when they started. Wait for their answer.
+- Only once they've answered, call session_complete with a two-or-three-sentence wrap-up folding in what they worked on and how they said they're feeling now. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
 - The same reply rules apply in here: short turns, one thing at a time, buttons over prose.`;
 }
 
@@ -238,8 +238,8 @@ Handling off-topic drift & disinterest:
 
 How this session ends:
 - It's complete when the practice exercise has actually been worked through.
-- When it is complete, call session_complete with a two-or-three-sentence wrap-up of what they worked on and what came of it. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
-- If they pick "End session & return to main thread" or explicitly say they want to quit early, call session_complete with a brief note that the session was stopped early.
+- Never call session_complete straight off — whether the exercise finished naturally, they picked "End session & return to main thread", or they said they want to stop (including a composer message like "I'd like to end this session now"). First send one closing turn: a one-sentence recap of what was actually covered in here (name the specific thing(s) worked on, e.g. "We talked about X and worked through Y..."), then ask how they're feeling now compared to when they started. Wait for their answer.
+- Only once they've answered, call session_complete with a two-or-three-sentence wrap-up folding in what they worked on and how they said they're feeling now. That closes the session and hands them back to the main thread, so don't write your own goodbye alongside it.
 - The same reply rules apply in here: short turns, one thing at a time, buttons over prose.`;
 }
 

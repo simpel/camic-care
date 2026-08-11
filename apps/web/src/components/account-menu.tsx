@@ -23,7 +23,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { authClient } from "@/lib/auth-client";
-import { SECONDARY_LINKS, CONTENT_ADMIN_LINKS, ADMIN_LINKS, mobileNavLinkClass } from "./header-nav-config";
+import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS, mobileNavLinkClass } from "./header-nav-config";
 
 function initials(label: string): string {
 	return label
@@ -37,7 +37,7 @@ function initials(label: string): string {
 /**
  * The far-right avatar menu — the header's only trigger for logged-in
  * users. Below `lg` (where `SiteHeader.Menu`'s inline nav is hidden) it also
- * carries the Sessions/Techniques/Learn/Admin links so mobile keeps a way to
+ * carries the Sessions/Library/Admin links so mobile keeps a way to
  * reach them; at `lg`+ those already live in the top nav bar, so this stays
  * account-only there.
  */
@@ -86,7 +86,7 @@ export function AccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
-					<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu" />
+					<Button variant="ghost" size="icon" aria-label="Account menu" />
 				}
 			>
 				<Avatar size="lg">
@@ -113,52 +113,53 @@ export function AccountMenu({
 
 				<DropdownMenuGroup className="lg:hidden">
 					<DropdownMenuLabel>Menu</DropdownMenuLabel>
-					<nav className="flex flex-col gap-0.5" aria-label="Site">
-						{SECONDARY_LINKS.map((l) => (
-							<Link
-								key={l.href}
-								href={l.href}
-								className={mobileNavLinkClass}
-								aria-current={isCurrent(l.href) ? "page" : undefined}
-							>
-								{l.label}
-							</Link>
-						))}
-					</nav>
+					{MAIN_NAV_LINKS.map((l) => (
+						<DropdownMenuItem
+							key={l.href}
+							render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
+							className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+						>
+							{l.label}
+						</DropdownMenuItem>
+					))}
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger>
+							{LIBRARY_NAV_SECTION.title}
+						</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent>
+							{LIBRARY_NAV_SECTION.items.map((l) => (
+								<DropdownMenuItem
+									key={l.href}
+									render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
+									className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+								>
+									{l.label}
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
 				</DropdownMenuGroup>
 
 				{isAdmin && (
 					<>
 						<DropdownMenuSeparator className="lg:hidden" />
 						<div className="lg:hidden">
-							<DropdownMenuSub>
-								<DropdownMenuSubTrigger>Content</DropdownMenuSubTrigger>
-								<DropdownMenuSubContent>
-									{CONTENT_ADMIN_LINKS.map((l) => (
-										<DropdownMenuItem
-											key={l.href}
-											render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
-											className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-										>
-											{l.label}
-										</DropdownMenuItem>
-									))}
-								</DropdownMenuSubContent>
-							</DropdownMenuSub>
-							<DropdownMenuSub>
-								<DropdownMenuSubTrigger>Admin</DropdownMenuSubTrigger>
-								<DropdownMenuSubContent>
-									{ADMIN_LINKS.map((l) => (
-										<DropdownMenuItem
-											key={l.href}
-											render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
-											className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-										>
-											{l.label}
-										</DropdownMenuItem>
-									))}
-								</DropdownMenuSubContent>
-							</DropdownMenuSub>
+							{ADMIN_NAV_SECTIONS.map((section) => (
+								<DropdownMenuSub key={section.title || "admin"}>
+									<DropdownMenuSubTrigger>{section.title ?? "Admin"}</DropdownMenuSubTrigger>
+									<DropdownMenuSubContent>
+										{section.items.map((l) => (
+											<DropdownMenuItem
+												key={l.href}
+												render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
+												className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+											>
+												{l.label}
+											</DropdownMenuItem>
+										))}
+									</DropdownMenuSubContent>
+								</DropdownMenuSub>
+							))}
 						</div>
 					</>
 				)}

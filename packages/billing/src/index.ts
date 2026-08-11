@@ -25,7 +25,13 @@ export {
 export { pruneWebhookEventLog } from "./meter";
 export { COMP_COUPON_ID, isCompSubscription } from "./comp";
 export { enrollFreeTier } from "./free-tier";
-export { CATALOG_SYNC_EVENTS, getBasePriceUsdCents, handleCatalogEvent } from "./catalog-sync";
+export type { CatalogSyncSummary } from "./catalog-sync";
+export {
+  CATALOG_SYNC_EVENTS,
+  getBasePriceUsdCents,
+  handleCatalogEvent,
+  syncAllPriceTiers,
+} from "./catalog-sync";
 export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {
   encodeClientReferenceId,

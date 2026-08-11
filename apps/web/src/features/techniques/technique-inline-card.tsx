@@ -17,7 +17,7 @@ export function TechniqueInlineCard({
 }) {
 	return (
 		<Link
-			href={`/techniques/${technique.slug}`}
+			href={`/library/techniques/${technique.slug}`}
 			className="group not-prose flex flex-col gap-4 border-2 border-border bg-secondary p-6 shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-colors hover:bg-accent hover:text-accent-foreground"
 		>
 			<div className="flex flex-col gap-1.5">

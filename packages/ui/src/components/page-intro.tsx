@@ -37,7 +37,7 @@ function PageIntroMain({
     <div
       data-slot="page-intro-main"
       className={cn(
-        "relative flex max-w-2xl flex-col items-start gap-y-4",
+        "relative flex w-full flex-col items-start gap-y-4",
         className,
       )}
       {...props}
@@ -53,6 +53,19 @@ function PageIntroEyebrow({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="page-intro-eyebrow"
       className={cn(
         "font-heading text-lg font-normal text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function PageIntroActions({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="page-intro-actions"
+      className={cn(
+        "flex flex-wrap items-center gap-3",
         className,
       )}
       {...props}
@@ -97,6 +110,7 @@ PageIntro.Main = PageIntroMain;
 PageIntro.Eyebrow = PageIntroEyebrow;
 PageIntro.Title = PageIntroTitle;
 PageIntro.Description = PageIntroDescription;
+PageIntro.Actions = PageIntroActions;
 
 export {
   PageIntro,
@@ -104,4 +118,5 @@ export {
   PageIntroEyebrow,
   PageIntroTitle,
   PageIntroDescription,
+  PageIntroActions,
 };

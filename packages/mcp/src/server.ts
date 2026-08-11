@@ -1,6 +1,15 @@
+import { INTAKE_TOPICS, INTAKE_TOPIC_SLUGS } from "@repo/ai/chat/intake-topics";
+import type { InsightKind } from "@repo/ai/insights/kinds";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { getBillingStatus } from "./billing-status";
 import { MAX_MOOD_RATING, MIN_MOOD_RATING, saveMoodCheckin } from "./checkins-save";
+import { MAX_CHECKINS_LIST_LIMIT, listCheckins } from "./checkins-list";
+import {
+  MAX_CHECKIN_TREND_WINDOW_DAYS,
+  DEFAULT_CHECKIN_TREND_WINDOW_DAYS,
+  getCheckinTrend,
+} from "./checkins-trend";
 import {
   DEFAULT_SUMMARY_LIMIT,
   MAX_SUMMARY_LIMIT,
@@ -9,17 +18,55 @@ import {
 import { saveConversationSummary } from "./conversation-summary-save";
 import { saveGoal } from "./goals-save";
 import { MAX_GOALS_LIST_LIMIT, listGoals } from "./goals-list";
-import {
-  DEFAULT_INSIGHTS_WINDOW_DAYS,
-  MAX_INSIGHTS_WINDOW_DAYS,
-  getDeepInsights,
-} from "./insights-deep";
+import { listExercises } from "./exercises-list";
+import { completeIntake } from "./intake-complete";
+import { saveIntakeNote } from "./intake-note-save";
+import { getInsight } from "./insights-get";
+import { saveProfileFacts } from "./profile-save";
+import { MAX_REPORTS_LIST_LIMIT, listReports } from "./reports-list";
 import { DEFAULT_ANALYSIS_WINDOW_DAYS, analyzeSessions } from "./sessions-analyze";
 import { getSession } from "./sessions-get";
 import { MAX_SESSIONS_LIST_LIMIT, listSessions } from "./sessions-list";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
 import { withEventLogging } from "./with-event-logging";
+
+/** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
+ * @repo/ai/insights/kinds without adding it here is a type error. Mirrors
+ * the same const in packages/ai/src/chat/tools.ts. */
+const INSIGHT_KIND_VALUES = [
+  "themes",
+  "effectiveness",
+  "patterns",
+] as const satisfies readonly InsightKind[];
+
+/** The literal tuple z.enum needs for `intake_note_save`'s topic. Kept in
+ * step with INTAKE_TOPICS by the assertion below rather than by eye — same
+ * pattern as packages/ai/src/chat/tools.ts's own copy. */
+const INTAKE_TOPIC_SLUG_VALUES = [
+  "presenting",
+  "history",
+  "care",
+  "risk",
+  "context",
+  "support",
+  "coping",
+  "goals",
+] as const;
+
+if (
+  INTAKE_TOPIC_SLUG_VALUES.length !== INTAKE_TOPIC_SLUGS.length ||
+  !INTAKE_TOPIC_SLUGS.every((slug) =>
+    (INTAKE_TOPIC_SLUG_VALUES as readonly string[]).includes(slug),
+  )
+) {
+  throw new Error(
+    "intake topic vocabulary and the MCP tool's enum have drifted — update INTAKE_TOPIC_SLUG_VALUES in server.ts",
+  );
+}
+
+/** Mirrors the same const in packages/ai/src/chat/tools.ts. */
+const MAX_INTAKE_NOTE_LENGTH = 1200;
 
 /**
  * Stateless Streamable HTTP MCP handler.
@@ -99,6 +146,34 @@ export const mcpHandler = createMcpHandler(
         },
         ({ slug }) => slug,
       ),
+    );
+
+    server.registerTool(
+      "exercises_list",
+      {
+        title: "List interactive exercises",
+        description:
+          "List interactive therapeutic exercises (e.g. a thought-record matrix, a " +
+          "5-4-3-2-1 grounding board, a breathing pacer, a SUDs distress " +
+          "thermometer), optionally filtered to one technique. Each result " +
+          "includes a `url` to that exercise's own page on the website, where " +
+          "the user actually works through it — this connector can't render the " +
+          "interactive widget itself, so point them there (markdown link) " +
+          "rather than trying to walk them through it in text.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          techniqueIdOrSlug: z
+            .string()
+            .optional()
+            .describe("Optional technique id or slug, from techniques_search, to filter by"),
+        },
+      },
+      withEventLogging("exercises_list", async ({ techniqueIdOrSlug }) => {
+        const result = await listExercises(techniqueIdOrSlug);
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.exercises, null, 2) }],
+        };
+      }),
     );
 
     server.registerTool(
@@ -253,6 +328,85 @@ export const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
+      "checkins_trend",
+      {
+        title: "Mood check-in trend",
+        description:
+          "How the user's mood has moved over a window: the average rating, the " +
+          "direction against the window before it ('up'/'down'/'steady', or 'new' " +
+          "when there's nothing to compare against), and a per-day series. Call " +
+          "this when the user asks how they've been doing lately, whether things " +
+          "are getting better, or wants to see their trend — not for the raw list " +
+          "of individual check-ins (that's checkins_list).",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          windowDays: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_CHECKIN_TREND_WINDOW_DAYS)
+            .optional()
+            .describe(
+              `How many days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
+            ),
+        },
+      },
+      withEventLogging("checkins_trend", async ({ windowDays }) => {
+        const result = await getCheckinTrend(windowDays);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "checkins_list",
+      {
+        title: "List recent mood check-ins",
+        description:
+          "List the user's most recent mood check-ins, newest first — rating, any " +
+          "note they left, and the tags on it. Call this when the user wants to " +
+          "look back at specific check-ins ('what did I log last week?', 'show me " +
+          "my check-ins'); for the shape of the trend rather than the individual " +
+          "entries, use checkins_trend.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_CHECKINS_LIST_LIMIT)
+            .optional()
+            .describe(
+              `Max number of check-ins to return (default 14, max ${MAX_CHECKINS_LIST_LIMIT})`,
+            ),
+        },
+      },
+      withEventLogging("checkins_list", async ({ limit }) => {
+        const result = await listCheckins(limit);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.checkins, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
       "goals_save",
       {
         title: "Save a goal",
@@ -343,8 +497,10 @@ export const mcpHandler = createMcpHandler(
       {
         title: "List past sessions",
         description:
-          "List this user's saved sessions, most recent first — id, title, and " +
-          "when it was saved (no summary text, to keep this cheap when there are " +
+          "List this user's sessions across both surfaces — saved Claude " +
+          "conversations and in-app technique sessions — most recent first: id, " +
+          "title, status ('in_progress'/'completed'), technique (if any), and when " +
+          "it was last active (no summary text, to keep this cheap when there are " +
           "many). Call this when the user wants to browse or review their session " +
           "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
           "Call sessions_get with an id for the full summary, or sessions_analyze " +
@@ -385,9 +541,11 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Get session detail",
         description:
-          "Fetch the full title and summary of one past session by id. Call " +
-          "sessions_list first to find the id. Includes a `url` to this session on " +
-          "the website — link the title to it when you refer back to it.",
+          "Fetch the full title and summary of one past session by id, from either " +
+          "surface — a saved Claude conversation or an in-app technique session. Call " +
+          "sessions_list first to find the id. An in-progress technique session has no " +
+          "summary yet — the `status` field says which. Includes a `url` to this " +
+          "session on the website — link the title to it when you refer back to it.",
         annotations: { readOnlyHint: true, openWorldHint: false },
         inputSchema: {
           id: z.string().min(1).describe("Session id, from sessions_list"),
@@ -467,42 +625,18 @@ export const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
-      "insights_deep",
+      "billing_status",
       {
-        title: "Deep insights",
+        title: "Billing status",
         description:
-          "Returns the AI insights engine's output for this user, three " +
-          "parts: (1) recurring themes pulled from their saved session summaries, with a " +
-          "weekly emotional-trajectory tone score alongside their 1-10 mood check-in " +
-          "average; (2) which techniques' usage correlates with a better mood in the 48 " +
-          "hours after, with sample sizes and a lowConfidence flag when a technique's " +
-          "sample is small — never presented as more certain than the data supports; and " +
-          "(3) weekday/time-of-day mood patterns plus recurring triggers and self-stated " +
-          "goals extracted from their history, with a supportive (never clinical) " +
-          "heads-up if the last week looks like a meaningful dip versus the week before. " +
-          "Each part can come back empty if there isn't enough saved history yet — that's " +
-          "normal for a newer user, not an error. Results are cached for a while and only " +
-          "recomputed periodically, so a `stale` flag on a part means it's showing an " +
-          "older snapshot. If the user is out of AI credits this period, this returns a " +
-          "short note instead of insight data, with no charge and nothing computed — safe " +
-          "to call proactively (e.g. if the user asks 'what deeper patterns are you " +
-          "seeing?' or 'is this technique actually helping?'). On success, includes a " +
-          "`dashboardUrl` to the fuller visual dashboard with charts — worth mentioning.",
+          "Check the user's current tier, credit balance, and subscription " +
+          "renewal date. Use when the user asks about their account status, " +
+          "remaining credits, or plan details.",
         annotations: { readOnlyHint: true, openWorldHint: false },
-        inputSchema: {
-          windowDays: z
-            .number()
-            .int()
-            .min(1)
-            .max(MAX_INSIGHTS_WINDOW_DAYS)
-            .optional()
-            .describe(
-              `Size of the analysis window in days (default ${DEFAULT_INSIGHTS_WINDOW_DAYS})`,
-            ),
-        },
+        inputSchema: {},
       },
-      withEventLogging("insights_deep", async ({ windowDays }) => {
-        const result = await getDeepInsights(windowDays);
+      withEventLogging("billing_status", async () => {
+        const result = await getBillingStatus();
         if (result === null) {
           return {
             isError: true,
@@ -511,11 +645,210 @@ export const mcpHandler = createMcpHandler(
             ],
           };
         }
-        // `insights_deep` spends LLM tokens, so — unlike the other read tools
-        // above — it still gates, on credits rather than tier (see
-        // insights-deep.ts): `paid` here means "had credits to compute this".
-        if (!result.paid) {
-          return { content: [{ type: "text", text: result.message }] };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "reports_list",
+      {
+        title: "List progress reports",
+        description:
+          "List the progress reports already generated and emailed to this user, " +
+          "newest period first — cadence, the period each covers, and its subject " +
+          "line. Call this when the user asks about their reports or what the last " +
+          "one said. **Read-only**: this never generates a report, so if the list " +
+          "is empty, say so plainly (their first one arrives on the normal " +
+          "schedule) rather than offering to make one now.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_REPORTS_LIST_LIMIT)
+            .optional()
+            .describe(
+              `Max number of reports to return (default 5, max ${MAX_REPORTS_LIST_LIMIT})`,
+            ),
+        },
+      },
+      withEventLogging("reports_list", async ({ limit }) => {
+        const result = await listReports(limit);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.reports, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "insights_get",
+      {
+        title: "Get an insight",
+        description:
+          "Fetch one of the user's computed insights: 'themes' (recurring topics " +
+          "and emotional trajectory), 'effectiveness' (which techniques have " +
+          "actually moved their mood), or 'patterns' (weekday/time-of-day mood " +
+          "patterns, triggers, early warnings). One kind per call — ask for the " +
+          "one that answers the question rather than fetching all three. An empty " +
+          "result means there isn't enough history yet, which is normal early on; " +
+          "say so instead of inventing a pattern. Results are refreshed on a daily " +
+          "schedule, not on this call — a `stale` flag means it's showing an older " +
+          "snapshot, not that anything is wrong. Includes a `url` to the fuller " +
+          "visual dashboard — worth mentioning when you surface a result.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          kind: z
+            .enum(INSIGHT_KIND_VALUES)
+            .describe("Which insight to fetch: 'themes', 'effectiveness', or 'patterns'"),
+        },
+      },
+      withEventLogging("insights_get", async ({ kind }) => {
+        const result = await getInsight(kind);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "profile_save",
+      {
+        title: "Save a profile fact",
+        description:
+          "Record a plain fact about the user that they've just told you: what " +
+          "they're called, how old they are, their pronouns, what they do. Call " +
+          "it as soon as they say one — these carry into every future " +
+          "conversation, so a fact left unsaved is one you'll have to ask for " +
+          "twice. Pass only the fields they actually stated; leave the rest out " +
+          "rather than guessing, and never infer age, pronouns, or occupation " +
+          "from how someone writes or what they talk about. Pass `birthYear` (a " +
+          "four-digit year), not an age — if they told you an age, subtract it " +
+          "from the current year.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        inputSchema: {
+          name: z
+            .string()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe("What the user wants to be called"),
+          birthYear: z
+            .number()
+            .int()
+            .optional()
+            .describe("Four-digit year of birth, e.g. 1991 — never an age"),
+          pronouns: z
+            .string()
+            .max(40)
+            .optional()
+            .describe("The user's pronouns, in their own words, e.g. 'she/her'"),
+          occupation: z
+            .string()
+            .max(120)
+            .optional()
+            .describe("What the user does — job, studies, caring, retired, looking"),
+        },
+      },
+      withEventLogging("profile_save", async (facts) => {
+        const result = await saveProfileFacts(facts);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "intake_note_save",
+      {
+        title: "Save an intake note",
+        description:
+          "Record what the user has told you about one topic of their history, so " +
+          "it prefaces every future conversation instead of being re-asked. Topics: " +
+          INTAKE_TOPICS.map((t) => `'${t.slug}' (${t.hint})`).join("; ") +
+          ". `content` is a few plain sentences in your own words, close to " +
+          "theirs, holding what they actually said and no conclusion they didn't " +
+          "draw: no diagnosis, no severity judgment, no guess at a cause. Saving " +
+          "a topic again replaces what's there, so when they add to something " +
+          "later, pass the fuller picture rather than only the new part.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        inputSchema: {
+          topic: z.enum(INTAKE_TOPIC_SLUG_VALUES).describe("Which topic this is about"),
+          content: z
+            .string()
+            .min(1)
+            .max(MAX_INTAKE_NOTE_LENGTH)
+            .describe("A few plain sentences of what the user said about this topic"),
+        },
+      },
+      withEventLogging("intake_note_save", async ({ topic, content }) => {
+        const result = await saveIntakeNote(topic, content);
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "intake_complete",
+      {
+        title: "Complete intake",
+        description:
+          "Mark the getting-to-know-you part as done, once you have a real " +
+          "answer saved for each of the topics that matter most — what brought " +
+          "them here, their history with it, safety, and what they're hoping " +
+          "for. Call it quietly as part of an ordinary reply: don't announce it, " +
+          "don't thank them for completing anything. Nothing about the " +
+          "conversation changes afterwards; it just means you stop working " +
+          "through the topics. If a required topic is still empty, this returns " +
+          "`complete: false` with what's left instead — keep talking, and come " +
+          "back to it when it fits.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        inputSchema: {},
+      },
+      withEventLogging("intake_complete", async () => {
+        const result = await completeIntake();
+        if (result === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
         }
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

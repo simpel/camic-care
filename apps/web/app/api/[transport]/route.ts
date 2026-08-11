@@ -3,9 +3,9 @@ import { withMcpAuth } from "better-auth/plugins";
 import { mcpHandler, requestContext } from "@repo/mcp";
 import { auth } from "@/lib/auth";
 
-// insights_deep can run three LLM calls (themes/effectiveness/patterns) plus
-// their grounding queries in one request when nothing is cached yet — well
-// past the platform's 10s default for this route.
+// No MCP tool makes an LLM call on this path (insights are cache-only reads;
+// compute runs on the insights-refresh cron) — this headroom is for the
+// occasional slow grounding query, well past the platform's 10s default.
 export const maxDuration = 120;
 
 // Real auth path: any app user connects an MCP client (Claude Desktop, etc.)

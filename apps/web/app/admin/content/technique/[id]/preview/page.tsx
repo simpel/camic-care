@@ -151,7 +151,7 @@ export default async function TechniquePreviewPage({
         </Section>
 
         <Link
-          href={`/techniques/${technique.slug}`}
+          href={`/library/techniques/${technique.slug}`}
           target="_blank"
           rel="noreferrer"
           className="w-fit text-sm font-medium underline underline-offset-2"

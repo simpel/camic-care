@@ -1,5 +1,5 @@
 // Insights engine (@repo/ai/insights).
-export { INSIGHT_KINDS, INSIGHT_LEARN_SLUGS, type InsightKind } from "./kinds";
+export { INSIGHT_KINDS, INSIGHT_ARTICLE_SLUGS, type InsightKind } from "./kinds";
 export {
   ThemeSchema,
   TrajectoryPointSchema,
@@ -31,8 +31,9 @@ export {
   type PatternsInsight,
 } from "./types";
 export {
-  getInsight,
+  refreshInsight,
   getCachedInsight,
+  getCachedInsightWithMeta,
   type GetInsightResult,
   type InsightPayloadFor,
 } from "./get-insight";

@@ -303,13 +303,7 @@ export const SpeechInput = ({
 
       {/* Main record button */}
       <Button
-        className={cn(
-          "relative z-10 rounded-full transition-all duration-300",
-          isListening
-            ? "bg-destructive text-white hover:bg-destructive/80 hover:text-white"
-            : "bg-primary text-primary-foreground hover:bg-primary/80 hover:text-primary-foreground",
-          className
-        )}
+        className={cn("relative z-10", className)}
         disabled={isDisabled}
         onClick={toggleListening}
         {...props}

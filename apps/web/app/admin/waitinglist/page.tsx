@@ -10,8 +10,6 @@ import {
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
-import { PageIntro } from "@repo/ui/components/page-intro";
-import { Section } from "@repo/ui/components/section";
 import { InviteCodesTable } from "@/src/features/admin/invite-codes/invite-codes-table";
 
 export const metadata: Metadata = {
@@ -56,24 +54,7 @@ export default async function AdminWaitinglistPage() {
         </Breadcrumb>
       </BreadcrumbPortal>
 
-      <PageIntro className="pt-0 px-0 pb-6">
-        <PageIntro.Main>
-          <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
-          <PageIntro.Title>Waiting list</PageIntro.Title>
-          <PageIntro.Description>
-            Every invite is bound to one email — signup itself is rejected for anyone without an
-            active code.
-          </PageIntro.Description>
-        </PageIntro.Main>
-      </PageIntro>
-
-      <div className="flex w-full flex-col gap-6">
-        <Section>
-          <Section.Content>
-            <InviteCodesTable initialCodes={inviteCodes} initialEntries={waitlistEntries} />
-          </Section.Content>
-        </Section>
-      </div>
+      <InviteCodesTable initialCodes={inviteCodes} initialEntries={waitlistEntries} />
     </div>
   );
 }

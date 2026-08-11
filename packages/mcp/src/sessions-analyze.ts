@@ -21,7 +21,7 @@ export type SessionsAnalysis = {
   url: string;
 };
 
-export type AnalyzeSessionsResult = { paid: true; analysis: SessionsAnalysis };
+export type AnalyzeSessionsResult = { analysis: SessionsAnalysis };
 
 export async function analyzeSessions(
   windowDays: number = DEFAULT_ANALYSIS_WINDOW_DAYS,
@@ -31,5 +31,5 @@ export async function analyzeSessions(
 
   const analysis = await analyzeSessionsQuery(userId, windowDays);
 
-  return { paid: true, analysis: { ...analysis, url: insightsUrl() } };
+  return { analysis: { ...analysis, url: insightsUrl() } };
 }

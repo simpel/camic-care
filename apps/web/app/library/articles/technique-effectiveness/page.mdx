@@ -1,0 +1,87 @@
+import { Disclaimer } from "../../../../src/features/articles/disclaimer";
+import { ArticleCta } from "../../../../src/features/articles/article-cta";
+import { ArticleHeroImage } from "../../../../src/features/articles/article-hero-image";
+import { ArticleEvidenceSources } from "../../../../src/features/articles/article-evidence-sources";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
+import { getArticleBySlug } from "@repo/db/queries";
+
+export async function generateMetadata() {
+	const article = await getArticleBySlug("technique-effectiveness");
+	const title = article?.title ?? "Technique Effectiveness";
+	const description = article?.tagline ?? "Which techniques tend to line up with a better mood for you.";
+	return publicPageMetadata({
+		title,
+		description,
+		path: "/library/articles/technique-effectiveness",
+		image: await articleOgImage("technique-effectiveness", title),
+	});
+}
+
+# Technique effectiveness
+
+When you try a breathing exercise, a sensory grounding routine, or a thought reframe, a natural question follows: is this actually doing anything for me? Every coping exercise claims to help, but what works in a manual doesn't always match what works for you in practice.
+
+<ArticleHeroImage slug="technique-effectiveness" title="Technique effectiveness" />
+
+## Checking claims against practice
+
+Finding out what actually helps takes more than taking advice on faith. A technique might feel calming in the moment, but leave your mood unchanged over the next day; another might feel subtle while practicing, but line up with a steady lift in how your week goes. Measuring that shift requires looking across time rather than relying on memory alone.
+
+## How Camic measures what works
+
+Whenever you work through a technique in a session, it is logged with a timestamp alongside your mood check-ins. Camic lines the two up: for each technique you try, it compares your mood ratings in the 48 hours that follow against your baseline without a recent technique. Over time, a rough picture emerges of which exercises tend to line up with a positive shift for you specifically.
+
+## How it's computed
+
+This is closer to plain statistics than an AI-generated read: mood
+ratings before and after each technique use are averaged and compared,
+technique by technique, using your check-in data specifically — not
+data from other users. There's no model inferring intent or effort here,
+just numbers being grouped and compared. The 48-hour window is a fixed
+choice, not something that adapts per technique, so it will occasionally
+miss a slower-building effect or catch a mood shift that had nothing to
+do with the technique at all.
+
+## An honest note on sample size
+
+This is the part worth being direct about: correlation from a handful of
+data points isn't a reliable signal, and this feature will tell you that
+plainly rather than dress up a thin result as a confident one. If
+you've used a technique once or twice, any "effect" you see is closer to
+noise than a finding — a good night's sleep or a stressful meeting the
+next day will swamp it completely. The dashboard marks results as
+low-confidence until there's enough usage behind them, and it would
+rather show "not enough data yet" than a specific-looking number built on
+three data points. As you use techniques more, the picture sharpens; a
+technique you've tried fifteen or twenty times, spread across different
+weeks, gives this insight something real to work with. Until then, treat
+any ranking as a loose hint, not a leaderboard.
+
+## How to read it
+
+Use it as a nudge for what to try again, not as a verdict on what to
+abandon. A technique that shows a flat or even negative pattern in a
+small sample might still be exactly the right one for a specific
+situation — the data here is coarse, and it can't see context like how
+hard a week you were having when you reached for it.
+
+Beyond the dashboard, your top-performing technique may now appear proactively in your chat greeting or in the lead section of your weekly or monthly progress report — a reminder grounded in the same computed statistics, never an invented claim. It's still subject to all the caveats here, including sample size and the limits of a 48-hour window.
+
+## What it can't tell you
+
+It can't tell you *why* a technique helped or didn't — mechanism is
+outside what this measures. It also can't separate a technique's effect
+from everything else happening in your life during that 48-hour window.
+Read alongside [themes & topics](/library/articles/themes-and-topics), it's a
+starting point for a conversation, with yourself or a professional, not
+a substitute for one.
+
+<ArticleCta
+	headline="Build the data by using it"
+	body="This insight needs a handful of technique sessions before it says anything real. The library below is where that starts — pick one that fits what you're dealing with."
+	relatedQuery="cognitive restructuring reframe negative thoughts"
+/>
+
+<ArticleEvidenceSources slug="technique-effectiveness" />
+
+<Disclaimer />

@@ -16,4 +16,5 @@ export * from "./article-images";
 export * from "./articles";
 export * from "./technique-images";
 export * from "./admin-users";
+export * from "./exercises";
 

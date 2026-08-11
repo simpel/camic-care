@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { learnUrl } from "@/lib/learn";
-import { learnLinksFor, type PricingFeature } from "@/lib/pricing";
+import { articleUrl } from "@/lib/articles";
+import { articleLinksFor, type PricingFeature } from "@/lib/pricing";
 
 /**
  * Checkmark feature list used by the /profile/billing upsell card, so it
- * stays in sync off the same source data (lib/pricing.ts). Rows that name a
- * `learnSlugs` feature turn the feature label itself into a link to the
- * matching /learn article, instead of appending "Learn more".
+ * stays in sync off the same source data (lib/pricing.ts). Rows that name an
+ * `articleSlugs` feature turn the feature label itself into a link to the
+ * matching /library/articles article, instead of appending "Learn more".
  *
  * Pass `limit` (+ `moreHref`) to show only the top N rows with an
  * "…and more" link.
@@ -29,14 +29,14 @@ export function FeatureList({
 	return (
 		<ul className={className}>
 			{shown.map((feature) => {
-				const primary = learnLinksFor(feature)[0];
+				const primary = articleLinksFor(feature)[0];
 				return (
 					<li key={feature.label} className="flex items-start gap-3 text-sm">
 						<Check className="mt-0.5 size-4 shrink-0 text-accent-foreground" aria-hidden />
 						<span className="text-balance">
 							{primary ? (
 								<Link
-									href={learnUrl(primary.slug)}
+									href={articleUrl(primary.slug)}
 									className="underline decoration-1 underline-offset-2 hover:decoration-2"
 								>
 									{feature.label}
