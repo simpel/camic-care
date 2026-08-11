@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { MessageSquareShare } from "lucide-react";
 import { searchTechniques } from "@repo/db/queries";
 import { Heading } from "@repo/ui/components/heading";
-import { buttonVariants } from "@repo/ui/shadcn/components/ui/button";
-import { cn } from "@repo/ui/shadcn/lib/utils";
+import { getCachedSession } from "@/lib/auth";
+import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
 import { APP_NAME } from "@/lib/app-name";
 
 /**
@@ -15,10 +14,10 @@ import { APP_NAME } from "@/lib/app-name";
  * When `relatedQuery` is set, it surfaces up to three matching techniques
  * from the catalog — the same pg_trgm search the chat uses
  * (`searchTechniques`, non-mutating, no usage logged) — each with its own
- * primary "Try in a session" button that deep-links into the prefilled
- * composer (`/?technique=slug`). This is the top-of-funnel → composer path,
- * and it keeps /learn structurally linked to the technique library that gives
- * it SEO weight.
+ * "Try in a session" trigger that opens the session dialog directly
+ * (`StartSessionTrigger`), assistant-first, rather than a prefilled main
+ * thread. This is the top-of-funnel → session path, and it keeps /learn
+ * structurally linked to the technique library that gives it SEO weight.
  */
 export async function ArticleCta({
 	headline,
@@ -30,9 +29,11 @@ export async function ArticleCta({
 	/** Fuzzy phrase matched against the technique catalog for related cards. */
 	relatedQuery?: string;
 }) {
-	const related = relatedQuery
-		? (await searchTechniques({ query: relatedQuery })).slice(0, 3)
-		: [];
+	const [related, session] = await Promise.all([
+		relatedQuery ? searchTechniques({ query: relatedQuery }).then((r) => r.slice(0, 3)) : Promise.resolve([]),
+		getCachedSession(),
+	]);
+	const loggedIn = Boolean(session);
 
 	return (
 		<section
@@ -67,13 +68,13 @@ export async function ArticleCta({
 									{t.description}
 								</span>
 							</Link>
-							<Link
-								href={`/?technique=${encodeURIComponent(t.slug)}`}
-								className={cn(buttonVariants({ size: "sm" }), "self-start")}
-							>
-								Try in a session
-								<MessageSquareShare />
-							</Link>
+							<StartSessionTrigger
+								techniqueSlug={t.slug}
+								loggedIn={loggedIn}
+								label="Try in a session"
+								size="sm"
+								className="self-start"
+							/>
 						</li>
 					))}
 				</ul>

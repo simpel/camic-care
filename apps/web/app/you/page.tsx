@@ -10,7 +10,6 @@ import { privatePageMetadata } from "@/lib/metadata";
 import { greetingForHour } from "@/lib/greeting";
 import { ChatClient } from "@/src/features/chat/chat-client";
 import { resolveInviteOpener } from "@/src/features/chat/resolve-invite";
-import { resolveTechniqueStart } from "@/src/features/chat/resolve-technique-start";
 
 export const metadata: Metadata = privatePageMetadata({ title: "Chat" });
 
@@ -24,19 +23,18 @@ export const metadata: Metadata = privatePageMetadata({ title: "Chat" });
 export default async function YouPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ technique?: string; invite?: string; input?: string; message?: string }>;
+	searchParams: Promise<{ invite?: string; input?: string; message?: string }>;
 }) {
 	const session = await auth.api.getSession({ headers: await headers() });
-	const { technique: techniqueSlug, invite: inviteId, input: queryInput, message: queryMessage } = await searchParams;
+	const { invite: inviteId, input: queryInput, message: queryMessage } = await searchParams;
 	const requestedInput = queryInput || queryMessage || undefined;
 
 	if (!session) {
-		// A technique/invite deep link reaches `/you` directly regardless of
-		// auth state (see TechniqueCta, the session-invite click route) — a
-		// logged-out visitor is sent back to the landing composer with the
-		// same query string, which prefills instead of losing the context.
+		// An invite deep link reaches `/you` directly regardless of auth state
+		// (see the session-invite click route) — a logged-out visitor is sent
+		// back to the landing composer with the same query string, which
+		// prefills instead of losing the context.
 		const params = new URLSearchParams();
-		if (techniqueSlug) params.set("technique", techniqueSlug);
 		if (inviteId) params.set("invite", inviteId);
 		if (requestedInput) params.set("input", requestedInput);
 		const query = params.toString();
@@ -48,22 +46,18 @@ export default async function YouPage({
 
 	// No thread is created here — /api/chat still owns thread+slug creation
 	// on the first user message (see docs/decisions/checkin-vs-session.md).
-	// A clicked session invite only ever supplies this one line's *content*,
-	// and a technique-page "Start session" click only supplies an opener +
-	// prefilled first message — same non-committal shape. What *is* resolved
-	// here is the existing main thread, so this turn continues it instead of
-	// spawning a second one (#114 gives every profile exactly one).
-	const [mainThread, techniqueStart] = await Promise.all([
-		getMainThread(userId),
-		techniqueSlug ? resolveTechniqueStart(techniqueSlug) : null,
-	]);
-	const inviteOpener = !techniqueStart && inviteId ? await resolveInviteOpener(userId, inviteId) : null;
+	// A clicked session invite only ever supplies this one line's *content* —
+	// what *is* resolved here is the existing main thread, so this turn
+	// continues it instead of spawning a second one (#114 gives every profile
+	// exactly one).
+	const mainThread = await getMainThread(userId);
+	const inviteOpener = inviteId ? await resolveInviteOpener(userId, inviteId) : null;
 
-	// A technique start or an invite click carries its own single opener line
-	// (and, for the invite, its own quick-start options) — a deliberate,
-	// contextual entry rather than the plain greeting.
-	const contextualOpener = techniqueStart?.opener ?? inviteOpener ?? null;
-	const contextualOptions = techniqueStart ? [] : inviteOpener ? INVITE_OPENING_OPTIONS : [];
+	// An invite click carries its own single opener line plus its own
+	// quick-start options — a deliberate, contextual entry rather than the
+	// plain greeting.
+	const contextualOpener = inviteOpener ?? null;
+	const contextualOptions = inviteOpener ? INVITE_OPENING_OPTIONS : [];
 
 	const currentVisit = mainThread
 		? await getCurrentVisitMessages(userId, mainThread.id)
@@ -121,7 +115,7 @@ export default async function YouPage({
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}
-				initialInput={requestedInput ?? techniqueStart?.starterInput}
+				initialInput={requestedInput}
 				autoSendInitialInput={Boolean(requestedInput)}
 				// A message stashed by the `/` landing composer (#118) — either
 				// by a logged-in visitor navigating straight here, or a

@@ -296,9 +296,14 @@ export type SessionStart = {
 	url: string;
 	/** Whether this call handed back an unfinished session rather than
 	 * creating one (#101). The sheet loads that session's transcript instead
-	 * of opening on an empty screen, and skips the "I'd like to try…" prefill
-	 * — the user is mid-way through, not starting. */
+	 * of opening on an empty screen, and skips the opener — the user is
+	 * mid-way through, not starting. */
 	resumed: boolean;
+	/** The assistant's opening line, already persisted as the session's first
+	 * message when it's new (see createSessionThread/techniqueSessionOpener)
+	 * — the sheet seeds its transcript with this instead of auto-sending a
+	 * fake user turn. Absent for a resumed session. */
+	opener?: string | null;
 };
 
 /** The sessions_start call a message ends on, if any. Mirrors choiceFrom:
@@ -317,6 +322,7 @@ export function sessionStartFrom(message: UIMessage | undefined): SessionStart |
 				techniqueName?: string;
 				url?: string;
 				resumed?: boolean;
+				opener?: string | null;
 			}
 			| undefined;
 		if (!output?.threadId || !output.techniqueName || !output.url || !toolPart.toolCallId) return null;
@@ -327,6 +333,7 @@ export function sessionStartFrom(message: UIMessage | undefined): SessionStart |
 			techniqueName: output.techniqueName,
 			url: output.url,
 			resumed: output.resumed === true,
+			opener: output.opener ?? null,
 		};
 	}
 	return null;
@@ -461,6 +468,7 @@ function SessionStartRow({
 			techniqueName?: string;
 			url?: string;
 			resumed?: boolean;
+			opener?: string | null;
 		}
 		| undefined;
 
@@ -482,6 +490,7 @@ function SessionStartRow({
 		techniqueName: output.techniqueName,
 		url: output.url ?? "",
 		resumed: output.resumed === true,
+		opener: output.opener ?? null,
 	};
 
 	return (

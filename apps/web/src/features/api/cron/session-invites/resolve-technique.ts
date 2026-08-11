@@ -1,6 +1,10 @@
-import { searchTechniques, type TechniqueRef } from "@repo/db/queries";
+import { searchTechniques } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
 import type { DetectedPattern } from "./detect";
+
+/** Just enough to link a `SessionInvite` to its matched technique — the
+ * caller (route.tsx) only ever reads `.id`. */
+export type InviteTechniqueMatch = { id: string; slug: string; name: string };
 
 /** Fixed query for an `early_warning` pattern — a broad mood dip has no
  * single tag to search on, so this names a generally-steadying technique
@@ -23,7 +27,7 @@ const EARLY_WARNING_QUERY = "grounding";
  * the click route degrades to the old ?invite= main-thread greeting rather
  * than guessing a technique.
  */
-export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<TechniqueRef | null> {
+export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<InviteTechniqueMatch | null> {
   const query = pattern.kind === "early_warning" ? EARLY_WARNING_QUERY : formatTagPhrase(pattern.tag);
   const results = await searchTechniques({ query });
   const top = results[0];

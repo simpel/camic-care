@@ -12,6 +12,7 @@ import {
   searchTechniques,
   getTechnique,
   resolveTechniqueRef,
+  techniqueSessionOpener,
   listUnifiedSessions,
   getUnifiedSession,
   analyzeSessions,
@@ -331,6 +332,7 @@ export function buildChatTools({
       execute: async ({ techniqueSlug, title }) => {
         let techniqueId: string | null = null;
         let techniqueName = title ?? "Practice session";
+        let opener = `Let's begin: ${techniqueName}.`;
 
         if (techniqueSlug) {
           const technique = await resolveTechniqueRef(techniqueSlug);
@@ -339,6 +341,7 @@ export function buildChatTools({
           }
           techniqueId = technique.id;
           techniqueName = technique.name;
+          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
         }
 
         try {
@@ -346,6 +349,7 @@ export function buildChatTools({
             parentThreadId: threadId,
             techniqueId,
             techniqueName,
+            opener,
           });
           return {
             threadId: created.id,
@@ -358,6 +362,10 @@ export function buildChatTools({
             // loads the transcript the user already has in there.
             resumed: created.resumed,
             url: threadUrl(created.id, created.slug),
+            // Persisted as the session's first message when it's new (see
+            // createSessionThread) — surfaced here too so the client can
+            // seed the dialog with it immediately, without a fetch.
+            opener: created.resumed ? null : opener,
           };
         } catch (err) {
           console.error("[chat] failed to start session thread", err);

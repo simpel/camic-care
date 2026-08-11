@@ -215,6 +215,12 @@ export type CreateSessionThreadInput = {
   parentThreadId: string;
   techniqueId?: string | null;
   techniqueName: string;
+  /** Persisted as the session's first (assistant-role) message when a brand
+   * new thread is created — skipped for a resumed one, since it already has
+   * messages. Every session-start path passes one (see
+   * techniqueSessionOpener) so the assistant's turn is always what a fresh
+   * session opens on, never a fake auto-sent user message. */
+  opener?: string;
 };
 
 export type CreatedSessionThread = {
@@ -247,7 +253,7 @@ export type CreatedSessionThread = {
  */
 export async function createSessionThread(
   userId: string,
-  { parentThreadId, techniqueId, techniqueName }: CreateSessionThreadInput,
+  { parentThreadId, techniqueId, techniqueName, opener }: CreateSessionThreadInput,
 ): Promise<CreatedSessionThread> {
   const profileId = await resolveProfileId(userId);
 
@@ -288,6 +294,17 @@ export async function createSessionThread(
     data: { slug: buildSessionSlug(title, created.id) },
     select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
   });
+
+  if (opener) {
+    await prisma.chatMessage.create({
+      data: {
+        threadId: withSlug.id,
+        role: "assistant",
+        parts: [{ type: "text", text: opener }] as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
   return { ...withSlug, resumed: false };
 }
 
@@ -343,31 +360,16 @@ export type LaunchedSessionResult = {
 /**
  * Starts (or resumes, #101) a technique session directly. Ensures a main
  * thread exists to spawn it from, then defers to createSessionThread for
- * the actual resume-or-create decision.
- * 
- * If an `opener` is provided (e.g. from an invite click), a brand-new
- * session gets it persisted as its first message. A resumed session already
- * has messages, so the opener is skipped rather than appended a second time.
- * If no opener is provided, the session sheet prefills its own starter text
- * client-side.
+ * the actual resume-or-create decision (which also handles persisting
+ * `opener` as the first message, skipped for a resumed session that already
+ * has messages).
  */
 export async function launchTechniqueSession(
   userId: string,
   { techniqueId, techniqueName, opener }: LaunchTechniqueSessionInput,
 ): Promise<LaunchedSessionResult> {
   const parentThreadId = await ensureMainThreadId(userId);
-  const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName });
-
-  if (!session.resumed && opener) {
-    await prisma.chatMessage.create({
-      data: {
-        threadId: session.id,
-        role: "assistant",
-        parts: [{ type: "text", text: opener }] as unknown as Prisma.InputJsonValue,
-      },
-    });
-  }
-
+  const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName, opener });
   return { id: session.id, slug: session.slug, resumed: session.resumed };
 }
 

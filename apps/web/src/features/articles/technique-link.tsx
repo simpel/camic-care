@@ -2,6 +2,7 @@ import { cache } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { getTechniqueSummary } from "@repo/db/queries";
+import { getCachedSession } from "@/lib/auth";
 import { TechniqueHoverCard } from "./technique-hover-card";
 
 // Deduped within a single render so two links to the same technique in one
@@ -40,6 +41,10 @@ export async function TechniqueLink({
 		);
 	}
 
+	// Request-memoized (getCachedSession) — an article can carry many of these
+	// links, but they all share the one underlying session lookup.
+	const session = await getCachedSession();
+
 	return (
 		<TechniqueHoverCard
 			slug={summary.slug}
@@ -47,6 +52,7 @@ export async function TechniqueLink({
 			description={summary.description}
 			href={href}
 			className={className}
+			loggedIn={Boolean(session)}
 		>
 			{children}
 		</TechniqueHoverCard>

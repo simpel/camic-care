@@ -3,6 +3,20 @@ import createMDX from "@next/mdx";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["ts", "tsx", "md", "mdx"],
+	// @hookform/resolvers doesn't declare `zod` as a dependency (its zod
+	// adapter imports the bare specifier `zod/v4/core` and relies on Node's
+	// walk-up resolution to find whatever `zod` the consuming app installed).
+	// Turbopack resolves per-package instead of walking up, so that phantom
+	// import fails with "Module not found: Can't resolve 'zod/v4/core'" —
+	// see https://github.com/colinhacks/zod/issues/4879 (open, unresolved
+	// upstream as of zod 4.3.5 / Jan 2026). Re-pointing the alias at the same
+	// specifier forces Turbopack to re-resolve it from this app's own root,
+	// where `zod` is a real, correctly versioned dependency.
+	turbopack: {
+		resolveAlias: {
+			"zod/v4/core": "zod/v4/core",
+		},
+	},
 	// Next 16.2.0's own internal build-time typecheck (verifyAndRunTypeScript,
 	// run in a worker) has a bug in this pnpm workspace that makes it report
 	// `typescript`/@types/* as "not installed" even though they resolve fine —

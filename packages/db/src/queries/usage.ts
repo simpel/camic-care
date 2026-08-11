@@ -128,12 +128,17 @@ export async function getUsageCostByProfile(range: {
 }): Promise<ProfileUsageTotals[]> {
   const grouped = await prisma.llmUsage.groupBy({
     by: ["profileId"],
-    where: { createdAt: { gte: range.from, lt: range.to } },
+    // profileId is nullable (a call with no Profile to charge, e.g. admin
+    // hero-image generation) — those rows aren't any user's usage, so a
+    // per-profile breakdown excludes them rather than reporting a "null"
+    // profile.
+    where: { createdAt: { gte: range.from, lt: range.to }, profileId: { not: null } },
     _count: { _all: true },
     _sum: { totalTokens: true, costMicroUsd: true },
   });
 
   return grouped
+    .filter((row): row is typeof row & { profileId: string } => row.profileId !== null)
     .map((row) => ({
       profileId: row.profileId,
       calls: row._count._all,

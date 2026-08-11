@@ -86,7 +86,13 @@ export async function searchTechniques({
   return rows;
 }
 
-export type TechniqueRef = { id: string; slug: string; name: string };
+export type TechniqueRef = {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  bestForSummary: string | null;
+};
 
 /**
  * Lean, non-side-effecting slug lookup for resolving a technique's id
@@ -96,8 +102,26 @@ export type TechniqueRef = { id: string; slug: string; name: string };
 export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | null> {
   return prisma.technique.findUnique({
     where: { slug },
-    select: { id: true, slug: true, name: true },
+    select: { id: true, slug: true, name: true, tagline: true, bestForSummary: true },
   });
+}
+
+/**
+ * The line a session opens on when nobody (human or model) has typed
+ * anything into it yet — shared by every entry point that starts a fresh
+ * technique session (button clicks via startSessionForTechnique, the
+ * model's own sessions_start tool call) so the assistant's first word is
+ * the same regardless of who triggered it.
+ */
+export function techniqueSessionOpener(
+  name: string,
+  tagline: string | null,
+  bestForSummary: string | null,
+): string {
+  const lead = tagline || bestForSummary;
+  return lead
+    ? `Let's work through **${name}** together — ${lead}`
+    : `Let's work through **${name}** together.`;
 }
 
 export type TechniqueSummary = { slug: string; name: string; description: string };

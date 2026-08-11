@@ -70,21 +70,28 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
     steps:
-      - name: Delete Neon Branch (created by this workflow)
-        uses: neondatabase/delete-branch-action@v3
-        with:
-          project_id: ${{ vars.NEON_PROJECT_ID }}
-          branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
-          api_key: ${{ secrets.NEON_API_KEY }}
-      # Vercel's own Neon integration independently creates a second branch for
-      # the same PR, named without the "pr-<number>-" prefix (preview/<branch>).
+      # Vercel's own Neon integration independently creates a branch for the
+      # same PR, named without the "pr-<number>-" prefix (preview/<branch>).
       # It doesn't get cleaned up on its own, so PRs slowly eat into the
       # project's branch limit until new branch creation starts failing with a
-      # 422 (see the "Create Neon Branch" flake this fixed). Delete it too.
+      # 422. This is the branch that's guaranteed to exist, so delete it
+      # first and don't let a failure here skip anything below.
       - name: Delete Neon Branch (created by Vercel's integration)
         continue-on-error: true
         uses: neondatabase/delete-branch-action@v3
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch: preview/${{ needs.setup.outputs.branch }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+      # This is the branch the "Create Neon Branch" job made for migrations/
+      # seeding. It may not exist if that job never ran or failed (e.g. hit
+      # the branch limit), so don't let that fail the job either — a failed
+      # step here previously skipped the Vercel-branch deletion above.
+      - name: Delete Neon Branch (created by this workflow)
+        if: always()
+        continue-on-error: true
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
           api_key: ${{ secrets.NEON_API_KEY }}
