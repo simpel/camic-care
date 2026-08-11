@@ -853,11 +853,23 @@ model LlmUsage {
   /// Failed report attempts so far. Rows that exhaust the retry budget are
   /// marked `unreportableAt` rather than retried indefinitely.
   reportAttempts     Int       @default(0)
+  /// Which `ModelPreset` was resolved for this call, for audit traceability.
+  /// `onDelete: SetNull` — deleting a preset later must never break a
+  /// historical row. Null on rows written before the preset system existed,
+  /// or if the preset serving this call has since been deleted.
+  modelPresetId      String?
+  modelPreset        ModelPreset? @relation(fields: [modelPresetId], references: [id], onDelete: SetNull)
+  /// The margin percent actually applied to this call, snapshotted
+  /// independently of the `modelPresetId` FK — immune to a later edit to
+  /// that preset's margin, so a past call always reads what it really
+  /// charged. Null alongside `modelPresetId` on pre-preset-system rows.
+  marginPercentAtCall Float?
   createdAt          DateTime  @default(now())
 
   @@index([profileId, createdAt])
   @@index([reportedToStripeAt, createdAt])
   @@index([reportedToStripeAt, unreportableAt, createdAt])
+  @@index([modelPresetId])
   @@map("llm_usage")
 }
 
@@ -973,6 +985,109 @@ model ModelRateAdjustment {
 
   @@index([model, createdAt])
   @@map("model_rate_adjustment")
+}
+
+/// Snapshot of one AI Gateway catalog entry (`gateway.getAvailableModels()`),
+/// refreshed by the `sync-model-catalog` cron (sibling to, not merged with,
+/// `reconcile-model-rates` — different endpoint, different table, no shared
+/// failure mode). Upsert-in-place, no history: nothing here needs a pricing
+/// time series (that's `ModelRate`/`LlmUsage`'s job for real cost). A sync
+/// never deletes a row, only upserts and bumps `lastSeenAt` — so a
+/// `ModelPreset.gatewayModelId` FK can never break; `lastSeenAt` going stale
+/// is how staleness is detected instead.
+model GatewayModel {
+  /// The gateway model id itself, e.g. `"openai/gpt-5-mini"` — the same
+  /// string passed to `gateway.languageModel()` and used throughout
+  /// `Feature`→preset resolution.
+  id          String  @id
+  name        String
+  description String?
+  provider    String
+  /// Free text (`"language"`, `"image"`, ...), not a DB enum — the SDK's
+  /// `modelType` union is a runtime const the app filters on, not a closed
+  /// contract this table should constrain.
+  modelType   String?
+
+  /// USD-per-token, parsed from the gateway's pricing strings. Null stays
+  /// null, never coerced to 0 — an unpriced model must read as unpriced,
+  /// same reasoning `MODEL_PRICES`/`FALLBACK_PRICE` already use. Unreliable
+  /// for non-OpenAI image models (they report $0/$0 here), which is exactly
+  /// why image models stay out of scope for presets.
+  pricingInputUsdPerToken         Float?
+  pricingOutputUsdPerToken        Float?
+  pricingCachedInputUsdPerToken   Float?
+  pricingCacheCreationUsdPerToken Float?
+
+  /// Set on first insert, never updated.
+  firstSeenAt DateTime @default(now())
+  /// Bumped on every sync run that still sees this id. Going stale (~48h,
+  /// roughly two missed nightly syncs) is the signal a preset's model may
+  /// have dropped out of the catalog — surfaced as a warning badge, not a
+  /// hard block, since a sync *failure* also ages this without the model
+  /// actually being gone.
+  lastSeenAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  presets ModelPreset[]
+
+  @@map("gateway_model")
+}
+
+/// An admin-configured markup on one catalog model: real modeled cost
+/// (`ModelRate`/`MODEL_PRICES` chain, untouched) × (1 + marginPercent/100) =
+/// credits charged. Reusable — many `Feature`s can point at the same preset
+/// via `FeatureModelAssignment`. Exactly one preset has `isDefault: true`,
+/// enforced by a partial unique index (`WHERE is_default = true`) that this
+/// schema file can't express directly — see the migration SQL. The "at least
+/// one default must always exist" half of that invariant (a DB constraint
+/// can't express a minimum) is an application-level guard instead: the
+/// default preset can never be deleted.
+model ModelPreset {
+  id String @id @default(cuid())
+
+  /// Admin-given label, e.g. "Extraction", "Conversation".
+  name String
+
+  gatewayModelId String
+  gatewayModel   GatewayModel @relation(fields: [gatewayModelId], references: [id], onDelete: Restrict)
+
+  /// Unbounded, including negative — soft app-level bounds only (~-100..+500).
+  /// Defaults to 100 on the new-preset form, not enforced here.
+  marginPercent Float
+
+  isDefault Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignments FeatureModelAssignment[]
+  llmUsages   LlmUsage[]
+
+  @@index([gatewayModelId])
+  @@map("model_preset")
+}
+
+/// Sparse `Feature`→`ModelPreset` map: a `Feature` with no row here resolves
+/// to whichever preset has `isDefault: true`. Deleting a preset that still
+/// has any row here is blocked at the DB level (`onDelete: Restrict`) and at
+/// the app level with a friendly message — only a zero-assignment,
+/// non-default preset can be deleted.
+model FeatureModelAssignment {
+  /// Free text, validated against the `Feature` TS union in app code — no DB
+  /// enum, so adding a `Feature` never needs a migration (same reasoning as
+  /// `GatewayModel.modelType`/`provider` above).
+  feature String @id
+
+  presetId String
+  preset   ModelPreset @relation(fields: [presetId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([presetId])
+  @@map("feature_model_assignment")
 }
 
 model Insight {
