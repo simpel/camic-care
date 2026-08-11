@@ -57,7 +57,8 @@ export async function getCurrentCreditsAction(): Promise<{ current: number; max:
     include: { profile: { include: { subscription: { include: { tier: true } } } } },
   });
 
-  const credits = Math.floor((billingAccount?.creditMilliBalance ?? 0) / CREDIT_SUBUNITS);
+  const totalMilliBalance = (billingAccount?.subscriptionMilliBalance ?? 0) + (billingAccount?.topupMilliBalance ?? 0);
+  const credits = Math.floor(totalMilliBalance / CREDIT_SUBUNITS);
   const maxCredits = billingAccount?.profile.subscription?.tier.credits ?? 0;
 
   return { current: credits, max: maxCredits };

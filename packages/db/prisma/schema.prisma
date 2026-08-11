@@ -596,21 +596,41 @@ model CreditPack {
 }
 
 model BillingAccount {
-  id                 String   @id @default(cuid())
-  profileId          String   @unique
-  profile            Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  stripeCustomerId   String   @unique
-  /// The balance, in **millicredits** (1 credit = 1000 millicredits, see
-  /// `@repo/billing`'s `CREDIT_SUBUNITS`) — renamed from `creditsBalance`
-  /// (Phase 3, docs/plans/credit-metering-hardening.md) so a reader written
-  /// against the old whole-credit column fails loudly (unknown field) instead
-  /// of silently reading a number 1000x too small. Every user-facing surface
-  /// divides this by `CREDIT_SUBUNITS` before display — see
-  /// `@repo/billing`'s `getEntitlements`. The migration that renamed this
-  /// column multiplied every existing value by 1000 in the same statement.
-  creditMilliBalance Int      @default(0)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  profileId                String   @unique
+  profile                  Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  stripeCustomerId         String   @unique
+  /// Two balances, in **millicredits** (1 credit = 1000 millicredits, see
+  /// `@repo/billing`'s `CREDIT_SUBUNITS`) — split from a single
+  /// `creditMilliBalance` column (Phase 6, top-up carryover) so a reader
+  /// written against the old combined column fails loudly (unknown field)
+  /// instead of silently reading only half the story:
+  ///
+  /// - `subscriptionMilliBalance`: this billing period's subscription grant.
+  ///   Written only as a *set* by `applyGrantForState` (`sync.ts`) on
+  ///   signup/renewal/upgrade — clobbered to the tier's amount every period,
+  ///   same as the old single-column behavior.
+  /// - `topupMilliBalance`: purchased credit-pack top-ups and admin manual
+  ///   grants/adjustments. Written only *additively* (`topup.ts`'s
+  ///   `addMilliCreditsLocked`) and never touched by a subscription grant —
+  ///   the whole reason for the split: a top-up must survive the next
+  ///   renewal instead of being overwritten by it.
+  ///
+  /// "Available credits" is always the SUM of the two — see
+  /// `@repo/billing`'s `getEntitlements`. Every debit (`reserveCredits`/
+  /// `debitCredits`/`settleHold`'s extra-charge branch) draws from
+  /// `subscriptionMilliBalance` first, falling into `topupMilliBalance` only
+  /// once the subscription bucket is exhausted; a refund
+  /// (`settleHold`'s refund branch, `releaseHold`) reverses that — topup
+  /// first, then subscription — using the exact split recorded on the
+  /// `CreditHold` at reservation time (`CreditHold.fromSubscriptionMilli`/
+  /// `fromTopupMilli`), so a partial refund can never launder topup credits
+  /// into the ephemeral subscription bucket where they'd be lost at the next
+  /// renewal.
+  subscriptionMilliBalance Int      @default(0)
+  topupMilliBalance        Int      @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
   // overageOptIn / overageCapCents removed (soft-cap model retired)
 
   @@map("billing_account")
@@ -685,7 +705,7 @@ model CreditTransaction {
   // BillingAccount.creditMilliBalance — a stale reader must fail loudly, not
   // silently read a millicredit number as whole credits.
   milliAmount       Int // signed: positive = credit, negative = debit, in millicredits
-  milliBalanceAfter Int // BillingAccount.creditMilliBalance snapshot right after this row
+  milliBalanceAfter Int // BillingAccount.subscriptionMilliBalance + topupMilliBalance snapshot right after this row
   note              String? // e.g. Stripe event id, admin reason
   createdAt         DateTime @default(now())
 
@@ -723,7 +743,7 @@ model CreditPackPurchase {
   @@map("credit_pack_purchase")
 }
 
-/// A conservative credit estimate held against `BillingAccount.creditMilliBalance`
+/// A conservative credit estimate held against `BillingAccount`'s balances
 /// before an LLM call is made, released or settled once the call's real cost
 /// is known (see `reserveCredits`/`settleHold`/`releaseHold` in
 /// `packages/billing/src/entitlements.ts`, and D4/Phase 5 in
@@ -736,22 +756,33 @@ model CreditPackPurchase {
 /// `createdAt` index exists for the sweeper cron (`sweepStaleHolds`) that
 /// finds and releases those.
 model CreditHold {
-  id           String   @id @default(cuid())
-  profileId    String
-  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  id                    String   @id @default(cuid())
+  profileId             String
+  profile               Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   /// The `@repo/ai` `Feature` this hold is for — kept as a plain string
   /// (not a Prisma enum reference to `@repo/ai`'s type) since this package
   /// has no dependency on `@repo/ai` and shouldn't gain one just to type
   /// this column; same convention as `CreditTransaction.type` above.
-  feature      String
+  feature               String
   /// The estimate held, in **millicredits** — same unit as
-  /// `BillingAccount.creditMilliBalance` (renamed from `credits`, Phase 3,
+  /// `BillingAccount`'s balances (renamed from `credits`, Phase 3,
   /// docs/plans/credit-metering-hardening.md, for the same "fail loudly on a
-  /// stale reader" reason as that column). Not the actual cost: that's only
+  /// stale reader" reason as those columns). Not the actual cost: that's only
   /// known once the call finishes, at which point `settleHold` reconciles
   /// the two.
-  milliCredits Int
-  createdAt    DateTime @default(now())
+  milliCredits          Int
+  /// The exact split of `milliCredits` across `BillingAccount`'s two
+  /// balances at the moment this hold was reserved — always sums to
+  /// `milliCredits` (`reserveCredits` draws subscription-bucket first, only
+  /// reaching into the topup bucket once that's exhausted). Recorded (not
+  /// re-derived) so `settleHold`/`releaseHold` can refund into the *same*
+  /// buckets a reservation actually drew from, topup-first — the balance
+  /// state can have moved on by settle time (a renewal grant, another hold),
+  /// so re-deriving the split at refund time would refund against buckets
+  /// that no longer reflect what this specific hold took.
+  fromSubscriptionMilli Int      @default(0)
+  fromTopupMilli        Int      @default(0)
+  createdAt             DateTime @default(now())
 
   @@index([profileId])
   @@index([createdAt])

@@ -62,8 +62,14 @@ export default async function BillingPage() {
 	const hasSubscription = !!subscription;
 
 	const tierCredits = subscription?.tier.credits ?? 0;
+	// The "X / Y this period" progress bar tracks the subscription bucket
+	// specifically, not the combined total — a top-up sitting on top would
+	// otherwise push the ratio past 100% and make a half-used period look
+	// full. The top-up portion (if any) is called out separately below,
+	// since it's not part of "this period's" allotment at all (see
+	// BillingAccount's schema doc comment): it persists across renewal.
 	const creditsPercent =
-		tierCredits > 0 ? Math.min(100, Math.round((entitlements.creditsBalance / tierCredits) * 100)) : 0;
+		tierCredits > 0 ? Math.min(100, Math.round((entitlements.subscriptionCreditsBalance / tierCredits) * 100)) : 0;
 
 	const daysUntilRenewal =
 		hasSubscription && entitlements.periodEnd
@@ -141,6 +147,12 @@ export default async function BillingPage() {
 											style={{ width: `${creditsPercent}%` }}
 										/>
 									</div>
+								)}
+								{entitlements.topupCreditsBalance > 0 && (
+									<p className="text-sm text-muted-foreground">
+										Includes {entitlements.topupCreditsBalance} top-up credit
+										{entitlements.topupCreditsBalance === 1 ? "" : "s"} — carries over, doesn&rsquo;t expire at renewal.
+									</p>
 								)}
 							</div>
 

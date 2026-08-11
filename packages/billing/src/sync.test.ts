@@ -13,11 +13,12 @@ const prisma = {
 };
 
 // `applyGrantForState` issues two `$queryRaw` reads — the subscription grant
-// markers (FOR UPDATE) and the billing-account balance (FOR UPDATE). The mock
-// discriminates by SQL text and serves these mutable rows, which tests set
-// instead of calling `mockResolvedValue` on the shared `$queryRaw` spy.
+// markers (FOR UPDATE) and the billing-account's pre-grant subscription
+// balance (FOR UPDATE). The mock discriminates by SQL text and serves these
+// mutable rows, which tests set instead of calling `mockResolvedValue` on
+// the shared `$queryRaw` spy.
 let markerRows: { grantedTierId: string | null; grantedPeriodStart: Date | null }[] = [];
-let accountRows: { creditMilliBalance: number }[] = [];
+let accountRows: { subscriptionMilliBalance: number }[] = [];
 const subscriptionsRetrieve = vi.fn();
 const checkoutSessionsRetrieve = vi.fn();
 
@@ -91,16 +92,19 @@ beforeEach(() => {
   prisma.subscription.upsert.mockResolvedValue({});
   prisma.subscription.update.mockResolvedValue({});
   // Defaults: never granted (both markers null → grant fires), zero prior
-  // balance, no outstanding holds. Tests override `markerRows`/`accountRows`
-  // or the hold aggregate for specific transitions.
+  // subscription balance, no outstanding holds. Tests override
+  // `markerRows`/`accountRows` or the hold aggregate for specific
+  // transitions.
   markerRows = [{ grantedTierId: null, grantedPeriodStart: null }];
-  accountRows = [{ creditMilliBalance: 0 }];
+  accountRows = [{ subscriptionMilliBalance: 0 }];
   prisma.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
     const sql = strings.join(" ");
     if (sql.includes("billing_account")) return Promise.resolve(accountRows);
     return Promise.resolve(markerRows);
   });
-  prisma.creditHold.aggregate.mockResolvedValue({ _sum: { milliCredits: 0 } });
+  // Only the subscription-sourced portion of outstanding holds feeds the
+  // grant's netting — see applyGrantForState's doc comment.
+  prisma.creditHold.aggregate.mockResolvedValue({ _sum: { fromSubscriptionMilli: 0 } });
   prisma.billingAccount.findUnique.mockResolvedValue(null);
   prisma.billingAccount.upsert.mockResolvedValue({});
   mockPriceTierLookup();
@@ -239,7 +243,7 @@ describe("syncSubscriptionById", () => {
    * the entitlements gate (status check), and zeroing here would create a
    * stale-zero-then-regrant race on resubscribe.
    */
-  it("leaves creditMilliBalance untouched on cancellation", async () => {
+  it("leaves both balances untouched on cancellation", async () => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription({ status: "canceled" }));
 
     await expect(syncSubscriptionById("sub_B")).resolves.toBe("synced");
@@ -264,8 +268,11 @@ describe("syncNewSubscriptionByIdWithInitialGrant", () => {
    */
   it("grants initial credits on first sync, like syncNewSubscriptionWithInitialGrant", async () => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 0 * CREDIT_SUBUNITS });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 200 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
 
     await expect(syncNewSubscriptionByIdWithInitialGrant("sub_B", "stripe:evt_1")).resolves.toBe(
       "synced",
@@ -274,7 +281,7 @@ describe("syncNewSubscriptionByIdWithInitialGrant", () => {
     expect(subscriptionsRetrieve).toHaveBeenCalledWith("sub_B");
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
+      data: { subscriptionMilliBalance: 200 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ profileId: "prof_1", type: "grant", milliAmount: 200 * CREDIT_SUBUNITS, milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
@@ -311,8 +318,11 @@ describe("handleCheckoutSessionCompleted", () => {
 
   beforeEach(() => {
     subscriptionsRetrieve.mockResolvedValue(stripeSubscription());
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 0 * CREDIT_SUBUNITS });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 200 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
   });
 
   it("grants the tier's full credits on signup", async () => {
@@ -320,7 +330,7 @@ describe("handleCheckoutSessionCompleted", () => {
 
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
+      data: { subscriptionMilliBalance: 200 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ profileId: "prof_1", type: "grant", milliAmount: 200 * CREDIT_SUBUNITS, milliBalanceAfter: 200 * CREDIT_SUBUNITS }),
@@ -349,7 +359,7 @@ describe("handleCheckoutSessionCompleted", () => {
 
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: 200 * CREDIT_SUBUNITS },
+      data: { subscriptionMilliBalance: 200 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ profileId: "prof_1", type: "grant" }),
@@ -389,8 +399,11 @@ describe("handleCheckoutSessionCompleted", () => {
 
 describe("handleSubscriptionUpdated", () => {
   beforeEach(() => {
-    prisma.billingAccount.findUniqueOrThrow.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 50 * CREDIT_SUBUNITS });
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 400 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 400 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
   });
 
   /** Markers say credits were last granted for (tier_200, JUN) — the state
@@ -423,7 +436,7 @@ describe("handleSubscriptionUpdated", () => {
 
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: 400 * CREDIT_SUBUNITS },
+      data: { subscriptionMilliBalance: 400 * CREDIT_SUBUNITS },
     });
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: "upgrade_grant", milliBalanceAfter: 400 * CREDIT_SUBUNITS }),
@@ -441,7 +454,11 @@ describe("handleSubscriptionUpdated", () => {
    */
   it("writes renewal_topup when the period rolls without a tier change", async () => {
     markerGrantedTier200Jun();
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 200 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -474,7 +491,7 @@ describe("handleSubscriptionUpdated", () => {
   it("seeds the new balance net of outstanding holds so an in-flight call's settle doesn't over-credit", async () => {
     markerGrantedTier200Jun();
     // 30 credits reserved for a call still in flight when the renewal lands.
-    prisma.creditHold.aggregate.mockResolvedValue({ _sum: { milliCredits: 30 * CREDIT_SUBUNITS } });
+    prisma.creditHold.aggregate.mockResolvedValue({ _sum: { fromSubscriptionMilli: 30 * CREDIT_SUBUNITS } });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -495,8 +512,71 @@ describe("handleSubscriptionUpdated", () => {
     // settle will add back its own (estimate - actual) from there.
     expect(prisma.billingAccount.update).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: 170 * CREDIT_SUBUNITS },
+      data: { subscriptionMilliBalance: 170 * CREDIT_SUBUNITS },
     });
+  });
+
+  /**
+   * The whole point of the two-bucket split (Phase 6, top-up carryover): a
+   * hold drawing from `topupMilliBalance` has nothing to do with this
+   * period's subscription grant, so it must NOT shrink the fresh
+   * subscription target the way a subscription-sourced hold does above.
+   */
+  it("does not net a hold's topup-sourced portion against the fresh subscription grant", async () => {
+    markerGrantedTier200Jun();
+    // Aggregate only ever sums fromSubscriptionMilli — a topup-drawn hold
+    // contributes 0 to it regardless of its own (larger) milliCredits.
+    prisma.creditHold.aggregate.mockResolvedValue({ _sum: { fromSubscriptionMilli: 0 } });
+    subscriptionsRetrieve.mockResolvedValue(
+      stripeSubscription({
+        items: {
+          data: [
+            {
+              price: { id: "price_200" },
+              current_period_start: JUL,
+              current_period_end: JUL + 2_592_000,
+            },
+          ],
+        },
+      }),
+    );
+
+    await expect(handleSubscriptionUpdated("sub_B")).resolves.toBe("synced");
+
+    expect(prisma.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: { subscriptionMilliBalance: 200 * CREDIT_SUBUNITS },
+    });
+  });
+
+  /**
+   * THE regression this whole split exists for (see BillingAccount's schema
+   * doc comment): a renewal is a SET on subscriptionMilliBalance only —
+   * topupMilliBalance must never appear in the write, so a purchased
+   * top-up sitting there survives the renewal instead of being wiped out
+   * by it.
+   */
+  it("never writes topupMilliBalance — a purchased top-up must survive the renewal untouched", async () => {
+    markerGrantedTier200Jun();
+    subscriptionsRetrieve.mockResolvedValue(
+      stripeSubscription({
+        items: {
+          data: [
+            {
+              price: { id: "price_200" },
+              current_period_start: JUL,
+              current_period_end: JUL + 2_592_000,
+            },
+          ],
+        },
+      }),
+    );
+
+    await handleSubscriptionUpdated("sub_B");
+
+    const call = prisma.billingAccount.update.mock.calls[0];
+    expect(call).toBeDefined();
+    expect(call![0].data).not.toHaveProperty("topupMilliBalance");
   });
 
   /**
@@ -519,7 +599,11 @@ describe("handleSubscriptionUpdated", () => {
     });
     // …but the grant markers still say JUN, so the top-up is owed.
     markerGrantedTier200Jun();
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 200 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {
@@ -550,7 +634,11 @@ describe("handleSubscriptionUpdated", () => {
   it("writes a single renewal_topup, not a double grant, when tier and period both change", async () => {
     // Was on tier_400 in JUN; downgrades to tier_200 activating at the JUL roll.
     markerRows = [{ grantedTierId: "tier_400", grantedPeriodStart: new Date(JUN * 1000) }];
-    prisma.billingAccount.update.mockResolvedValue({ profileId: "prof_1", creditMilliBalance: 200 * CREDIT_SUBUNITS });
+    prisma.billingAccount.update.mockResolvedValue({
+      profileId: "prof_1",
+      subscriptionMilliBalance: 200 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
     subscriptionsRetrieve.mockResolvedValue(
       stripeSubscription({
         items: {

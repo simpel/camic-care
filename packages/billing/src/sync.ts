@@ -268,12 +268,13 @@ async function resolveAndUpsertSubscription(
 }
 
 /**
- * The single, race-safe credits grant: set `BillingAccount.creditMilliBalance`
- * to exactly the tier's credits for the subscription's *current* (tier,
- * period) state, at most once per distinct state. Shared by initial signup,
- * renewal, and mid-cycle upgrade — the plan's "unified credits rule"
- * (docs/plans/credits-billing-migration.md), now keyed off dedicated grant
- * markers instead of a diff of the mutable subscription mirror.
+ * The single, race-safe credits grant: set `BillingAccount
+ * .subscriptionMilliBalance` to exactly the tier's credits for the
+ * subscription's *current* (tier, period) state, at most once per distinct
+ * state. Shared by initial signup, renewal, and mid-cycle upgrade — the
+ * plan's "unified credits rule" (docs/plans/credits-billing-migration.md),
+ * now keyed off dedicated grant markers instead of a diff of the mutable
+ * subscription mirror.
  *
  * Why markers, not a diff: the mirror's `tierId`/`currentPeriodStart` are
  * overwritten by *every* subscription-touching event (`invoice.paid`, status
@@ -290,24 +291,33 @@ async function resolveAndUpsertSubscription(
  * transition): whoever's second reads the markers the first left and finds
  * the state already granted, so it grants exactly once.
  *
- * Always a *set*, never additive (renewal is a top-up, not a rollover, and
- * clobbers any mid-cycle admin/goodwill adjustment on purpose) — except that
- * the new balance is seeded **net of outstanding `CreditHold`s**. A hold is an
- * estimate already subtracted from the pre-grant balance for a call still in
- * flight; when it settles it adds back `estimate - actual` (see `settleHold`).
- * A naive SET to the full tier amount would erase that subtraction, so the
- * settle's refund would land on top of a full balance — an over-credit of up
- * to the estimate. Seeding `target - heldSum` means the in-flight call's
- * settle instead nets to `target - actual`, exactly as if the call had been
- * charged against the fresh grant. `milliAmount` on the ledger row is the
- * signed delta (new balance minus what was on the books), so a downgrade
- * activating at renewal correctly reads as a reduction rather than a credit.
+ * Always a *set on `subscriptionMilliBalance` only*, never additive (renewal
+ * is a top-up of this period's allotment, not a rollover) — except that the
+ * new subscription balance is seeded **net of outstanding `CreditHold`s
+ * drawn from that same bucket**. A hold's `fromSubscriptionMilli` is an
+ * estimate already subtracted from the pre-grant subscription balance for a
+ * call still in flight; when it settles it adds back `estimate - actual`
+ * into that same bucket (see `settleHold`). A naive SET to the full tier
+ * amount would erase that subtraction, so the settle's refund would land on
+ * top of a full balance — an over-credit of up to the estimate. Seeding
+ * `target - heldSubscriptionSum` means the in-flight call's settle instead
+ * nets to `target - actual`, exactly as if the call had been charged against
+ * the fresh grant. `milliAmount` on the ledger row is the signed delta (new
+ * subscription balance minus what was on the books — equivalently the total
+ * balance delta, since `topupMilliBalance` is never touched here), so a
+ * downgrade activating at renewal correctly reads as a reduction rather than
+ * a credit.
+ *
+ * `topupMilliBalance` is never read or written by this function, full stop
+ * — that's the entire point of the split (see `BillingAccount`'s schema doc
+ * comment): a purchased top-up must survive this "set" untouched instead of
+ * being wiped out by the next renewal.
  *
  * The `SELECT ... FOR UPDATE` on the billing account (in addition to the one
  * on the subscription, which serializes concurrent grants) takes the same row
  * lock `reserveCredits`/`debitCredits`/`settleHold` take, so a reservation
- * can't slip a hold in between reading `heldSum` and writing the balance —
- * it's either fully counted or blocked until this grant commits.
+ * can't slip a hold in between reading `heldSubscriptionSum` and writing the
+ * balance — it's either fully counted or blocked until this grant commits.
  */
 async function applyGrantForState(
   subscriptionId: string,
@@ -350,10 +360,10 @@ async function applyGrantForState(
         : "upgrade_grant";
 
     // Lock the billing account (same lock reserveCredits takes) and read the
-    // pre-grant balance in one shot, so the held-sum read below is stable
-    // against a concurrent reservation.
-    const [account] = await tx.$queryRaw<{ creditMilliBalance: number }[]>`
-      SELECT "creditMilliBalance"
+    // pre-grant subscription balance in one shot, so the held-sum read below
+    // is stable against a concurrent reservation.
+    const [account] = await tx.$queryRaw<{ subscriptionMilliBalance: number }[]>`
+      SELECT "subscriptionMilliBalance"
       FROM "billing_account"
       WHERE "profileId" = ${profileId}
       FOR UPDATE
@@ -365,23 +375,26 @@ async function applyGrantForState(
       throw new Error(`applyGrantForState: no BillingAccount for profile ${profileId}`);
     }
 
+    // Only the subscription-sourced portion of outstanding holds — a hold
+    // drawing from topupMilliBalance already had nothing to do with this
+    // bucket, and must not shrink the fresh grant.
     const heldSum = await tx.creditHold.aggregate({
       where: { profileId },
-      _sum: { milliCredits: true },
+      _sum: { fromSubscriptionMilli: true },
     });
-    const heldMilliBalance = heldSum._sum.milliCredits ?? 0;
-    const targetMilliBalance = Math.max(0, tier.credits * CREDIT_SUBUNITS - heldMilliBalance);
+    const heldSubscriptionMilli = heldSum._sum.fromSubscriptionMilli ?? 0;
+    const targetMilliBalance = Math.max(0, tier.credits * CREDIT_SUBUNITS - heldSubscriptionMilli);
 
     const updated = await tx.billingAccount.update({
       where: { profileId },
-      data: { creditMilliBalance: targetMilliBalance },
+      data: { subscriptionMilliBalance: targetMilliBalance },
     });
     await tx.creditTransaction.create({
       data: {
         profileId,
         type,
-        milliAmount: targetMilliBalance - account.creditMilliBalance,
-        milliBalanceAfter: updated.creditMilliBalance,
+        milliAmount: targetMilliBalance - account.subscriptionMilliBalance,
+        milliBalanceAfter: updated.subscriptionMilliBalance + updated.topupMilliBalance,
         note,
       },
     });

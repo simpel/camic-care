@@ -28,11 +28,19 @@ import { ensureBillingAccountFromCheckoutSession, resolveCheckoutProfileId, type
  */
 
 /**
- * `BillingAccount.creditMilliBalance += milliCredits` (floored at zero for a
+ * `BillingAccount.topupMilliBalance += milliCredits` (floored at zero for a
  * negative amount), plus one `CreditTransaction` row, both inside the
  * caller's transaction. Same `SELECT ... FOR UPDATE` + before/after-snapshot
  * raw-SQL shape as `applyGrantForState` (`sync.ts`) and `debitCredits`
  * (`entitlements.ts`) — additive instead of a set or a subtract.
+ *
+ * Always writes `topupMilliBalance`, never `subscriptionMilliBalance` — both
+ * callers (a purchased credit pack, an admin manual grant/adjustment) are
+ * meant to persist across the next subscription renewal rather than being
+ * reset by it, which is exactly what the two-bucket split
+ * (`BillingAccount`'s schema doc comment) exists to guarantee.
+ * `subscriptionMilliBalance` is read (for the ledger's combined-total
+ * snapshot) but never written here.
  *
  * Carries no idempotency of its own — it's a floor, not a gate. Both callers
  * below layer their own dedup on top, because they need different shapes of
@@ -47,16 +55,16 @@ async function addMilliCreditsLocked(
 ): Promise<{ milliBalanceAfter: number }> {
   const [row] = await tx.$queryRaw<{ balanceAfter: number }[]>`
     WITH before AS (
-      SELECT "creditMilliBalance" AS "balanceBefore"
+      SELECT "subscriptionMilliBalance" AS "subBalance", "topupMilliBalance" AS "topupBefore"
       FROM "billing_account"
       WHERE "profileId" = ${profileId}
       FOR UPDATE
     )
     UPDATE "billing_account" AS b
-    SET "creditMilliBalance" = GREATEST(before."balanceBefore" + ${milliCredits}, 0)
+    SET "topupMilliBalance" = GREATEST(before."topupBefore" + ${milliCredits}, 0)
     FROM before
     WHERE b."profileId" = ${profileId}
-    RETURNING b."creditMilliBalance" AS "balanceAfter"
+    RETURNING (before."subBalance" + b."topupMilliBalance") AS "balanceAfter"
   `;
   if (!row) {
     // No BillingAccount for this profile at all — shouldn't happen (every
