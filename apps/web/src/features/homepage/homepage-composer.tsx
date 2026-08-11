@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -25,10 +25,8 @@ const BODY_WORDS =
 
 export function HomepageComposer({
 	loggedIn = false,
-	techniqueSlug,
 }: {
 	loggedIn?: boolean;
-	techniqueSlug?: string;
 }) {
 	const router = useRouter();
 	const [input, setInput] = useState("");
@@ -87,28 +85,6 @@ export function HomepageComposer({
 		},
 		{ dependencies: [loggedIn] }
 	);
-
-	useEffect(() => {
-		if (!techniqueSlug) {
-			return;
-		}
-
-		(async () => {
-			try {
-				const response = await fetch(
-					`/api/techniques/${encodeURIComponent(techniqueSlug)}`
-				);
-				if (response.ok) {
-					const data = (await response.json()) as {
-						name: string;
-					};
-					setInput(`I'd like to try the ${data.name} technique.`);
-				}
-			} catch {
-				// Silently fail — if the API call fails, fall back to empty composer
-			}
-		})();
-	}, [techniqueSlug]);
 
 	function sendText(text: string) {
 		const trimmed = text.trim();

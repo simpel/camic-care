@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { UIMessage } from "ai";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	Dialog,
@@ -42,6 +43,21 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 	const [outcome, setOutcome] = useState<SessionOutcome | null>(null);
 	const [drawWrapUp, setDrawWrapUp] = useState(false);
 
+	// A fresh session's opener is already persisted as the thread's first
+	// message server-side (createSessionThread) — seeding it here too means
+	// the dialog opens on it immediately, no fetch, and the composer starts
+	// empty and waiting rather than auto-sending a fake user turn.
+	const openerMessages: UIMessage[] =
+		!session.resumed && session.opener
+			? [
+				{
+					id: `opener-${session.threadId}`,
+					role: "assistant",
+					parts: [{ type: "text" as const, text: session.opener }],
+				},
+			]
+			: [];
+
 	return (
 		<Dialog
 			open
@@ -57,16 +73,12 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 				<div className="flex flex-1 flex-col overflow-y-auto">
 					<ChatClient
 						threadId={session.threadId}
-						initialMessages={[]}
-						isSession
 						// A resumed session (#101) opens on what the user already did
-						// in it, loaded straight away — and with an empty composer,
-						// since "I'd like to try…" is the wrong thing to say halfway
-						// through something you started last week.
-						initialInput={
-							session.resumed ? undefined : `I'd like to try the ${session.techniqueName} technique.`
-						}
-						autoSendInitialInput={!session.resumed}
+						// in it, loaded straight away via `history` below. A fresh one
+						// opens on its persisted opener instead — the assistant speaks
+						// first, nothing is auto-sent as if the user typed it.
+						initialMessages={openerMessages}
+						isSession
 						history={session.resumed ? { auto: true } : undefined}
 						basePath="/sessions"
 						onSessionComplete={(completed) => {

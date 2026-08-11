@@ -1,7 +1,9 @@
+import { cache } from "react";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin, magicLink, mcp } from "better-auth/plugins";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { render } from "@react-email/render";
 import { Resend } from "resend";
@@ -239,3 +241,14 @@ export const auth = betterAuth({
     }),
   ],
 });
+
+/**
+ * `auth.api.getSession` wrapped in React's per-request `cache()` — for
+ * server components that only need a `loggedIn` boolean (e.g. a technique
+ * link's hover card, rendered many times per article page) and would
+ * otherwise each fire their own session lookup. Every call within one
+ * request shares the same underlying lookup; don't use this in a route
+ * handler or server action, where there's no request-scoped render pass for
+ * `cache()` to dedupe against — call `auth.api.getSession` directly there.
+ */
+export const getCachedSession = cache(async () => auth.api.getSession({ headers: await headers() }));
