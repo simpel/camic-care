@@ -14,6 +14,7 @@ import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { LlmCostPanel } from "@/src/features/admin/billing/llm-cost-panel";
+import { MarginPanel } from "@/src/features/admin/billing/margin-panel";
 import { SyncCatalogButton } from "@/src/features/admin/billing/sync-catalog-button";
 import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import {
@@ -117,6 +118,17 @@ export default async function AdminBillingPage() {
 					<Section.Heading>AI costs</Section.Heading>
 					<Section.Content>
 						<LlmCostPanel range={{ from: range.from, to: range.to }} />
+					</Section.Content>
+				</Section>
+
+				<Section>
+					<Section.Heading>Realized margin</Section.Heading>
+					<Section.Intro>
+						What was actually charged vs. actual modeled cost, per feature and per preset — reflects
+						each call&rsquo;s margin at the time, not a preset&rsquo;s currently configured margin.
+					</Section.Intro>
+					<Section.Content>
+						<MarginPanel range={{ from: range.from, to: range.to }} />
 					</Section.Content>
 				</Section>
 			</div>
