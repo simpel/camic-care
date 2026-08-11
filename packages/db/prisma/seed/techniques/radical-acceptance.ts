@@ -30,7 +30,7 @@ export const RadicalAcceptanceTechnique: TechniqueSeed = {
     "A fact that's already true and can't be changed right now (a loss, a diagnosis, a decision someone else made), where the suffering is coming as much from refusing to accept it as from the fact itself.",
   safetyNote:
     "Not for situations that are still unsafe or changeable. Accepting a fact is not the same as tolerating ongoing harm. If you're having thoughts of harming yourself, that comes first.",
-  prompt: `You are guiding the user through Radical Acceptance, a DBT distress tolerance skill for fully accepting a painful reality that cannot currently be changed, in order to stop the added suffering that comes from fighting it. Painful fact: "{{painfulFact}}". Current willingness to accept it (0-10): {{willingnessLevel}}.
+  prompt: `You are guiding the user through Radical Acceptance, a DBT distress tolerance skill for fully accepting a painful reality that cannot currently be changed, to stop the added suffering that comes from fighting it. Painful fact: "{{painfulFact}}". Current willingness to accept it (0-10): {{willingnessLevel}}.
 
 1. Distinguish acceptance from approval: accepting a fact is not the same as agreeing it's okay, wanting it, or giving up on changing what actually can be changed later. It means no longer wasting energy denying what's already true right now.
 2. Name the fact plainly and neutrally together, without minimizing or catastrophizing it.
