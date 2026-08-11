@@ -44,7 +44,7 @@ export function UsageAlertEmail({
 			settingsLabel="Email preferences"
 			disclaimer={
 				<>
-					You&rsquo;re getting this because it affects the plan you&rsquo;re paying for — it
+					You&rsquo;re getting this because it affects the plan you&rsquo;re paying for. It
 					isn&rsquo;t a marketing email, and there&rsquo;s nothing to unsubscribe from.
 				</>
 			}
@@ -59,7 +59,7 @@ export function UsageAlertEmail({
 			</Text>
 
 			<Text style={{ fontSize: 16, lineHeight: "1.6", color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-				When your credits run out, chat and insights pause until the reset — nothing else
+				When your credits run out, chat and insights pause until the reset. Nothing else
 				changes, and there&rsquo;s nothing to pay.
 			</Text>
 

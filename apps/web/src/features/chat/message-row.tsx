@@ -160,7 +160,7 @@ function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
 	if (infos.length === 1) {
 		label =
 			infos[0]!.state === "output-error" && !isPending
-				? `Couldn’t finish: ${toolStatusLabel(infos[0]!.toolName).toLowerCase()}`
+				? `Couldn't finish: ${toolStatusLabel(infos[0]!.toolName).toLowerCase()}`
 				: toolStatusLabel(infos[0]!.toolName);
 		Icon = toolStatusIcon(infos[0]!.toolName);
 	} else {

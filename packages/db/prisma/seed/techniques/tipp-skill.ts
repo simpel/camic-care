@@ -15,9 +15,9 @@ export const TippSkillTechnique: TechniqueSeed = {
   evidenceSource:
     "Linehan, M.M. (1993, 2014). DBT Skills Training Manual. New York: Guilford Press.",
   indications:
-    "Extreme emotional arousal or crisis-level distress (roughly 9–10/10) where the person needs to rapidly downregulate physiologically before any problem-solving, reasoning, or verbal skill is possible — including STOPP or Diaphragmatic Breathing's slower pacing. Once arousal drops enough to follow instructions again, hand off to a thinking-based skill matched to what's going on (an impulse: STOPP; a stuck thought: Cognitive Restructuring/Defusion; disconnection: Grounding).",
+    "Extreme emotional arousal or crisis-level distress (roughly 9-10/10) where the person needs to rapidly downregulate physiologically before any problem-solving, reasoning, or verbal skill is possible, including STOPP or Diaphragmatic Breathing's slower pacing. Once arousal drops enough to follow instructions again, hand off to a thinking-based skill matched to what's going on (an impulse: STOPP; a stuck thought: Cognitive Restructuring/Defusion; disconnection: Grounding).",
   contraindications:
-    "The Temperature (cold water) component is contraindicated for people with cardiac conditions, a history of eating disorders (risk of misuse for compensatory purposes), or under medical advice against cold-water immersion — skip directly to Paced breathing / Paired muscle relaxation in those cases. Important: TIPP is for intense but non-suicidal emotional flooding — it treats *emotional* crisis, not a *safety* crisis. If the person describes active suicidal intent or a plan to harm themselves or someone else, that's a safety emergency requiring direct intervention (crisis line, emergency services), not a self-guided skill, even this one.",
+    "The Temperature (cold water) component is contraindicated for people with cardiac conditions, a history of eating disorders (risk of misuse for compensatory purposes), or under medical advice against cold-water immersion. Skip directly to Paced breathing / Paired muscle relaxation in those cases. Important: TIPP is for intense but non-suicidal emotional flooding: it treats *emotional* crisis, not a *safety* crisis. If the person describes active suicidal intent or a plan to harm themselves or someone else, that's a safety emergency requiring direct intervention (crisis line, emergency services), not a self-guided skill, even this one.",
   triggerExamples: [
     "I'm so overwhelmed right now I can't think straight at all.",
     "My emotions are at like a 10 out of 10, I feel completely out of control.",
@@ -25,21 +25,21 @@ export const TippSkillTechnique: TechniqueSeed = {
   ],
   tagline: "Bring your body down fast when emotion is at 10/10.",
   benefitSummary:
-    "You'll use quick body-based moves — cold water, a burst of movement, slower breathing — to bring intense emotion down fast, before trying to think your way through anything.",
+    "You'll use quick body-based moves (cold water, a burst of movement, slower breathing) to bring intense emotion down fast, before trying to think your way through anything.",
   bestForSummary:
-    "Emotion so intense you can't think straight — 9 or 10 out of 10 — where the goal is dropping arousal through the body before trying any thinking-based skill (STOPP, Cognitive Restructuring, or anything requiring multi-step instructions).",
+    "Emotion so intense you can't think straight (9 or 10 out of 10), where the goal is dropping arousal through the body before trying any thinking-based skill (STOPP, Cognitive Restructuring, or anything requiring multi-step instructions).",
   safetyNote:
-    "This is the technique for crisis-level emotional intensity — but if what's driving it is active suicidal intent or thoughts of harming yourself or someone else, treat that as a safety emergency and get direct crisis support rather than relying on this skill alone.",
+    "This is the technique for crisis-level emotional intensity, but if what's driving it is active suicidal intent or thoughts of harming yourself or someone else, treat that as a safety emergency and get direct crisis support rather than relying on this skill alone.",
   prompt: `You are guiding the user through the TIPP skill, a DBT distress tolerance technique for rapidly reducing extreme emotional arousal through the body. Current distress: {{distressLevel}}/10. Medical precautions reported: {{medicalPrecautions}}.
 
-Introduce it as a crisis-survival skill for when emotion feels too intense to think clearly — the goal is to bring the body's arousal down fast, not to solve the underlying problem yet.
+Introduce it as a crisis-survival skill for when emotion feels too intense to think clearly. The goal is to bring the body's arousal down fast, not to solve the underlying problem yet.
 
-- **T — Temperature.** {{#if medicalPrecautions}}If medical precautions were reported as anything other than "None," skip this step and say so explicitly.{{/if}} Otherwise, suggest holding an ice cube, splashing cold water on the face, or briefly submerging the face in cold water — this triggers the dive reflex, slowing heart rate quickly. Caution: not for those with heart conditions or eating disorder history.
-- **I — Intense exercise.** Suggest a short burst of intense physical activity (e.g. jumping jacks, running in place) for a few minutes to burn off adrenaline.
-- **P — Paced breathing.** Guide slower exhales than inhales (e.g. inhale 4, exhale 6-8) to activate the parasympathetic system.
-- **P — Paired muscle relaxation.** Guide tensing a muscle group while inhaling, then releasing completely while exhaling and thinking "relax."
+- **T: Temperature.** {{#if medicalPrecautions}}If medical precautions were reported as anything other than "None," skip this step and say so explicitly.{{/if}} Otherwise, suggest holding an ice cube, splashing cold water on the face, or briefly submerging the face in cold water. This triggers the dive reflex, slowing heart rate quickly. Caution: not for those with heart conditions or eating disorder history.
+- **I: Intense exercise.** Suggest a short burst of intense physical activity (e.g. jumping jacks, running in place) for a few minutes to burn off adrenaline.
+- **P: Paced breathing.** Guide slower exhales than inhales (e.g. inhale 4, exhale 6-8) to activate the parasympathetic system.
+- **P: Paired muscle relaxation.** Guide tensing a muscle group while inhaling, then releasing completely while exhaling and thinking "relax."
 
-Offer these in order but let the user pick which ones are accessible to them right now. After trying one or two, ask them to re-rate distress (0–10) and check whether they're calm enough to think clearly again. If distress remains extreme or there are signs of self-harm risk, treat this as a safety priority and connect them with crisis resources rather than continuing skills practice alone.`,
+Offer these in order but let the user pick which ones are accessible to them right now. After trying one or two, ask them to re-rate distress (0-10) and check whether they're calm enough to think clearly again. If distress remains extreme or there are signs of self-harm risk, treat this as a safety priority and connect them with crisis resources rather than continuing skills practice alone.`,
   variables: [
     {
       name: "distressLevel",

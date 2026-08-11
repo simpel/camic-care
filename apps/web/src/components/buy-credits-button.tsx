@@ -66,7 +66,7 @@ export function BuyCreditsButton({
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>Buy credits</DialogTitle>
-					<DialogDescription>A one-time top-up, on top of whatever plan you&rsquo;re on.</DialogDescription>
+					<DialogDescription>A one-time top-up, on top of whatever plan you&apos;re on.</DialogDescription>
 				</DialogHeader>
 				{!data ? (
 					<div className="flex items-center justify-center py-8">

@@ -162,14 +162,14 @@ export function UpgradeCard({
 					<SelectValue>
 						{(value: string | null) => {
 							const tier = tiers.find((t) => t.id === value);
-							return tier ? `${tier.credits} credits — ${formatCents(tier.unitAmountCents)}/month` : "";
+							return tier ? `${tier.credits} credits (${formatCents(tier.unitAmountCents)}/month)` : "";
 						}}
 					</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					{tiers.map((tier) => (
 						<SelectItem key={tier.id} value={tier.id}>
-							{tier.credits} credits — {formatCents(tier.unitAmountCents)}/month
+							{tier.credits} credits ({formatCents(tier.unitAmountCents)}/month)
 						</SelectItem>
 					))}
 				</SelectContent>

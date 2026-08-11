@@ -70,7 +70,7 @@ export function CheckinEmail({ periodLabel, scoreUrls, settingsUrl, unsubscribeU
           margin: "0 0 24px",
         }}
       >
-        Pick a number from 1 (very low) to 10 (very good) &mdash; it takes one click, no
+        Pick a number from 1 (very low) to 10 (very good). It takes one click, no
         conversation required.
       </Text>
 

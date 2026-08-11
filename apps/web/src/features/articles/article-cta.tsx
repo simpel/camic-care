@@ -46,7 +46,7 @@ export async function ArticleCta({
 				</Heading>
 				<p className="text-muted-foreground text-balance">
 					{body ??
-						`${APP_NAME} walks you through evidence-based techniques in a real conversation — and turns what you share into the insights described above. Start whenever you're ready.`}
+						`${APP_NAME} walks you through evidence-based techniques in a real conversation, and turns what you share into the insights described above. Start whenever you're ready.`}
 				</p>
 			</div>
 

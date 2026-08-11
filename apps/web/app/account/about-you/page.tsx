@@ -71,9 +71,9 @@ export default async function AboutYouPage() {
 				<PageIntro.Main className="max-w-prose">
 					<PageIntro.Title>About you</PageIntro.Title>
 					<PageIntro.Description className="max-w-prose">
-						This is what you&rsquo;ve told me about yourself, and what I read
-						before every conversation we have. Change anything that&rsquo;s
-						wrong, or clear it out &mdash; if you empty something, I&rsquo;ll ask
+						This is what you&apos;ve told me about yourself, and what I read
+						before every conversation we have. Change anything that&apos;s
+						wrong, or clear it out: if you empty something, I&apos;ll ask
 						about it again rather than assume.
 					</PageIntro.Description>
 				</PageIntro.Main>
@@ -94,7 +94,7 @@ export default async function AboutYouPage() {
 								<p className="text-sm leading-relaxed max-w-prose">{intake.formulation}</p>
 								{intake.formulationStale && (
 									<p className="text-xs text-muted-foreground max-w-prose">
-										Your latest edits aren&rsquo;t in this yet &mdash; it&rsquo;ll
+										Your latest edits aren&apos;t in this yet, it&apos;ll
 										catch up the next time we talk.
 									</p>
 								)}

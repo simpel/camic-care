@@ -49,7 +49,7 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 			<ChatCard>
 				<ChatCard.Header title="Upgrade successful" />
 				<ChatCard.Body>
-					<p className="text-balance">You&rsquo;re all set — continuing your conversation.</p>
+					<p className="text-balance">You&apos;re all set. Continuing your conversation.</p>
 				</ChatCard.Body>
 			</ChatCard>
 		);
@@ -63,7 +63,7 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 			<ChatCard.Body>
 				<p className="text-balance">
 					This account is out of AI credits for the current billing period, so chat
-					can&rsquo;t reply right now.
+					can&apos;t reply right now.
 					{output?.periodEnd
 						? ` More credits arrive when it resets on ${shortDate(output.periodEnd)}, or upgrade for more now.`
 						: " Upgrade for more credits, or wait for the next period to reset."}

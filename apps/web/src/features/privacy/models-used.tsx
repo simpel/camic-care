@@ -42,7 +42,7 @@ export function ModelsUsed() {
 					<code className="border border-border bg-secondary px-1.5 py-0.5 font-mono text-sm">
 						{model}
 					</code>{" "}
-					— {labels.join(", ")}
+					: {labels.join(", ")}
 				</li>
 			))}
 		</ul>

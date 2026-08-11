@@ -49,9 +49,9 @@ export default function WaitlistJoinedPage() {
 
 			<main className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
 				<div className="flex w-full max-w-sm flex-col items-center gap-4">
-					<Heading as="h1">You&rsquo;re on the list</Heading>
+					<Heading as="h1">You&apos;re on the list</Heading>
 					<p className="text-lg text-muted-foreground text-balance">
-						We&rsquo;ll email you an invite code as soon as a spot opens up — no need to do
+						We&apos;ll email you an invite code as soon as a spot opens up. No need to do
 						anything else in the meantime.
 					</p>
 				</div>

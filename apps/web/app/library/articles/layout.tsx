@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   ...publicPageMetadata({
     title: "Articles",
     description:
-      "Practical mental-health guides — panic, spiralling thoughts, low motivation, harsh self-talk — plus a plain-language look at how Camic Health's insights work.",
+      "Practical mental-health guides (panic, spiralling thoughts, low motivation, harsh self-talk) plus a plain-language look at how Camic Health's insights work.",
     path: "/library/articles",
   }),
   title: {

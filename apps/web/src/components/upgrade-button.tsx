@@ -73,8 +73,8 @@ export function UpgradeButton({
 					<DialogTitle>{data?.currentTierId ? "Switch plan" : "Upgrade"}</DialogTitle>
 					<DialogDescription>
 						{data?.currentTierId
-							? "Change your plan — credits update at your next renewal, or right away on an upgrade."
-							: "More credits for AI chat, insights, and reports — everything else is already included."}
+							? "Change your plan. Credits update at your next renewal, or right away on an upgrade."
+							: "More credits for AI chat, insights, and reports. Everything else is already included."}
 					</DialogDescription>
 				</DialogHeader>
 				{!data ? (

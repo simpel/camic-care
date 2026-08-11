@@ -24,7 +24,7 @@ const ARTICLES: ArticleSeed[] = [
     slug: "panic-attacks",
     category: "Guide",
     title: "How to stop a panic attack",
-    hook: "The attack peaks and passes — here's what to do while it does.",
+    hook: "The attack peaks and passes. Here's what to do while it does.",
     tagline:
       "What a panic attack actually is, why it feels like danger when you're safe, and three grounding techniques you can start using in the next minute.",
     readMinutes: 6,
@@ -40,7 +40,7 @@ const ARTICLES: ArticleSeed[] = [
     slug: "racing-thoughts",
     category: "Guide",
     title: "Quieting racing, spiraling thoughts",
-    hook: "You can't out-think a spiral — but you can step out of it.",
+    hook: "You can't out-think a spiral, but you can step out of it.",
     tagline:
       "Why the mind loops, the difference between fighting a thought and unhooking from it, and the techniques that do each.",
     readMinutes: 7,
@@ -58,7 +58,7 @@ const ARTICLES: ArticleSeed[] = [
     title: "When you can't get moving",
     hook: "Waiting to feel like it is the trap. Action comes first.",
     tagline:
-      "Low mood, flat motivation, and the avoidance loop that keeps both going — plus the behavioral approach that works backwards from it.",
+      "Low mood, flat motivation, and the avoidance loop that keeps both going, plus the behavioral approach that works backwards from it.",
     readMinutes: 6,
     imagePrompt:
       "A full figure sitting still on the ground, knees drawn up, with a small stack of three balanced stones growing from the ground just in front of them, one stone visibly mid-placement in their outstretched hand — small, deliberate momentum rather than a finished pile.",
@@ -73,7 +73,7 @@ const ARTICLES: ArticleSeed[] = [
     title: "Riding out an urge without acting on it",
     hook: "An urge is a wave, not a command. Waves crest and fall.",
     tagline:
-      "Anger, cravings, the impulse to lash out or shut down — how to put a beat between the feeling and the action, and the skills that build that beat.",
+      "Anger, cravings, the impulse to lash out or shut down: how to put a beat between the feeling and the action, and the skills that build that beat.",
     readMinutes: 6,
     imagePrompt:
       "A small figure crouched low and balanced on a single tall, cresting wave shaped like a rising and falling contour, riding it out rather than fighting it, arms out for balance, the wave settling back to a flat, calm line behind them.",
@@ -119,7 +119,7 @@ const ARTICLES: ArticleSeed[] = [
     title: "Emotional trajectory",
     hook: "A string of check-ins is a line, not a snapshot.",
     tagline:
-      "Tone-over-time, read alongside your 1–5 mood check-ins, to show whether things are trending up, down, or holding steady.",
+      "Tone-over-time, read alongside your 1-5 mood check-ins, to show whether things are trending up, down, or holding steady.",
     readMinutes: 4,
     imagePrompt:
       "A head in profile containing a gently rising path of three stepping-stone platforms at different heights, connected by a climbing line, with a small figure standing on the highest one so far — a trend traced across the whole head, not one single point on it.",
@@ -134,7 +134,7 @@ const ARTICLES: ArticleSeed[] = [
     title: "Technique effectiveness",
     hook: "Which techniques actually line up with a better mood for you.",
     tagline:
-      "Which techniques tend to line up with a better mood in the 48 hours after — and an honest look at how much data that actually takes.",
+      "Which techniques tend to line up with a better mood in the 48 hours after, and an honest look at how much data that actually takes.",
     readMinutes: 4,
     imagePrompt:
       "A head in profile with three plant stems growing up from its base like a small garden, each a different height, a small figure kneeling and tending the tallest one — the one that keeps growing back stronger than the rest.",
@@ -164,7 +164,7 @@ const ARTICLES: ArticleSeed[] = [
     title: "Triggers & goals",
     hook: "The things you name in passing, kept on hand.",
     tagline:
-      "The situations that keep coming up, and the goals you've stated in your own words — surfaced back to you over time.",
+      "The situations that keep coming up, and the goals you've stated in your own words, surfaced back to you over time.",
     readMinutes: 4,
     imagePrompt:
       "A pair of cupped hands holding a small anchor in one palm and a simple target shape in the other, a thin dashed line running between the two across both palms — things named once, kept close rather than let go.",
@@ -177,9 +177,9 @@ const ARTICLES: ArticleSeed[] = [
     slug: "progress-reports",
     category: "Report",
     title: "Progress reports",
-    hook: "A few weeks, narrated — delivered to your inbox.",
+    hook: "A few weeks, narrated, delivered to your inbox.",
     tagline:
-      "The emailed narrative summary that ties everything together — what's in it, how often it arrives, and how to turn it off.",
+      "The emailed narrative summary that ties everything together: what's in it, how often it arrives, and how to turn it off.",
     readMinutes: 4,
     imagePrompt:
       "A large envelope shape as the containing silhouette, its flap open, with a small unfolded letter rising out of it tracing a gentle upward arc, a small bird carrying the top corner of the letter along the arc — a few weeks, narrated and delivered.",

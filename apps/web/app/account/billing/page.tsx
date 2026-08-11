@@ -109,8 +109,8 @@ export default async function BillingPage() {
 					</div>
 					<PageIntro.Description className="max-w-prose">
 						{hasSubscription
-							? `Your subscription (${subscription?.tier.name ?? "—"}) and credits this period.`
-							: "You're on the Free plan — one-shot technique help. Upgrade to unlock memory, mood tracking, session history, AI insights, and in-app chat."}
+							? `Your subscription (${subscription?.tier.name ?? "your plan"}) and credits this period.`
+							: "You're on the Free plan: one-shot technique help. Upgrade to get memory, mood tracking, session history, AI insights, and in-app chat."}
 					</PageIntro.Description>
 				</PageIntro.Main>
 			</PageIntro>
@@ -122,8 +122,8 @@ export default async function BillingPage() {
 						<div className="flex flex-col gap-2 max-w-prose">
 							<p className="text-balance max-w-prose">
 								Your last payment failed. Update your payment method to keep{" "}
-								{subscription?.tier.name ?? "your plan"} — access continues for now, but
-								will pause if this isn&rsquo;t resolved soon.
+								{subscription?.tier.name ?? "your plan"}. Access continues for now, but
+								will pause if this isn&apos;t resolved soon.
 							</p>
 							<ManageSubscriptionButton className="self-start" />
 						</div>
@@ -151,7 +151,7 @@ export default async function BillingPage() {
 								{entitlements.topupCreditsBalance > 0 && (
 									<p className="text-sm text-muted-foreground">
 										Includes {entitlements.topupCreditsBalance} top-up credit
-										{entitlements.topupCreditsBalance === 1 ? "" : "s"} — carries over, doesn&rsquo;t expire at renewal.
+										{entitlements.topupCreditsBalance === 1 ? "" : "s"}: carries over, doesn&apos;t expire at renewal.
 									</p>
 								)}
 							</div>
@@ -159,7 +159,7 @@ export default async function BillingPage() {
 							<div className="flex flex-col gap-2">
 								<h3 className="text-sm font-medium text-muted-foreground">Next Renewal</h3>
 								<p className="text-3xl font-medium tabular-nums">
-									{daysUntilRenewal !== null ? `${daysUntilRenewal} Days` : "—"}
+									{daysUntilRenewal !== null ? `${daysUntilRenewal} Days` : "-"}
 								</p>
 								<p className="text-sm text-muted-foreground">
 									{hasSubscription && entitlements.periodEnd

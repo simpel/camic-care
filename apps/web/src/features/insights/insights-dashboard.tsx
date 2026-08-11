@@ -171,7 +171,7 @@ export function InsightsDashboard({
 						<div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
 							<StatTile
 								label={`Average Mood (${STATS_PERIOD_LABELS[period]})`}
-								value={checkinTrend.averageRating !== null ? checkinTrend.averageRating : "—"}
+								value={checkinTrend.averageRating !== null ? checkinTrend.averageRating : "-"}
 								format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
 								trend={statTrend}
 							/>
@@ -266,9 +266,9 @@ export function InsightsDashboard({
 									}))}
 								/>
 								<div className="flex items-center justify-between text-xs text-muted-foreground">
-									<span>Scale: 1 (Lowest) — 10 (Highest)</span>
+									<span>Scale: 1 (Lowest) to 10 (Highest)</span>
 									<span className="flex items-center gap-1.5">
-										Average: {checkinTrend.averageRating ?? "—"}
+										Average: {checkinTrend.averageRating ?? "-"}
 										{statTrend && <TrendBadge trend={statTrend} className="text-xs ml-1" />}
 									</span>
 								</div>

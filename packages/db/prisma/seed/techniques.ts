@@ -96,7 +96,7 @@ export async function seedTechniques() {
       create: {
         // Deterministic, not the default cuid(): /admin/content/technique/[id]
         // routes and links by id now, and a generated hero image is keyed by
-        // slug (see technique-images.ts) rather than id — but a fixed id
+        // slug (see technique-images.ts) rather than id, but a fixed id
         // still means a fresh reseed on an empty database reproduces the
         // same admin URLs instead of shuffling them. Only set on `create`;
         // an existing row's id is never rewritten (`techniqueVariable`,

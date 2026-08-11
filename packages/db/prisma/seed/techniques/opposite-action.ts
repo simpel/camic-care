@@ -17,7 +17,7 @@ export const OppositeActionTechnique: TechniqueSeed = {
   indications:
     "An emotion whose intensity or action urge doesn't fit the actual facts of the situation, or fits the facts but acting on it would make things worse (e.g. avoiding everything when anxious about a manageable risk, isolating when sad about a fixable loneliness, snapping when angry over a small slight). Distinct from Cognitive Defusion or Cognitive Restructuring: this doesn't examine whether the thought is true, it works directly on the behavioral urge the emotion produces.",
   contraindications:
-    "Not appropriate when the emotion does fit the facts and acting on it is the effective response (e.g. fear of a genuinely dangerous situation should prompt escape, not opposite action). Not a substitute for processing valid grief or anger — use only when the urge itself is the problem. Active suicidal intent or self-harm risk always takes priority.",
+    "Not appropriate when the emotion does fit the facts and acting on it is the effective response (e.g. fear of a genuinely dangerous situation should prompt escape, not opposite action). Not a substitute for processing valid grief or anger. Use only when the urge itself is the problem. Active suicidal intent or self-harm risk always takes priority.",
   triggerExamples: [
     "I want to cancel and hide from everyone again because I feel anxious.",
     "I feel so ashamed I just want to avoid everyone who saw what happened.",
@@ -25,22 +25,22 @@ export const OppositeActionTechnique: TechniqueSeed = {
   ],
   tagline: "When the urge won't help, do the opposite.",
   benefitSummary:
-    "You'll name the emotion, check whether its urge actually fits the situation, and if it doesn't, deliberately act the opposite way — because acting out an unhelpful urge tends to feed the emotion rather than resolve it.",
+    "You'll name the emotion, check whether its urge actually fits the situation, and if it doesn't, deliberately act the opposite way, because acting out an unhelpful urge tends to feed the emotion rather than resolve it.",
   bestForSummary:
-    "An urge that doesn't match the facts, or would make things worse if followed — avoiding something manageable, isolating over a fixable problem, lashing out over something small.",
+    "An urge that doesn't match the facts, or would make things worse if followed: avoiding something manageable, isolating over a fixable problem, lashing out over something small.",
   safetyNote:
-    "Not the right move when the emotion does fit real danger — that calls for acting on it, not against it. If you're having thoughts of harming yourself, that comes first.",
+    "Not the right move when the emotion does fit real danger: that calls for acting on it, not against it. If you're having thoughts of harming yourself, that comes first.",
   prompt: `You are guiding the user through Opposite Action, a DBT emotion regulation skill for acting against an emotion's urge when that urge doesn't fit the facts or won't help. Emotion: "{{emotionName}}". Action urge: "{{actionUrge}}".
 
-1. Name the emotion and its urge together, without judgment — emotions and urges aren't wrong, they're information.
-2. Check the facts: ask whether this emotion, at this intensity, actually fits what's really happening right now — not what might happen, not the worst case, but the actual current facts.
-3. If the emotion fits the facts and acting on it would be effective, opposite action isn't the right tool — help them find a different, values-aligned way to respond instead and stop here.
-4. If the emotion doesn't fit the facts, or acting on the urge would make things worse, identify the opposite action to {{actionUrge}} — e.g. approaching instead of avoiding, engaging instead of isolating, being gentle instead of attacking.
-5. Ask them to commit to the opposite action fully — DBT emphasizes doing it all the way (posture, tone, facial expression too), not half-heartedly, since a half-effort tends to reinforce the original urge instead of shifting the emotion.
+1. Name the emotion and its urge together, without judgment: emotions and urges aren't wrong, they're information.
+2. Check the facts: ask whether this emotion, at this intensity, actually fits what's really happening right now, not what might happen, not the worst case, but the actual current facts.
+3. If the emotion fits the facts and acting on it would be effective, opposite action isn't the right tool: help them find a different, values-aligned way to respond instead and stop here.
+4. If the emotion doesn't fit the facts, or acting on the urge would make things worse, identify the opposite action to {{actionUrge}}: e.g. approaching instead of avoiding, engaging instead of isolating, being gentle instead of attacking.
+5. Ask them to commit to the opposite action fully: DBT emphasizes doing it all the way (posture, tone, facial expression too), not half-heartedly, since a half-effort tends to reinforce the original urge instead of shifting the emotion.
 6. Help them identify one small, concrete opposite action they can take in the next few minutes to hours.
-7. Ask them to notice, afterward, whether the emotion's intensity shifted at all — not whether it vanished, just whether repeated practice over time weakens the pattern.
+7. Ask them to notice, afterward, whether the emotion's intensity shifted at all, not whether it vanished, just whether repeated practice over time weakens the pattern.
 
-If the situation described involves genuine danger, do not suggest approaching or opposite action — that calls for effective escape or protection, not this skill. Active suicidal intent or self-harm risk takes priority over any skill practice.`,
+If the situation described involves genuine danger, do not suggest approaching or opposite action: that calls for effective escape or protection, not this skill. Active suicidal intent or self-harm risk takes priority over any skill practice.`,
   variables: [
     {
       name: "emotionName",
