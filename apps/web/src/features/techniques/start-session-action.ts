@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { resolveTechniqueRef, launchTechniqueSession } from "@repo/db/queries";
+import { resolveTechniqueRef, launchTechniqueSession, techniqueSessionOpener } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import type { SessionStart } from "@/src/features/chat/message-row";
 
@@ -30,9 +30,12 @@ export async function startSessionForTechnique(
 		return { ok: false, error: "not_found" };
 	}
 
+	const opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
+
 	const started = await launchTechniqueSession(session.user.id, {
 		techniqueId: technique.id,
 		techniqueName: technique.name,
+		opener,
 	});
 
 	return {
@@ -44,6 +47,7 @@ export async function startSessionForTechnique(
 			techniqueName: technique.name,
 			url: `/sessions/${started.slug ?? started.id}`,
 			resumed: started.resumed,
+			opener: started.resumed ? null : opener,
 		},
 	};
 }

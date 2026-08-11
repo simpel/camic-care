@@ -15,10 +15,10 @@ const streamText = vi.fn();
 vi.mock("@repo/db", () => ({ prisma }));
 vi.mock("@repo/db/queries", () => ({ resolveProfileId: vi.fn(async () => "prof_1") }));
 vi.mock("@repo/billing", () => {
-  const reserveCredits = vi.fn(async () => "hold_1");
-  const settleHold = vi.fn(async () => {});
-  const releaseHold = vi.fn(async () => {});
-  const milliCreditsForCostMicroUsd = vi.fn(() => 1);
+  const reserveCredits = vi.fn(async (_profileId: string, _feature: string, _estimate: number) => "hold_1");
+  const settleHold = vi.fn(async (_holdId: string, _actualCost: number) => {});
+  const releaseHold = vi.fn(async (_holdId: string) => {});
+  const milliCreditsForCostMicroUsd = vi.fn((_costMicroUsd: number) => 1);
 
   return {
     reserveCredits,

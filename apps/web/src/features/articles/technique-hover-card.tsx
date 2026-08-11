@@ -2,21 +2,19 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { MessageSquareShare } from "lucide-react";
 import {
 	HoverCard,
 	HoverCardContent,
 	HoverCardTrigger,
 } from "@repo/ui/shadcn/components/ui/hover-card";
-import { buttonVariants } from "@repo/ui/shadcn/components/ui/button";
-import { cn } from "@repo/ui/shadcn/lib/utils";
+import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
 
 /**
  * Wraps an inline /library/techniques/* link in an article with a hover/preview card
  * showing the technique's name, a one-line description, and a "Try in a
- * session" button that deep-links into the composer (`/?technique=slug`).
- * The trigger is the original inline link itself — hovering previews, clicking
- * still navigates to the full technique page. Data is fetched server-side by
+ * session" trigger that opens the session dialog directly. The trigger is
+ * the original inline link itself — hovering previews, clicking still
+ * navigates to the full technique page. Data is fetched server-side by
  * `TechniqueLink`; this is only the interactive shell.
  */
 export function TechniqueHoverCard({
@@ -25,6 +23,7 @@ export function TechniqueHoverCard({
 	description,
 	href,
 	className,
+	loggedIn,
 	children,
 }: {
 	slug: string;
@@ -32,6 +31,7 @@ export function TechniqueHoverCard({
 	description: string;
 	href: string;
 	className?: string;
+	loggedIn: boolean;
 	children: ReactNode;
 }) {
 	return (
@@ -48,13 +48,13 @@ export function TechniqueHoverCard({
 						{description}
 					</p>
 				</div>
-				<Link
-					href={`/?technique=${encodeURIComponent(slug)}`}
-					className={cn(buttonVariants({ size: "sm" }), "self-start")}
-				>
-					Try in a session
-					<MessageSquareShare />
-				</Link>
+				<StartSessionTrigger
+					techniqueSlug={slug}
+					loggedIn={loggedIn}
+					label="Try in a session"
+					size="sm"
+					className="self-start"
+				/>
 			</HoverCardContent>
 		</HoverCard>
 	);

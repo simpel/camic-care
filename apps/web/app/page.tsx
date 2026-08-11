@@ -43,21 +43,16 @@ export const metadata: Metadata = {
 // header's own gradient fade is what keeps the composer readable underneath
 // it); the content section below grows to fit its content, with the gradient
 // blob animation spanning its full extent behind everything in it.
-export default async function Home({
-	searchParams,
-}: {
-	searchParams: Promise<{ technique?: string }>;
-}) {
+export default async function Home() {
 	const session = await auth.api.getSession({ headers: await headers() });
 	if (session && !(await isNewVisitServer())) {
 		redirect("/you");
 	}
-	const { technique: techniqueSlug } = await searchParams;
 
 	return (
 		<div className="flex flex-col">
 			<section className="flex min-h-screen flex-col justify-center">
-				<HomepageComposer loggedIn={Boolean(session)} techniqueSlug={techniqueSlug} />
+				<HomepageComposer loggedIn={Boolean(session)} />
 			</section>
 
 			{!session && (
