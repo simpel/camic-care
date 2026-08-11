@@ -13,6 +13,10 @@
       "schedule": "0 4 * * *"
     },
     {
+      "path": "/api/cron/sync-model-catalog",
+      "schedule": "0 4 * * *"
+    },
+    {
       "path": "/api/cron/insights-refresh",
       "schedule": "30 5 * * *"
     },

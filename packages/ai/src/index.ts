@@ -28,6 +28,11 @@ export {
   type SpendReportRow,
 } from "./reconciliation";
 export {
+  syncGatewayModelCatalog,
+  type CatalogSyncSummary,
+  type GatewayModelCatalog,
+} from "./gateway-catalog-sync";
+export {
   runGenerateText,
   runGenerateObject,
   runStreamText,
