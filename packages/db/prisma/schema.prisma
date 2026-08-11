@@ -43,7 +43,7 @@ model Profile {
   // note lands, `complete` once the model has called intake_complete — which
   // it only does when every required topic in @repo/ai/chat/intake-topics has
   // something real in it.
-  intakeStatus      IntakeStatus @default(not_started)
+  intakeStatus      IntakeStatus         @default(not_started)
   intakeCompletedAt DateTime?
   intakeNotes       IntakeNote[]
   intakeRevisions   IntakeNoteRevision[]
@@ -56,9 +56,9 @@ model Profile {
   /// any intake write (tool call or edit on /profile/intake) and cleared when
   /// the regeneration lands, which is what keeps a mid-conversation edit from
   /// triggering a regeneration per keystroke.
-  formulation        String?   @db.Text
+  formulation          String?   @db.Text
   formulationUpdatedAt DateTime?
-  formulationStale   Boolean   @default(false)
+  formulationStale     Boolean   @default(false)
 
   users User[]
 
@@ -68,29 +68,30 @@ model Profile {
   moodCheckins          MoodCheckin[]
   crisisSignalEvents    CrisisSignalEvent[]
 
-  billingAccount     BillingAccount?
-  subscription       Subscription?
-  creditTransactions CreditTransaction[]
-  creditHolds        CreditHold[]
-  llmUsages          LlmUsage[]
-  usageAlerts        UsageAlert[]
-  insights           Insight[]
-  narrativeReports   NarrativeReport[]
-  reportPreference   ReportPreference?
-  chatThreads        ChatThread[]        @relation("ChatThreadOwner")
+  billingAccount      BillingAccount?
+  subscription        Subscription?
+  creditTransactions  CreditTransaction[]
+  creditHolds         CreditHold[]
+  creditPackPurchases CreditPackPurchase[]
+  llmUsages           LlmUsage[]
+  usageAlerts         UsageAlert[]
+  insights            Insight[]
+  narrativeReports    NarrativeReport[]
+  reportPreference    ReportPreference?
+  chatThreads         ChatThread[]         @relation("ChatThreadOwner")
   /// Set lazily on a profile's first-ever chat message (apps/web/app/api/chat/route.ts).
   /// Set-once-if-null at the app layer — the DB unique constraint alone
   /// would only stop two profiles sharing a thread, not this one's pointer
   /// being reassigned.
-  mainThreadId       String?             @unique
-  mainThread         ChatThread?         @relation("ProfileMainThread", fields: [mainThreadId], references: [id], onDelete: SetNull)
-  goals              Goal[]
+  mainThreadId        String?              @unique
+  mainThread          ChatThread?          @relation("ProfileMainThread", fields: [mainThreadId], references: [id], onDelete: SetNull)
+  goals               Goal[]
 
   checkinEmailPreference CheckinEmailPreference?
   checkinPrompts         CheckinPrompt[]
 
-  feedbackPreference     FeedbackPreference?
-  feedbacks              Feedback[]
+  feedbackPreference FeedbackPreference?
+  feedbacks          Feedback[]
 
   checkinTagVocabulary    CheckinTagVocabulary?
   sessionInvitePreference SessionInvitePreference?
@@ -155,12 +156,12 @@ model IntakeNoteRevision {
 }
 
 model User {
-  id            String   @id @default(cuid())
-  email         String   @unique
+  id            String    @id @default(cuid())
+  email         String    @unique
   name          String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  emailVerified Boolean  @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  emailVerified Boolean   @default(false)
   image         String?
   role          String    @default("user")
   banned        Boolean?  @default(false)
@@ -567,22 +568,69 @@ model PriceTier {
   @@map("price_tier")
 }
 
+/// Mirrors `PriceTier`'s shape exactly, but for one-time ("mode: payment")
+/// Prices — a flat, non-recurring credit top-up rather than a subscription
+/// tier. Kept as its own table (not a `kind` column on `PriceTier`) because
+/// the two are consumed by structurally different Stripe/checkout code paths
+/// (`mode: "subscription"` vs `mode: "payment"`) and structurally different
+/// grant semantics (a "set" per (tier, period) vs an additive one-off — see
+/// `packages/billing/src/topup.ts`). Tagged via Product metadata
+/// `app_credit_pack: "true"`, deliberately distinct from `PriceTier`'s
+/// `app_tier` tag so one Product can never be synced as both (see
+/// `catalog-sync.ts`'s `handleCatalogEvent`).
+model CreditPack {
+  id              String   @id @default(cuid())
+  stripePriceId   String   @unique
+  stripeProductId String
+  name            String
+  description     String?
+  unitAmountCents Int
+  currency        String
+  credits         Int
+  active          Boolean  @default(true)
+  lastSyncedAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("credit_pack")
+}
+
 model BillingAccount {
-  id               String   @id @default(cuid())
-  profileId        String   @unique
-  profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  stripeCustomerId String   @unique
-  /// The balance, in **millicredits** (1 credit = 1000 millicredits, see
-  /// `@repo/billing`'s `CREDIT_SUBUNITS`) — renamed from `creditsBalance`
-  /// (Phase 3, docs/plans/credit-metering-hardening.md) so a reader written
-  /// against the old whole-credit column fails loudly (unknown field) instead
-  /// of silently reading a number 1000x too small. Every user-facing surface
-  /// divides this by `CREDIT_SUBUNITS` before display — see
-  /// `@repo/billing`'s `getEntitlements`. The migration that renamed this
-  /// column multiplied every existing value by 1000 in the same statement.
-  creditMilliBalance Int      @default(0)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  profileId                String   @unique
+  profile                  Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  stripeCustomerId         String   @unique
+  /// Two balances, in **millicredits** (1 credit = 1000 millicredits, see
+  /// `@repo/billing`'s `CREDIT_SUBUNITS`) — split from a single
+  /// `creditMilliBalance` column (Phase 6, top-up carryover) so a reader
+  /// written against the old combined column fails loudly (unknown field)
+  /// instead of silently reading only half the story:
+  ///
+  /// - `subscriptionMilliBalance`: this billing period's subscription grant.
+  ///   Written only as a *set* by `applyGrantForState` (`sync.ts`) on
+  ///   signup/renewal/upgrade — clobbered to the tier's amount every period,
+  ///   same as the old single-column behavior.
+  /// - `topupMilliBalance`: purchased credit-pack top-ups and admin manual
+  ///   grants/adjustments. Written only *additively* (`topup.ts`'s
+  ///   `addMilliCreditsLocked`) and never touched by a subscription grant —
+  ///   the whole reason for the split: a top-up must survive the next
+  ///   renewal instead of being overwritten by it.
+  ///
+  /// "Available credits" is always the SUM of the two — see
+  /// `@repo/billing`'s `getEntitlements`. Every debit (`reserveCredits`/
+  /// `debitCredits`/`settleHold`'s extra-charge branch) draws from
+  /// `subscriptionMilliBalance` first, falling into `topupMilliBalance` only
+  /// once the subscription bucket is exhausted; a refund
+  /// (`settleHold`'s refund branch, `releaseHold`) reverses that — topup
+  /// first, then subscription — using the exact split recorded on the
+  /// `CreditHold` at reservation time (`CreditHold.fromSubscriptionMilli`/
+  /// `fromTopupMilli`), so a partial refund can never launder topup credits
+  /// into the ephemeral subscription bucket where they'd be lost at the next
+  /// renewal.
+  subscriptionMilliBalance Int      @default(0)
+  topupMilliBalance        Int      @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
   // overageOptIn / overageCapCents removed (soft-cap model retired)
 
   @@map("billing_account")
@@ -648,24 +696,54 @@ model Subscription {
 }
 
 model CreditTransaction {
-  id        String   @id @default(cuid())
-  profileId String
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  type      String // "grant" | "renewal_topup" | "upgrade_grant" | "debit" | "adjustment"
+  id                String   @id @default(cuid())
+  profileId         String
+  profile           Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type              String // "grant" | "renewal_topup" | "upgrade_grant" | "debit" | "adjustment" | "topup"
   // milliAmount/milliBalanceAfter (Phase 3, docs/plans/credit-metering-hardening.md):
   // renamed from amount/balanceAfter, same reasoning as
   // BillingAccount.creditMilliBalance — a stale reader must fail loudly, not
   // silently read a millicredit number as whole credits.
   milliAmount       Int // signed: positive = credit, negative = debit, in millicredits
-  milliBalanceAfter Int // BillingAccount.creditMilliBalance snapshot right after this row
-  note      String? // e.g. Stripe event id, admin reason
-  createdAt DateTime @default(now())
+  milliBalanceAfter Int // BillingAccount.subscriptionMilliBalance + topupMilliBalance snapshot right after this row
+  note              String? // e.g. Stripe event id, admin reason
+  createdAt         DateTime @default(now())
 
   @@index([profileId, createdAt])
   @@map("credit_transaction")
 }
 
-/// A conservative credit estimate held against `BillingAccount.creditMilliBalance`
+/// One row per successfully-credited one-off top-up Checkout Session, written
+/// inside the same `$transaction` as the additive balance increment (see
+/// `grantCreditPackPurchase` in `packages/billing/src/topup.ts`). Unique on
+/// `stripeCheckoutSessionId` so the webhook path and the `/checkout/return`
+/// recovery path can race freely and safely: whichever writes this claim row
+/// first wins, the loser's unique-constraint violation is caught and treated
+/// as "already granted" — the additive-grant analogue of
+/// `Subscription.grantedTierId`/`grantedPeriodStart`, except scoped to the
+/// *Checkout Session* (what the two independent callers actually share)
+/// rather than a (tier, period) pair, since a top-up purchase is additive
+/// rather than a set.
+model CreditPackPurchase {
+  id                      String   @id @default(cuid())
+  profileId               String
+  profile                 Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  stripeCheckoutSessionId String   @unique
+  /// Denormalized off `CreditPack` at purchase time, not a relation — a pack
+  /// being edited/deactivated later must never mutate purchase history, same
+  /// reasoning as `CreditHold.feature`/`CreditTransaction.type` staying plain
+  /// strings instead of FKs.
+  creditPackId            String?
+  milliCredits            Int
+  amountCents             Int
+  currency                String
+  createdAt               DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  @@map("credit_pack_purchase")
+}
+
+/// A conservative credit estimate held against `BillingAccount`'s balances
 /// before an LLM call is made, released or settled once the call's real cost
 /// is known (see `reserveCredits`/`settleHold`/`releaseHold` in
 /// `packages/billing/src/entitlements.ts`, and D4/Phase 5 in
@@ -678,22 +756,33 @@ model CreditTransaction {
 /// `createdAt` index exists for the sweeper cron (`sweepStaleHolds`) that
 /// finds and releases those.
 model CreditHold {
-  id        String   @id @default(cuid())
-  profileId String
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  id                    String   @id @default(cuid())
+  profileId             String
+  profile               Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   /// The `@repo/ai` `Feature` this hold is for — kept as a plain string
   /// (not a Prisma enum reference to `@repo/ai`'s type) since this package
   /// has no dependency on `@repo/ai` and shouldn't gain one just to type
   /// this column; same convention as `CreditTransaction.type` above.
-  feature   String
+  feature               String
   /// The estimate held, in **millicredits** — same unit as
-  /// `BillingAccount.creditMilliBalance` (renamed from `credits`, Phase 3,
+  /// `BillingAccount`'s balances (renamed from `credits`, Phase 3,
   /// docs/plans/credit-metering-hardening.md, for the same "fail loudly on a
-  /// stale reader" reason as that column). Not the actual cost: that's only
+  /// stale reader" reason as those columns). Not the actual cost: that's only
   /// known once the call finishes, at which point `settleHold` reconciles
   /// the two.
-  milliCredits Int
-  createdAt DateTime @default(now())
+  milliCredits          Int
+  /// The exact split of `milliCredits` across `BillingAccount`'s two
+  /// balances at the moment this hold was reserved — always sums to
+  /// `milliCredits` (`reserveCredits` draws subscription-bucket first, only
+  /// reaching into the topup bucket once that's exhausted). Recorded (not
+  /// re-derived) so `settleHold`/`releaseHold` can refund into the *same*
+  /// buckets a reservation actually drew from, topup-first — the balance
+  /// state can have moved on by settle time (a renewal grant, another hold),
+  /// so re-deriving the split at refund time would refund against buckets
+  /// that no longer reflect what this specific hold took.
+  fromSubscriptionMilli Int      @default(0)
+  fromTopupMilli        Int      @default(0)
+  createdAt             DateTime @default(now())
 
   @@index([profileId])
   @@index([createdAt])
@@ -728,7 +817,7 @@ model StripeWebhookEvent {
 model LlmUsage {
   id                 String    @id @default(cuid())
   profileId          String?
-  profile            Profile?   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile            Profile?  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   feature            String
   model              String
   inputTokens        Int
@@ -950,36 +1039,36 @@ enum ChatThreadStatus {
 }
 
 model ChatThread {
-  id             String               @id @default(cuid())
-  profileId      String
-  profile        Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
-  kind           ChatThreadKind
-  parentId       String?
-  parent         ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  children       ChatThread[]         @relation("ChatThreadHierarchy")
-  techniqueId    String?
-  technique      Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
+  id                  String               @id @default(cuid())
+  profileId           String
+  profile             Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
+  kind                ChatThreadKind
+  parentId            String?
+  parent              ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children            ChatThread[]         @relation("ChatThreadHierarchy")
+  techniqueId         String?
+  technique           Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
   /// Session-only lifecycle state; always null for kind: main threads, no
   /// separate "abandoned" state — an incomplete session just stays
   /// in_progress until resumed or explicitly completed.
-  status         ChatThreadStatus?
+  status              ChatThreadStatus?
   /// The session's own wrap-up, written once when `status` flips to
   /// completed (#117) — by the model via session_complete, or left null when
   /// the user ended the session manually with nothing to record. Deliberately
   /// *not* a ConversationSummary: that stays a separate, thread-agnostic
   /// recall mechanism, unrelated to a session's outcome record.
-  outcomeSummary String?              @db.Text
-  title          String?
+  outcomeSummary      String?              @db.Text
+  title               String?
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug           String?              @unique
+  slug                String?              @unique
   exerciseSubmissions ExerciseSubmission[]
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-  messages       ChatMessage[]
-  summary        ConversationSummary?
-  mainOfProfile  Profile?             @relation("ProfileMainThread")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  messages            ChatMessage[]
+  summary             ConversationSummary?
+  mainOfProfile       Profile?             @relation("ProfileMainThread")
 
   @@index([profileId, updatedAt])
   @@index([parentId])
@@ -1219,35 +1308,35 @@ model AdminDigestLog {
 /// `Technique`'s DB-backed, admin-editable pattern rather than the old
 /// static-array-in-app-code approach.
 model Article {
-  id      String @id @default(cuid())
-  slug    String @unique
+  id              String   @id @default(cuid())
+  slug            String   @unique
   /// "Guide" | "Insight" | "Report" — validated in app code (see
   /// apps/web/lib/articles.ts), not a DB enum, same convention as
   /// ArticleImage.viewport/mode and TechniqueUsage.source.
-  category String
-  title   String
+  category        String
+  title           String
   /// One-line hook shown first on the card — the reason to click.
-  hook    String
+  hook            String
   /// Short description used as the card tagline and index blurb.
-  tagline String
+  tagline         String
   /// Rough read time in minutes, shown on the card.
-  readMinutes Int
+  readMinutes     Int
   /// Presentation order within its category (Guides, then the Insight/
   /// Report transparency docs) — app code sorts by this, not by slug or
   /// insertion order, since the guide sequence is a deliberate editorial
   /// choice (top-of-funnel problems first).
-  order   Int    @default(0)
+  order           Int      @default(0)
   /// Admin-authored brief describing what the invented product photo for
   /// this article should depict (the "what") — fed into
   /// `@repo/ai/admin-image`'s shared design-language template (the "how").
   /// One image per article, used everywhere it appears — no per-viewport or
   /// per-mode variants. Null until an admin fills it in from the article's
   /// edit page.
-  imagePrompt String? @db.Text
+  imagePrompt     String?  @db.Text
   /// Clinical and empirical research citations grounding this article.
   evidenceSources String[] @default([]) @map("evidence_sources")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@map("article")
 }
@@ -1289,16 +1378,16 @@ model TechniqueImage {
 }
 
 model Exercise {
-  id               String               @id @default(cuid())
-  slug             String               @unique
-  name             String               @unique
-  description      String               @db.Text
-  category         String
-  defaultConfig    Json?
-  techniqueAccess  TechniqueExercise[]
-  submissions      ExerciseSubmission[]
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
+  id              String               @id @default(cuid())
+  slug            String               @unique
+  name            String               @unique
+  description     String               @db.Text
+  category        String
+  defaultConfig   Json?
+  techniqueAccess TechniqueExercise[]
+  submissions     ExerciseSubmission[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
 
   @@map("exercise")
 }
@@ -1336,4 +1425,3 @@ model ExerciseSubmission {
   @@index([threadId])
   @@map("exercise_submission")
 }
-

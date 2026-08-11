@@ -63,6 +63,65 @@ export async function createCheckoutSession(
 }
 
 // ---------------------------------------------------------------------------
+// 1b. Create a one-off top-up Checkout Session
+// ---------------------------------------------------------------------------
+
+export type CreateTopUpCheckoutSessionParams = {
+  profileId: string;
+  existingStripeCustomerId: string | null;
+  fallbackEmail: string;
+  /** The `CreditPack`'s Stripe Price id — a one-time price. */
+  priceId: string;
+  /** The `CreditPack.id` (our own row id, not the Stripe price id) —
+   * stamped onto the session purely for `CreditPackPurchase.creditPackId`'s
+   * denormalized audit trail, never re-looked-up on the grant path. */
+  creditPackId: string;
+  /** The pack's `credits`, stamped onto the session's own metadata (not
+   * looked up again from `line_items` or the `CreditPack` table) so
+   * `handleTopUpCheckoutSessionCompleted`/`reconcileTopUpCheckoutSession` can
+   * grant credit straight off the event/session payload, no extra Stripe API
+   * call or catalog lookup on that path. Same trust boundary as
+   * `metadata.profileId` below — set once, by our own backend, at Checkout
+   * creation. */
+  credits: number;
+  successUrl: string;
+  cancelUrl: string;
+};
+
+/**
+ * `stripe.checkout.sessions.create` in `mode: "payment"` — a one-off credit
+ * top-up, never a subscription. Deliberately a separate function from
+ * `createCheckoutSession` rather than a `mode` param threaded through it:
+ * the two share almost nothing (`subscription_data` has no payment-mode
+ * analogue), and keeping them apart means a subscription-only change can
+ * never accidentally reach a top-up purchase.
+ *
+ * Stamps `metadata.profileId`/`metadata.creditPackId`/`metadata.credits` —
+ * `resolveCheckoutProfileId` in `sync.ts` (subscription-agnostic, reused
+ * as-is) reads the first; `topup.ts`'s webhook/return-page handlers read the
+ * latter two directly off the session, with no `line_items` fetch needed.
+ */
+export async function createTopUpCheckoutSession(
+  params: CreateTopUpCheckoutSessionParams,
+): Promise<Stripe.Checkout.Session> {
+  const stripe = getStripe();
+  return stripe.checkout.sessions.create({
+    mode: "payment",
+    line_items: [{ price: params.priceId, quantity: 1 }],
+    ...(params.existingStripeCustomerId
+      ? { customer: params.existingStripeCustomerId }
+      : { customer_email: params.fallbackEmail }),
+    metadata: {
+      profileId: params.profileId,
+      creditPackId: params.creditPackId,
+      credits: String(params.credits),
+    },
+    success_url: params.successUrl,
+    cancel_url: params.cancelUrl,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 2. Switch tier (existing subscriber)
 // ---------------------------------------------------------------------------
 

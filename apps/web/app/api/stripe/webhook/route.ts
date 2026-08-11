@@ -7,6 +7,7 @@ import {
   handleCatalogEvent,
   handleCheckoutSessionCompleted,
   handleSubscriptionUpdated,
+  handleTopUpCheckoutSessionCompleted,
   syncNewSubscriptionByIdWithInitialGrant,
   syncSubscriptionById,
 } from "@repo/billing";
@@ -133,6 +134,31 @@ export async function POST(request: Request) {
     const attempts = (claimed?.attempts ?? 0) + 1;
     await prisma.stripeWebhookEvent.update({ where: { id: event.id }, data: { attempts } });
     console.warn(`[stripe-webhook] retrying ${event.type} (${event.id}), attempt ${attempts}`);
+  }
+
+  // A one-off top-up Checkout Session (mode: "payment") also fires
+  // `checkout.session.completed`, but it's not a subscription event —
+  // `extractSubscriptionId` would return null for it and the block below
+  // would just log "no subscription id" and no-op. Branch on `session.mode`
+  // and handle it entirely separately, short-circuiting before
+  // SUBSCRIPTION_SYNC_EVENTS ever sees it.
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.mode === "payment") {
+      try {
+        const outcome = await handleTopUpCheckoutSessionCompleted(session);
+        if (outcome === "unattributable") {
+          console.error(`[stripe-webhook] could not resolve a profile for top-up session ${session.id}`);
+        } else if (outcome === "not_ready") {
+          console.warn(`[stripe-webhook] top-up session ${session.id} completed but not yet paid`);
+        }
+      } catch (err) {
+        console.error(`[stripe-webhook] failed to grant top-up for session ${session.id} (${event.id})`, err);
+        return NextResponse.json({ error: "topup_grant_failed" }, { status: 500 });
+      }
+      await markCompleted(event.id);
+      return NextResponse.json({ received: true });
+    }
   }
 
   if (SUBSCRIPTION_SYNC_EVENTS.has(event.type)) {

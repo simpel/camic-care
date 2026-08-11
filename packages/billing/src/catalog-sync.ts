@@ -19,9 +19,17 @@ import { getStripe } from "./stripe";
 const APP_TIER_METADATA_KEY = "app_tier";
 const APP_TIER_METADATA_VALUE = "true";
 
+/** The `CreditPack` analogue of `APP_TIER_METADATA_KEY` — a deliberately
+ * distinct tag (not a `kind` value on the same key) so a Product can never
+ * satisfy both at once by a typo; `handleCatalogEvent` below treats a
+ * double-tagged Product as an error, not an ambiguity to resolve silently. */
+const APP_CREDIT_PACK_METADATA_KEY = "app_credit_pack";
+const APP_CREDIT_PACK_METADATA_VALUE = "true";
+
 /** Per-tier credit grant, read from the Price's own metadata (not the
  * Product's) so different prices on the same tagged product can carry
- * different credit amounts. */
+ * different credit amounts. Reused as-is for credit packs — same key, same
+ * per-Price scoping. */
 const CREDITS_METADATA_KEY = "credits";
 
 export const CATALOG_SYNC_EVENTS = new Set<Stripe.Event["type"]>([
@@ -35,6 +43,10 @@ export const CATALOG_SYNC_EVENTS = new Set<Stripe.Event["type"]>([
 
 function isAppTierProduct(product: Pick<Stripe.Product, "metadata">): boolean {
   return product.metadata?.[APP_TIER_METADATA_KEY] === APP_TIER_METADATA_VALUE;
+}
+
+function isCreditPackProduct(product: Pick<Stripe.Product, "metadata">): boolean {
+  return product.metadata?.[APP_CREDIT_PACK_METADATA_KEY] === APP_CREDIT_PACK_METADATA_VALUE;
 }
 
 function isDeletedProduct(
@@ -100,6 +112,18 @@ export async function syncPriceTierFromPrice(price: Stripe.Price): Promise<void>
 
   if (!isAppTierProduct(product)) {
     // Untagged product: ignore entirely — no PriceTier write, no error.
+    return;
+  }
+
+  if (price.type !== "recurring") {
+    // A second, independent guard beyond the metadata tag: a Checkout
+    // Session in mode:"subscription" can only ever use a recurring Price, so
+    // this can only fire on a mistagged Product (e.g. app_tier put on a
+    // one-time Price meant for CreditPack) — never a state a correctly
+    // configured catalog can reach.
+    console.warn(
+      `[billing] price ${price.id} on app_tier product ${product.id} is not a recurring price — skipping catalog sync`,
+    );
     return;
   }
 
@@ -169,6 +193,111 @@ export async function syncProductPrices(product: Stripe.Product): Promise<void> 
   }
 }
 
+// ---------------------------------------------------------------------------
+// CreditPack sync — the `PriceTier` functions above, mirrored for one-time
+// top-up Prices tagged `app_credit_pack` instead of `app_tier`. See the
+// module doc comment and `CreditPack`'s schema doc comment for why this is a
+// parallel table/sync rather than a `kind` column reusing the PriceTier path.
+// ---------------------------------------------------------------------------
+
+/** Soft-deactivate a single pack by Price id — same "never a hard delete"
+ * reasoning as `deactivatePriceTier`: a past `CreditPackPurchase` must keep
+ * meaning what it meant, and only new Checkout Sessions filter on
+ * `active: true`. */
+export async function deactivateCreditPack(stripePriceId: string): Promise<void> {
+  await prisma.creditPack.updateMany({
+    where: { stripePriceId },
+    data: { active: false, lastSyncedAt: new Date() },
+  });
+}
+
+/** Soft-deactivate every pack tied to a Product. */
+export async function deactivateProductCreditPacks(stripeProductId: string): Promise<void> {
+  await prisma.creditPack.updateMany({
+    where: { stripeProductId },
+    data: { active: false, lastSyncedAt: new Date() },
+  });
+}
+
+/**
+ * Upsert (or deactivate) the `CreditPack` row for a single Price. Mirrors
+ * `syncPriceTierFromPrice` exactly, gated on `isCreditPackProduct` instead of
+ * `isAppTierProduct` and `price.type === "one_time"` instead of
+ * `"recurring"`.
+ */
+export async function syncCreditPackFromPrice(price: Stripe.Price): Promise<void> {
+  const product = await resolveProduct(price);
+
+  if (isDeletedProduct(product)) {
+    await deactivateCreditPack(price.id);
+    return;
+  }
+
+  if (!isCreditPackProduct(product)) {
+    // Untagged product: ignore entirely — no CreditPack write, no error.
+    return;
+  }
+
+  if (price.type !== "one_time") {
+    // Second independent guard beyond the metadata tag — a mode:"payment"
+    // Checkout Session can only use a one-time Price, so this can only fire
+    // on a mistagged Product.
+    console.warn(
+      `[billing] price ${price.id} on app_credit_pack product ${product.id} is not a one-time price — skipping catalog sync`,
+    );
+    return;
+  }
+
+  if (!price.active) {
+    await deactivateCreditPack(price.id);
+    return;
+  }
+
+  if (typeof price.unit_amount !== "number") {
+    console.warn(
+      `[billing] price ${price.id} on tagged product ${product.id} has no fixed unit_amount — skipping catalog sync`,
+    );
+    return;
+  }
+
+  const credits = parseCredits(price);
+  if (credits === null) {
+    console.warn(
+      `[billing] price ${price.id} on tagged product ${product.id} is missing valid "credits" metadata — skipping catalog sync`,
+    );
+    return;
+  }
+
+  const fields = {
+    stripeProductId: product.id,
+    name: product.name,
+    description: price.nickname ?? product.description ?? null,
+    unitAmountCents: price.unit_amount,
+    currency: price.currency,
+    credits,
+    active: true,
+    lastSyncedAt: new Date(),
+  };
+
+  await prisma.creditPack.upsert({
+    where: { stripePriceId: price.id },
+    create: { stripePriceId: price.id, ...fields },
+    update: fields,
+  });
+}
+
+/** `product.created`/`product.updated` re-sync for credit packs — mirrors
+ * `syncProductPrices`. */
+export async function syncProductCreditPacks(product: Stripe.Product): Promise<void> {
+  if (!isCreditPackProduct(product)) return;
+
+  const stripe = getStripe();
+  const prices = await stripe.prices.list({ product: product.id, limit: 100 });
+  for (const price of prices.data) {
+    await syncCreditPackFromPrice({ ...price, product });
+  }
+}
+
 /**
  * Current flat monthly subscription price, in USD cents — the lowest-priced
  * active paid (`unitAmountCents > 0`) `PriceTier`. Webhook-synced, not a
@@ -217,18 +346,69 @@ export async function syncAllPriceTiers(): Promise<CatalogSyncSummary> {
   return { productsScanned, activeTiers };
 }
 
-/** Webhook route entry point — dispatches one `price.*`/`product.*` event. */
+export type CreditPackSyncSummary = {
+  productsScanned: number;
+  activePacks: number;
+};
+
+/** `syncAllPriceTiers`'s sibling for credit packs — same "webhooks aren't
+ * retroactive" recovery reasoning, driven by the same `syncProductCreditPacks`
+ * the `product.*` webhook handler calls. Exposed via the "Resync catalog"
+ * admin action alongside `syncAllPriceTiers`. */
+export async function syncAllCreditPacks(): Promise<CreditPackSyncSummary> {
+  const stripe = getStripe();
+  let productsScanned = 0;
+  for await (const product of stripe.products.list({ limit: 100 })) {
+    productsScanned++;
+    await syncProductCreditPacks(product);
+  }
+  const activePacks = await prisma.creditPack.count({ where: { active: true } });
+  return { productsScanned, activePacks };
+}
+
+/**
+ * Whether a Product is tagged as both an `app_tier` (subscription tier) and
+ * an `app_credit_pack` (one-off top-up) — a configuration error in the
+ * Stripe Dashboard (the two tags are meant to be mutually exclusive), not an
+ * ambiguity either sync path should try to resolve on its own. Checked once,
+ * before dispatching to either `syncPriceTierFromPrice`/`syncCreditPackFromPrice`
+ * or `syncProductPrices`/`syncProductCreditPacks`, so a double-tagged Product
+ * never partially syncs into one table before being caught.
+ */
+function isDoubleTaggedProduct(product: Pick<Stripe.Product, "metadata">): boolean {
+  return isAppTierProduct(product) && isCreditPackProduct(product);
+}
+
+/** Webhook route entry point — dispatches one `price.*`/`product.*` event.
+ * `PriceTier` and `CreditPack` sync ride the same event set (both are driven
+ * off Stripe's generic `price.*`/`product.*` catalog events, tagged apart at
+ * the Product-metadata level, not by event type) — each sync function
+ * independently no-ops on a Product it isn't tagged for, so calling both
+ * unconditionally can't cross-write, short of the double-tagged case guarded
+ * against below. */
 export async function handleCatalogEvent(event: Stripe.Event): Promise<void> {
   switch (event.type) {
     case "price.created":
     case "price.updated": {
       const price = event.data.object as Stripe.Price;
-      await syncPriceTierFromPrice(price);
+      const product = await resolveProduct(price);
+      if (!isDeletedProduct(product) && isDoubleTaggedProduct(product)) {
+        console.error(
+          `[billing] product ${product.id} tagged both app_tier and app_credit_pack — skipping catalog sync for price ${price.id}`,
+        );
+        return;
+      }
+      // Attach the already-fetched product so neither sync function
+      // re-fetches it via the API.
+      const priceWithProduct = { ...price, product };
+      await syncPriceTierFromPrice(priceWithProduct);
+      await syncCreditPackFromPrice(priceWithProduct);
       return;
     }
     case "price.deleted": {
       const price = event.data.object as Stripe.Price;
       await deactivatePriceTier(price.id);
+      await deactivateCreditPack(price.id);
       return;
     }
     case "product.created":
@@ -236,14 +416,23 @@ export async function handleCatalogEvent(event: Stripe.Event): Promise<void> {
       const product = event.data.object as Stripe.Product;
       if (product.active === false) {
         await deactivateProductPriceTiers(product.id);
+        await deactivateProductCreditPacks(product.id);
+        return;
+      }
+      if (isDoubleTaggedProduct(product)) {
+        console.error(
+          `[billing] product ${product.id} tagged both app_tier and app_credit_pack — skipping catalog sync`,
+        );
         return;
       }
       await syncProductPrices(product);
+      await syncProductCreditPacks(product);
       return;
     }
     case "product.deleted": {
       const product = event.data.object as Stripe.Product;
       await deactivateProductPriceTiers(product.id);
+      await deactivateProductCreditPacks(product.id);
       return;
     }
     default:

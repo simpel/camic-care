@@ -33,7 +33,8 @@
   "pnpm": {
     "overrides": {
       "better-call": "1.3.7",
-      "@vercel/cli-config>zod": "4.4.3"
+      "@vercel/cli-config>zod": "4.4.3",
+      "shadcn>zod": "4.4.3"
     },
     "onlyBuiltDependencies": [
       "@prisma/client",

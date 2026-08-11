@@ -34,13 +34,21 @@ export type Entitlements = {
   periodStart: Date | null;
   periodEnd: Date | null;
   /** Whole credits remaining — the user-facing unit, floored down from
-   * `BillingAccount.creditMilliBalance` (Phase 3's internal millicredit
-   * precision, see `CREDIT_SUBUNITS`). Floored rather than rounded so this
-   * never claims a credit is available that a call can't actually spend
-   * (`MIN_CHARGE_MILLICREDITS` is a full credit, so any real charge needs at
-   * least one whole credit's worth of millicredits). See
-   * `CREDIT_COST_MICRO_USD` for what one credit costs us at provider rates. */
+   * `BillingAccount.subscriptionMilliBalance + topupMilliBalance` (Phase 3's
+   * internal millicredit precision, see `CREDIT_SUBUNITS`). Floored rather
+   * than rounded so this never claims a credit is available that a call
+   * can't actually spend (`MIN_CHARGE_MILLICREDITS` is a full credit, so any
+   * real charge needs at least one whole credit's worth of millicredits).
+   * See `CREDIT_COST_MICRO_USD` for what one credit costs us at provider
+   * rates. */
   creditsBalance: number;
+  /** `creditsBalance` split by source — this period's subscription grant vs.
+   * persistent top-up credits (see `BillingAccount`'s schema doc comment).
+   * Always sums to `creditsBalance` (modulo each bucket's own floor). For UI
+   * that wants to show the split (e.g. /account/billing); `canUseLlm` and
+   * every debit path only ever care about the combined total. */
+  subscriptionCreditsBalance: number;
+  topupCreditsBalance: number;
   canUseLlm: boolean;
   /**
    * Why `canUseLlm` is false. `"no_credits"` when the balance has hit zero;
@@ -55,7 +63,7 @@ export type Entitlements = {
  * Subscription + BillingAccount) — never calls the Stripe API, so this is
  * safe to call on every LLM-gated request.
  *
- * Reads `BillingAccount.creditMilliBalance` directly — no `LlmUsage`
+ * Reads `BillingAccount`'s two balances directly — no `LlmUsage`
  * aggregation on this path. `LlmUsage` rows are still written for
  * cost-tracking/admin visibility (see `getUsageCostSummary`/
  * `getUsageCostByProfile` in `@repo/db`'s `queries/usage.ts`, and
@@ -63,9 +71,10 @@ export type Entitlements = {
  *
  * There's no free/paid feature split: every user can use every feature.
  * `canUseLlm` is the **only** gate left, and it's purely a credits check —
- * see `debitCredits`/`milliCreditsForCostMicroUsd` below for how the balance
- * is spent. `Entitlements.creditsBalance` is whole credits, floored down from
- * the raw millicredit balance — see that field's doc comment.
+ * see `reserveCredits`/`debitCredits`/`milliCreditsForCostMicroUsd` below for
+ * how the balance is spent. `Entitlements.creditsBalance` is whole credits,
+ * floored down from the raw millicredit total — see that field's doc
+ * comment.
  */
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const profileId = await resolveProfileId(userId);
@@ -83,7 +92,12 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   const status = subscription?.status ?? null;
   const periodStart = subscription?.currentPeriodStart ?? null;
   const periodEnd = subscription?.currentPeriodEnd ?? null;
-  const creditMilliBalance = billingAccount?.creditMilliBalance ?? 0;
+  const subscriptionMilliBalance = billingAccount?.subscriptionMilliBalance ?? 0;
+  const topupMilliBalance = billingAccount?.topupMilliBalance ?? 0;
+  // "Available" is always the sum of both buckets — see the doc comment on
+  // BillingAccount for the split and why a debit draws subscription first,
+  // topup second.
+  const creditMilliBalance = subscriptionMilliBalance + topupMilliBalance;
   // Gate on the raw millicredit balance, not the floored whole-credit display
   // number: a balance of, say, 400 millicredits floors to "0 credits" for
   // display, but the two must agree on whether *any* spend is possible. They
@@ -100,6 +114,10 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     periodStart,
     periodEnd,
     creditsBalance,
+    // Whole-credit split, for surfaces that want to show "X this period + Y
+    // top-up" (e.g. /account/billing) rather than just the combined total.
+    subscriptionCreditsBalance: Math.floor(subscriptionMilliBalance / CREDIT_SUBUNITS),
+    topupCreditsBalance: Math.floor(topupMilliBalance / CREDIT_SUBUNITS),
     canUseLlm,
     limitReason,
     isAdmin,
@@ -158,13 +176,19 @@ export function milliCreditsForCostMicroUsd(costMicroUsd: number): number {
 }
 
 /**
- * Debit `milliCredits` from a profile's `BillingAccount.creditMilliBalance`,
- * clamped to never go below zero — an atomic floor, not a transaction/lock:
+ * Debit `milliCredits` from a profile's balance, drawn from
+ * `subscriptionMilliBalance` first and only falling into
+ * `topupMilliBalance` once that's exhausted (see the bucket-priority policy
+ * on `BillingAccount`'s schema doc comment), clamped to never let the
+ * *combined* balance go below zero — an atomic floor, not a
+ * transaction/lock over multiple statements, though it still uses a lock
+ * internally (see below):
  *
  * ```sql
- * UPDATE billing_account
- * SET "creditMilliBalance" = GREATEST("creditMilliBalance" - :cost, 0)
- * WHERE "profileId" = :id
+ * fromSub   = LEAST(subscriptionMilliBalance, cost)
+ * fromTopup = LEAST(topupMilliBalance, GREATEST(cost - fromSub, 0))
+ * subscriptionMilliBalance -= fromSub
+ * topupMilliBalance        -= fromTopup
  * ```
  *
  * The call already happened by the time this runs (this is the post-call
@@ -176,19 +200,21 @@ export function milliCreditsForCostMicroUsd(costMicroUsd: number): number {
  * *zero rows written*: the balance is left untouched and the caller's
  * log-and-swallow catch (same posture kept here — a debit failure must never
  * surface as a user-facing error) meant the user kept every credit while the
- * call still ran. Clamping to `GREATEST(..., 0)` instead means a short
- * balance always reaches zero rather than silently staying wherever it was.
+ * call still ran. Clamping to a floor of zero on the combined total instead
+ * means a short balance always reaches zero rather than silently staying
+ * wherever it was.
  *
- * `$queryRaw` (not `updateMany`) for two reasons: `GREATEST` on the write has
- * no Prisma query-builder equivalent (`decrement` only ever subtracts, it
- * can't floor the result), and computing the shortfall requires the
- * *pre*-debit balance, which `RETURNING` alone can't give — by the time a
- * plain `UPDATE ... RETURNING` clause evaluates, the row already reflects
- * the new value. The `before` CTE's `SELECT ... FOR UPDATE` takes the row
- * lock up front, inside the same statement, so a concurrent debit on the
- * same profile blocks until this one finishes and then reads the balance it
- * left behind — an atomic read-then-write with no window for two debits to
- * race past each other and drive the balance negative, same guarantee
+ * `$queryRaw` (not `updateMany`) for two reasons: the `LEAST`/`GREATEST`
+ * floor-and-split arithmetic on the write has no Prisma query-builder
+ * equivalent (`decrement` only ever subtracts, it can't floor or split
+ * across two columns), and computing the shortfall requires the *pre*-debit
+ * balance, which `RETURNING` alone can't give — by the time a plain
+ * `UPDATE ... RETURNING` clause evaluates, the row already reflects the new
+ * value. The `before` CTE's `SELECT ... FOR UPDATE` takes the row lock up
+ * front, inside the same statement, so a concurrent debit on the same
+ * profile blocks until this one finishes and then reads the balance it left
+ * behind — an atomic read-then-write with no window for two debits to race
+ * past each other and drive the balance negative, same guarantee
  * `updateMany`'s conditional `WHERE` gave before, just expressed as a floor
  * instead of a gate.
  *
@@ -216,6 +242,38 @@ export function milliCreditsForCostMicroUsd(costMicroUsd: number): number {
  * commit forward — the first row's `note` is the only marker of that epoch,
  * there being no dedicated epoch table to stamp instead.
  */
+async function debitLocked(
+  tx: Prisma.TransactionClient,
+  profileId: string,
+  milliCredits: number,
+): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
+  const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+    WITH before AS (
+      SELECT "subscriptionMilliBalance" AS "subBefore", "topupMilliBalance" AS "topupBefore"
+      FROM "billing_account"
+      WHERE "profileId" = ${profileId}
+      FOR UPDATE
+    ),
+    calc AS (
+      SELECT
+        "subBefore", "topupBefore",
+        LEAST("subBefore", ${milliCredits}) AS "fromSub",
+        LEAST("topupBefore", GREATEST(${milliCredits} - LEAST("subBefore", ${milliCredits}), 0)) AS "fromTopup"
+      FROM before
+    )
+    UPDATE "billing_account" AS b
+    SET
+      "subscriptionMilliBalance" = calc."subBefore" - calc."fromSub",
+      "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
+    FROM calc
+    WHERE b."profileId" = ${profileId}
+    RETURNING
+      (calc."subBefore" + calc."topupBefore") AS "balanceBefore",
+      (b."subscriptionMilliBalance" + b."topupMilliBalance") AS "balanceAfter"
+  `;
+  return row ?? null;
+}
+
 /**
  * Reserve `estimate` credits against a profile's balance before an LLM call
  * is made — the real gate as of Phase 5 (see D4/D6 in
@@ -225,13 +283,21 @@ export function milliCreditsForCostMicroUsd(costMicroUsd: number): number {
  * the estimate itself has to fit the balance before the call is allowed to
  * start.
  *
- * Same shape as `debitCredits`'s raw-SQL floor, but conditional rather than
- * clamping: the `WHERE ... before."balanceBefore" >= estimate` guard means
- * the `UPDATE` matches zero rows (and the balance is left untouched) when
- * the balance can't cover the estimate, instead of driving it negative. The
- * `FOR UPDATE` CTE takes the row lock up front so two concurrent reservations
- * on the same profile can't both read the same pre-reservation balance and
- * both succeed past what the account can actually cover.
+ * Same subscription-first split as `debitLocked`, but conditional rather
+ * than clamping: the `WHERE ... (subBefore + topupBefore) >= estimate` guard
+ * means the `UPDATE` matches zero rows (and the balance is left untouched)
+ * when the combined balance can't cover the estimate, instead of driving it
+ * negative. The `FOR UPDATE` CTE takes the row lock up front so two
+ * concurrent reservations on the same profile can't both read the same
+ * pre-reservation balance and both succeed past what the account can
+ * actually cover.
+ *
+ * The exact split (`fromSub`/`fromTopup`) is recorded on the `CreditHold`
+ * row, not just applied to the balance and forgotten — `settleHold`/
+ * `releaseHold` need it later to refund into the *same* buckets this
+ * reservation actually drew from (topup-first on the way back), which the
+ * balance state alone can no longer tell them once other grants/debits have
+ * happened in between. See `CreditHold.fromSubscriptionMilli`'s doc comment.
  *
  * `feature` is `@repo/ai`'s `Feature` type, kept as a plain `string` param
  * here for the same reason `CreditHold.feature` is a plain column — this
@@ -248,18 +314,34 @@ export async function reserveCredits(
   estimateMilliCredits: number,
 ): Promise<string> {
   return await prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+    const [row] = await tx.$queryRaw<
+      { fromSubscriptionMilli: number; fromTopupMilli: number; balanceBefore: number; balanceAfter: number }[]
+    >`
       WITH before AS (
-        SELECT "creditMilliBalance" AS "balanceBefore"
+        SELECT "subscriptionMilliBalance" AS "subBefore", "topupMilliBalance" AS "topupBefore"
         FROM "billing_account"
         WHERE "profileId" = ${profileId}
         FOR UPDATE
+      ),
+      calc AS (
+        SELECT
+          "subBefore", "topupBefore",
+          LEAST("subBefore", ${estimateMilliCredits}) AS "fromSub",
+          ${estimateMilliCredits} - LEAST("subBefore", ${estimateMilliCredits}) AS "fromTopup"
+        FROM before
       )
       UPDATE "billing_account" AS b
-      SET "creditMilliBalance" = before."balanceBefore" - ${estimateMilliCredits}
-      FROM before
-      WHERE b."profileId" = ${profileId} AND before."balanceBefore" >= ${estimateMilliCredits}
-      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
+      SET
+        "subscriptionMilliBalance" = calc."subBefore" - calc."fromSub",
+        "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
+      FROM calc
+      WHERE b."profileId" = ${profileId}
+        AND (calc."subBefore" + calc."topupBefore") >= ${estimateMilliCredits}
+      RETURNING
+        calc."fromSub" AS "fromSubscriptionMilli",
+        calc."fromTopup" AS "fromTopupMilli",
+        (calc."subBefore" + calc."topupBefore") AS "balanceBefore",
+        (b."subscriptionMilliBalance" + b."topupMilliBalance") AS "balanceAfter"
     `;
 
     if (!row) {
@@ -267,7 +349,13 @@ export async function reserveCredits(
     }
 
     const hold = await tx.creditHold.create({
-      data: { profileId, feature, milliCredits: estimateMilliCredits },
+      data: {
+        profileId,
+        feature,
+        milliCredits: estimateMilliCredits,
+        fromSubscriptionMilli: row.fromSubscriptionMilli,
+        fromTopupMilli: row.fromTopupMilli,
+      },
     });
 
     return hold.id;
@@ -276,25 +364,41 @@ export async function reserveCredits(
 
 /**
  * Reconcile a hold against the call's actual cost: refund the difference if
- * the estimate held more than the call cost, or top up (floored at zero,
- * same as `debitCredits`) if it cost more than the estimate — then write the
- * one `CreditTransaction` debit row for this call, for the *actual* amount,
- * and delete the hold. `reserveCredits` intentionally writes no ledger row of
- * its own (an estimate isn't a spend), so this is the only ledger entry a
- * held call ever produces.
+ * the estimate held more than the call cost, or draw more (floored at zero
+ * on the combined total, same as `debitLocked`) if it cost more than the
+ * estimate — then write the one `CreditTransaction` debit row for this call,
+ * for the *actual* amount, and delete the hold. `reserveCredits`
+ * intentionally writes no ledger row of its own (an estimate isn't a
+ * spend), so this is the only ledger entry a held call ever produces.
  *
  * `adjustment = hold.credits - actualCredits` is signed both ways on
- * purpose: positive means refund (the balance only ever grows, so
- * `GREATEST` is a no-op there), negative means top-up (where the floor can
- * engage) — one `UPDATE ... SET ... = GREATEST(before + adjustment, 0)`
- * covers both directions without a branch, mirroring `debitCredits`'s floor.
+ * purpose: positive means refund, negative means an extra draw is needed
+ * (where the zero floor can engage) — but unlike the single-balance
+ * version this replaced, the two directions are no longer symmetric enough
+ * to share one SQL statement, because they refund/draw from the two buckets
+ * in *opposite* priority order (see `BillingAccount`'s schema doc comment):
+ *
+ * - **Refund** (adjustment > 0): goes to `topupMilliBalance` first, then
+ *   `subscriptionMilliBalance` — i.e. exactly reversing reservation's
+ *   subscription-first draw, using `hold.fromSubscriptionMilli`/
+ *   `fromTopupMilli` (recorded at reserve time) as the cap on each bucket's
+ *   refund, so a partial refund can never put more back into a bucket than
+ *   this specific hold ever took from it. A refund never needs a floor (the
+ *   balance only ever grows), so this is a plain `increment` — no lock
+ *   needed, same reasoning `releaseHold` already documents for why a pure
+ *   addition can't race unsafely.
+ * - **Extra draw** (adjustment < 0): a fresh subscription-first debit for
+ *   the shortfall, via the same locked `debitLocked` helper `debitCredits`
+ *   uses — deliberately NOT drawn preferentially from whichever bucket the
+ *   original estimate came from, since this is a new debit decision, not an
+ *   unwind of the old one.
  *
  * The ledger `amount` is the credits actually removed across *both* steps of
  * this call (`reserveCredits`'s debit plus this settle's adjustment) —
  * `hold.credits - (balanceAfter - balanceBefore)` — not `actualCredits`
  * itself, for the same reason `debitCredits` logs `balanceBefore -
  * balanceAfter` rather than the requested amount: on an unclamped settle the
- * two are equal, but a top-up clamped by an exhausted balance must record
+ * two are equal, but a draw clamped by an exhausted balance must record
  * what was actually taken, or `balanceAfter` stops reconciling against
  * `SUM(amount)`.
  *
@@ -310,32 +414,41 @@ export async function settleHold(holdId: string, actualMilliCredits: number): Pr
 
     const adjustment = hold.milliCredits - actualMilliCredits;
 
-    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
-      WITH before AS (
-        SELECT "creditMilliBalance" AS "balanceBefore"
-        FROM "billing_account"
-        WHERE "profileId" = ${hold.profileId}
-        FOR UPDATE
-      )
-      UPDATE "billing_account" AS b
-      SET "creditMilliBalance" = GREATEST(before."balanceBefore" + ${adjustment}, 0)
-      FROM before
-      WHERE b."profileId" = ${hold.profileId}
-      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
-    `;
+    let balanceBefore: number;
+    let balanceAfter: number;
 
-    if (!row) {
-      // The hold exists but its BillingAccount doesn't — shouldn't happen (a
-      // hold can only have been created against a real account), but
-      // throwing here leaves the hold in place for the sweeper rather than
-      // deleting it with nothing settled, per the "never lose a hold
-      // silently" posture the rest of this file follows.
-      throw new Error(
-        `settleHold: no BillingAccount for profile ${hold.profileId} — hold ${holdId} left for the sweeper`,
-      );
+    if (adjustment >= 0) {
+      // Refund — topup-first, capped by what this hold actually drew from
+      // each bucket. Never clamped (a refund only ever adds), so no lock and
+      // no shortfall is possible on this branch.
+      const refundToTopup = Math.min(adjustment, hold.fromTopupMilli);
+      const refundToSub = adjustment - refundToTopup;
+      const updated = await tx.billingAccount.update({
+        where: { profileId: hold.profileId },
+        data: {
+          subscriptionMilliBalance: { increment: refundToSub },
+          topupMilliBalance: { increment: refundToTopup },
+        },
+      });
+      balanceAfter = updated.subscriptionMilliBalance + updated.topupMilliBalance;
+      balanceBefore = balanceAfter - adjustment;
+    } else {
+      const locked = await debitLocked(tx, hold.profileId, -adjustment);
+      if (!locked) {
+        // The hold exists but its BillingAccount doesn't — shouldn't happen
+        // (a hold can only have been created against a real account), but
+        // throwing here leaves the hold in place for the sweeper rather than
+        // deleting it with nothing settled, per the "never lose a hold
+        // silently" posture the rest of this file follows.
+        throw new Error(
+          `settleHold: no BillingAccount for profile ${hold.profileId} — hold ${holdId} left for the sweeper`,
+        );
+      }
+      balanceBefore = locked.balanceBefore;
+      balanceAfter = locked.balanceAfter;
     }
 
-    const actualDebit = hold.milliCredits + row.balanceBefore - row.balanceAfter;
+    const actualDebit = hold.milliCredits + balanceBefore - balanceAfter;
     const shortfall = actualMilliCredits - actualDebit;
 
     if (actualDebit > 0) {
@@ -344,7 +457,7 @@ export async function settleHold(holdId: string, actualMilliCredits: number): Pr
           profileId: hold.profileId,
           type: "debit",
           milliAmount: -actualDebit,
-          milliBalanceAfter: row.balanceAfter,
+          milliBalanceAfter: balanceAfter,
           note:
             shortfall > 0
               ? `call cost ${actualMilliCredits}, only ${actualDebit} could be collected (short ${shortfall})`
@@ -365,6 +478,12 @@ export async function settleHold(holdId: string, actualMilliCredits: number): Pr
  * one would say a call happened when it didn't, which is exactly the kind of
  * entry that makes support unable to trust `SUM(amount)`.
  *
+ * Returns into the exact same buckets `reserveCredits` drew from
+ * (`hold.fromSubscriptionMilli`/`fromTopupMilli`) — a full, symmetric
+ * unwind, unlike `settleHold`'s refund branch which only returns *part* of
+ * the hold and so has to prioritize topup first (see that function's doc
+ * comment).
+ *
  * A plain additive `increment` (no `GREATEST` floor, no row lock) is enough
  * here — unlike `debitCredits`/`settleHold`, a release only ever adds credits
  * back, so there's no floor to race past and no way for two concurrent
@@ -378,7 +497,10 @@ export async function releaseHold(holdId: string): Promise<void> {
 
     await tx.billingAccount.updateMany({
       where: { profileId: hold.profileId },
-      data: { creditMilliBalance: { increment: hold.milliCredits } },
+      data: {
+        subscriptionMilliBalance: { increment: hold.fromSubscriptionMilli },
+        topupMilliBalance: { increment: hold.fromTopupMilli },
+      },
     });
 
     await tx.creditHold.delete({ where: { id: holdId } });
@@ -421,19 +543,7 @@ export async function debitCredits(profileId: string, milliCredits: number): Pro
   if (milliCredits <= 0) return;
 
   await prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
-      WITH before AS (
-        SELECT "creditMilliBalance" AS "balanceBefore"
-        FROM "billing_account"
-        WHERE "profileId" = ${profileId}
-        FOR UPDATE
-      )
-      UPDATE "billing_account" AS b
-      SET "creditMilliBalance" = GREATEST(before."balanceBefore" - ${milliCredits}, 0)
-      FROM before
-      WHERE b."profileId" = ${profileId}
-      RETURNING before."balanceBefore", b."creditMilliBalance" AS "balanceAfter"
-    `;
+    const row = await debitLocked(tx, profileId, milliCredits);
 
     if (!row) {
       // No `BillingAccount` row for this profile at all — distinct from an

@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CREDIT_COST_MICRO_USD, CREDIT_SUBUNITS, MIN_CHARGE_MILLICREDITS } from "./plans";
 
-// `debitCredits` runs its raw balance update and its `CreditTransaction`
-// insert inside `prisma.$transaction`, so the mock's `tx` (passed into the
-// callback) needs its own `$queryRaw`/`creditTransaction.create` — tests
-// below read `tx.$queryRaw`/`tx.creditTransaction.create` since that's what
-// the code under test actually calls through.
+// `debitCredits`/`settleHold`/`releaseHold` run their raw balance updates
+// and `CreditTransaction` inserts inside `prisma.$transaction`, so the
+// mock's `tx` (passed into the callback) needs its own
+// `$queryRaw`/`creditTransaction.create`/`billingAccount.*` — tests below
+// read `tx.*` since that's what the code under test actually calls through.
 const tx = {
   $queryRaw: vi.fn(),
   creditTransaction: { create: vi.fn() },
   creditHold: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
-  billingAccount: { updateMany: vi.fn() },
+  billingAccount: { update: vi.fn(), updateMany: vi.fn() },
 };
 
 const prisma = {
@@ -60,7 +60,10 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 100 * CREDIT_SUBUNITS });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      subscriptionMilliBalance: 100 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
 
     const result = await getEntitlements("user_1");
 
@@ -75,7 +78,7 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 0 });
+    prisma.billingAccount.findUnique.mockResolvedValue({ subscriptionMilliBalance: 0, topupMilliBalance: 0 });
 
     const result = await getEntitlements("user_1");
 
@@ -97,7 +100,10 @@ describe("getEntitlements", () => {
       currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
     });
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 40 * CREDIT_SUBUNITS });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      subscriptionMilliBalance: 40 * CREDIT_SUBUNITS,
+      topupMilliBalance: 0,
+    });
 
     const result = await getEntitlements("user_1");
 
@@ -121,7 +127,7 @@ describe("getEntitlements", () => {
    * balance — a sub-credit remainder (which no call could ever spend, since
    * `MIN_CHARGE_MILLICREDITS` is a full credit) must never round up into a
    * credit that isn't really usable. This is the one conversion every
-   * display surface (`/profile/billing`, `/admin/users/[userId]`, the usage
+   * display surface (`/account/billing`, `/admin/users/[userId]`, the usage
    * alert email) depends on to show credits rather than millicredits.
    */
   it("floors a sub-credit millicredit remainder down, never up, when displaying whole credits", async () => {
@@ -132,11 +138,36 @@ describe("getEntitlements", () => {
     });
     // 12 999 millicredits: 12 whole credits plus a 999-millicredit remainder
     // that no call could ever spend (MIN_CHARGE_MILLICREDITS = 1000).
-    prisma.billingAccount.findUnique.mockResolvedValue({ creditMilliBalance: 12_999 });
+    prisma.billingAccount.findUnique.mockResolvedValue({ subscriptionMilliBalance: 12_999, topupMilliBalance: 0 });
 
     const result = await getEntitlements("user_1");
 
     expect(result.creditsBalance).toBe(12);
+    expect(result.canUseLlm).toBe(true);
+  });
+
+  /**
+   * "Available" is always the SUM of both buckets — a subscription balance
+   * of zero must not block access when a top-up is still sitting there
+   * unused, which is the entire point of the two-bucket split (see
+   * `BillingAccount`'s schema doc comment).
+   */
+  it("sums subscription and topup balances into a single available total", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      subscriptionMilliBalance: 0,
+      topupMilliBalance: 100 * CREDIT_SUBUNITS,
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.creditsBalance).toBe(100);
+    expect(result.subscriptionCreditsBalance).toBe(0);
+    expect(result.topupCreditsBalance).toBe(100);
     expect(result.canUseLlm).toBe(true);
   });
 });
@@ -327,13 +358,48 @@ describe("debitCredits ledger", () => {
  */
 describe("reserveCredits", () => {
   it("holds the estimate and returns a hold id when the balance can cover it", async () => {
-    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 100, balanceAfter: 90 }]);
+    tx.$queryRaw.mockResolvedValue([
+      { fromSubscriptionMilli: 10, fromTopupMilli: 0, balanceBefore: 100, balanceAfter: 90 },
+    ]);
     tx.creditHold.create.mockResolvedValue({ id: "hold_1" });
 
     await expect(reserveCredits("prof_1", "chat", 10)).resolves.toBe("hold_1");
 
     expect(tx.creditHold.create).toHaveBeenCalledWith({
-      data: { profileId: "prof_1", feature: "chat", milliCredits: 10 },
+      data: {
+        profileId: "prof_1",
+        feature: "chat",
+        milliCredits: 10,
+        fromSubscriptionMilli: 10,
+        fromTopupMilli: 0,
+      },
+    });
+  });
+
+  /**
+   * Regression test for the whole point of the two-bucket split: a
+   * reservation that exhausts the subscription bucket must fall into topup
+   * rather than fail, and the *exact* split has to be recorded on the hold
+   * (not just applied to the balance and forgotten) so a later settle/
+   * release can refund into the same buckets — see `settleHold`'s doc
+   * comment. Subscription has 4, estimate is 10, so 6 must come from topup.
+   */
+  it("records the exact subscription/topup split on the hold when a reservation straddles both buckets", async () => {
+    tx.$queryRaw.mockResolvedValue([
+      { fromSubscriptionMilli: 4, fromTopupMilli: 6, balanceBefore: 50, balanceAfter: 40 },
+    ]);
+    tx.creditHold.create.mockResolvedValue({ id: "hold_2" });
+
+    await reserveCredits("prof_1", "chat", 10);
+
+    expect(tx.creditHold.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        feature: "chat",
+        milliCredits: 10,
+        fromSubscriptionMilli: 4,
+        fromTopupMilli: 6,
+      },
     });
   });
 
@@ -359,17 +425,30 @@ describe("reserveCredits", () => {
 
 describe("settleHold", () => {
   /**
-   * The overshoot case: the estimate held more than the call actually cost.
-   * Settling must refund the difference and write a ledger row for the
-   * *actual* cost, not the estimate.
+   * The overshoot case, fully subscription-sourced: the estimate held more
+   * than the call actually cost. Settling must refund the difference and
+   * write a ledger row for the *actual* cost, not the estimate.
    */
-  it("refunds the difference when the actual cost is less than the held estimate", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 10 });
-    // adjustment = 10 - 4 = +6 (refund); balanceBefore is post-reserve.
-    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 96 }]);
+  it("refunds the difference into the subscription bucket when the whole hold came from it", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 10,
+      fromSubscriptionMilli: 10,
+      fromTopupMilli: 0,
+    });
+    // adjustment = 10 - 4 = +6 (refund), entirely subscription-sourced.
+    tx.billingAccount.update.mockResolvedValue({ subscriptionMilliBalance: 96, topupMilliBalance: 0 });
 
     await settleHold("hold_1", 4);
 
+    expect(tx.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: {
+        subscriptionMilliBalance: { increment: 6 },
+        topupMilliBalance: { increment: 0 },
+      },
+    });
     expect(tx.creditTransaction.create).toHaveBeenCalledWith({
       data: {
         profileId: "prof_1",
@@ -383,12 +462,81 @@ describe("settleHold", () => {
   });
 
   /**
+   * The core persistence guarantee this whole split exists for: a partial
+   * refund must fill the topup bucket back up FIRST, not the (ephemeral,
+   * reset-every-renewal) subscription bucket — otherwise a refunded top-up
+   * credit would silently evaporate at the next renewal instead of carrying
+   * over. Hold drew 2 from subscription and 8 from topup (estimate 10);
+   * actual cost 5 means a refund of 5, which must land entirely in topup
+   * (5 <= the 8 topup contributed) with nothing spilling into subscription.
+   */
+  it("refunds into topup first, protecting it from being wiped out at the next renewal", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 10,
+      fromSubscriptionMilli: 2,
+      fromTopupMilli: 8,
+    });
+    tx.billingAccount.update.mockResolvedValue({ subscriptionMilliBalance: 0, topupMilliBalance: 5 });
+
+    await settleHold("hold_1", 5);
+
+    expect(tx.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: {
+        subscriptionMilliBalance: { increment: 0 },
+        topupMilliBalance: { increment: 5 },
+      },
+    });
+  });
+
+  /**
+   * A refund larger than what topup contributed must fill topup back up to
+   * exactly what this hold took from it, then spill the remainder into
+   * subscription — never more than the hold's own `fromTopupMilli` cap, and
+   * never less (a refund short-changing topup would be the same evaporation
+   * bug as above, just partial). Hold drew 6 from subscription and 4 from
+   * topup; actual cost 2 means a refund of 8, which must be 4 to topup
+   * (its cap) and the remaining 4 to subscription.
+   */
+  it("spills a refund exceeding the topup contribution into subscription, capped at what topup actually gave", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 10,
+      fromSubscriptionMilli: 6,
+      fromTopupMilli: 4,
+    });
+    tx.billingAccount.update.mockResolvedValue({ subscriptionMilliBalance: 4, topupMilliBalance: 4 });
+
+    await settleHold("hold_1", 2);
+
+    expect(tx.billingAccount.update).toHaveBeenCalledWith({
+      where: { profileId: "prof_1" },
+      data: {
+        subscriptionMilliBalance: { increment: 4 },
+        topupMilliBalance: { increment: 4 },
+      },
+    });
+  });
+
+  /**
    * The undershoot case: the call cost more than the estimate held. Settling
-   * must collect the extra from the balance (floored at zero, same as
-   * `debitCredits`), not just accept the shortfall silently.
+   * must collect the extra from the balance (floored at zero, subscription
+   * bucket first, same as `debitCredits`), not just accept the shortfall
+   * silently. This is a fresh debit decision, not an unwind of the hold's
+   * own split, so it's deliberately NOT drawn preferentially from wherever
+   * the original estimate came from — see `settleHold`'s doc comment.
    */
   it("tops up the difference when the actual cost exceeds the held estimate", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 5 });
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 5,
+      fromSubscriptionMilli: 5,
+      fromTopupMilli: 0,
+    });
     // adjustment = 5 - 12 = -7 (top-up); balance can cover it.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 83 }]);
 
@@ -403,10 +551,19 @@ describe("settleHold", () => {
         note: null,
       },
     });
+    // The extra draw goes through the locked, subscription-first debit path
+    // (debitLocked), not the plain-increment refund path.
+    expect(tx.billingAccount.update).not.toHaveBeenCalled();
   });
 
   it("clamps the top-up at zero and logs the shortfall when the balance can't cover the actual cost", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 5 });
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 5,
+      fromSubscriptionMilli: 5,
+      fromTopupMilli: 0,
+    });
     // Wanted balanceBefore(2) + adjustment(-7) = -5, clamped to 0.
     tx.$queryRaw.mockResolvedValue([{ balanceBefore: 2, balanceAfter: 0 }]);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -432,25 +589,34 @@ describe("settleHold", () => {
     await expect(settleHold("hold_1", 4)).resolves.toBeUndefined();
 
     expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.billingAccount.update).not.toHaveBeenCalled();
     expect(tx.creditTransaction.create).not.toHaveBeenCalled();
   });
 });
 
 /**
  * Regression tests for the release path: releasing must return the full
- * held amount and, unlike a settle, must never write a ledger row — nothing
- * was spent, so a ledger entry here would claim a call happened when it
- * didn't.
+ * held amount — into the exact buckets it was drawn from — and, unlike a
+ * settle, must never write a ledger row: nothing was spent, so a ledger
+ * entry here would claim a call happened when it didn't.
  */
 describe("releaseHold", () => {
-  it("returns the full held amount to the balance and deletes the hold, with no ledger row", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 8 });
+  it("returns the full held amount to each bucket it was drawn from and deletes the hold, with no ledger row", async () => {
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      fromSubscriptionMilli: 5,
+      fromTopupMilli: 3,
+    });
 
     await releaseHold("hold_1");
 
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: { increment: 8 } },
+      data: {
+        subscriptionMilliBalance: { increment: 5 },
+        topupMilliBalance: { increment: 3 },
+      },
     });
     expect(tx.creditHold.delete).toHaveBeenCalledWith({ where: { id: "hold_1" } });
     expect(tx.creditTransaction.create).not.toHaveBeenCalled();
@@ -476,8 +642,8 @@ describe("sweepStaleHolds", () => {
   it("releases every hold older than the cutoff and restores their balances", async () => {
     prisma.creditHold.findMany.mockResolvedValue([{ id: "hold_1" }, { id: "hold_2" }]);
     tx.creditHold.findUnique
-      .mockResolvedValueOnce({ id: "hold_1", profileId: "prof_1", milliCredits: 3 })
-      .mockResolvedValueOnce({ id: "hold_2", profileId: "prof_2", milliCredits: 5 });
+      .mockResolvedValueOnce({ id: "hold_1", profileId: "prof_1", fromSubscriptionMilli: 3, fromTopupMilli: 0 })
+      .mockResolvedValueOnce({ id: "hold_2", profileId: "prof_2", fromSubscriptionMilli: 0, fromTopupMilli: 5 });
 
     const released = await sweepStaleHolds(15);
 
@@ -488,11 +654,17 @@ describe("sweepStaleHolds", () => {
     });
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_1" },
-      data: { creditMilliBalance: { increment: 3 } },
+      data: {
+        subscriptionMilliBalance: { increment: 3 },
+        topupMilliBalance: { increment: 0 },
+      },
     });
     expect(tx.billingAccount.updateMany).toHaveBeenCalledWith({
       where: { profileId: "prof_2" },
-      data: { creditMilliBalance: { increment: 5 } },
+      data: {
+        subscriptionMilliBalance: { increment: 0 },
+        topupMilliBalance: { increment: 5 },
+      },
     });
   });
 
@@ -505,8 +677,8 @@ describe("sweepStaleHolds", () => {
     tx.creditHold.findUnique.mockImplementation(({ where: { id } }: { where: { id: string } }) =>
       Promise.resolve(
         id === "hold_1"
-          ? { id, profileId: "prof_1", milliCredits: 3 }
-          : { id, profileId: "prof_2", milliCredits: 5 },
+          ? { id, profileId: "prof_1", fromSubscriptionMilli: 3, fromTopupMilli: 0 }
+          : { id, profileId: "prof_2", fromSubscriptionMilli: 5, fromTopupMilli: 0 },
       ),
     );
     prisma.$transaction
@@ -536,10 +708,16 @@ describe("sweepStaleHolds", () => {
  */
 describe("ledger reconciliation across reserve/settle", () => {
   it("the settle row's balanceAfter matches what the actual debit moved the balance to", async () => {
-    tx.creditHold.findUnique.mockResolvedValue({ id: "hold_1", profileId: "prof_1", milliCredits: 10 });
-    // Starting balance 100, reserve(10) already applied -> balanceBefore 90.
-    // Actual cost 7 -> adjustment = 10 - 7 = +3 refund -> balanceAfter 93.
-    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 90, balanceAfter: 93 }]);
+    tx.creditHold.findUnique.mockResolvedValue({
+      id: "hold_1",
+      profileId: "prof_1",
+      milliCredits: 10,
+      fromSubscriptionMilli: 10,
+      fromTopupMilli: 0,
+    });
+    // Starting balance 100, reserve(10) already applied -> post-reserve 90.
+    // Actual cost 7 -> adjustment = 10 - 7 = +3 refund -> balance ends at 93.
+    tx.billingAccount.update.mockResolvedValue({ subscriptionMilliBalance: 93, topupMilliBalance: 0 });
 
     await settleHold("hold_1", 7);
 
@@ -553,26 +731,26 @@ describe("ledger reconciliation across reserve/settle", () => {
 });
 
 /**
- * `debitCredits`, `reserveCredits`, and `settleHold` all drop to `$queryRaw`
- * for a `GREATEST(..., 0)`-style floor, which means the table name is a
- * hand-written string that nothing else checks: `tsc` can't see inside a
- * template literal, and every test above mocks `$queryRaw` away. The first
- * version of `debitCredits`'s query said `"BillingAccount"` (the Prisma
- * *model* name) rather than `"billing_account"` (the actual table, per the
- * model's `@@map`) — which would have thrown on every debit in production,
- * silently, since `run-llm.ts` logs and swallows debit failures. Every call
- * would have gone unbilled.
+ * `debitCredits`/`debitLocked` and `reserveCredits` drop to `$queryRaw` for
+ * `LEAST`/`GREATEST`-style floor-and-split arithmetic, which means the table
+ * and column names are hand-written strings that nothing else checks: `tsc`
+ * can't see inside a template literal, and every test above mocks
+ * `$queryRaw` away. The first version of `debitCredits`'s query said
+ * `"BillingAccount"` (the Prisma *model* name) rather than `"billing_account"`
+ * (the actual table, per the model's `@@map`) — which would have thrown on
+ * every debit in production, silently, since `run-llm.ts` logs and swallows
+ * debit failures. Every call would have gone unbilled.
  *
  * This reads the mapped name straight out of the schema and asserts *every*
  * `$queryRaw` template in the file uses it, so renaming the table in Prisma
  * fails here instead of in prod, for any raw SQL written against it — not
- * just the first one in the file. Also guards the Phase 3 column rename
- * (`creditsBalance` -> `creditMilliBalance`): raw SQL doesn't go through the
- * Prisma client, so a stale column name in a template literal wouldn't be
- * caught by `tsc` either.
+ * just the first one in the file. Also guards the two-bucket split (Phase 6,
+ * top-up carryover): raw SQL doesn't go through the Prisma client, so a
+ * stale reference to the old combined `creditMilliBalance` column in a
+ * template literal wouldn't be caught by `tsc` either.
  */
 describe("raw SQL table names", () => {
-  it("every $queryRaw in entitlements.ts targets the table BillingAccount is actually mapped to", async () => {
+  it("every $queryRaw in entitlements.ts targets the table BillingAccount is actually mapped to, using its current columns", async () => {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
     const schemaPath = fileURLToPath(
@@ -597,8 +775,9 @@ describe("raw SQL table names", () => {
       // somewhere — either the CTE's FROM or the UPDATE target.
       expect(query).toMatch(new RegExp(`(FROM|UPDATE) "${mappedTable}"`));
       expect(query).not.toContain('"BillingAccount"');
-      // And the millicredit column, not the old whole-credit one.
-      expect(query).toContain('"creditMilliBalance"');
+      // And the two current millicredit columns, not the old combined one.
+      expect(query).toMatch(/"subscriptionMilliBalance"|"subBefore"/);
+      expect(query).not.toContain('"creditMilliBalance"');
       expect(query).not.toContain('"creditsBalance"');
     }
   });

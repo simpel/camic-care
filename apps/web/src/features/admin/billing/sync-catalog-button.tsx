@@ -9,11 +9,12 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 const SYNC_CATALOG_TOAST = "sync-catalog";
 
 /**
- * Full Stripe -> `PriceTier` resync, for recovering a catalog that's empty
- * or stale (a database reset, or prices that changed while the webhook
- * endpoint was down) — see `syncAllPriceTiers`'s doc comment
- * (`packages/billing/src/catalog-sync.ts`). Steady-state sync stays
- * webhook-driven; this button is the manual recovery path.
+ * Full Stripe -> `PriceTier`/`CreditPack` resync, for recovering a catalog
+ * that's empty or stale (a database reset, or prices that changed while the
+ * webhook endpoint was down) — see `syncAllPriceTiers`/`syncAllCreditPacks`'s
+ * doc comments (`packages/billing/src/catalog-sync.ts`). Steady-state sync
+ * stays webhook-driven; this button is the manual recovery path for both
+ * tables (they ride the same `price.*`/`product.*` events).
  */
 export function SyncCatalogButton() {
 	const router = useRouter();
@@ -25,9 +26,10 @@ export function SyncCatalogButton() {
 		try {
 			const response = await fetch("/api/admin/billing/sync-catalog", { method: "POST" });
 			if (!response.ok) throw new Error("Failed to sync catalog");
-			const summary: { productsScanned: number; activeTiers: number } = await response.json();
+			const summary: { productsScanned: number; activeTiers: number; activeCreditPacks: number } =
+				await response.json();
 			toast.success(
-				`Synced ${summary.productsScanned} product${summary.productsScanned === 1 ? "" : "s"} — ${summary.activeTiers} active tier${summary.activeTiers === 1 ? "" : "s"}`,
+				`Synced ${summary.productsScanned} product${summary.productsScanned === 1 ? "" : "s"} — ${summary.activeTiers} active tier${summary.activeTiers === 1 ? "" : "s"}, ${summary.activeCreditPacks} active credit pack${summary.activeCreditPacks === 1 ? "" : "s"}`,
 				{ id: SYNC_CATALOG_TOAST },
 			);
 			router.refresh();

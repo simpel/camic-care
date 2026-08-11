@@ -140,7 +140,8 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
         create: {
           profileId: profile.id,
           stripeCustomerId: `cus_dev_${user.id}`,
-          creditMilliBalance: 0,
+          subscriptionMilliBalance: 0,
+          topupMilliBalance: 0,
         },
         update: {},
       });
@@ -175,11 +176,13 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
 
       // Grant initial credits — tier.credits is whole credits, converted to
       // millicredits at the write boundary, same as @repo/billing's
-      // sync.ts setCreditsBalance.
+      // sync.ts applyGrantForState. Subscription-sourced, so
+      // subscriptionMilliBalance (not topupMilliBalance) — see
+      // BillingAccount's schema doc comment for the split.
       const creditGrantMilli = tier.credits * CREDIT_SUBUNITS;
       await prisma.billingAccount.update({
         where: { id: billingAccount.id },
-        data: { creditMilliBalance: creditGrantMilli },
+        data: { subscriptionMilliBalance: creditGrantMilli },
       });
 
       await prisma.creditTransaction.create({
