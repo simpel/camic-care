@@ -86,12 +86,10 @@ Anxiety is a feedback loop, not a single event. A worry appears, it feels threat
 situation gets avoided. Avoidance brings short-term relief. That relief teaches the brain the
 threat was real, so the next encounter feels bigger, not smaller.
 
-Two mechanisms keep the loop running:
-
-- **Distorted threat estimation.** Worry tends to overweight worst-case outcomes and
-  underweight the evidence against them.
-- **Negative reinforcement.** Escaping a feared situation reduces anxiety immediately, which
-  strengthens the urge to escape again next time.
+Two mechanisms keep the loop running. Distorted threat estimation means worry tends to
+overweight worst-case outcomes and underweight the evidence against them. Negative
+reinforcement means escaping a feared situation reduces anxiety immediately, which strengthens
+the urge to escape again next time.
 
 ## Correcting the Thought
 
@@ -147,12 +145,10 @@ not the input.
 
 {{technique:behavioral-activation}}
 
-Three properties make an activity a good starting point:
-
-1. **Specific.** "A ten-minute walk at 5pm," not "get more exercise."
-2. **Low-effort.** Small enough that skipping it has no good excuse.
-3. **Previously valued.** Something that mattered before mood dropped, even if it currently
-   feels pointless.
+Three properties make an activity a good starting point: specific ("a ten-minute walk at
+5pm," not "get more exercise"), low-effort (small enough that skipping it has no good excuse),
+and previously valued (something that mattered before mood dropped, even if it currently feels
+pointless).
 
 ## Next Steps
 
@@ -175,9 +171,9 @@ Sustained stress keeps the sympathetic nervous system engaged past the point it'
 shallow breathing, elevated heart rate, and chronically tensed muscle groups. The body stays
 prepared for a threat that has already passed, and it does not stand down automatically.
 
-- **Breath shortens and moves to the chest**, reducing oxygen efficiency.
-- **Muscle groups (jaw, shoulders, neck) stay contracted** without conscious awareness.
-- **Baseline heart rate and blood pressure stay elevated**, even at rest.
+The breath shortens and moves to the chest, reducing oxygen efficiency. Muscle groups (jaw,
+shoulders, neck) stay contracted without conscious awareness. Baseline heart rate and blood
+pressure stay elevated, even at rest.
 
 ## The Fastest Lever
 
@@ -298,10 +294,10 @@ script fixes both at once.
 Under interpersonal stress, people tend toward one of two patterns, and neither reliably gets
 the outcome they want:
 
-- **Staying silent or hinting.** The need goes unmet, and unspoken resentment tends to surface
-  somewhere else, later, worse.
-- **Escalating or over-explaining.** The request gets buried in justification, or delivered
-  with enough heat that the other person responds to the tone instead of the content.
+Staying silent or hinting leaves the need unmet, and unspoken resentment tends to surface
+somewhere else, later, worse. Escalating or over-explaining buries the request in
+justification, or delivers it with enough heat that the other person responds to the tone
+instead of the content.
 
 Both patterns come from the same root: no structure for separating the facts, the feeling, and
 the ask.
@@ -386,11 +382,10 @@ proportionate to the error.
 
 **The Self-Compassion Break** is a brief, structured three-part response to a setback:
 
-1. **Mindfulness.** Name the difficulty plainly: "this is a moment of struggle."
-2. **Common humanity.** Recognize the difficulty as part of shared human experience, not a
-   personal or unique failing.
-3. **Self-kindness.** Offer the same tone and words you would offer a friend in the same
-   situation.
+Mindfulness names the difficulty plainly: "this is a moment of struggle." Common humanity
+recognizes the difficulty as part of shared human experience, not a personal or unique
+failing. Self-kindness offers the same tone and words you'd offer a friend in the same
+situation.
 
 This is not the same as letting yourself off the hook. It replaces a threat response with a
 state in which reflection and correction are actually possible.
@@ -420,12 +415,12 @@ effect: arguing for one side of an ambivalence pushes the person to defend the o
 loud, which strengthens it. Change that lasts tends to come from reasons the person states
 themselves, not reasons supplied by someone else.
 
-- **Ambivalence is normal, not a character flaw.** Wanting two incompatible things at once is
-  the expected state before a real change, not a sign the person isn't trying.
-- **Argued-for change rarely sticks.** Motivation imposed externally fades once the external
-  pressure is removed; motivation the person voices themselves tends to persist.
-- **Vague goals stall.** "I should get healthier" rarely converts to action; a specific,
-  visualized preferred future does.
+Ambivalence is normal, not a character flaw: wanting two incompatible things at once is the
+expected state before a real change, not a sign the person isn't trying. Argued-for change
+rarely sticks, since motivation imposed externally fades once the external pressure is
+removed, while motivation the person voices themselves tends to persist. And vague goals
+stall: "I should get healthier" rarely converts to action, but a specific, visualized
+preferred future does.
 
 ## Resolving the Ambivalence
 
