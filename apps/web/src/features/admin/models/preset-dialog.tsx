@@ -141,7 +141,12 @@ export function PresetDialog({
                   <Select value={field.value} onValueChange={(v) => v && field.onChange(v)} disabled={saving}>
                     <FormControl>
                       <SelectTrigger className="w-full">
-                        <SelectValue />
+                        <SelectValue>
+                          {(value: string | null) => {
+                            const model = languageModels.find((m) => m.id === value);
+                            return model ? `${model.name} (${model.provider})${model.stale ? " · stale" : ""}` : "";
+                          }}
+                        </SelectValue>
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>

@@ -73,7 +73,7 @@ export function FeatureAssignmentsTable({
       <TableHeader>
         <TableRow>
           <TableHead>Feature</TableHead>
-          <TableHead>Preset</TableHead>
+          <TableHead className="text-right">Preset</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -86,8 +86,10 @@ export function FeatureAssignmentsTable({
                 onValueChange={(v) => v && assign(feature, v)}
                 disabled={pending === feature}
               >
-                <SelectTrigger className="w-64">
-                  <SelectValue />
+                <SelectTrigger className="ml-auto w-64">
+                  <SelectValue>
+                    {(value: string | null) => presets.find((p) => p.id === value)?.name ?? ""}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {presets.map((p) => (
