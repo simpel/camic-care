@@ -131,6 +131,39 @@ const BACKGROUND_ROW_COUNT: Record<ActivityLevel, number> = {
   new: 0,
 };
 
+/** Resolves each `Feature`'s seeded `ModelPreset`/margin, the same way
+ * `feature-preset-cache.ts` does at runtime — so locally-seeded `LlmUsage`
+ * rows carry a real `modelPresetId`/`marginPercentAtCall` snapshot and
+ * `/admin/billing`'s realized-margin panel has non-empty data to show,
+ * instead of every row landing in the "No preset recorded" bucket. Reads
+ * `FeatureModelAssignment`/`ModelPreset` rather than importing @repo/ai's
+ * cache module directly (same reasoning as `SEED_MODEL_PRICES` above — this
+ * package can't depend on @repo/ai). Assumes migrations have already run
+ * (the `20260811140000_model_presets` migration seeds these tables), which
+ * is always true by the time `pnpm db:seed` runs.
+ */
+async function resolveFeaturePresets(): Promise<{
+  byFeature: Map<string, { presetId: string; marginPercent: number }>;
+  defaultPreset: { presetId: string; marginPercent: number } | null;
+}> {
+  const [assignments, defaultRow] = await Promise.all([
+    prisma.featureModelAssignment.findMany({
+      select: { feature: true, presetId: true, preset: { select: { marginPercent: true } } },
+    }),
+    prisma.modelPreset.findFirst({
+      where: { isDefault: true },
+      select: { id: true, marginPercent: true },
+    }),
+  ]);
+
+  return {
+    byFeature: new Map(
+      assignments.map((row) => [row.feature, { presetId: row.presetId, marginPercent: row.preset.marginPercent }]),
+    ),
+    defaultPreset: defaultRow ? { presetId: defaultRow.id, marginPercent: defaultRow.marginPercent } : null,
+  };
+}
+
 /** Seeds an `LlmUsage` row for every seeded assistant chat message, plus a
  * spread of background-feature rows (insights, reports, check-in tags,
  * etc) per profile — so the admin cost panel and per-model/per-profile
@@ -144,6 +177,14 @@ export async function seedLlmUsage(
     where: { profileId: { in: profileIds } },
   });
 
+  const { byFeature, defaultPreset } = await resolveFeaturePresets();
+  function presetSnapshotFor(feature: string): { modelPresetId: string | null; marginPercentAtCall: number | null } {
+    const resolved = byFeature.get(feature) ?? defaultPreset;
+    return resolved
+      ? { modelPresetId: resolved.presetId, marginPercentAtCall: resolved.marginPercent }
+      : { modelPresetId: null, marginPercentAtCall: null };
+  }
+
   const data: {
     profileId: string;
     feature: string;
@@ -153,6 +194,8 @@ export async function seedLlmUsage(
     totalTokens: number;
     cachedInputTokens: number;
     costMicroUsd: number;
+    modelPresetId: string | null;
+    marginPercentAtCall: number | null;
     createdAt: Date;
   }[] = [];
 
@@ -180,6 +223,7 @@ export async function seedLlmUsage(
         cachedInputTokens,
         outputTokens,
       ),
+      ...presetSnapshotFor("chat"),
       createdAt: message.createdAt,
     });
   }
@@ -207,6 +251,7 @@ export async function seedLlmUsage(
           0,
           outputTokens,
         ),
+        ...presetSnapshotFor(config.feature),
         createdAt: daysAgoAt(randomInt(0, volume.spanDays)),
       });
     }
