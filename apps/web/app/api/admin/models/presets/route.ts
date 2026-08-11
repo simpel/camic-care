@@ -1,0 +1,49 @@
+import { prisma } from "@repo/db";
+import { refreshFeaturePresetCache } from "@repo/ai";
+import { requireAdmin } from "@/lib/require-admin";
+import { presetSchema } from "@/src/features/admin/models/schema";
+
+/** Creates a `ModelPreset` (issue #160/#164). Re-parses the client's
+ * react-hook-form values server-side — the resolver is a convenience, this
+ * is the real check. */
+export async function POST(req: Request) {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (error instanceof Error && error.message === "Forbidden") {
+      return Response.json({ error: "Unauthorized" }, { status: 403 });
+    }
+    console.error("Error checking admin session:", error);
+    return Response.json({ error: "Internal server error" }, { status: 500 });
+  }
+
+  const body = await req.json();
+  const parsed = presetSchema.safeParse(body);
+  if (!parsed.success) {
+    return Response.json({ error: parsed.error.issues[0]?.message ?? "Invalid preset" }, { status: 400 });
+  }
+  const { name, gatewayModelId, marginPercent, isDefault } = parsed.data;
+
+  const model = await prisma.gatewayModel.findUnique({ where: { id: gatewayModelId } });
+  if (!model) {
+    return Response.json({ error: "Unknown model — sync the catalog and try again." }, { status: 400 });
+  }
+
+  try {
+    const preset = await prisma.$transaction(async (tx) => {
+      // Clear the existing default first — the partial unique index on
+      // ModelPreset.isDefault only tolerates one row at a time, and this
+      // order (clear, then set) never trips it mid-transaction.
+      if (isDefault) {
+        await tx.modelPreset.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
+      }
+      return tx.modelPreset.create({ data: { name, gatewayModelId, marginPercent, isDefault } });
+    });
+
+    await refreshFeaturePresetCache();
+    return Response.json({ preset });
+  } catch (error) {
+    console.error("Error creating model preset:", error);
+    return Response.json({ error: "Failed to create preset" }, { status: 500 });
+  }
+}

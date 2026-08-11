@@ -57,6 +57,7 @@ export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 			{ key: "waitinglist", href: "/admin/waitinglist", label: "Waiting list" },
 			{ key: "usage", href: "/admin/usage", label: "Usage" },
 			{ key: "billing", href: "/admin/billing", label: "Billing" },
+			{ key: "models", href: "/admin/models", label: "Models" },
 			{ key: "feedback", href: "/admin/feedback", label: "Feedback" },
 		],
 	},
