@@ -18,16 +18,21 @@ generation.
 - **Every model call in the repo goes through `src/run-llm.ts`**
   (`runGenerateText` / `runGenerateObject` / `runStreamText`). Never import
   `generateText`/`generateObject`/`streamText` from `ai` anywhere else.
-  The wrappers do, in order: `reserveCredits(profileId, feature,
-  CREDIT_ESTIMATES[feature])` (the enforcement short-circuit, as of Phase 5 —
-  a caller whose balance can't cover the feature's estimate never reaches
-  the provider, replacing the old `assertLlmAllowed`'s loose `balance > 0`
-  gate), the model call with `MAX_OUTPUT_TOKENS[feature]`, and an `LlmUsage`
-  row carrying the call's modeled cost, then `settleHold` against the
+  Each wrapper resolves `getModel(feature)` — async, see below — exactly
+  once at the top, before `reserveCredits(profileId, feature,
+  estimateMilliCreditsForResolution(feature, modelId, marginPercent))` (the
+  enforcement short-circuit, as of Phase 5 — a caller whose balance can't
+  cover the feature's estimate never reaches the provider), then the model
+  call with `MAX_OUTPUT_TOKENS[feature]`, then an `LlmUsage` row carrying
+  the call's modeled cost *and* the resolved `modelPresetId`/
+  `marginPercentAtCall` audit snapshot, then `settleHold` against the
   reservation (or `releaseHold` on a failure path that spent nothing — see
   packages/billing/CLAUDE.md and docs/plans/credit-metering-hardening.md).
-  Usage-recording and settle/release failures never fail the user-facing
-  call; an unsettled hold is picked up later by
+  The same resolved `{presetId, modelId, marginPercent}` triple is threaded
+  through to every one of those steps rather than re-resolved — an admin
+  editing a preset mid-call must never make one call's reserve and settle
+  disagree (issue #157/#162). Usage-recording and settle/release failures
+  never fail the user-facing call; an unsettled hold is picked up later by
   `apps/web/app/api/cron/credit-hold-sweep`. There's no Stripe usage meter to
   report to anymore — the `LlmUsage` row is the only record of what a call
   cost, read by the admin cost/margin views.
@@ -37,23 +42,33 @@ generation.
     admins — there is no `Profile`
     to charge (it's not a user-facing paid feature) and no meaningful token
     budget to reserve against (image generation is priced per-image, not
-    per-token, and `MAX_OUTPUT_TOKENS`/`CREDIT_ESTIMATES` are both
-    token-shaped). If image generation grows a second caller, or needs
-    cost tracking, revisit rather than copying the bypass.
-- Model selection lives in `src/models.ts` only, and goes through a **tier**:
-  each `Feature` declares what kind of work it is (`FEATURE_TIERS` —
-  `extraction` for schema-pinned background calls, `conversation` for in-app
-  chat) and each tier names one model (`TIER_MODELS`). `getModel(feature)`
-  resolves `AI_MODEL_<FEATURE>` → `AI_MODEL_TIER_<TIER>` → the tier default,
-  so either a single feature or a whole tier can be repointed per
-  environment without a code deploy. Plain `"provider/model"` strings route
-  through the AI Gateway automatically when `AI_GATEWAY_API_KEY` is set.
-  Add a feature to an existing tier by default; add a *new* tier only when
-  its work genuinely differs from both (the split is about what the model
-  has to decide, not about price).
+    per-token, and `MAX_OUTPUT_TOKENS`/the resolved-preset credit estimate
+    are both token-shaped). If image generation grows a second caller, or
+    needs cost tracking, revisit rather than copying the bypass.
+- **Model selection is admin-editable data, not code or env vars** (issue
+  #157, "admin-configurable model presets"). A `ModelPreset` pairs one
+  `GatewayModel` catalog row (synced nightly from
+  `gateway.getAvailableModels()` by `src/gateway-catalog-sync.ts` /
+  `apps/web/app/api/cron/sync-model-catalog`, sibling to but separate from
+  `reconcile-model-rates`) with a `marginPercent` (unbounded, including
+  negative). Each `Feature` gets one `FeatureModelAssignment` row pointing
+  at a preset; an unassigned feature falls back to whichever preset has
+  `isDefault: true`. Admins manage all of this on `/admin/models`
+  (`apps/web/app/admin/models`). `getModel(feature)` in `src/models.ts` is
+  now `async`, resolving `{ presetId, modelId, marginPercent }` through
+  `src/feature-preset-cache.ts` (1-minute in-process cache, mirroring
+  `model-rate-cache.ts`'s pattern — see that file for the two deliberate
+  differences: shorter TTL, and blocking on a cold cache since this gates
+  which model gets called rather than running after the fact). **Nothing
+  reads an `AI_MODEL_*` env var anymore** — `FEATURE_TIERS`/`TIER_MODELS`/
+  the old tier system were deleted outright, not deprecated alongside the
+  new system. `ALL_FEATURES` (also `src/models.ts`) is the canonical
+  `Feature[]` enumeration, replacing the old `Object.keys(FEATURE_TIERS)`
+  idiom. Plain `"provider/model"` strings still route through the AI
+  Gateway automatically when `AI_GATEWAY_API_KEY` is set.
 - `src/model-pricing.ts` (`MODEL_PRICES`) is the per-model rate table —
-  input, cached input, output, in USD per 1M tokens. **Adding a model to a
-  tier or an `AI_MODEL_*` override means adding its rates here too**: an
+  input, cached input, output, in USD per 1M tokens. **Pointing a preset at
+  a new catalog model means adding its rates here too**: an
   unpriced model still records exact token counts, but `costMicroUsd` comes
   out null (never zero) and `/admin/billing` flags the gap. Cost is computed
   once, at write time, and frozen on the `LlmUsage` row — every reader sums
@@ -72,8 +87,10 @@ generation.
   ever changes **how much work one credit buys** for a model; it must never
   touch `CREDIT_COST_MICRO_USD`, the tier catalog, or `LlmUsage.costMicroUsd`
   — see the warning box in docs/plans/credit-metering-hardening.md.
-- `getProviderOptions(feature)` carries per-provider request options for the
-  resolved model, keyed by provider name (`{ openai: {...} }`) so a
+- `getProviderOptions(modelId)` carries per-provider request options for an
+  *already-resolved* model id (not a `Feature` — `run-llm.ts` passes the
+  same `modelId` it just got back from `getModel`, rather than triggering a
+  second cache read), keyed by provider name (`{ openai: {...} }`) so a
   cross-provider override ignores them instead of erroring. Chat's GPT-5
   entries (`reasoningEffort`/`textVerbosity` low) are the model-level half of
   the short-reply contract — keep prompt rules and these in sync.

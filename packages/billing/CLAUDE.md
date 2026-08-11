@@ -213,7 +213,10 @@ one `PriceTier` row directly from the Stripe API. Safe to re-run.
 - **The per-call gate, as of Phase 5, is reserve->call->settle, not a
   balance check.** `reserveCredits(profileId, feature, estimate)` atomically
   decrements the balance by a per-feature credit estimate
-  (`@repo/ai`'s `CREDIT_ESTIMATES`, next to `MAX_OUTPUT_TOKENS`) and inserts a
+  (`@repo/ai`'s `estimateMilliCreditsForResolution`, computed from the
+  feature's *resolved* `ModelPreset` — model + margin — rather than a frozen
+  per-feature constant, since presets are admin-editable at any time; see
+  `packages/ai/CLAUDE.md`) and inserts a
   `CreditHold` row, throwing `UsageLimitError` when the estimate doesn't fit —
   this, not `assertLlmAllowed`'s old `balance > 0` check, is what
   `packages/ai/src/run-llm.ts`'s three wrappers call before touching the
