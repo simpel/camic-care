@@ -2,6 +2,7 @@
 
 import { ChatCard, readToolOutput, shortDate, type ChatCardProps } from "@repo/ui/chat-cards";
 import { UpgradeButton } from "@/src/components/upgrade-button";
+import { BuyCreditsButton } from "@/src/components/buy-credits-button";
 
 export type UpgradeRequiredOutput = {
 	/** ISO string — when the current billing period (and its credits) resets,
@@ -73,7 +74,8 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 					</p>
 				)}
 			</ChatCard.Body>
-			<div className="flex justify-end">
+			<div className="flex justify-end gap-2">
+				<BuyCreditsButton returnPath={returnPath} variant="ghost" size="sm" />
 				<UpgradeButton returnPath={returnPath} variant="outline" size="sm" />
 			</div>
 		</ChatCard>

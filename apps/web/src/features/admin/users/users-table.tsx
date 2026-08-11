@@ -147,6 +147,21 @@ async function deleteUserAccount(userId: string) {
   return response.json();
 }
 
+async function grantCredits(userId: string, credits: number, note: string) {
+  const response = await fetch(`/api/admin/users/${userId}/credits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credits, note: note || undefined }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to grant credits");
+  }
+
+  return response.json();
+}
+
 export function UsersTable({
   initialUsers,
   currentUserId,
@@ -164,6 +179,9 @@ export function UsersTable({
   const [suspendTargetUser, setSuspendTargetUser] = useState<User | null>(null);
   const [suspendReasonInput, setSuspendReasonInput] = useState<string>("");
   const [deleteTargetUser, setDeleteTargetUser] = useState<User | null>(null);
+  const [creditsTargetUser, setCreditsTargetUser] = useState<User | null>(null);
+  const [creditsAmountInput, setCreditsAmountInput] = useState<string>("");
+  const [creditsNoteInput, setCreditsNoteInput] = useState<string>("");
 
   const columns: ColumnDef<User>[] = [
     {
@@ -268,6 +286,16 @@ export function UsersTable({
                 onClick={() => router.push(`/admin/users/${row.original.id}`)}
               >
                 View usage
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={loadingUserId === row.original.id}
+                onClick={() => {
+                  setCreditsTargetUser(row.original);
+                  setCreditsAmountInput("");
+                  setCreditsNoteInput("");
+                }}
+              >
+                Grant credits…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               {!row.original.isPaid && (
@@ -488,6 +516,19 @@ export function UsersTable({
       },
     });
 
+  const handleGrantCredits = (userId: string, email: string, credits: number, note: string) =>
+    runUserAction({
+      userId,
+      pendingMessage: `Granting ${credits} credits to ${email}…`,
+      successMessage: `Granted ${credits} credits to ${email}`,
+      action: () => grantCredits(userId, credits, note),
+      onSuccess: () => {
+        setCreditsTargetUser(null);
+        setCreditsAmountInput("");
+        setCreditsNoteInput("");
+      },
+    });
+
   return (
     <div className="rounded-md border">
       <Table>
@@ -580,6 +621,79 @@ export function UsersTable({
                 "Unsuspend user"
               ) : (
                 "Suspend user"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Grant Credits Dialog */}
+      <AlertDialog
+        open={creditsTargetUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreditsTargetUser(null);
+            setCreditsAmountInput("");
+            setCreditsNoteInput("");
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Grant credits to {creditsTargetUser?.email}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Adds credits to this user&apos;s balance immediately. Use a negative number to
+              correct an over-grant.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="py-2 flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="credits-amount" className="text-sm font-medium">
+                Credits
+              </Label>
+              <Input
+                id="credits-amount"
+                type="number"
+                placeholder="e.g. 50"
+                value={creditsAmountInput}
+                onChange={(e) => setCreditsAmountInput(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="credits-note" className="text-sm font-medium">
+                Note (optional)
+              </Label>
+              <Input
+                id="credits-note"
+                placeholder="e.g. goodwill credit, support ticket #123"
+                value={creditsNoteInput}
+                onChange={(e) => setCreditsNoteInput(e.target.value)}
+              />
+            </div>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={loadingUserId !== null}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={
+                loadingUserId !== null ||
+                creditsAmountInput.trim() === "" ||
+                !Number.isInteger(Number(creditsAmountInput))
+              }
+              onClick={() => {
+                if (creditsTargetUser) {
+                  handleGrantCredits(
+                    creditsTargetUser.id,
+                    creditsTargetUser.email,
+                    Number(creditsAmountInput),
+                    creditsNoteInput.trim(),
+                  );
+                }
+              }}
+            >
+              {loadingUserId === creditsTargetUser?.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Grant credits"
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

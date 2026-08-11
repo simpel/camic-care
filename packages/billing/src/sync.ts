@@ -33,6 +33,11 @@ type GrantTransactionType = "grant" | "upgrade_grant" | "renewal_topup";
  * redirect the browser somewhere already inside the app, never off-site.
  */
 export type CheckoutReturnPath = string;
+// NOTE: the real route is `/account/billing` — this constant predates that
+// rename and was never updated (a pre-existing, harmless drift: it's only a
+// fallback for a malformed/missing returnPath, and both real callers always
+// pass an explicit one). Kept as-is here to avoid an unrelated behavior
+// change; `topup.ts`'s equivalent fallback uses the correct path.
 const DEFAULT_RETURN_PATH: CheckoutReturnPath = "/profile/billing";
 
 /**
@@ -101,8 +106,11 @@ function parseClientReferenceId(raw: string | null | undefined): {
 
 /** `metadata.profileId` (the real, backend-stamped attribution) wins over the
  * legacy base64url `client_reference_id` scheme — see the deprecation note
- * above `DELIMITER`. */
-function resolveCheckoutProfileId(session: Stripe.Checkout.Session): {
+ * above `DELIMITER`. Exported (mode-agnostic — reads only `metadata`/
+ * `client_reference_id`, both present on a `mode: "payment"` session too) so
+ * `topup.ts`'s webhook/return-page handlers reuse this instead of
+ * duplicating the decode logic. */
+export function resolveCheckoutProfileId(session: Stripe.Checkout.Session): {
   profileId: string | null;
   returnPath: CheckoutReturnPath;
 } {

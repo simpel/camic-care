@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 
 const prisma = {
   priceTier: { upsert: vi.fn(), updateMany: vi.fn() },
+  creditPack: { upsert: vi.fn(), updateMany: vi.fn() },
 };
 const productsRetrieve = vi.fn();
 const pricesList = vi.fn();
@@ -21,6 +22,10 @@ const {
   syncProductPrices,
   deactivatePriceTier,
   deactivateProductPriceTiers,
+  syncCreditPackFromPrice,
+  syncProductCreditPacks,
+  deactivateCreditPack,
+  deactivateProductCreditPacks,
 } = await import("./catalog-sync");
 
 /** A tagged app-tier product. */
@@ -36,17 +41,50 @@ function taggedProduct(overrides: Record<string, unknown> = {}): Stripe.Product 
   } as unknown as Stripe.Product;
 }
 
+/** A tagged app-credit-pack product — the one-off top-up analogue of
+ * `taggedProduct`. */
+function creditPackProduct(overrides: Record<string, unknown> = {}): Stripe.Product {
+  return {
+    id: "prod_pack_1",
+    object: "product",
+    name: "50 credits",
+    description: "50 AI credits, one-time",
+    active: true,
+    metadata: { app_credit_pack: "true" },
+    ...overrides,
+  } as unknown as Stripe.Product;
+}
+
 /** A Price on a tagged product, with valid credits metadata, and the product
- * already expanded (as the webhook payload and bootstrap script both do). */
+ * already expanded (as the webhook payload and bootstrap script both do).
+ * `type: "recurring"` matches every real subscription Price Stripe returns —
+ * the guard in `syncPriceTierFromPrice` rejects anything else. */
 function taggedPrice(overrides: Record<string, unknown> = {}): Stripe.Price {
   return {
     id: "price_200",
     object: "price",
+    type: "recurring",
     active: true,
     currency: "usd",
     unit_amount: 390,
     metadata: { credits: "200" },
     product: taggedProduct(),
+    ...overrides,
+  } as unknown as Stripe.Price;
+}
+
+/** A one-time Price on a tagged credit-pack product — the `CreditPack`
+ * analogue of `taggedPrice`. */
+function creditPackPrice(overrides: Record<string, unknown> = {}): Stripe.Price {
+  return {
+    id: "price_pack_50",
+    object: "price",
+    type: "one_time",
+    active: true,
+    currency: "usd",
+    unit_amount: 100,
+    metadata: { credits: "50" },
+    product: creditPackProduct(),
     ...overrides,
   } as unknown as Stripe.Price;
 }
@@ -59,6 +97,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   prisma.priceTier.upsert.mockResolvedValue({});
   prisma.priceTier.updateMany.mockResolvedValue({ count: 1 });
+  prisma.creditPack.upsert.mockResolvedValue({});
+  prisma.creditPack.updateMany.mockResolvedValue({ count: 1 });
 });
 
 describe("syncPriceTierFromPrice", () => {
@@ -194,8 +234,22 @@ describe("syncProductPrices", () => {
   it("lists and upserts every price on a tagged product", async () => {
     pricesList.mockResolvedValue({
       data: [
-        { id: "price_100", active: true, currency: "usd", unit_amount: 199, metadata: { credits: "100" } },
-        { id: "price_200", active: true, currency: "usd", unit_amount: 390, metadata: { credits: "200" } },
+        {
+          id: "price_100",
+          type: "recurring",
+          active: true,
+          currency: "usd",
+          unit_amount: 199,
+          metadata: { credits: "100" },
+        },
+        {
+          id: "price_200",
+          type: "recurring",
+          active: true,
+          currency: "usd",
+          unit_amount: 390,
+          metadata: { credits: "200" },
+        },
       ],
     });
 
@@ -266,5 +320,132 @@ describe("handleCatalogEvent", () => {
 
     expect(pricesList).not.toHaveBeenCalled();
     expect(prisma.priceTier.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("upserts a CreditPack (not a PriceTier) on price.created for a credit-pack-tagged product", async () => {
+    await handleCatalogEvent(event("price.created", creditPackPrice()));
+
+    expect(prisma.creditPack.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { stripePriceId: "price_pack_50" },
+        create: expect.objectContaining({ stripePriceId: "price_pack_50", credits: 50 }),
+      }),
+    );
+    expect(prisma.priceTier.upsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects a product tagged both app_tier and app_credit_pack, writing neither table", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const doubleTaggedProduct = taggedProduct({ metadata: { app_tier: "true", app_credit_pack: "true" } });
+
+    await handleCatalogEvent(event("price.created", taggedPrice({ product: doubleTaggedProduct })));
+
+    expect(prisma.priceTier.upsert).not.toHaveBeenCalled();
+    expect(prisma.creditPack.upsert).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("both app_tier and app_credit_pack"));
+    error.mockRestore();
+  });
+});
+
+describe("syncCreditPackFromPrice", () => {
+  it("upserts a CreditPack for a one-time price on a credit-pack-tagged product", async () => {
+    await syncCreditPackFromPrice(creditPackPrice());
+
+    expect(prisma.creditPack.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { stripePriceId: "price_pack_50" },
+        create: expect.objectContaining({
+          stripePriceId: "price_pack_50",
+          stripeProductId: "prod_pack_1",
+          unitAmountCents: 100,
+          currency: "usd",
+          credits: 50,
+          active: true,
+        }),
+      }),
+    );
+  });
+
+  it("ignores a price on an untagged product — no write, no error", async () => {
+    await syncCreditPackFromPrice(creditPackPrice({ product: creditPackProduct({ metadata: {} }) }));
+
+    expect(prisma.creditPack.upsert).not.toHaveBeenCalled();
+  });
+
+  it("skips (warns, no write) a recurring price mistagged as a credit pack", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await syncCreditPackFromPrice(creditPackPrice({ type: "recurring" }));
+
+    expect(prisma.creditPack.upsert).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("one-time"));
+    warn.mockRestore();
+  });
+
+  it("deactivates the pack when the price itself is inactive", async () => {
+    await syncCreditPackFromPrice(creditPackPrice({ active: false }));
+
+    expect(prisma.creditPack.updateMany).toHaveBeenCalledWith({
+      where: { stripePriceId: "price_pack_50" },
+      data: expect.objectContaining({ active: false }),
+    });
+    expect(prisma.creditPack.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncProductCreditPacks", () => {
+  it("lists and upserts every price on a tagged product", async () => {
+    pricesList.mockResolvedValue({
+      data: [
+        {
+          id: "price_pack_10",
+          type: "one_time",
+          active: true,
+          currency: "usd",
+          unit_amount: 20,
+          metadata: { credits: "10" },
+        },
+        {
+          id: "price_pack_50",
+          type: "one_time",
+          active: true,
+          currency: "usd",
+          unit_amount: 100,
+          metadata: { credits: "50" },
+        },
+      ],
+    });
+
+    await syncProductCreditPacks(creditPackProduct());
+
+    expect(pricesList).toHaveBeenCalledWith({ product: "prod_pack_1", limit: 100 });
+    expect(prisma.creditPack.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing for an untagged product — no Stripe list call even", async () => {
+    await syncProductCreditPacks(creditPackProduct({ metadata: {} }));
+
+    expect(pricesList).not.toHaveBeenCalled();
+    expect(prisma.creditPack.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("deactivateCreditPack / deactivateProductCreditPacks", () => {
+  it("never hard-deletes — price.deleted only flips active to false", async () => {
+    await deactivateCreditPack("price_pack_50");
+
+    expect(prisma.creditPack.updateMany).toHaveBeenCalledWith({
+      where: { stripePriceId: "price_pack_50" },
+      data: expect.objectContaining({ active: false }),
+    });
+  });
+
+  it("deactivates every pack under a product on product.deleted", async () => {
+    await deactivateProductCreditPacks("prod_pack_1");
+
+    expect(prisma.creditPack.updateMany).toHaveBeenCalledWith({
+      where: { stripeProductId: "prod_pack_1" },
+      data: expect.objectContaining({ active: false }),
+    });
   });
 });

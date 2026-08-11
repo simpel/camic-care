@@ -25,12 +25,13 @@ export {
 export { pruneWebhookEventLog } from "./meter";
 export { COMP_COUPON_ID, isCompSubscription } from "./comp";
 export { enrollFreeTier } from "./free-tier";
-export type { CatalogSyncSummary } from "./catalog-sync";
+export type { CatalogSyncSummary, CreditPackSyncSummary } from "./catalog-sync";
 export {
   CATALOG_SYNC_EVENTS,
   getBasePriceUsdCents,
   handleCatalogEvent,
   syncAllPriceTiers,
+  syncAllCreditPacks,
 } from "./catalog-sync";
 export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
 export {
@@ -47,12 +48,21 @@ export {
 export type {
   CreateCheckoutSessionParams,
   CreatePortalSessionParams,
+  CreateTopUpCheckoutSessionParams,
   SwitchTierParams,
 } from "./checkout";
 export {
   createCheckoutSession,
   createPortalSession,
+  createTopUpCheckoutSession,
   switchTier,
   switchSubscriptionTier,
   resetPortalConfigurationCache,
 } from "./checkout";
+export type { GrantPurchaseParams, GrantPurchaseOutcome, AdminGrantParams, ReconcileTopUpResult } from "./topup";
+export {
+  grantCreditPackPurchase,
+  grantAdminAdjustment,
+  handleTopUpCheckoutSessionCompleted,
+  reconcileTopUpCheckoutSession,
+} from "./topup";

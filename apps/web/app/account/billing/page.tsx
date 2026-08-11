@@ -22,6 +22,7 @@ import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { auth } from "@/lib/auth";
 import { UpgradeButton } from "@/src/components/upgrade-button";
+import { BuyCreditsButton } from "@/src/components/buy-credits-button";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { ManageSubscriptionButton } from "@/src/features/profile/billing/manage-subscription-button";
 
@@ -95,6 +96,7 @@ export default async function BillingPage() {
 					<div className="flex w-full flex-wrap items-center justify-between gap-4">
 						<PageIntro.Title>Billing</PageIntro.Title>
 						<PageIntro.Actions>
+							<BuyCreditsButton returnPath="/account/billing" variant="outline" />
 							<UpgradeButton returnPath="/account/billing" />
 							{hasSubscription && <ManageSubscriptionButton />}
 						</PageIntro.Actions>
