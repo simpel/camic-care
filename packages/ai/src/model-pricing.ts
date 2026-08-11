@@ -82,33 +82,6 @@ export type ModelPrice = {
   cachedInput?: number;
   /** USD per 1M output tokens, reasoning tokens included. */
   output: number;
-  /**
-   * Pricing-side lever, deliberately kept apart from the three rates above
-   * it: `input`/`cachedInput`/`output` describe what a model *costs us*,
-   * `margin` describes what we choose to *charge for it*. Multiplies the
-   * modeled cost when it's converted to a credit debit (`chargeableMicroUsd`
-   * below) — never the cost itself. `LlmUsage.costMicroUsd` is computed by
-   * `usageCost` alone and must stay margin-free, or `/admin/billing` and
-   * `/admin/users/[userId]` would be comparing a marked-up number against
-   * itself and reporting zero margin everywhere.
-   *
-   * Optional, defaulting to `1.0` — "charge exactly what it cost" — via
-   * `chargeableMicroUsd`'s `?? 1.0` fallback, not written on every entry
-   * below. Today every model is at that default: margin currently comes
-   * entirely from the tier catalog (~3.6-4.0x cost, see
-   * docs/plans/credit-metering-hardening.md), applied uniformly regardless
-   * of which model served a call. That uniformity is an accident of the
-   * credit peg being a single global constant (`CREDIT_COST_MICRO_USD`), not
-   * a decision — this field exists so unevenness can become a decision
-   * instead: e.g. nova-micro extraction is cheap enough that its whole-credit
-   * rounding already overcharges it by tens of times (see the plan doc's P4),
-   * so there's little reason to also stack a margin multiplier on top of that
-   * accident, while an expensive conversation-tier call rounds close to
-   * break-even and could reasonably carry more. Setting a real, differentiated
-   * value per model is a product/finance call, not an engineering one — do not
-   * set one without that sign-off.
-   */
-  margin?: number;
 };
 
 /**
@@ -149,13 +122,11 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
  * unmetered model access, which is the failure this constant exists to
  * prevent.
  *
- * No `margin` set here, deliberately: an unpriced model is already charged
- * pessimistically via the inflated `input`/`output` rates above, which is the
- * intended lever for "unknown model" risk. Stacking a margin multiplier on
- * top would conflate two different jobs — one dial for "we don't trust this
- * number" and a separate one for "we want more margin on this model" — and
- * the fallback path should stay a single, easily-reasoned-about number. It
- * inherits `chargeableMicroUsd`'s default of `1.0` like everything else.
+ * No margin lever here, deliberately: an unpriced model is already charged
+ * pessimistically via the inflated `input`/`output` rates above, which is
+ * the intended lever for "unknown model" risk — margin itself now lives
+ * entirely on `ModelPreset.marginPercent`, orthogonal to which model a
+ * preset points at.
  */
 export const FALLBACK_PRICE: ModelPrice = { input: 3.0, output: 15.0 };
 
@@ -175,11 +146,10 @@ const warnedModels = new Set<string>();
  * Resolves a model's cost-side rate through the order documented at the top
  * of this file: an observed `ModelRate` (DB, via the in-process cache in
  * `model-rate-cache.ts` — never a blocking read, see that file), else the
- * `MODEL_PRICES` seed, else `FALLBACK_PRICE`. `margin` is deliberately never
- * read from here — it's a pricing-side lever that only ever comes from
- * `MODEL_PRICES` (see `ModelPrice.margin`'s doc comment and
- * `chargeableMicroUsd` below), so an observed rate can never accidentally
- * carry one.
+ * `MODEL_PRICES` seed, else `FALLBACK_PRICE`. Margin is deliberately never
+ * read from here — it's a pricing-side lever that only ever comes from the
+ * caller's resolved `ModelPreset.marginPercent` (see `chargeableMicroUsd`
+ * below), so a cost-side rate can never accidentally carry one.
  */
 function resolveRate(model: string): { input: number; cachedInput?: number; output: number; estimated: boolean } {
   const observed = getCachedRate(model);
@@ -247,7 +217,8 @@ export function usageCost(model: string, tokens: UsageTokens): UsageCost {
 
 /**
  * What a call is actually charged for, in micro-USD — `usageCost`'s
- * `microUsd` with this model's `margin` applied on top.
+ * `microUsd` with an admin-configured `ModelPreset.marginPercent` applied on
+ * top (issue #162, part of #157's admin-configurable model presets).
  *
  * Kept as a separate function, taking the already-computed cost rather than
  * recomputing it from tokens, so the two numbers can never be confused for
@@ -259,18 +230,17 @@ export function usageCost(model: string, tokens: UsageTokens): UsageCost {
  * that's the "shipped inert" case — but only this one is ever allowed to feed
  * the debit.
  *
- * Looks the price up the same way `usageCost` does (a priced model, or
- * `FALLBACK_PRICE`) so a margin set on `FALLBACK_PRICE` — none is, today,
- * see its doc comment — would apply consistently to whatever unpriced model
- * triggered it.
+ * `marginPercent` comes from the `ModelPreset` `run-llm.ts` resolved for this
+ * call (via `getModel`/`feature-preset-cache.ts`) — no longer a per-model
+ * code constant (the old, unused `ModelPrice.margin`, retired in favor of
+ * this admin-editable lever). Unbounded, including negative, by design (see
+ * `ModelPreset.marginPercent`'s schema doc comment).
  *
  * Rounds and floors at zero: a fractional micro-USD can't be debited, and a
- * misconfigured negative `margin` must not turn a debit into a credit grant.
+ * misconfigured negative margin must not turn a debit into a credit grant.
  */
-export function chargeableMicroUsd(model: string, costMicroUsd: number): number {
-  const price = MODEL_PRICES[model] ?? FALLBACK_PRICE;
-  const margin = price.margin ?? 1.0;
-  return Math.max(0, Math.round(costMicroUsd * margin));
+export function chargeableMicroUsd(costMicroUsd: number, marginPercent: number): number {
+  return Math.max(0, Math.round(costMicroUsd * (1 + marginPercent / 100)));
 }
 
 /** Micro-USD as a short display string, e.g. 1_234_567 -> "$1.23". Cents are

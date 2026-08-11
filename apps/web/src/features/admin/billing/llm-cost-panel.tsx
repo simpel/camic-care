@@ -1,4 +1,4 @@
-import { FEATURE_TIERS, MODEL_PRICES, formatMicroUsd, getModel, type Feature } from "@repo/ai";
+import { ALL_FEATURES, MODEL_PRICES, formatMicroUsd, getModel, type Feature } from "@repo/ai";
 import { getUsageCostSummary } from "@repo/db/queries";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import {
@@ -61,9 +61,9 @@ export async function LlmCostPanel({
 	// Which models are configured right now, so a row can be read as "this is
 	// what we're currently spending on" vs "this is a model we used to use".
 	const configured = new Map<string, Feature[]>();
-	for (const feature of Object.keys(FEATURE_TIERS) as Feature[]) {
-		const model = getModel(feature);
-		configured.set(model, [...(configured.get(model) ?? []), feature]);
+	for (const feature of ALL_FEATURES as Feature[]) {
+		const { modelId } = await getModel(feature);
+		configured.set(modelId, [...(configured.get(modelId) ?? []), feature]);
 	}
 
 	return (

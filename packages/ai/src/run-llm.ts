@@ -13,7 +13,7 @@ import type { z } from "zod";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold, withCreditReservation } from "@repo/billing";
-import { CREDIT_ESTIMATES, MAX_OUTPUT_TOKENS, getModel, getProviderOptions, type Feature } from "./models";
+import { MAX_OUTPUT_TOKENS, estimateMilliCreditsForResolution, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
 import { ensureModelRateCacheWarm } from "./model-rate-cache";
 
@@ -55,11 +55,18 @@ export type RunOpts = {
  * the admin cost/margin views (`/admin/billing`, `/admin/users/[userId]`) —
  * there's no Stripe usage meter anymore, so this row is the only record of
  * what a call cost.
+ *
+ * `presetId`/`marginPercent` are the exact resolution `runGenerateText`/
+ * `runGenerateObject`/`runStreamText` resolved once at the top of the call
+ * (issue #162) — never re-resolved here, so a preset edited mid-call can
+ * never make a single call's reserve and settle disagree.
  */
 async function recordUsage(args: {
   userId: string;
   feature: Feature;
   model: string;
+  presetId: string;
+  marginPercent: number;
   usage: LanguageModelUsage | undefined;
   holdId: string;
   defer?: Defer;
@@ -113,6 +120,11 @@ async function recordUsage(args: {
         reasoningTokens,
         costMicroUsd: cost.microUsd,
         costEstimated: cost.estimated,
+        // Audit snapshot (issue #162): which preset served this call and at
+        // what margin, independent of the FK — immune to a later edit to
+        // that preset, so a past call always reads what it really charged.
+        modelPresetId: args.presetId,
+        marginPercentAtCall: args.marginPercent,
       },
     });
 
@@ -124,15 +136,14 @@ async function recordUsage(args: {
     // just leaves the hold for `sweepStaleHolds` instead of losing it.
     //
     // Settled amount can differ from `cost.microUsd` (the row just written
-    // above): `chargeableMicroUsd` applies this model's `margin` — a
-    // pricing-side lever, off by default — on top of the recorded cost.
-    // `costMicroUsd` must stay untouched by that multiplier or the admin
-    // cost/margin views would be comparing a marked-up number against
-    // itself. See model-pricing.ts's `ModelPrice.margin` doc comment.
+    // above): `chargeableMicroUsd` applies this call's resolved preset margin
+    // on top of the recorded cost. `costMicroUsd` must stay untouched by that
+    // multiplier or the admin cost/margin views would be comparing a
+    // marked-up number against itself.
     try {
       await settleHold(
         args.holdId,
-        milliCreditsForCostMicroUsd(chargeableMicroUsd(args.model, cost.microUsd)),
+        milliCreditsForCostMicroUsd(chargeableMicroUsd(cost.microUsd, args.marginPercent)),
       );
     } catch (err) {
       console.error("Failed to settle credit hold for LLM usage", err);
@@ -167,7 +178,7 @@ function extractUsageFromError(error: unknown): LanguageModelUsage | undefined {
  */
 async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   call: () => Promise<R>,
-  ctx: { userId: string; feature: Feature; model: string; holdId: string; defer?: Defer },
+  ctx: { userId: string; feature: Feature; model: string; presetId: string; marginPercent: number; holdId: string; defer?: Defer },
 ): Promise<R> {
   let result: R;
   try {
@@ -175,22 +186,44 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   } catch (err) {
     const usage = extractUsageFromError(err);
     if (usage) {
-      await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage, holdId: ctx.holdId, defer: ctx.defer });
+      await recordUsage({
+        userId: ctx.userId,
+        feature: ctx.feature,
+        model: ctx.model,
+        presetId: ctx.presetId,
+        marginPercent: ctx.marginPercent,
+        usage,
+        holdId: ctx.holdId,
+        defer: ctx.defer,
+      });
     }
     throw err;
   }
 
-  await recordUsage({ userId: ctx.userId, feature: ctx.feature, model: ctx.model, usage: result.usage, holdId: ctx.holdId, defer: ctx.defer });
+  await recordUsage({
+    userId: ctx.userId,
+    feature: ctx.feature,
+    model: ctx.model,
+    presetId: ctx.presetId,
+    marginPercent: ctx.marginPercent,
+    usage: result.usage,
+    holdId: ctx.holdId,
+    defer: ctx.defer,
+  });
   return result;
 }
 
 export async function runGenerateText(
   opts: RunOpts & { prompt: string },
 ): Promise<string> {
-  const model = getModel(opts.feature);
+  // Resolved once, before reserveCredits — the estimate and the eventual
+  // settle both price off this exact triple (issue #162), so an admin
+  // editing the preset mid-call can never make the two disagree.
+  const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
   const profileId = await resolveProfileId(opts.userId);
+  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
-  return withCreditReservation(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature], async (holdId) => {
+  return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
     const result = await withUsageRecording(
       () =>
         generateText({
@@ -198,9 +231,9 @@ export async function runGenerateText(
           system: opts.system,
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-          providerOptions: getProviderOptions(opts.feature),
+          providerOptions: getProviderOptions(model),
         }),
-      { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
     );
     return result.text;
   });
@@ -209,10 +242,11 @@ export async function runGenerateText(
 export async function runGenerateObject<T>(
   opts: RunOpts & { schema: z.ZodType<T>; prompt: string },
 ): Promise<T> {
-  const model = getModel(opts.feature);
+  const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
   const profileId = await resolveProfileId(opts.userId);
+  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
-  return withCreditReservation(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature], async (holdId) => {
+  return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
     // The likeliest thrower here is `NoObjectGeneratedError` — the model
     // returned text that didn't parse against `schema` — which still cost a
     // full generation; `withUsageRecording` salvages usage off it before rethrowing.
@@ -224,9 +258,9 @@ export async function runGenerateObject<T>(
           prompt: opts.prompt,
           schema: opts.schema,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-          providerOptions: getProviderOptions(opts.feature),
+          providerOptions: getProviderOptions(model),
         }),
-      { userId: opts.userId, feature: opts.feature, model, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
     );
     return result.object;
   });
@@ -282,9 +316,10 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
 export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   opts: RunStreamTextOpts<TOOLS>,
 ): Promise<ReturnType<typeof streamText<TOOLS>>> {
-  const model = getModel(opts.feature);
+  const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
   const profileId = await resolveProfileId(opts.userId);
-  const holdId = await reserveCredits(profileId, opts.feature, CREDIT_ESTIMATES[opts.feature]);
+  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
+  const holdId = await reserveCredits(profileId, opts.feature, estimate);
 
   return streamText<TOOLS>({
     model,
@@ -293,7 +328,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     tools: opts.tools,
     stopWhen: opts.stopWhen,
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
-    providerOptions: getProviderOptions(opts.feature),
+    providerOptions: getProviderOptions(model),
     abortSignal: opts.abortSignal,
     onError: async ({ error }) => {
       console.error(`[ai] ${opts.feature} stream errored before finishing`, error);
@@ -315,6 +350,8 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
           userId: opts.userId,
           feature: opts.feature,
           model,
+          presetId,
+          marginPercent,
           usage: event.usage,
           holdId,
           defer: opts.defer,
@@ -325,6 +362,8 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
         userId: opts.userId,
         feature: opts.feature,
         model,
+        presetId,
+        marginPercent,
         usage: event.usage,
         holdId,
         defer: opts.defer,

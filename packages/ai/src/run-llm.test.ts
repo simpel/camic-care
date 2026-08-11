@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelPrice } from "./model-pricing";
 
 const prisma = {
   llmUsage: { create: vi.fn() },
@@ -49,13 +48,16 @@ vi.mock("@repo/billing", () => {
 });
 // A real, priced model id — the cost recorded on the usage row is asserted
 // below, and mocking it away would leave the wiring between run-llm and the
-// pricing table untested.
-vi.mock("./models", () => ({
-  getModel: () => "openai/gpt-5-mini",
-  getProviderOptions: () => undefined,
+// pricing table untested. `getModel` resolves the same triple `run-llm.ts`
+// threads through reserve/settle (issue #162) — tests that need a
+// non-default margin override its mocked return value per-test.
+const modelsMock = {
+  getModel: vi.fn(async () => ({ presetId: "preset_1", modelId: "openai/gpt-5-mini", marginPercent: 0 })),
+  getProviderOptions: vi.fn(() => undefined),
+  estimateMilliCreditsForResolution: vi.fn(() => 2),
   MAX_OUTPUT_TOKENS: { chat: 1000 },
-  CREDIT_ESTIMATES: { chat: 2 },
-}));
+};
+vi.mock("./models", () => modelsMock);
 vi.mock("ai", () => ({
   generateText,
   generateObject,
@@ -64,15 +66,6 @@ vi.mock("ai", () => ({
 
 const { runGenerateText, runGenerateObject, runStreamText } = await import("./run-llm");
 const { milliCreditsForCostMicroUsd, reserveCredits, withCreditReservation, settleHold, releaseHold } = await import("@repo/billing");
-// Dynamic, like every other real module above: model-pricing.ts now pulls in
-// model-rate-cache.ts's `import { prisma } from "@repo/db"` (Phase 6), and a
-// *static* import of it here would load "@repo/db" — and invoke this file's
-// `@repo/db` mock factory — before `const prisma` above finishes
-// initializing, a TDZ error ("Cannot access 'prisma' before initialization").
-// Static imports always run before a module's own top-level statements,
-// mocked or not, so a module reachable from the mocked "@repo/db" graph has
-// to come in after the mocks are registered, same as `./run-llm` itself.
-const { MODEL_PRICES } = await import("./model-pricing");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -80,6 +73,8 @@ beforeEach(() => {
   vi.mocked(settleHold).mockResolvedValue(undefined);
   vi.mocked(releaseHold).mockResolvedValue(undefined);
   vi.mocked(milliCreditsForCostMicroUsd).mockReturnValue(1);
+  modelsMock.getModel.mockResolvedValue({ presetId: "preset_1", modelId: "openai/gpt-5-mini", marginPercent: 0 });
+  modelsMock.estimateMilliCreditsForResolution.mockReturnValue(2);
   prisma.llmUsage.create.mockResolvedValue({ id: "usage_1" });
   generateText.mockResolvedValue({
     text: "hello",
@@ -133,41 +128,46 @@ describe("usage recording", () => {
         // 20k uncached input @ $0.25/1M + 80k cached @ $0.025/1M + 1k out @ $2/1M
         costMicroUsd: 5_000 + 2_000 + 2_000,
         costEstimated: false,
+        // Issue #162's audit snapshot — the resolved preset and margin at
+        // call time, alongside (never derived from) the real cost above.
+        modelPresetId: "preset_1",
+        marginPercentAtCall: 0,
       }),
     });
   });
 
   /**
-   * Phase 4 (per-model margin): the amount debited must be free to differ
-   * from `LlmUsage.costMicroUsd` without that column ever moving. If margin
+   * Issue #162 (resolved preset margin, replacing the old model-keyed
+   * `ModelPrice.margin`): the amount debited must be free to differ from
+   * `LlmUsage.costMicroUsd` without that column ever moving. If margin
    * leaked into `costMicroUsd`, the admin cost/margin views would compare a
-   * marked-up number against itself and report zero margin everywhere — see
-   * `ModelPrice.margin`'s doc comment in model-pricing.ts.
+   * marked-up number against itself and report zero margin everywhere.
    */
-  it("scales the credit debit by the model's margin without touching the recorded cost", async () => {
-    const model = "openai/gpt-5-mini";
-    const original = MODEL_PRICES[model] as ModelPrice;
-    MODEL_PRICES[model] = { ...original, margin: 2 };
+  it("scales the credit debit by the resolved preset's margin without touching the recorded cost", async () => {
+    modelsMock.getModel.mockResolvedValue({
+      presetId: "preset_2",
+      modelId: "openai/gpt-5-mini",
+      marginPercent: 100,
+    });
+    generateText.mockResolvedValue({
+      text: "hello",
+      usage: { inputTokens: 4_000, outputTokens: 300, totalTokens: 4_300 },
+    });
 
-    try {
-      generateText.mockResolvedValue({
-        text: "hello",
-        usage: { inputTokens: 4_000, outputTokens: 300, totalTokens: 4_300 },
-      });
+    await runGenerateText({ userId: "user_1", feature: "chat", prompt: "hi" });
 
-      await runGenerateText({ userId: "user_1", feature: "chat", prompt: "hi" });
-
-      // 4k in @ $0.25/1M + 300 out @ $2/1M = 1_000 + 600 = 1_600
-      const recordedCost = 1_600;
-      expect(prisma.llmUsage.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ costMicroUsd: recordedCost }),
-      });
-      // The debit path sees the margin applied on top; the recorded cost above
-      // does not.
-      expect(milliCreditsForCostMicroUsd).toHaveBeenCalledWith(recordedCost * 2);
-    } finally {
-      MODEL_PRICES[model] = original;
-    }
+    // 4k in @ $0.25/1M + 300 out @ $2/1M = 1_000 + 600 = 1_600
+    const recordedCost = 1_600;
+    expect(prisma.llmUsage.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        costMicroUsd: recordedCost,
+        modelPresetId: "preset_2",
+        marginPercentAtCall: 100,
+      }),
+    });
+    // The debit path sees the margin applied on top; the recorded cost above
+    // does not.
+    expect(milliCreditsForCostMicroUsd).toHaveBeenCalledWith(recordedCost * 2);
   });
 
   /** A completed call reporting no tokens would silently under-count the

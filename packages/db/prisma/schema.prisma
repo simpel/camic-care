@@ -881,11 +881,11 @@ model LlmUsage {
 /// cold-start default for a model this table has no evidence for yet. One
 /// row per model; `ModelRateAdjustment` is this row's append-only history.
 ///
-/// Deliberately does **not** carry a `margin` column: margin is a
-/// pricing-side lever (`ModelPrice.margin` in model-pricing.ts, Phase 4),
-/// set by a product/finance decision, never derived from observed cost —
-/// keeping it out of this table is what stops the reconciliation cron from
-/// ever being able to touch it.
+/// Deliberately does **not** carry a margin column: margin is
+/// `ModelPreset.marginPercent`, an admin-editable, per-preset lever set by a
+/// product/finance decision, never derived from observed cost — keeping it
+/// out of this table is what stops the reconciliation cron from ever being
+/// able to touch it.
 model ModelRate {
   id String @id @default(cuid())
 

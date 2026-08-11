@@ -1,11 +1,17 @@
 export {
-  FEATURE_TIERS,
-  TIER_MODELS,
+  ALL_FEATURES,
   MAX_OUTPUT_TOKENS,
   getModel,
+  getProviderOptions,
+  creditEstimateForFeature,
   type Feature,
-  type ModelTier,
 } from "./models";
+export {
+  refreshFeaturePresetCache,
+  ensureFeaturePresetCacheWarm,
+  getCachedFeaturePreset,
+  type CachedFeaturePreset,
+} from "./feature-preset-cache";
 export {
   FALLBACK_PRICE,
   MODEL_PRICES,

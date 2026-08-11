@@ -203,7 +203,7 @@ export async function refreshCheckinTagVocabulary(
     // Recorded for debugging which model produced a given vocabulary;
     // runGenerateObject returns the parsed object, so read the resolved model
     // from the same place it does.
-    model = getModel("checkin_tags");
+    ({ modelId: model } = await getModel("checkin_tags"));
   }
 
   await prisma.checkinTagVocabulary.upsert({

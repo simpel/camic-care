@@ -83,8 +83,8 @@ export const AUTO_APPLY_DECREASES = false;
  * unrecognizably" — a handful of calls (the plan doc's own phrase) could be
  * one background job's burst or one person's session, not a stable read on
  * what the provider is actually charging. Reachable within a week for any
- * model actually in `TIER_MODELS`; a model this quiet isn't worth
- * recalibrating anyway; it barely moves the bill either way.
+ * model an active `ModelPreset` actually points at; a model this quiet
+ * isn't worth recalibrating anyway; it barely moves the bill either way.
  */
 export const MIN_SAMPLE_SIZE = 30;
 

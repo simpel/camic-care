@@ -12,8 +12,9 @@ import type { JSONValue } from "ai";
  * `reserveCredits`/`settleHold`/`LlmUsage` machinery prices a user-facing
  * paid-tier feature against a
  * `Profile`'s credit balance, keyed by token counts (`MAX_OUTPUT_TOKENS`,
- * `CREDIT_ESTIMATES`). An admin generating a CMS asset has neither — no
- * `Profile` to charge, and an image is priced per-generation, not per-token.
+ * the resolved-preset credit estimate). An admin generating a CMS asset has
+ * neither — no `Profile` to charge, and an image is priced per-generation,
+ * not per-token.
  * Calling `generateImage` directly here is the sanctioned exception, not an
  * oversight; see packages/ai/CLAUDE.md.
  *
