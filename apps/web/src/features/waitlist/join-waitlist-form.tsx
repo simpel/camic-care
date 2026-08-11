@@ -80,7 +80,7 @@ export function JoinWaitlistForm({
 										type="email"
 										placeholder={placeholder ?? "e.g. name@company.com"}
 										disabled={pending}
-										className="h-11 pr-28 text-sm"
+										className="h-9 px-3 py-1 pr-24"
 										{...field}
 									/>
 								</FormControl>
@@ -128,6 +128,7 @@ export function JoinWaitlistForm({
 									placeholder={placeholder ?? (variant === "stacked" ? "e.g. name@company.com" : "carl.jung@example.com")}
 									aria-label={variant === "stacked" ? undefined : "Email"}
 									disabled={pending}
+									className={size === "xl" ? "h-10 px-4 py-2" : "h-9 px-3 py-1"}
 									{...field}
 								/>
 							</FormControl>
@@ -137,6 +138,7 @@ export function JoinWaitlistForm({
 				/>
 				<Button
 					type="submit"
+					size={size === "xl" ? "lg" : "default"}
 					disabled={pending}
 				>
 					{pending ? <Loader2 className="animate-spin" /> : <Send />}

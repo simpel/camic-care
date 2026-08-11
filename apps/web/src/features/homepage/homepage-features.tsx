@@ -5,6 +5,7 @@ import { getArticleImagesBySlug, getArticles, getTechniqueImagesBySlug } from "@
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { ArticleThumbnail } from "@/src/features/articles/article-thumbnail";
 import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
+import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 
 // Small preview beside a homepage leadin row's title/hook text — distinct
 // from the full-width card thumbnail on the /library/articles and
@@ -202,19 +203,19 @@ export async function HomepageFeatures() {
 				</div>
 			</section>
 
-			<section className="relative px-4 py-20 sm:py-28">
-				<div className="mx-auto flex w-full container-standard flex-col gap-6">
-					<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
-						Your conversations stay yours.
-					</h2>
-					<p className="container-standard text-lg text-balance text-muted-foreground">
-						No conversation content is ever sold or shared. Delete your data any
-						time, straight from the app.
-					</p>
-					<div>
-						<Button variant="outline" render={<Link href="/privacy" />} nativeButton={false}>
-							Read the privacy policy
-						</Button>
+			<section className="relative px-4 py-20 sm:py-28 border-t border-border/40">
+				<div className="mx-auto flex w-full container-standard flex-col items-center gap-8 text-center">
+					<div className="flex flex-col items-center gap-3">
+						<h2 className="container-standard text-3xl font-medium text-balance text-foreground sm:text-4xl">
+							Get early access
+						</h2>
+						<p className="text-lg text-muted-foreground text-balance max-w-prose">
+							We&rsquo;re onboarding gradually. Leave your email and we&rsquo;ll send you an
+							invite.
+						</p>
+					</div>
+					<div className="flex w-full justify-center">
+						<JoinWaitlistForm variant="inline" size="xl" />
 					</div>
 				</div>
 			</section>

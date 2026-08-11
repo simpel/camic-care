@@ -120,8 +120,7 @@ export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 					Sign in
 				</Button>
 				<Button render={<Link href="/waitlist" />} nativeButton={false}>
-					Get invite
-				</Button>
+Join waitinglist				</Button>
 			</div>
 		);
 	}
