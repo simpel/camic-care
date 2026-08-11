@@ -1,3 +1,4 @@
+import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";

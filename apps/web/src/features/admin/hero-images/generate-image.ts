@@ -1,5 +1,6 @@
 import { prisma } from "@repo/db";
-import { generateHeroImage, type ArticleImageModelId } from "@repo/ai/admin-image";
+import { generateHeroImage } from "@repo/ai/admin-image-generate";
+import type { ArticleImageModelId } from "@repo/ai/admin-image";
 import { upsertArticleImage, upsertTechniqueImage } from "@repo/db/queries";
 import { uploadHeroImage, type HeroImageKind } from "@/lib/hero-image-storage";
 import type { ContentKind } from "./schema";

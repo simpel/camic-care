@@ -1,3 +1,4 @@
+import "server-only";
 import { analyzeSessions, type MoodStats } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
 import { z } from "zod";

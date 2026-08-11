@@ -1,3 +1,4 @@
+import "server-only";
 import { prisma } from "@repo/db";
 import { analyzeSessions, resolveProfileId, type SessionsAnalysis } from "@repo/db/queries";
 import { z } from "zod";

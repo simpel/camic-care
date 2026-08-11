@@ -1,3 +1,5 @@
+import "server-only";
+
 // The intake formulation (@repo/ai/intake).
 //
 // Condenses someone's intake notes into the short paragraph that gets
