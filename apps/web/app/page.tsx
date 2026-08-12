@@ -1,10 +1,8 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 import { auth } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
-import { isNewVisitServer } from "@/lib/visit-session-server";
 import { HomepageComposer } from "@/src/features/homepage/homepage-composer";
 import { HomepageFeatures } from "@/src/features/homepage/homepage-features";
 import { SiteFooter } from "@/src/components/site-footer";
@@ -32,10 +30,8 @@ export const metadata: Metadata = {
 //
 // `/` is purely "start a new visit" — cards + composer, same for logged-in
 // and logged-out visitors, never the live thread itself (that's `/you`).
-// A logged-in visitor already mid-conversation (the idle-timer cookie from
-// `@/lib/visit-session` hasn't lapsed) is bounced straight to `/you` before
-// any of this renders — landing here mid-thread would just be a dead end
-// back to a blank composer.
+// Deliberately no longer auto-redirects a mid-conversation visitor to `/you`
+// — landing on `/` is always a choice to start fresh now, not a dead end.
 //
 // Two sections: the composer pins to a full viewport (the site header is
 // `fixed` with no flow space reserved, see site-header.tsx, and floats over
@@ -45,9 +41,6 @@ export const metadata: Metadata = {
 // blob animation spanning its full extent behind everything in it.
 export default async function Home() {
 	const session = await auth.api.getSession({ headers: await headers() });
-	if (session && !(await isNewVisitServer())) {
-		redirect("/you");
-	}
 
 	return (
 		<div className="flex flex-col">

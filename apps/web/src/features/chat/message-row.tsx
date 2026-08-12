@@ -622,6 +622,16 @@ export function ChatMessageRow({
 	onOpenSession: (session: SessionStart) => void;
 }) {
 	const isUser = message.role === "user";
+	// A quick action's canned message (e.g. "Suggest a technique") — sent to
+	// the model like a real turn, but the user never typed it, so it renders
+	// nothing here rather than faking a user bubble (see chat-client.tsx's
+	// sendHiddenMessage). Metadata isn't persisted (execute.ts only stores
+	// `parts`), so this only holds for the turn that's still live in this
+	// session — a reloaded thread shows the plain text instead, same
+	// trade-off the truncated-notice metadata already makes.
+	if (isUser && (message.metadata as { hidden?: boolean } | undefined)?.hidden) {
+		return null;
+	}
 	// Rendered in original order (not grouped by role) so a tool call that
 	// happened between two text segments shows up between them, matching
 	// how the exchange actually unfolded rather than lumping all status

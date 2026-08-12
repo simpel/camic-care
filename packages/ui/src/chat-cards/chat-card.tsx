@@ -8,6 +8,7 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
 
 import { Heading } from "@repo/ui/components/heading";
+import { Card, CardHeader } from "../shadcn/components/ui/card";
 
 /**
  * The shared shell every inline tool card renders into (#116), styled as a
@@ -25,9 +26,9 @@ import { Heading } from "@repo/ui/components/heading";
  */
 export function ChatCard({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3.5 rounded-lg border border-accent/20 bg-background p-4 shadow-2xs transition-all duration-300">
+		<Card className="flex animate-in  fade-in-0 slide-in-from-bottom-1 transition-all duration-300">
 			{children}
-		</div>
+		</Card>
 	);
 }
 
@@ -41,7 +42,7 @@ function ChatCardHeader({
 	icon?: ReactNode;
 }) {
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pb-1 border-b border-border/40">
+		<CardHeader className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
 			<div className="flex items-center gap-2.5">
 				{icon ? <div className="flex items-center justify-center shrink-0">{icon}</div> : null}
 				{typeof title === "string" ? (
@@ -53,7 +54,7 @@ function ChatCardHeader({
 				)}
 			</div>
 			{meta ? <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{meta}</div> : null}
-		</div>
+		</CardHeader>
 	);
 }
 

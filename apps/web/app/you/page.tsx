@@ -111,7 +111,7 @@ export default async function YouPage({
 	}
 
 	return (
-		<div className="mx-auto flex h-dvh w-full flex-col">
+		<div className="mx-auto flex h-dvh w-full flex-col pt-20">
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}

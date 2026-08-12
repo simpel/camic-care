@@ -394,10 +394,13 @@ export function ChatClient({
 	// sending the message twice.
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
-		const text = consumePendingMessage();
-		if (text) {
+		const pending = consumePendingMessage();
+		if (pending) {
 			commitVisit();
-			sendMessage({ text });
+			sendMessage({
+				text: pending.text,
+				...(pending.hidden ? { metadata: { hidden: true } } : {}),
+			});
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage, sendMessage]);
@@ -454,6 +457,17 @@ export function ChatClient({
 		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		commitVisit();
 		sendMessage({ text: option });
+	}
+
+	// Sends a real model turn without rendering a user bubble for it — for a
+	// quick action whose message is a canned prompt (e.g. "Suggest a
+	// technique") rather than something the user actually typed. Unlike
+	// selectOption, this must not read as a fake user turn (see
+	// message-row.tsx's `hidden` metadata check).
+	function sendHiddenMessage(text: string) {
+		if (isBusy) return;
+		commitVisit();
+		sendMessage({ text, metadata: { hidden: true } });
 	}
 
 	// Drops an assistant message straight into the thread — for a card action
@@ -535,11 +549,11 @@ export function ChatClient({
 	}
 
 	// The composer's quick-action row (below): anything without `direct`
-	// (Suggest a technique — genuinely needs the model's judgment) falls
-	// back to the old send-as-message path.
+	// (Suggest a technique — genuinely needs the model's judgment) sends its
+	// canned message to the model directly, without a fake user bubble.
 	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
 		if (!action.direct) {
-			selectOption(action.message);
+			sendHiddenMessage(action.message);
 			return;
 		}
 		runDirectAction(action.direct);

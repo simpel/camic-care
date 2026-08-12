@@ -87,10 +87,10 @@ export function HomepageComposer({
 		{ dependencies: [loggedIn] }
 	);
 
-	function sendText(text: string) {
+	function sendText(text: string, hidden = false) {
 		const trimmed = text.trim();
 		if (!trimmed) return;
-		stashPendingMessage(trimmed);
+		stashPendingMessage({ text: trimmed, hidden });
 		setInput("");
 		if (loggedIn) {
 			router.push("/you");
@@ -108,9 +108,13 @@ export function HomepageComposer({
 	// yet here, so there's no live thread to render the tool card into until
 	// after the navigation. Only reachable while logged in (the cards render
 	// only then, below), so unlike sendText there's no sign-in dialog branch.
+	// A card without `direct` (Suggest a technique) still needs the model, so
+	// it goes through sendText too — but `hidden: true`, since the card's
+	// canned message ("Suggest a technique") isn't something the user typed
+	// and shouldn't render as if they had.
 	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
 		if (!action.direct) {
-			sendText(action.message);
+			sendText(action.message, true);
 			return;
 		}
 		stashPendingDirectAction(action.direct);

@@ -53,15 +53,15 @@
 	--radius-2xl: calc(var(--radius) + 8px);
 	--radius-3xl: calc(var(--radius) + 12px);
 	--radius-4xl: calc(var(--radius) + 16px);
-	--shadow-sm: 3px 3px 0px rgba(0, 0, 0, 0.1);
-	--shadow-md: 4px 4px 0px rgba(0, 0, 0, 0.1);
-	--shadow-lg: 6px 6px 0px rgba(0, 0, 0, 0.1);
+	--shadow-sm: 0px 0px 10px rgba(0, 0, 0, 0.1);
+	--shadow-md: 0px 0px 20px rgba(0, 0, 0, 0.2);
+	--shadow-lg: 0px 0px 30px rgba(0, 0, 0, 0.3);
 }
 
 :root {
 	--background: #fafafa;
 	--foreground: #18181b;
-	--card: #f4f4f5;
+	--card: #fafafa;
 	--card-foreground: #18181b;
 	--popover: #ffffff;
 	--popover-foreground: #18181b;

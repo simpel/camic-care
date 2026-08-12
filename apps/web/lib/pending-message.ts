@@ -11,12 +11,21 @@
  */
 const PENDING_MESSAGE_KEY = "camic:pending-message";
 
-/** Stash `text` before handing off to sign-in. Silently no-ops if storage is
- * unavailable (private browsing, disabled storage) — losing the stash just
- * means the composer arrives empty after sign-in, not a crash. */
-export function stashPendingMessage(text: string): void {
+export type PendingMessage = {
+	text: string;
+	/** True for a quick-action card's canned message (e.g. "Suggest a
+	 * technique") — sent to the model like any other turn, but not rendered
+	 * as a user chat bubble on arrival, since the user didn't actually type
+	 * it. Omitted (falsy) for real typed composer text. */
+	hidden?: boolean;
+};
+
+/** Stash a message before handing off to sign-in. Silently no-ops if storage
+ * is unavailable (private browsing, disabled storage) — losing the stash
+ * just means the composer arrives empty after sign-in, not a crash. */
+export function stashPendingMessage(message: PendingMessage): void {
 	try {
-		sessionStorage.setItem(PENDING_MESSAGE_KEY, text);
+		sessionStorage.setItem(PENDING_MESSAGE_KEY, JSON.stringify(message));
 	} catch {
 		// See above.
 	}
@@ -25,11 +34,12 @@ export function stashPendingMessage(text: string): void {
 /** Reads and clears the stashed message, if any. Clearing happens
  * immediately so a later mount (e.g. a second effect run, or navigating back
  * to `/`) never replays it. */
-export function consumePendingMessage(): string | null {
+export function consumePendingMessage(): PendingMessage | null {
 	try {
 		const value = sessionStorage.getItem(PENDING_MESSAGE_KEY);
-		if (value !== null) sessionStorage.removeItem(PENDING_MESSAGE_KEY);
-		return value;
+		if (value === null) return null;
+		sessionStorage.removeItem(PENDING_MESSAGE_KEY);
+		return JSON.parse(value) as PendingMessage;
 	} catch {
 		return null;
 	}
