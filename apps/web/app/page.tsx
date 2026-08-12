@@ -13,9 +13,9 @@ import { APP_NAME } from "@/lib/app-name";
 // The homepage's title matches the root layout's default exactly, so it's
 // set as `absolute` here to skip the "%s | {APP_NAME}" template rather than
 // doubling up the site name.
-const HOME_TITLE = `${APP_NAME} — Guided therapeutic techniques, powered by AI chat`;
+const HOME_TITLE = `${APP_NAME} — Guided therapeutic techniques & AI-driven follow-up`;
 const HOME_DESCRIPTION =
-	"Evidence-based therapeutic techniques from CBT, ACT, DBT and beyond — with a step-by-step AI chat guide, personalized insights, and progress tracking.";
+	"Evidence-based therapeutic techniques from CBT, ACT, DBT and beyond — guided step-by-step, with AI woven through follow-up, insights, and progress tracking.";
 
 export const metadata: Metadata = {
 	...publicPageMetadata({ title: HOME_TITLE, description: HOME_DESCRIPTION, path: "/" }),
