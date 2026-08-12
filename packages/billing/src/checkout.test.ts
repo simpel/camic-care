@@ -30,7 +30,7 @@ vi.mock("./stripe", () => ({
   }),
 }));
 
-const { createCheckoutSession, switchTier, createPortalSession, resetPortalConfigurationCache } =
+const { createCheckoutSession, createTopUpCheckoutSession, switchTier, createPortalSession, resetPortalConfigurationCache } =
   await import("./checkout");
 
 beforeEach(() => {
@@ -93,6 +93,63 @@ describe("createCheckoutSession", () => {
     const call = checkoutSessionsCreate.mock.calls[0]![0];
     expect(call.customer).toBeUndefined();
     expect(call.customer_email).toBe("a@example.com");
+  });
+});
+
+describe("createTopUpCheckoutSession", () => {
+  const params = {
+    profileId: "prof_1",
+    existingStripeCustomerId: null,
+    fallbackEmail: "buyer@example.com",
+    priceId: "price_pack_100",
+    creditPackId: "pack_100",
+    credits: 100,
+    successUrl: "https://app.test/checkout/return?session_id={CHECKOUT_SESSION_ID}&kind=topup",
+    cancelUrl: "https://app.test/account/billing",
+  };
+
+  it("forces customer_creation so the completed session always carries a Stripe Customer", async () => {
+    // The bug this pins down: Stripe defaults a `mode: "payment"` session to
+    // `customer_creation: "if_required"`, and a plain card payment requires
+    // nothing — so the session came back with `customer: null`,
+    // `ensureBillingAccountFromCheckoutSession` no-opped, and a buyer with no
+    // BillingAccount row had nowhere for the credits they'd paid for to land.
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_topup_1" });
+
+    await createTopUpCheckoutSession(params);
+
+    expect(checkoutSessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "payment",
+        customer_email: "buyer@example.com",
+        customer_creation: "always",
+      }),
+    );
+  });
+
+  it("reuses an existing Stripe customer instead of creating a second one", async () => {
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_topup_2" });
+
+    await createTopUpCheckoutSession({ ...params, existingStripeCustomerId: "cus_123" });
+
+    const arg = checkoutSessionsCreate.mock.calls[0]![0];
+    expect(arg.customer).toBe("cus_123");
+    // `customer_creation` is invalid alongside an explicit `customer`, and
+    // there's nothing to create anyway — the Customer already exists.
+    expect(arg).not.toHaveProperty("customer_creation");
+    expect(arg).not.toHaveProperty("customer_email");
+  });
+
+  it("stamps the grant metadata the webhook/return-page handlers read", async () => {
+    checkoutSessionsCreate.mockResolvedValue({ id: "cs_topup_3" });
+
+    await createTopUpCheckoutSession(params);
+
+    expect(checkoutSessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { profileId: "prof_1", creditPackId: "pack_100", credits: "100" },
+      }),
+    );
   });
 });
 

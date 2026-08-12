@@ -15,6 +15,9 @@ const tx = {
 
 const prisma = {
   $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(tx)),
+  // Both Checkout-Session grant paths check that the buyer actually has a
+  // `BillingAccount` row before attempting the (raw-SQL) balance write.
+  billingAccount: { findUnique: vi.fn() },
 };
 
 vi.mock("@repo/db", () => ({ prisma, Prisma: {} }));
@@ -60,6 +63,7 @@ function paidTopUpSession(overrides: Record<string, unknown> = {}): Stripe.Check
 beforeEach(() => {
   vi.clearAllMocks();
   tx.creditPackPurchase.create.mockResolvedValue({});
+  prisma.billingAccount.findUnique.mockResolvedValue({ profileId: "prof_1" });
   resolveCheckoutProfileId.mockImplementation((session: Stripe.Checkout.Session) => ({
     profileId: (session.metadata as Record<string, string> | undefined)?.profileId ?? null,
     returnPath: "/account/billing",
@@ -204,6 +208,24 @@ describe("handleTopUpCheckoutSessionCompleted", () => {
     expect(outcome).toBe("unattributable");
     expect(tx.creditPackPurchase.create).not.toHaveBeenCalled();
   });
+
+  it("reports no_billing_account instead of throwing out of raw SQL when the buyer has no BillingAccount", async () => {
+    // The failure the whole top-up flow died on: a `mode: "payment"` session
+    // arrived with `customer: null`, so
+    // `ensureBillingAccountFromCheckoutSession` created nothing, and
+    // `addMilliCreditsLocked`'s UPDATE matched no row and threw from inside
+    // the raw query — a 500 on the webhook and a silent redirect on the
+    // return page, with the customer charged and no credits granted.
+    prisma.billingAccount.findUnique.mockResolvedValue(null);
+
+    const outcome = await handleTopUpCheckoutSessionCompleted(paidTopUpSession());
+
+    expect(outcome).toBe("no_billing_account");
+    // No claim row either — a later retry, once the account exists, must
+    // still be able to grant this session.
+    expect(tx.creditPackPurchase.create).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
 });
 
 describe("reconcileTopUpCheckoutSession", () => {
@@ -231,6 +253,16 @@ describe("reconcileTopUpCheckoutSession", () => {
     const result = await reconcileTopUpCheckoutSession("cs_topup_1", "prof_1");
 
     expect(result.outcome).toBe("not_ready");
+  });
+
+  it("reports no_billing_account rather than throwing, so the return page can tell the buyer", async () => {
+    checkoutSessionsRetrieve.mockResolvedValue(paidTopUpSession());
+    prisma.billingAccount.findUnique.mockResolvedValue(null);
+
+    const result = await reconcileTopUpCheckoutSession("cs_topup_1", "prof_1");
+
+    expect(result.outcome).toBe("no_billing_account");
+    expect(tx.creditPackPurchase.create).not.toHaveBeenCalled();
   });
 
   it("is safe to call twice for the same session (webhook + return-page race)", async () => {

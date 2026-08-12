@@ -191,13 +191,43 @@ function resolveTopUpGrant(
 }
 
 /**
+ * Does this profile have a `BillingAccount` row for `addMilliCreditsLocked`
+ * to write into at all?
+ *
+ * Checked explicitly rather than discovered as a raw-SQL throw three frames
+ * down, because both grant paths reached it that way and neither surfaced
+ * anything useful. The row is only ever created by free-tier signup
+ * enrollment (`free-tier.ts`, which never throws and quietly gives up if the
+ * $0 `PriceTier` is missing or Stripe is unreachable) or by
+ * `ensureBillingAccountFromCheckoutSession` (which needs a Stripe customer
+ * id — see `createTopUpCheckoutSession`'s `customer_creation` note for how a
+ * payment-mode session used to arrive without one). A profile that slipped
+ * through both could pay for a pack and get nothing: the webhook 500'd into
+ * Stripe's retry queue and `/checkout/return` swallowed the throw and
+ * redirected to an unchanged balance, with no error anywhere the buyer could
+ * see.
+ *
+ * `BillingAccount.stripeCustomerId` is non-nullable, so this can't be
+ * repaired by creating a placeholder row here — the fix is upstream (always
+ * create a Stripe Customer for the session); this just makes the remaining
+ * failure legible and terminal instead of opaque.
+ */
+async function hasBillingAccount(profileId: string): Promise<boolean> {
+  const account = await prisma.billingAccount.findUnique({
+    where: { profileId },
+    select: { profileId: true },
+  });
+  return account !== null;
+}
+
+/**
  * `checkout.session.completed` for `session.mode === "payment"` — the
  * webhook's top-up path, parallel to `handleCheckoutSessionCompleted`
  * (subscription mode) in `sync.ts`.
  */
 export async function handleTopUpCheckoutSessionCompleted(
   session: Stripe.Checkout.Session,
-): Promise<GrantPurchaseOutcome | "unattributable" | "not_ready"> {
+): Promise<GrantPurchaseOutcome | "unattributable" | "not_ready" | "no_billing_account"> {
   await ensureBillingAccountFromCheckoutSession(session);
 
   if (session.payment_status !== "paid") {
@@ -213,6 +243,15 @@ export async function handleTopUpCheckoutSessionCompleted(
     return "unattributable";
   }
 
+  if (!(await hasBillingAccount(grant.profileId))) {
+    console.error(
+      `[stripe] top-up session ${session.id} is paid but profile ${grant.profileId} has no BillingAccount ` +
+        `(session customer=${typeof session.customer === "string" ? session.customer : (session.customer?.id ?? "null")}) ` +
+        `— credits NOT granted, refund or grant manually`,
+    );
+    return "no_billing_account";
+  }
+
   return grantCreditPackPurchase({
     profileId: grant.profileId,
     stripeCheckoutSessionId: session.id,
@@ -224,7 +263,7 @@ export async function handleTopUpCheckoutSessionCompleted(
 }
 
 export type ReconcileTopUpResult = {
-  outcome: GrantPurchaseOutcome | "not_ready" | "mismatch" | "unattributable";
+  outcome: GrantPurchaseOutcome | "not_ready" | "mismatch" | "unattributable" | "no_billing_account";
   returnPath: CheckoutReturnPath;
 };
 
@@ -268,6 +307,14 @@ export async function reconcileTopUpCheckoutSession(
   if (!grant) {
     console.error(`[stripe] top-up session ${session.id} has no resolvable grant metadata (return-page path)`);
     return { outcome: "unattributable", returnPath: DEFAULT_TOPUP_RETURN_PATH };
+  }
+
+  if (!(await hasBillingAccount(grant.profileId))) {
+    console.error(
+      `[stripe] top-up session ${session.id} is paid but profile ${grant.profileId} has no BillingAccount ` +
+        `(return-page path) — credits NOT granted, refund or grant manually`,
+    );
+    return { outcome: "no_billing_account", returnPath: DEFAULT_TOPUP_RETURN_PATH };
   }
 
   const outcome = await grantCreditPackPurchase({
