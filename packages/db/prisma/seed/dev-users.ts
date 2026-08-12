@@ -70,23 +70,131 @@ const BASE_DEV_USERS: DevUserDef[] = [
   },
 ];
 
+type SeedTier = { id: string; name: string; credits: number };
+
+/**
+ * Give a seeded profile the billing state a real signup would have — the
+ * seed's stand-in for `@repo/billing`'s `enrollFreeTier` +
+ * `syncNewSubscriptionWithInitialGrant`, which it can't call directly
+ * (`@repo/billing` depends on this package, so importing back would be a
+ * cycle — same reason `CREDIT_SUBUNITS` is a literal above).
+ *
+ * **The `BillingAccount` is written unconditionally, before anything else.**
+ * It used to be created only for users seeded onto a tier, which left every
+ * base dev user with no row at all — and `BillingAccount` is the only place
+ * credits live, so those users had `creditsBalance: 0`, `canUseLlm: false`,
+ * and every AI feature blocked. It also had a sharper edge: a top-up
+ * purchase resolves its profile from Stripe metadata and then writes to this
+ * row, so a buyer without one had nowhere for paid-for credits to land (see
+ * `topup.ts`'s `hasBillingAccount` and packages/billing/CLAUDE.md). Real
+ * signups get this row from `enrollFreeTier`; seeded users bypass Better
+ * Auth's `user.create.before` hook entirely and so never did.
+ *
+ * `tier` may be null when the catalog has no active $0 `PriceTier` to enroll
+ * into. That's the one case where the row is created without a subscription
+ * or a grant: an account with no credits is a normal state the app handles,
+ * an account that doesn't exist is not.
+ */
+async function enrollSeededProfile(
+  userId: string,
+  profileId: string,
+  tier: SeedTier | null,
+): Promise<void> {
+  const account = await prisma.billingAccount.upsert({
+    where: { profileId },
+    create: { profileId, stripeCustomerId: `cus_dev_${userId}` },
+    update: {},
+  });
+
+  if (!tier) return;
+
+  const now = new Date();
+  const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+  await prisma.subscription.upsert({
+    where: { profileId },
+    create: {
+      id: `sub_dev_${userId}`,
+      profileId,
+      tierId: tier.id,
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
+    },
+    update: {
+      tierId: tier.id,
+      status: "active",
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
+    },
+  });
+
+  // Whole credits -> millicredits at the write boundary, same as
+  // @repo/billing's sync.ts applyGrantForState. Subscription-sourced, so
+  // subscriptionMilliBalance (not topupMilliBalance) — see BillingAccount's
+  // schema doc comment for the split.
+  const creditGrantMilli = tier.credits * CREDIT_SUBUNITS;
+  // Balance already at this tier's allotment — a reseed, not a new grant.
+  // The balance write itself is a SET and so is safely repeatable, but the
+  // ledger row is an insert: without this, every reseed stacked another
+  // "grant" row per user and the billing page's credit chart and transaction
+  // history drifted further from reality each run.
+  if (account.subscriptionMilliBalance === creditGrantMilli) return;
+
+  await prisma.billingAccount.update({
+    where: { profileId },
+    data: { subscriptionMilliBalance: creditGrantMilli },
+  });
+
+  await prisma.creditTransaction.create({
+    data: {
+      profileId,
+      type: "grant",
+      milliAmount: creditGrantMilli,
+      milliBalanceAfter: creditGrantMilli,
+      note: `Initial grant for tier: ${tier.name}`,
+    },
+  });
+}
+
 export async function seedDevUsers(): Promise<SeededProfile[]> {
   const devUsers: DevUserDef[] = [...BASE_DEV_USERS];
 
-  // Fetch all active price tiers to create users for each one
   const tiers = await prisma.priceTier.findMany({
     where: { active: true },
     orderBy: { unitAmountCents: "asc" },
   });
+  const tierById = new Map(tiers.map((tier) => [tier.id, tier]));
 
-  // Add a user for each tier (skip the free tier, as we already have the base user)
-  for (let i = 0; i < tiers.length; i++) {
-    const tier = tiers[i];
-    const tierName = tier.name.toLowerCase().replace(/\s+/g, "-");
+  // What every base dev user is enrolled in, mirroring `enrollFreeTier`: the
+  // active $0 tier, whichever one that is. Null when the catalog hasn't been
+  // bootstrapped yet — see `enrollSeededProfile` for what that costs.
+  const freeTier = tiers.find((tier) => tier.unitAmountCents === 0) ?? null;
+  if (!freeTier) {
+    console.warn(
+      "[seed] no active $0 PriceTier — base dev users get a BillingAccount but no subscription or credits. " +
+        "Has the free-tier Price been created and catalog-synced yet?",
+    );
+  }
+
+  // One extra user per *paid* tier, so every tier has a dev account sitting
+  // on it. The $0 tier is skipped because the base users above already cover
+  // it.
+  //
+  // Keyed on the tier's price, not its name: every tier in the Stripe account
+  // is literally called "Usage credits", so a name-derived id collapsed all
+  // of them onto a single `dev-seed-usage-credits` user that each iteration
+  // upserted over the last — leaving exactly one tiered dev user, holding
+  // whichever tier happened to sort last, and no account at all on the
+  // others.
+  for (const tier of tiers) {
+    if (tier.unitAmountCents === 0) continue;
+    const slug = `tier-${tier.unitAmountCents}`;
     devUsers.push({
-      id: `dev-seed-${tierName}`,
-      email: `dev-${tierName}@local.test`,
-      name: `Dev ${tier.name}`,
+      id: `dev-seed-${slug}`,
+      email: `dev-${slug}@local.test`,
+      name: `Dev ${tier.name} ($${(tier.unitAmountCents / 100).toFixed(2)})`,
       role: "user",
       tierId: tier.id,
       activity: "moderate",
@@ -95,7 +203,6 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
 
   const seededProfiles: SeededProfile[] = [];
 
-  // Upsert all users with their profiles
   for (const user of devUsers) {
     const profileFields = {
       email: user.email,
@@ -127,74 +234,12 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
       activity,
     });
 
-    // If this user should have a paid subscription, create/sync it
-    if (user.tierId) {
-      const profile = await prisma.profile.findUnique({
-        where: { id: createdUser.profileId },
-      });
-      if (!profile) continue;
-
-      // Ensure billing account exists
-      const billingAccount = await prisma.billingAccount.upsert({
-        where: { profileId: profile.id },
-        create: {
-          profileId: profile.id,
-          stripeCustomerId: `cus_dev_${user.id}`,
-          subscriptionMilliBalance: 0,
-          topupMilliBalance: 0,
-        },
-        update: {},
-      });
-
-      // Create subscription for this tier
-      const tier = await prisma.priceTier.findUnique({
-        where: { id: user.tierId },
-      });
-      if (!tier) continue;
-
-      const now = new Date();
-      const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-      await prisma.subscription.upsert({
-        where: { profileId: profile.id },
-        create: {
-          id: `sub_dev_${user.id}`,
-          profileId: profile.id,
-          tierId: tier.id,
-          status: "active",
-          currentPeriodStart: now,
-          currentPeriodEnd: periodEnd,
-          cancelAtPeriodEnd: false,
-        },
-        update: {
-          tierId: tier.id,
-          status: "active",
-          currentPeriodEnd: periodEnd,
-          cancelAtPeriodEnd: false,
-        },
-      });
-
-      // Grant initial credits — tier.credits is whole credits, converted to
-      // millicredits at the write boundary, same as @repo/billing's
-      // sync.ts applyGrantForState. Subscription-sourced, so
-      // subscriptionMilliBalance (not topupMilliBalance) — see
-      // BillingAccount's schema doc comment for the split.
-      const creditGrantMilli = tier.credits * CREDIT_SUBUNITS;
-      await prisma.billingAccount.update({
-        where: { id: billingAccount.id },
-        data: { subscriptionMilliBalance: creditGrantMilli },
-      });
-
-      await prisma.creditTransaction.create({
-        data: {
-          profileId: profile.id,
-          type: "grant",
-          milliAmount: creditGrantMilli,
-          milliBalanceAfter: creditGrantMilli,
-          note: `Initial grant for tier: ${tier.name}`,
-        },
-      });
-    }
+    // Every dev user, not just the tiered ones — see `enrollSeededProfile`.
+    await enrollSeededProfile(
+      createdUser.id,
+      createdUser.profileId,
+      (tierId ? tierById.get(tierId) : freeTier) ?? null,
+    );
   }
 
   console.log(`Seeded ${devUsers.length} dev users.`);
