@@ -12,7 +12,9 @@ import type { UIMessage } from "ai";
 import { Loader2 } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Separator } from "@repo/ui/shadcn/components/ui/separator";
 import { toast } from "sonner";
+import { IDLE_LIMIT_MS } from "@/lib/visit-session";
 
 /** What a surface has to say about a thread's stored scrollback (#102).
  * Present at all = there is a thread behind whatever is on screen; the
@@ -29,7 +31,7 @@ export type ChatHistory = {
 };
 
 type HistoryPage = {
-	messages: { id: string; role: string; parts: unknown }[];
+	messages: { id: string; role: string; parts: unknown; createdAt: string }[];
 	nextCursor: string | null;
 	hasMore: boolean;
 };
@@ -109,6 +111,7 @@ export function useThreadHistory(
 					id: m.id,
 					role: m.role as UIMessage["role"],
 					parts: m.parts as UIMessage["parts"],
+					metadata: { createdAt: m.createdAt } as UIMessage["metadata"],
 				})),
 				...current,
 			]);
@@ -145,6 +148,49 @@ export function useThreadHistory(
 	}, [auto, loadMore]);
 
 	return { older, loading, hasMore, started, loadMore };
+}
+
+function createdAtOf(message: UIMessage): number | null {
+	const value = (message.metadata as { createdAt?: string | Date } | undefined)?.createdAt;
+	if (!value) return null;
+	const time = new Date(value).getTime();
+	return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * Ids of messages that open a new visit: a gap of `IDLE_LIMIT_MS` or more
+ * since the previous message's `createdAt` — the same idle rule
+ * `getCurrentVisitMessages` uses server-side to decide what counts as "this
+ * visit" (`@/lib/visit-session`'s comment on why the constant is duplicated
+ * rather than shared). Only messages carrying a `createdAt` in `metadata`
+ * (loaded scrollback, not a message still live in this render) can be
+ * checked — a live turn simply never opens a gap, since nothing before it in
+ * the array was idle long enough to have lapsed.
+ */
+export function visitStartIdsIn(messages: UIMessage[]): Set<string> {
+	const ids = new Set<string>();
+	let prev: number | null = null;
+	for (const message of messages) {
+		const at = createdAtOf(message);
+		if (at !== null) {
+			if (prev !== null && at - prev >= IDLE_LIMIT_MS) ids.add(message.id);
+			prev = at;
+		}
+	}
+	return ids;
+}
+
+/** The seam between two visits in a scrolled-back transcript — a plain
+ * marker, not interactive, so it reads as a timestamp on the thread rather
+ * than a UI control. */
+export function VisitDivider() {
+	return (
+		<div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+			<Separator className="flex-1" />
+			<span>New visit</span>
+			<Separator className="flex-1" />
+		</div>
+	);
 }
 
 /**

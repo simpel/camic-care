@@ -5,6 +5,7 @@ import NumberFlow from "@number-flow/react";
 import { Play, Pause, RotateCcw } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 
 interface PacedBreathingPacerProps {
 	/** Seconds for inhale (default: 4) */
@@ -78,9 +79,9 @@ export function PacedBreathingPacer({
 	};
 
 	return (
-		<div
+		<Card
 			className={cn(
-				"my-8 flex flex-col items-center gap-6 rounded-3xl border border-border/60 bg-card p-8 shadow-sm",
+				"my-8 items-center gap-6 p-8",
 				className,
 			)}
 		>
@@ -134,6 +135,6 @@ export function PacedBreathingPacer({
 					</Button>
 				)}
 			</div>
-		</div>
+		</Card>
 	);
 }

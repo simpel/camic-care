@@ -7,6 +7,7 @@ import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
+import { SessionsListCard } from "./sessions-list-card";
 import { TechniqueCard } from "./technique-card";
 
 /**
@@ -32,6 +33,7 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	"tool-techniques_search": TechniqueCard,
 	"tool-techniques_get": TechniqueCard,
 	"tool-billing_status": BillingStatusCard,
+	"tool-sessions_list": SessionsListCard,
 	// Not read-only, unlike the five above: session_complete writes the
 	// session's end state (#117). It's dispatched here anyway because the
 	// contract is the same one — one tool, one card, rendered straight off
@@ -60,4 +62,5 @@ export const DATA_CARD_TOOL_TYPES = new Set<string>([
 	"tool-techniques_search",
 	"tool-techniques_get",
 	"tool-billing_status",
+	"tool-sessions_list",
 ]);

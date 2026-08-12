@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Check, CreditCard, LogOut, Monitor, Moon, NotebookText, Settings, Sun, SunMoon, User, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import {
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { authClient } from "@/lib/auth-client";
 import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS, mobileNavLinkClass } from "./header-nav-config";
+import { triggerMainNavAction } from "./header-nav-actions";
 
 function initials(label: string): string {
 	return label
@@ -61,6 +62,7 @@ export function AccountMenu({
 	const [showFeedback, setShowFeedback] = useState(false);
 	const { theme, setTheme } = useTheme();
 	const pathname = usePathname();
+	const router = useRouter();
 
 	useEffect(() => {
 		setMounted(true);
@@ -114,11 +116,7 @@ export function AccountMenu({
 				<DropdownMenuGroup className="lg:hidden">
 					<DropdownMenuLabel>Menu</DropdownMenuLabel>
 					{MAIN_NAV_LINKS.map((l) => (
-						<DropdownMenuItem
-							key={l.href}
-							render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
-							className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-						>
+						<DropdownMenuItem key={l.key} onClick={() => triggerMainNavAction(router, l.key)}>
 							{l.label}
 						</DropdownMenuItem>
 					))}

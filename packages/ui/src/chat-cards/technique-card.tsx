@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/ui/shadcn/components/ui/button";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 import { BookOpen, Play } from "lucide-react";
 import Link from "next/link";
 import {
@@ -76,9 +77,9 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 				const imgUrl = getTechniqueImage(tech);
 
 				return (
-					<div
+					<Card
 						key={tech.slug}
-						className="flex flex-col justify-between rounded-lg border border-border/30 bg-background p-3.5 shadow-2xs transition-all duration-300 hover:border-border/60"
+						className="justify-between gap-0 p-3.5 transition-all duration-300"
 					>
 						<div className="flex flex-col gap-2">
 							{/* Technique Image Banner */}
@@ -121,7 +122,7 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 								Start session
 							</Button>
 						</div>
-					</div>
+					</Card>
 				);
 			})}
 		</div>

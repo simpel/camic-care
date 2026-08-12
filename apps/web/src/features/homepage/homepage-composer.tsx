@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -12,11 +13,13 @@ import {
 	PromptInputTextarea,
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
+import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
 import { stashPendingDirectAction } from "@/lib/pending-direct-action";
 import { QuickActionCards, type QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
+import { ArrowRight } from "lucide-react";
 
 gsap.registerPlugin(useGSAP);
 
@@ -196,11 +199,31 @@ export function HomepageComposer({
 						/>
 					</PromptInputFooter>
 				</PromptInput>
-
 				<p className="text-center text-xs text-muted-foreground">
 					<AppName />{" "}can make mistakes. It isn&apos;t a substitute for care from a
 					qualified professional.
 				</p>
+				<div className="flex flex-col gap-6 items-center mt-4">
+					<div className="flex gap-3 items-center justify-center flex-wrap">
+
+						<Button   variant={"outline"} size={"lg"} render={ <Link href="/library/techniques"/>}>
+							Our thereputic techniques
+							<ArrowRight />
+						</Button>
+												<Button   variant={"outline"} size={"lg"} render={ <Link href="/about"/>}>
+							About Camic Health
+							
+
+						</Button>
+																		<Button   variant={"outline"} size={"lg"} render={ <Link href="/privacy"/>}>
+							Privacy
+							
+
+						</Button>
+					</div>
+				</div>
+
+
 			</div>
 
 			<JoinWaitlistDialog open={dialogOpen} onOpenChange={setDialogOpen} />

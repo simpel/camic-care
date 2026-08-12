@@ -13,6 +13,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	report: "Weekly & monthly email progress reports",
 	summary: "Summaries of your in-app chat conversations",
 	session_invite: "Pattern-triggered session-invite emails",
+	session_title: "Naming your practice sessions",
 	checkin_tags: "Your personal check-in tag suggestions",
 	opening_greeting: "Your homepage greeting's check-in activity line",
 	formulation: "The summary of what you shared about yourself",

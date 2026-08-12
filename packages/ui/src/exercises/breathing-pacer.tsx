@@ -6,6 +6,7 @@ import { Play, Pause, RotateCcw, Wind, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 import type { ExerciseCardProps } from "./types";
 
 const PRESETS = [
@@ -126,7 +127,7 @@ export function BreathingPacer({
   };
 
   return (
-    <div className={cn("flex flex-col gap-5 rounded-3xl border border-border/60 bg-card p-6 shadow-sm", className)}>
+    <Card className={cn("gap-5 p-6", className)}>
       <div className="flex items-center justify-between border-b border-border/40 pb-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 text-sky-500">
@@ -265,6 +266,6 @@ export function BreathingPacer({
           {isSubmitted ? "Completed" : "Complete Breathing Session"}
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }

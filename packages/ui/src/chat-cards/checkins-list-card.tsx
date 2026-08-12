@@ -13,6 +13,7 @@ import {
 	DialogTitle,
 } from "@repo/ui/shadcn/components/ui/dialog";
 import { StatTile } from "@repo/ui/components/stat-tile";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 import { Calendar, ExternalLink, Frown, Meh, Smile, Tag } from "lucide-react";
 import Link from "next/link";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -235,7 +236,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 									if (!point.hasData || !point.checkin || point.rating === null) return null;
 
 									return (
-										<div className="rounded-lg border border-border/40 bg-background p-3 shadow-md min-w-44 space-y-2 z-50">
+										<Card className="min-w-44 gap-2 p-3 z-50">
 											<StatTile
 												label={shortDate(point.createdAt)}
 												value={point.rating}
@@ -249,7 +250,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 											>
 												View details
 											</Button>
-										</div>
+										</Card>
 									);
 								}}
 							/>

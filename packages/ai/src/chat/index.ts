@@ -23,4 +23,5 @@ export {
   type Opening,
 } from "./opening";
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
+export { generateSessionTitle } from "./session-title";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

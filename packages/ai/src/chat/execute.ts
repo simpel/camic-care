@@ -11,9 +11,16 @@ import {
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "../safety";
+import { generateSessionTitle } from "./session-title";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
-import { getIntakeState, resolveProfileId } from "@repo/db/queries";
+import { getIntakeState, refineSessionThreadTitle, resolveProfileId } from "@repo/db/queries";
+
+/** Once a session thread has this many stored messages, its placeholder
+ * "{technique} session" title is regenerated from the transcript so far
+ * (see generateSessionTitle) — enough turns to actually name the session,
+ * not so many that it's still the placeholder deep into the conversation. */
+const SESSION_RETITLE_AFTER_MESSAGES = 4;
 
 /** Age from a stored birth year, to the nearest year. Coarse on purpose:
  * the preface says "34", never a birthday, and a year is all that ever
@@ -330,6 +337,27 @@ export async function executeChatTurn({
       });
 
       defer(() => refreshFormulationIfStale({ userId }));
+
+      if (thread?.kind === "session" && !thread.titleRefined) {
+        const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
+        if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
+          defer(async () => {
+            try {
+              const transcript = [
+                ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
+                ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
+                { role: "assistant", parts: assistantParts },
+              ];
+              const title = await generateSessionTitle({ userId, messages: transcript });
+              if (title) {
+                await refineSessionThreadTitle(userId, activeThread.id, title);
+              }
+            } catch (err) {
+              console.error("[chat] failed to refine session title", err);
+            }
+          });
+        }
+      }
     },
   });
 

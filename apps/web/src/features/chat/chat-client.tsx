@@ -33,12 +33,12 @@ import {
 import { toast } from "sonner";
 import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
-import { consumePendingDirectAction } from "@/lib/pending-direct-action";
+import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending-direct-action";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
-import { ChatHistory, HistoryTop, useThreadHistory } from "./thread-history";
+import { ChatHistory, HistoryTop, useThreadHistory, VisitDivider, visitStartIdsIn } from "./thread-history";
 import {
 	ChatMessageRow,
 	sessionCompleteFrom,
@@ -274,6 +274,12 @@ export function ChatClient({
 		messages: initialMessages,
 	});
 
+	// Only messages carrying a `createdAt` in metadata (loaded scrollback, or
+	// `/you`'s current-visit initial messages) can open a divider — a message
+	// still being typed/streamed never does, so recomputing this on every
+	// streaming render is harmless: nothing about the live tail changes it.
+	const visitStartIds = visitStartIdsIn([...older, ...messages]);
+
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
 
@@ -415,6 +421,26 @@ export function ChatClient({
 		const direct = consumePendingDirectAction();
 		if (direct) runDirectAction(direct);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [autoSendPendingMessage]);
+
+	// The live counterpart to the stash above (pending-direct-action.ts's
+	// doc comment): the header nav's Sessions/Insights links dispatch this
+	// event whenever the visitor might already be sitting on `/you` — the
+	// stash alone only fires on mount, which a same-URL `router.push` never
+	// triggers. The listener itself is registered once, so it goes through a
+	// ref (kept current every render) rather than closing over `runDirectAction`
+	// directly — otherwise it'd keep calling the mount-time closure forever,
+	// checking `isBusy`/`directActionPending` against whatever they were on
+	// first render instead of the current turn.
+	const runDirectActionRef = useRef(runDirectAction);
+	runDirectActionRef.current = runDirectAction;
+	useEffect(() => {
+		if (!autoSendPendingMessage) return;
+		function onMainNavAction(event: Event) {
+			runDirectActionRef.current((event as CustomEvent<Parameters<typeof runDirectAction>[0]>).detail);
+		}
+		window.addEventListener(MAIN_NAV_ACTION_EVENT, onMainNavAction);
+		return () => window.removeEventListener(MAIN_NAV_ACTION_EVENT, onMainNavAction);
 	}, [autoSendPendingMessage]);
 
 	// Sends the initialInput automatically on mount if requested. Uses a ref
@@ -677,25 +703,29 @@ export function ChatClient({
 					{/* Real scrollback, above whatever this surface opened on. Never
 					    interactive: an offer made three days ago isn't live now. */}
 					{older.map((message) => (
-						<ChatMessageRow
-							key={message.id}
-							message={message}
-							interactive={false}
-							onSelectOption={selectOption}
-							onDirectMessage={sendDirectMessage}
-							onOpenSession={setManualSessionStart}
-						/>
+						<div key={message.id} className="flex flex-col gap-4">
+							{visitStartIds.has(message.id) && <VisitDivider />}
+							<ChatMessageRow
+								message={message}
+								interactive={false}
+								onSelectOption={selectOption}
+								onDirectMessage={sendDirectMessage}
+								onOpenSession={setManualSessionStart}
+							/>
+						</div>
 					))}
 
 					{messages.map((message) => (
-						<ChatMessageRow
-							key={message.id}
-							message={message}
-							interactive={!isBusy && message.id === messages.at(-1)?.id}
-							onSelectOption={selectOption}
-							onDirectMessage={sendDirectMessage}
-							onOpenSession={setManualSessionStart}
-						/>
+						<div key={message.id} className="flex flex-col gap-4">
+							{visitStartIds.has(message.id) && <VisitDivider />}
+							<ChatMessageRow
+								message={message}
+								interactive={!isBusy && message.id === messages.at(-1)?.id}
+								onSelectOption={selectOption}
+								onDirectMessage={sendDirectMessage}
+								onOpenSession={setManualSessionStart}
+							/>
+						</div>
 					))}
 					{lastWasTruncated && (
 						<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />

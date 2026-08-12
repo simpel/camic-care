@@ -27,12 +27,19 @@ import {
   FormMessage,
 } from "@repo/ui/shadcn/components/ui/form";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/shadcn/components/ui/select";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@repo/ui/shadcn/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@repo/ui/shadcn/components/ui/popover";
+import { Check } from "lucide-react";
 import { presetSchema, type PresetFormValues } from "./schema";
 import type { LanguageModelOption, PresetRow } from "./types";
 
@@ -135,31 +142,57 @@ export function PresetDialog({
             <FormField
               control={form.control}
               name="gatewayModelId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Model</FormLabel>
-                  <Select value={field.value} onValueChange={(v) => v && field.onChange(v)} disabled={saving}>
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue>
-                          {(value: string | null) => {
-                            const model = languageModels.find((m) => m.id === value);
-                            return model ? `${model.name} (${model.provider})${model.stale ? " · stale" : ""}` : "";
-                          }}
-                        </SelectValue>
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {languageModels.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.name} ({m.provider}){m.stale ? " · stale" : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
+              render={({ field }) => {
+                const selectedModel = languageModels.find((m) => m.id === field.value);
+                return (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Model</FormLabel>
+                    <Popover>
+                      <PopoverTrigger asChild disabled={saving}>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            className="w-full justify-between"
+                          >
+                            {selectedModel
+                              ? `${selectedModel.name} (${selectedModel.provider})${selectedModel.stale ? " · stale" : ""}`
+                              : "Select model…"}
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <Command>
+                          <CommandInput placeholder="Search models…" />
+                          <CommandEmpty>No model found.</CommandEmpty>
+                          <CommandList>
+                            <CommandGroup>
+                              {languageModels.map((m) => (
+                                <CommandItem
+                                  key={m.id}
+                                  value={m.id}
+                                  onSelect={(currentValue) => {
+                                    field.onChange(currentValue === field.value ? "" : currentValue);
+                                  }}
+                                >
+                                  <Check
+                                    className={`mr-2 h-4 w-4 flex-shrink-0 ${
+                                      field.value === m.id ? "opacity-100" : "opacity-0"
+                                    }`}
+                                  />
+                                  {m.name} ({m.provider})
+                                  {m.stale && <span className="ml-2 text-xs text-muted-foreground">stale</span>}
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    <FormMessage />
+                  </FormItem>
+                );
+              }}
             />
 
             <FormField

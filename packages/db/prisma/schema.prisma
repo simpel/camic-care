@@ -1174,6 +1174,12 @@ model ChatThread {
   /// recall mechanism, unrelated to a session's outcome record.
   outcomeSummary      String?              @db.Text
   title               String?
+  /// True once `title` has been overwritten with a topic-derived one
+  /// generated from the transcript (session threads only, after a few
+  /// messages — see refineSessionThreadTitle) instead of the placeholder
+  /// "{technique} session" label set at creation. Gates that regeneration
+  /// to run at most once per thread.
+  titleRefined        Boolean              @default(false)
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.

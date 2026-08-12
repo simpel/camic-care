@@ -38,7 +38,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
 			children,
 			...props
 		}: AnchorHTMLAttributes<HTMLAnchorElement>) => {
-			const linkClassName = `font-medium text-accent-foreground underline decoration-2 underline-offset-2 hover:text-accent ${className ?? ""}`;
+			const linkClassName = `font-medium underline decoration-2 underline-offset-2  ${className ?? ""}`;
 			// Inline links to a technique get a hover/preview card with a
 			// one-line description and a "Try in a session" button.
 			if (href?.startsWith("/library/techniques/")) {

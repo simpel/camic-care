@@ -44,6 +44,7 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   report: EXTRACTION_PRESET_ID,
   summary: EXTRACTION_PRESET_ID,
   session_invite: EXTRACTION_PRESET_ID,
+  session_title: EXTRACTION_PRESET_ID,
   checkin_tags: EXTRACTION_PRESET_ID,
   opening_greeting: EXTRACTION_PRESET_ID,
   formulation: EXTRACTION_PRESET_ID,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { useThreadHistory, HistoryTop } from "./thread-history";
+import { useThreadHistory, HistoryTop, VisitDivider, visitStartIdsIn } from "./thread-history";
 import { ChatMessageRow } from "./message-row";
 
 /**
@@ -31,19 +31,22 @@ export function ThreadHistoryView({
 		pageRef,
 		bottomRef
 	);
+	const visitStartIds = visitStartIdsIn(older);
 
 	return (
 		<div ref={pageRef} className="flex flex-col gap-4 py-8">
 			<HistoryTop loading={loading} hasMore={hasMore} started={started} onLoad={loadMore} />
 			{older.map((message) => (
-				<ChatMessageRow
-					key={message.id}
-					message={message}
-					interactive={false}
-					onSelectOption={() => {}}
-					onDirectMessage={() => {}}
-					onOpenSession={() => {}}
-				/>
+				<div key={message.id} className="flex flex-col gap-4">
+					{visitStartIds.has(message.id) && <VisitDivider />}
+					<ChatMessageRow
+						message={message}
+						interactive={false}
+						onSelectOption={() => {}}
+						onDirectMessage={() => {}}
+						onOpenSession={() => {}}
+					/>
+				</div>
 			))}
 			{older.length === 0 && !loading && started && (
 				<p className="text-center text-sm text-muted-foreground">Nothing here yet.</p>

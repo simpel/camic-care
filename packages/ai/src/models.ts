@@ -11,6 +11,7 @@ export type Feature =
   | "report"
   | "summary"
   | "session_invite"
+  | "session_title"
   | "checkin_tags"
   | "opening_greeting"
   | "formulation"
@@ -29,6 +30,7 @@ export const ALL_FEATURES: Feature[] = [
   "report",
   "summary",
   "session_invite",
+  "session_title",
   "checkin_tags",
   "opening_greeting",
   "formulation",
@@ -47,6 +49,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   report: 4096,
   summary: 512,
   session_invite: 512,
+  session_title: 64,
   checkin_tags: 256,
   opening_greeting: 256,
   formulation: 512,

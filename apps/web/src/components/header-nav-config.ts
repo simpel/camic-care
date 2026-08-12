@@ -10,7 +10,12 @@ export type NavSection = {
 	readonly items: readonly NavItem[];
 };
 
-/** Primary standalone nav links in the header main menu when logged in. */
+/** Primary main-menu entries when logged in. Neither is a real route
+ * anymore (#? — a session/insights view is always a tool card in the main
+ * thread, never a standalone page) — `href` is kept only so both still fit
+ * `NavItem`; the consuming nav components dispatch on `key` via
+ * `header-nav-actions.ts`'s `triggerMainNavAction` instead of rendering a
+ * `Link`. */
 export const MAIN_NAV_LINKS: readonly NavItem[] = [
 	{ key: "sessions", href: "/sessions", label: "Sessions" },
 	{ key: "insights", href: "/insights", label: "Insights" },

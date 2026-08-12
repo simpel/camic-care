@@ -14,6 +14,9 @@ export function SiteFooter({ className }: { className?: string }) {
 		>
 			<div className="flex items-center gap-6">
 				<AppName />
+				<Link href="/about" className="underline hover:text-foreground">
+					About
+				</Link>
 				<Link href="/privacy" className="underline hover:text-foreground">
 					Privacy
 				</Link>

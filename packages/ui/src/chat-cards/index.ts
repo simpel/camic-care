@@ -3,6 +3,7 @@ export { ChatCardGroup } from "./chat-card-group";
 export { ChatCard, readToolOutput, shortDate } from "./chat-card";
 export type { ChatCardProps } from "./chat-card";
 export { SessionWrapUp } from "./session-complete-card";
+export { SessionsListCard } from "./sessions-list-card";
 export { TechniqueCard } from "./technique-card";
 export { BillingStatusCard } from "./billing-status-card";
 

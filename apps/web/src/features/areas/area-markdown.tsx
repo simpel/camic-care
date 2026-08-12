@@ -45,7 +45,7 @@ const AREA_MARKDOWN_COMPONENTS = {
   a: ({ href, ...props }: ComponentProps<"a">) => (
     <Link
       href={href ?? "#"}
-      className="font-medium text-foreground underline underline-offset-2 hover:text-accent"
+      className="font-medium text-foreground underline underline-offset-2 hover:text-accent-foreground"
       {...props}
     />
   ),

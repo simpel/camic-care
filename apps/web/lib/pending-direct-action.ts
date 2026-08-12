@@ -33,3 +33,18 @@ export function consumePendingDirectAction(): DirectQuickAction | null {
 		return null;
 	}
 }
+
+/**
+ * The stash above only ever gets *read* on mount, so it does nothing when
+ * `/you`'s `ChatClient` is already mounted and the visitor is already on
+ * `/you` — `router.push("/you")` from there is a no-op navigation (same
+ * URL), so nothing remounts to trigger the read. The header nav (the only
+ * caller so far, `header-nav-actions.ts`) dispatches this event alongside
+ * the stash so an already-mounted `ChatClient` can run the action directly
+ * instead of relying on a remount that may never happen.
+ */
+export const MAIN_NAV_ACTION_EVENT = "camic:main-nav-action";
+
+export function dispatchMainNavAction(direct: DirectQuickAction): void {
+	window.dispatchEvent(new CustomEvent<DirectQuickAction>(MAIN_NAV_ACTION_EVENT, { detail: direct }));
+}

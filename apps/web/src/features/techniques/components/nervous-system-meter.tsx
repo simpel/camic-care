@@ -2,6 +2,7 @@
 
 import { Activity, ShieldCheck } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 
 interface NervousSystemMeterProps {
 	sympatheticPercent?: number; // 0 to 100
@@ -19,9 +20,9 @@ export function NervousSystemMeter({
 	className,
 }: NervousSystemMeterProps) {
 	return (
-		<div
+		<Card
 			className={cn(
-				"my-8 flex flex-col gap-6 rounded-3xl border border-border/60 bg-card p-6 shadow-sm md:p-8",
+				"my-8 gap-6 p-6 md:p-8",
 				className,
 			)}
 		>
@@ -57,6 +58,6 @@ export function NervousSystemMeter({
 			<p className="text-xs text-muted-foreground leading-relaxed">
 				Techniques like paced breathing and sensory grounding directly activate the vagus nerve, sending safety signals to the brain stem to turn down autonomic fight-or-flight arousal.
 			</p>
-		</div>
+		</Card>
 	);
 }

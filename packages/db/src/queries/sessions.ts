@@ -211,6 +211,32 @@ export async function saveThreadSummary(
   });
 }
 
+/**
+ * Overwrites a session thread's placeholder "{technique} session" title
+ * (and slug) with a topic-derived one once the conversation has enough
+ * content to name itself — see `generateSessionTitle` (`@repo/ai/chat`) for
+ * the model call this persists the result of. Conditioned on `titleRefined:
+ * false` in the `WHERE` clause rather than checked beforehand, so two
+ * concurrent turns racing this can't both write: only the first `UPDATE`
+ * matches a row and flips the flag, the second affects zero rows. Returns
+ * null on that no-op (already refined, or the thread/kind no longer
+ * matches) so the caller can skip logging it as a surprise.
+ */
+export async function refineSessionThreadTitle(
+  userId: string,
+  threadId: string,
+  title: string,
+): Promise<{ id: string; title: string; slug: string | null } | null> {
+  const profileId = await resolveProfileId(userId);
+  const slug = buildSessionSlug(title, threadId);
+  const { count } = await prisma.chatThread.updateMany({
+    where: { id: threadId, profileId, kind: "session", titleRefined: false },
+    data: { title, slug, titleRefined: true },
+  });
+  if (count === 0) return null;
+  return { id: threadId, title, slug };
+}
+
 export type CreateSessionThreadInput = {
   parentThreadId: string;
   techniqueId?: string | null;
@@ -498,6 +524,7 @@ export type ThreadHistoryMessage = {
   id: string;
   role: string;
   parts: unknown;
+  createdAt: Date;
 };
 
 export type ThreadHistoryPage = {
@@ -550,7 +577,7 @@ export async function listThreadMessagesPage(
     orderBy: { createdAt: "desc" },
     take: take + 1,
     ...(before ? { cursor: { id: before }, skip: inclusive ? 0 : 1 } : {}),
-    select: { id: true, role: true, parts: true },
+    select: { id: true, role: true, parts: true, createdAt: true },
   });
 
   const hasMore = rows.length > take;

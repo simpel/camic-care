@@ -181,13 +181,8 @@ export default async function TechniqueDetailPage({
 							<Heading as="h2" size="h4">Sound like you?</Heading>
 							<ul className="flex flex-wrap justify-center gap-4">
 								{technique.triggerExamples.map((example) => (
-									<li
-										key={example}
-										className={cn(
-											"group/trigger-card flex w-full max-w-xs flex-col gap-4 rounded-[min(var(--radius-4xl),24px)] bg-card p-6 sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]",
-										)}
-									>
-										&ldquo;{example}&rdquo;
+									<li key={example} className="w-full max-w-xs sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]">
+										<Card className="p-6">&ldquo;{example}&rdquo;</Card>
 									</li>
 								))}
 							</ul>

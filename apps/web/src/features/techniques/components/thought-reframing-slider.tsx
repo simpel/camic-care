@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowLeftRight, Sparkles } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 
 interface ThoughtPair {
 	automaticThought: string;
@@ -46,9 +47,9 @@ export function ThoughtReframingSlider({
 	};
 
 	return (
-		<div
+		<Card
 			className={cn(
-				"my-8 flex flex-col gap-6 rounded-3xl border border-border/60 bg-card p-6 shadow-sm md:p-8",
+				"my-8 gap-6 p-6 md:p-8",
 				className,
 			)}
 		>
@@ -141,6 +142,6 @@ export function ThoughtReframingSlider({
 					</div>
 				</div>
 			)}
-		</div>
+		</Card>
 	);
 }

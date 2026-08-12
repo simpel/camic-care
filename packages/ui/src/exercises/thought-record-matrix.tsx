@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Check, Sparkles, Brain, Loader2 } from "lucide-r
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 import type { ExerciseCardProps } from "./types";
 
 const DISTORTION_OPTIONS = [
@@ -95,7 +96,7 @@ export function ThoughtRecordMatrix({
   };
 
   return (
-    <div className={cn("flex flex-col gap-5 rounded-3xl border border-border/60 bg-card p-6 shadow-sm", className)}>
+    <Card className={cn("gap-5 p-6", className)}>
       <div className="flex items-center justify-between border-b border-border/40 pb-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -308,6 +309,6 @@ export function ThoughtRecordMatrix({
           </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

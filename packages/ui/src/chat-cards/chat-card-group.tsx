@@ -12,6 +12,7 @@ import {
 	Target,
 	TrendingUp,
 } from "lucide-react";
+import { Card as UiCard } from "../shadcn/components/ui/card";
 import { CHAT_CARDS } from "./card-registry";
 
 /**
@@ -62,7 +63,7 @@ export function ChatCardGroup({
 	const ActiveCard = CHAT_CARDS[activePart.type];
 
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3.5 rounded-lg border border-accent/20 bg-background p-4 shadow-2xs transition-all duration-300">
+		<UiCard className="flex animate-in fade-in-0 slide-in-from-bottom-1 gap-3.5 p-4 transition-all duration-300">
 			<div className="flex flex-wrap gap-1.5 border-b border-border/50 pb-2.5">
 				{parts.map((part, i) => {
 					const tabMeta = CARD_META[part.type];
@@ -96,6 +97,6 @@ export function ChatCardGroup({
 					/>
 				) : null}
 			</div>
-		</div>
+		</UiCard>
 	);
 }

@@ -59,18 +59,18 @@ function ChatCardHeader({
 }
 
 function ChatCardBody({ children }: { children: ReactNode }) {
-	return <div className="flex flex-col gap-2 text-sm">{children}</div>;
+	return <div className="flex flex-col gap-2 px-(--card-spacing) text-sm">{children}</div>;
 }
 
 /** The "nothing here yet" state, a first-class result rather than an error:
  * a new user has no goals, no reports, and not enough data for an insight. */
 function ChatCardEmpty({ children }: { children: ReactNode }) {
-	return <p className="text-xs text-muted-foreground italic py-1">{children}</p>;
+	return <p className="px-(--card-spacing) py-1 text-xs text-muted-foreground italic">{children}</p>;
 }
 
 function ChatCardFooter({ href, children }: { href: string; children: ReactNode }) {
 	return (
-		<div className="flex justify-end pt-1">
+		<div className="flex justify-end px-(--card-spacing) pt-1">
 			<Button variant="outline" size="sm" render={<Link href={href} />} nativeButton={false}>
 				{children}
 			</Button>

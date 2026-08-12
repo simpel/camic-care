@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	NavigationMenu,
@@ -15,6 +15,7 @@ import {
 import type { AccountData } from "./header-nav";
 import { AccountMenu } from "./account-menu";
 import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS } from "./header-nav-config";
+import { triggerMainNavAction } from "./header-nav-actions";
 
 /** True when `pathname` is `href` itself or a route nested under it, so a
  * link to a section stays marked current on its detail pages too. */
@@ -30,6 +31,7 @@ function isCurrent(pathname: string, href: string): boolean {
  */
 export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 	const pathname = usePathname();
+	const router = useRouter();
 	if (!account) return null;
 
 	const isLibraryActive = LIBRARY_NAV_SECTION.items.some((item) => isCurrent(pathname, item.href));
@@ -41,11 +43,10 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 		<NavigationMenu>
 			<NavigationMenuList>
 				{MAIN_NAV_LINKS.map((l) => (
-					<NavigationMenuItem key={l.href}>
+					<NavigationMenuItem key={l.key}>
 						<NavigationMenuLink
-							render={<Link href={l.href} />}
+							render={<button type="button" onClick={() => triggerMainNavAction(router, l.key)} />}
 							className={navigationMenuTriggerStyle()}
-							data-active={isCurrent(pathname, l.href) || undefined}
 						>
 							{l.label}
 						</NavigationMenuLink>

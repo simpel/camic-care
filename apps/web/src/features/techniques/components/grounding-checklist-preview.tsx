@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Eye, Hand, Volume2, Wind, Sparkles, RotateCcw } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 
 const STEPS = [
 	{
@@ -65,9 +66,9 @@ export function GroundingChecklistPreview({ className }: { className?: string })
 	const allDone = completed.every(Boolean);
 
 	return (
-		<div
+		<Card
 			className={cn(
-				"my-8 flex flex-col gap-6 rounded-3xl border border-border/60 bg-card p-6 shadow-sm md:p-8",
+				"my-8 gap-6 p-6 md:p-8",
 				className,
 			)}
 		>
@@ -138,6 +139,6 @@ export function GroundingChecklistPreview({ className }: { className?: string })
 					Tap each step as you notice your surroundings to re-anchor in the present moment.
 				</p>
 			)}
-		</div>
+		</Card>
 	);
 }

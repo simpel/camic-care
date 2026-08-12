@@ -14,6 +14,7 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   report: "Progress reports",
   summary: "Session summaries",
   session_invite: "Session-invite copy",
+  session_title: "Session title generation",
   checkin_tags: "Check-in tag vocabulary",
   opening_greeting: "Opening greeting",
   formulation: "Intake formulation",

@@ -122,6 +122,12 @@ const BACKGROUND_FEATURES: {
     inputRange: [200, 500],
     outputRange: [30, 90],
   },
+  {
+    feature: "session_title",
+    model: "amazon/nova-micro",
+    inputRange: [150, 500],
+    outputRange: [5, 20],
+  },
 ];
 
 const BACKGROUND_ROW_COUNT: Record<ActivityLevel, number> = {

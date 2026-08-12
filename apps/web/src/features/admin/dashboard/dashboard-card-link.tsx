@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { Card } from "@repo/ui/shadcn/components/ui/card";
 
 /** Shared container + CTA row for the dashboard's one-off metric cards
  * (growth, profit, usage) — same card chrome as `@repo/ui`'s `MetricCard`,
@@ -16,14 +17,8 @@ export function DashboardCardLink({
 	children: React.ReactNode;
 }) {
 	return (
-		<Link
-			href={href}
-			className={cn(
-				"group/dashboard-card flex flex-col gap-4 rounded-[min(var(--radius-4xl),24px)] bg-card p-6 ring-1 ring-foreground/5 transition hover:ring-foreground/20 dark:ring-foreground/10 dark:hover:ring-foreground/20",
-				className
-			)}
-		>
-			{children}
+		<Link href={href} className="group/dashboard-card block">
+			<Card className={cn("gap-4 p-6 transition-shadow hover:shadow-lg", className)}>{children}</Card>
 		</Link>
 	);
 }

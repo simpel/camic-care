@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { Heading } from "@repo/ui/components/heading";
+import { Section } from "@repo/ui/components/section";
 import { getArticleImagesBySlug, getArticles, type ArticleImageRow } from "@repo/db/queries";
 import type { Article } from "@repo/db";
 import { APP_NAME } from "@/lib/app-name";
@@ -78,17 +79,13 @@ export default async function ArticlesIndexPage() {
 				</p>
 			</div>
 
-			<section className="flex flex-col gap-8">
-				<div className="flex flex-col gap-2">
-					<Heading as="h2" size="h3">
-						Guides
-					</Heading>
-					<p className="max-w-xl text-muted-foreground text-balance">
-						Start here. Each one meets a specific, common struggle and points
-						you to the techniques that help.
-					</p>
-				</div>
-				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
+			<Section>
+				<Section.Heading>Guides</Section.Heading>
+				<Section.Intro className="max-w-xl text-balance">
+					Start here. Each one meets a specific, common struggle and points
+					you to the techniques that help.
+				</Section.Intro>
+				<div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
 					{guides.map((article) => (
 						<ArticleCard key={article.slug} article={article} image={imagesBySlug.get(article.slug)} />
 					))}
@@ -100,25 +97,21 @@ export default async function ArticlesIndexPage() {
 					Browse the full technique library
 					<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
 				</Link>
-			</section>
+			</Section>
 
-			<section className="flex flex-col gap-8">
-				<div className="flex flex-col gap-2">
-					<Heading as="h2" size="h3">
-						How the insights work
-					</Heading>
-					<p className="max-w-xl text-muted-foreground text-balance">
-						Every insight {APP_NAME} shows you is built from something you
-						already shared. Here&apos;s what each one reads, how it&apos;s
-						computed, and where its limits are.
-					</p>
-				</div>
-				<div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2">
+			<Section>
+				<Section.Heading>How the insights work</Section.Heading>
+				<Section.Intro className="max-w-xl text-balance">
+					Every insight {APP_NAME} shows you is built from something you
+					already shared. Here&apos;s what each one reads, how it&apos;s
+					computed, and where its limits are.
+				</Section.Intro>
+				<div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
 					{insightArticles.map((article) => (
 						<ArticleCard key={article.slug} article={article} image={imagesBySlug.get(article.slug)} />
 					))}
 				</div>
-			</section>
+			</Section>
 		</div>
 	);
 }

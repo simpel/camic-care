@@ -74,7 +74,7 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 					</p>
 				)}
 			</ChatCard.Body>
-			<div className="flex justify-end gap-2">
+			<div className="flex justify-end gap-2 px-(--card-spacing) pt-1">
 				<BuyCreditsButton returnPath={returnPath} variant="ghost" size="sm" />
 				<UpgradeButton returnPath={returnPath} variant="outline" size="sm" />
 			</div>
