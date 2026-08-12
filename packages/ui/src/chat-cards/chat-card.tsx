@@ -2,9 +2,12 @@
 
 import type { ReactNode } from "react";
 import type { UIMessage } from "ai";
+import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
+
+import { Heading } from "@repo/ui/components/heading";
 
 /**
  * The shared shell every inline tool card renders into (#116), styled as a
@@ -22,34 +25,51 @@ import { Shimmer } from "@repo/ui/components/shimmer";
  */
 export function ChatCard({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3 rounded-2xl bg-secondary p-4 duration-300">
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3.5 rounded-lg border border-accent/20 bg-background p-4 shadow-2xs transition-all duration-300">
 			{children}
 		</div>
 	);
 }
 
-function ChatCardHeader({ title, meta }: { title: ReactNode; meta?: ReactNode }) {
+function ChatCardHeader({
+	title,
+	meta,
+	icon,
+}: {
+	title: ReactNode;
+	meta?: ReactNode;
+	icon?: ReactNode;
+}) {
 	return (
-		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-			<p className="text-sm font-medium text-balance">{title}</p>
-			{meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
+		<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pb-1 border-b border-border/40">
+			<div className="flex items-center gap-2.5">
+				{icon ? <div className="flex items-center justify-center shrink-0">{icon}</div> : null}
+				{typeof title === "string" ? (
+					<Heading as="h4" size="h6" className="font-semibold text-foreground tracking-tight">
+						{title}
+					</Heading>
+				) : (
+					<div className="text-sm font-semibold text-foreground tracking-tight">{title}</div>
+				)}
+			</div>
+			{meta ? <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{meta}</div> : null}
 		</div>
 	);
 }
 
 function ChatCardBody({ children }: { children: ReactNode }) {
-	return <div className="flex flex-col gap-1.5 text-sm">{children}</div>;
+	return <div className="flex flex-col gap-2 text-sm">{children}</div>;
 }
 
 /** The "nothing here yet" state, a first-class result rather than an error:
  * a new user has no goals, no reports, and not enough data for an insight. */
 function ChatCardEmpty({ children }: { children: ReactNode }) {
-	return <p className="text-sm text-muted-foreground">{children}</p>;
+	return <p className="text-xs text-muted-foreground italic py-1">{children}</p>;
 }
 
 function ChatCardFooter({ href, children }: { href: string; children: ReactNode }) {
 	return (
-		<div className="flex justify-end">
+		<div className="flex justify-end pt-1">
 			<Button variant="outline" size="sm" render={<Link href={href} />} nativeButton={false}>
 				{children}
 			</Button>
@@ -91,22 +111,25 @@ export function readToolOutput<T>(part: UIMessage["parts"][number]): {
 	};
 }
 
-/** Placeholder while the call is in flight — the chat surface has no button
- * to put a spinner in, so it shimmers the text instead (apps/web/CLAUDE.md
- * save-state rule 5). */
+/** Placeholder while the call is in flight — uses AI elements Shimmer text component (no spinner). */
 export function ChatCardPending({ label }: { label: string }) {
 	return (
 		<div className="py-1">
-			<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+			<Shimmer as="span" className="text-xs" duration={1.2}>
 				{label}
 			</Shimmer>
 		</div>
 	);
 }
 
-/** Formats a day-granularity date for a card row. */
-export function shortDate(iso: string): string {
+/** Formats an ISO date into relative time (e.g. "2 hours ago", "3 days ago") using date-fns. */
+export function relativeTime(iso: string | null | undefined): string {
+	if (!iso) return "—";
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
-	return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+	return formatDistanceToNow(date, { addSuffix: true });
+}
+
+export function shortDate(iso: string): string {
+	return relativeTime(iso);
 }

@@ -32,7 +32,7 @@ export default async function AdminBillingPage() {
 	const cookieStore = await cookies();
 	const period = parseStatsPeriod(cookieStore.get(STATS_PERIOD_COOKIE)?.value);
 	const range = getStatsPeriodRange(period);
-	const { stats, tiers } = await getBillingOverview(range);
+	const { stats, tiers, packs } = await getBillingOverview(range);
 
 	return (
 		<div className="flex flex-col">
@@ -86,10 +86,11 @@ export default async function AdminBillingPage() {
 					<Section.Heading>Overview</Section.Heading>
 					<Section.Intro>
 						Trends compare against the prior {STATS_PERIOD_LABELS[period]}{" "}
-						period. Revenue is MRR prorated to the selected window.
+						period. MRR is prorated to the selected window; top-up income is
+						actual purchases in-window.
 					</Section.Intro>
 					<Section.Content>
-						<div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+						<div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">
 							{stats.map((stat) => (
 								<StatTile
 									key={stat.label}
@@ -109,6 +110,18 @@ export default async function AdminBillingPage() {
 						<div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
 							{tiers.map((tier) => (
 								<StatTile key={tier.id} label={tier.label} value={tier.customers} />
+							))}
+						</div>
+					</Section.Content>
+				</Section>
+
+				<Section>
+					<Section.Heading>Top-ups</Section.Heading>
+					<Section.Intro>Lifetime purchases per credit pack.</Section.Intro>
+					<Section.Content>
+						<div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+							{packs.map((pack) => (
+								<StatTile key={pack.id} label={pack.label} value={pack.purchases} />
 							))}
 						</div>
 					</Section.Content>

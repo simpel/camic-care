@@ -2,21 +2,33 @@
 
 import { useState } from "react";
 import type { UIMessage } from "ai";
+import {
+	Activity,
+	BookOpen,
+	Calendar,
+	CreditCard,
+	FileText,
+	Sparkles,
+	Target,
+	TrendingUp,
+} from "lucide-react";
 import { CHAT_CARDS } from "./card-registry";
 
 /**
- * Per-tool tab label for the tabbed dashboard (#122). Deliberately separate
+ * Per-tool tab label and icon for the tabbed dashboard (#122). Deliberately separate
  * from each card's own `ChatCard.Header` title (which carries dynamic
  * counts/meta) — a tab label has to stay short and static regardless of the
- * result. There's no "view full" CTA anymore: none of these tools have a
- * dedicated page to link to, the card itself is the only surface for them.
+ * result.
  */
-const CARD_META: Record<string, { tabLabel: string }> = {
-	"tool-checkins_trend": { tabLabel: "Mood" },
-	"tool-checkins_list": { tabLabel: "Check-ins" },
-	"tool-reports_list": { tabLabel: "Reports" },
-	"tool-insights_get": { tabLabel: "Insights" },
-	"tool-goals_list": { tabLabel: "Goals" },
+const CARD_META: Record<string, { tabLabel: string; icon: React.ReactNode }> = {
+	"tool-checkins_trend": { tabLabel: "Mood", icon: <TrendingUp className="size-3.5" /> },
+	"tool-checkins_list": { tabLabel: "Check-ins", icon: <Calendar className="size-3.5" /> },
+	"tool-reports_list": { tabLabel: "Reports", icon: <FileText className="size-3.5" /> },
+	"tool-insights_get": { tabLabel: "Insights", icon: <Sparkles className="size-3.5" /> },
+	"tool-goals_list": { tabLabel: "Goals", icon: <Target className="size-3.5" /> },
+	"tool-techniques_search": { tabLabel: "Techniques", icon: <BookOpen className="size-3.5" /> },
+	"tool-techniques_get": { tabLabel: "Technique", icon: <BookOpen className="size-3.5" /> },
+	"tool-billing_status": { tabLabel: "Billing", icon: <CreditCard className="size-3.5" /> },
 };
 
 /**
@@ -48,28 +60,31 @@ export function ChatCardGroup({
 	const ActiveCard = CHAT_CARDS[activePart.type];
 
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col border-2 border-border bg-surface-raised duration-300">
-			<div className="flex flex-wrap gap-1 border-b-2 border-border p-2">
+		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-3.5 rounded-lg border border-accent/20 bg-background p-4 shadow-2xs transition-all duration-300">
+			<div className="flex flex-wrap gap-1.5 border-b border-border/50 pb-2.5">
 				{parts.map((part, i) => {
 					const tabMeta = CARD_META[part.type];
+					const isActive = i === active;
+
 					return (
 						<button
 							key={`${part.type}-${i}`}
 							type="button"
 							onClick={() => setActive(i)}
 							className={
-								i === active
-									? "border-2 border-foreground bg-foreground px-2.5 py-1 text-xs font-medium text-background"
-									: "border-2 border-transparent px-2.5 py-1 text-xs font-medium text-muted-foreground hover:border-border"
+								isActive
+									? "inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-muted/60 px-3 py-1.5 text-xs font-semibold text-foreground transition-all"
+									: "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-all hover:text-foreground"
 							}
 						>
-							{tabMeta?.tabLabel ?? "Data"}
+							{tabMeta?.icon ?? <Activity className="size-3.5" />}
+							<span>{tabMeta?.tabLabel ?? "Data"}</span>
 						</button>
 					);
 				})}
 			</div>
 
-			<div className="flex flex-col gap-1.5 p-4">
+			<div className="flex flex-col gap-2 pt-1">
 				{ActiveCard ? <ActiveCard part={activePart} mode="content" onAction={onAction} /> : null}
 			</div>
 		</div>

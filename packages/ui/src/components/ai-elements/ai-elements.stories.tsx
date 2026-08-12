@@ -737,7 +737,7 @@ export const InlineCitation: Story = {
 			Cognitive behavioral therapy is effective for treating anxiety disorders
 			<InlineCitationPrimitive>
 				<InlineCitationText> in most adult populations</InlineCitationText>
-				<InlineCitationCard defaultOpen>
+				<InlineCitationCard>
 					<InlineCitationCardTrigger
 						sources={[
 							"https://pubmed.ncbi.nlm.nih.gov/12345",
@@ -823,7 +823,7 @@ export const Message: Story = {
 
 export const MicSelector: Story = {
 	render: () => (
-		<MicSelectorPrimitive defaultOpen>
+		<MicSelectorPrimitive>
 			<MicSelectorTrigger>
 				<MicSelectorValue />
 			</MicSelectorTrigger>
@@ -848,7 +848,7 @@ export const MicSelector: Story = {
 
 export const ModelSelector: Story = {
 	render: () => (
-		<ModelSelectorPrimitive defaultOpen>
+		<ModelSelectorPrimitive>
 			<ModelSelectorTrigger render={<Button variant="outline" />}>Select a model</ModelSelectorTrigger>
 			<ModelSelectorContent>
 				<ModelSelectorInput />
@@ -892,7 +892,7 @@ export const Node: Story = {
 
 export const OpenIn: Story = {
 	render: () => (
-		<OpenInPrimitive defaultOpen query="How do I reset my password?">
+		<OpenInPrimitive query="How do I reset my password?">
 			<OpenInTrigger />
 			<OpenInContent>
 				<OpenInLabel>Continue this conversation</OpenInLabel>
@@ -1269,7 +1269,7 @@ export const Transcription: Story = {
 
 export const VoiceSelector: Story = {
 	render: () => (
-		<VoiceSelectorPrimitive defaultOpen defaultValue="aria">
+		<VoiceSelectorPrimitive defaultValue="aria">
 			<VoiceSelectorTrigger render={<Button variant="outline" />}>Select a voice</VoiceSelectorTrigger>
 			<VoiceSelectorContent>
 				<VoiceSelectorInput />

@@ -6,13 +6,16 @@ import { getEntitlements } from "@repo/billing";
 import type { Defer } from "../run-llm";
 import { computeEffectiveness } from "./effectiveness";
 import type { InsightKind } from "./kinds";
+import { computeOverview } from "./overview";
 import { computePatterns } from "./patterns";
 import { computeThemes } from "./themes";
 import {
   EffectivenessInsightSchema,
+  OverviewInsightSchema,
   PatternsInsightSchema,
   ThemesInsightSchema,
   type EffectivenessInsight,
+  type OverviewInsight,
   type PatternsInsight,
   type ThemesInsight,
 } from "./types";
@@ -21,11 +24,13 @@ import {
  * even if entitled — insights are expensive LLM calls, not live queries. */
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type InsightPayloadFor<K extends InsightKind> = K extends "themes"
-  ? ThemesInsight
-  : K extends "effectiveness"
-    ? EffectivenessInsight
-    : PatternsInsight;
+export type InsightPayloadFor<K extends InsightKind> = K extends "overview"
+  ? OverviewInsight
+  : K extends "themes"
+    ? ThemesInsight
+    : K extends "effectiveness"
+      ? EffectivenessInsight
+      : PatternsInsight;
 
 export type GetInsightResult<K extends InsightKind> = {
   payload: InsightPayloadFor<K>;
@@ -37,6 +42,7 @@ export type GetInsightResult<K extends InsightKind> = {
 };
 
 const SCHEMAS = {
+  overview: OverviewInsightSchema,
   themes: ThemesInsightSchema,
   effectiveness: EffectivenessInsightSchema,
   patterns: PatternsInsightSchema,
@@ -46,6 +52,7 @@ const COMPUTE: Record<
   InsightKind,
   (userId: string, windowDays: number, opts?: { defer?: Defer }) => Promise<unknown>
 > = {
+  overview: computeOverview,
   themes: computeThemes,
   effectiveness: computeEffectiveness,
   patterns: computePatterns,

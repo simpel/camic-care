@@ -4,9 +4,9 @@
  * consumers (packages/mcp, apps/web) can import just the identifiers without
  * pulling in the compute pipeline.
  */
-export type InsightKind = "themes" | "effectiveness" | "patterns";
+export type InsightKind = "overview" | "themes" | "effectiveness" | "patterns";
 
-export const INSIGHT_KINDS: InsightKind[] = ["themes", "effectiveness", "patterns"];
+export const INSIGHT_KINDS: InsightKind[] = ["overview", "themes", "effectiveness", "patterns"];
 
 /**
  * Maps each insight kind to the /library/articles article slug(s) that
@@ -16,7 +16,9 @@ export const INSIGHT_KINDS: InsightKind[] = ["themes", "effectiveness", "pattern
  * slugs.
  */
 export const INSIGHT_ARTICLE_SLUGS: Record<InsightKind, string[]> = {
+  overview: ["emotional-trajectory", "mood-patterns"],
   themes: ["themes-and-topics", "emotional-trajectory"],
   effectiveness: ["technique-effectiveness"],
   patterns: ["mood-patterns", "triggers-and-goals"],
 };
+

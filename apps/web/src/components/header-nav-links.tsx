@@ -33,6 +33,9 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 	if (!account) return null;
 
 	const isLibraryActive = LIBRARY_NAV_SECTION.items.some((item) => isCurrent(pathname, item.href));
+	const isAdminActive = ADMIN_NAV_SECTIONS.some((section) =>
+		section.items.some((item) => isCurrent(pathname, item.href)),
+	);
 
 	return (
 		<NavigationMenu>
@@ -77,13 +80,17 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 
 				{account.isAdmin && (
 					<NavigationMenuItem>
-						<NavigationMenuTrigger>Admin</NavigationMenuTrigger>
+						<NavigationMenuTrigger data-active={isAdminActive || undefined}>
+							Admin
+						</NavigationMenuTrigger>
 						<NavigationMenuContent>
 							<div className="flex w-56 flex-col gap-3 p-1">
 								{ADMIN_NAV_SECTIONS.map((section) => (
 									<div key={section.title || "admin"}>
 										{section.title && (
-											<p className="px-2 py-1 text-xs text-muted-foreground">{section.title}</p>
+											<p className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+												{section.title}
+											</p>
 										)}
 										<div className="flex flex-col gap-0.5">
 											{section.items.map((l) => (

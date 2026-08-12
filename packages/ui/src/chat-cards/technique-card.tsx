@@ -16,6 +16,7 @@ type TechniqueResult = {
 	slug: string;
 	description?: string;
 	summary?: string;
+	imageUrl?: string;
 	url?: string;
 };
 
@@ -27,10 +28,22 @@ type SingleTechniqueOutput = TechniqueResult & {
 	error?: string;
 };
 
-/**
- * Prototype card component for `techniques_search` and `techniques_get` (#133).
- * Renders technique title, short description, secondary "Read more" link,
- * and primary "Start session" action button.
+const FALLBACK_IMAGES: Record<string, string> = {
+	breathing: "https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=600&auto=format&fit=crop&q=80",
+	grounding: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&auto=format&fit=crop&q=80",
+	cbt: "https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?w=600&auto=format&fit=crop&q=80",
+	mindfulness: "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=600&auto=format&fit=crop&q=80",
+};
+
+function getTechniqueImage(tech: TechniqueResult): string {
+	if (tech.imageUrl) return tech.imageUrl;
+	for (const key of Object.keys(FALLBACK_IMAGES)) {
+		if (tech.slug.includes(key)) return FALLBACK_IMAGES[key]!;
+	}
+	return FALLBACK_IMAGES.mindfulness!;
+}
+
+/** Renders technique search & details as a visual grid of cards (no heading block).
  */
 export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<
@@ -40,7 +53,6 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking technique details…" />;
 
-	// Handle both single technique object and array results from search
 	const techniques: TechniqueResult[] = Array.isArray(
 		(output as TechniqueSearchOutput)?.results
 	)
@@ -51,73 +63,67 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 			: [];
 
 	if (techniques.length === 0) {
-		const content = (
-			<>
-				<ChatCard.Header title="Techniques" />
-				<ChatCard.Empty>No matching techniques found.</ChatCard.Empty>
-			</>
-		);
+		const content = <ChatCard.Empty>No matching techniques found.</ChatCard.Empty>;
 		return mode === "content" ? content : <ChatCard>{content}</ChatCard>;
 	}
 
-	const content = (
-		<>
-			<ChatCard.Header
-				title={
-					techniques.length === 1
-						? (techniques[0]?.name ?? techniques[0]?.title ?? "Technique")
-						: "Suggested Techniques"
-				}
-				meta={techniques.length > 1 ? `${techniques.length}` : undefined}
-			/>
-			<ChatCard.Body>
-				<div className="flex flex-col gap-3">
-					{techniques.map((tech) => {
-						const techName = tech.name ?? tech.title ?? "Technique";
-						const techDesc = tech.description ?? tech.summary ?? "";
-						const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
+	return (
+		<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-1">
+			{techniques.map((tech) => {
+				const techName = tech.name ?? tech.title ?? "Technique";
+				const techDesc = tech.description ?? tech.summary ?? "";
+				const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
+				const imgUrl = getTechniqueImage(tech);
 
-						return (
-							<div
-								key={tech.slug}
-								className="group flex flex-col gap-2 rounded-xl border border-border/50 bg-background/50 p-3 transition-colors duration-300 hover:border-primary/50 hover:bg-muted/50"
-							>
-								<div className="flex flex-col gap-1">
-									<h4 className="text-sm font-medium leading-none">{techName}</h4>
-									{techDesc && (
-										<p className="text-xs text-muted-foreground line-clamp-2">
-											{techDesc}
-										</p>
-									)}
-								</div>
-
-								<div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-									<Button
-										variant="outline"
-										size="sm"
-										render={<Link href={techUrl} target="_blank" />}
-										nativeButton={false}
-									>
-										<BookOpen  />
-										Read more
-									</Button>
-									<Button
-										variant="default"
-										size="sm"
-										onClick={() => onAction?.(`Let's practice ${techName}`)}
-									>
-										<Play />
-										Start session
-									</Button>
-								</div>
+				return (
+					<div
+						key={tech.slug}
+						className="flex flex-col justify-between rounded-lg border border-border/30 bg-background p-3.5 shadow-2xs transition-all duration-300 hover:border-border/60"
+					>
+						<div className="flex flex-col gap-2">
+							{/* Technique Image Banner */}
+							<div className="relative h-28 w-full overflow-hidden rounded-md bg-muted/40 border border-border/20">
+								<img
+									src={imgUrl}
+									alt={techName}
+									className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+								/>
 							</div>
-						);
-					})}
-				</div>
-			</ChatCard.Body>
-		</>
-	);
 
-	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+							<div className="flex flex-col gap-1 pt-1">
+								<h4 className="text-sm font-semibold leading-snug text-foreground">{techName}</h4>
+								{techDesc && (
+									<p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+										{techDesc}
+									</p>
+								)}
+							</div>
+						</div>
+
+						<div className="flex items-center justify-between gap-2 pt-3">
+							<Button
+								variant="outline"
+								size="sm"
+								className="text-xs"
+								render={<Link href={techUrl} target="_blank" />}
+								nativeButton={false}
+							>
+								<BookOpen className="size-3.5" />
+								Read more
+							</Button>
+							<Button
+								variant="default"
+								size="sm"
+								className="text-xs"
+								onClick={() => onAction?.(`Let's practice ${techName}`)}
+							>
+								<Play className="size-3.5" />
+								Start session
+							</Button>
+						</div>
+					</div>
+				);
+			})}
+		</div>
+	);
 }

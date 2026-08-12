@@ -114,7 +114,7 @@ function SiteHeaderMenu({ className, children, ...props }: React.ComponentProps<
 		<div
 			data-slot="site-header-menu"
 			className={cn(
-				"hidden h-11 items-center lg:flex p-1 rounded-full border border-border/50 bg-background/70 backdrop-blur-2xl empty:hidden ml-auto",
+				"hidden h-11 items-center gap-2 lg:flex p-1 rounded-full border border-border/50 bg-background/70 backdrop-blur-2xl empty:hidden ml-auto",
 				className,
 			)}
 			{...props}

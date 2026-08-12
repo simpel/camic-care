@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { UIMessage } from "ai";
 import type { EffectivenessInsight, PatternsInsight, ThemesInsight } from "@repo/ai/insights";
+import { BillingStatusCard } from "./billing-status-card";
 import { ChatCard } from "./chat-card";
 import { ChatCardGroup } from "./chat-card-group";
 import { CheckinsListCard } from "./checkins-list-card";
@@ -9,6 +10,7 @@ import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
+import { TechniqueCard } from "./technique-card";
 
 type ToolPart = UIMessage["parts"][number];
 
@@ -128,6 +130,34 @@ const sessionCompleteOutput = {
 	outcomeSummary: "Practiced 4-4-4 breathing for five minutes; reported feeling calmer afterward.",
 };
 
+const techniqueOutput = {
+	results: [
+		{
+			slug: "box-breathing",
+			name: "Box Breathing (4-4-4-4)",
+			description: "Equal-ratio breathing technique to restore calm, regulate autonomic nervous system, and reduce acute anxiety.",
+			url: "/library/techniques/box-breathing",
+		},
+		{
+			slug: "5-4-3-2-1-grounding",
+			name: "5-4-3-2-1 Sensory Grounding",
+			description: "Engage all five senses to anchor attention in the present moment during moments of stress or panic.",
+			url: "/library/techniques/5-4-3-2-1-grounding",
+		},
+	],
+};
+
+const billingStatusOutput = {
+	tierName: "Pro Companion",
+	hasSubscription: true,
+	creditsBalance: 850,
+	tierCredits: 1000,
+	periodEnd: "2026-09-01",
+	cancelAtPeriodEnd: false,
+	status: "active",
+	url: "/account/billing",
+};
+
 const meta = {
 	title: "Chat/Chat Tools",
 	component: ChatCard,
@@ -181,6 +211,14 @@ export const InsightsPatterns: Story = {
 	),
 };
 
+export const Technique: Story = {
+	render: () => <TechniqueCard part={toolPart("tool-techniques_search", techniqueOutput)} />,
+};
+
+export const BillingStatus: Story = {
+	render: () => <BillingStatusCard part={toolPart("tool-billing_status", billingStatusOutput)} />,
+};
+
 export const SessionComplete: Story = {
 	render: () => <SessionCompleteCard part={toolPart("tool-session_complete", sessionCompleteOutput)} />,
 };
@@ -205,6 +243,7 @@ export const GroupedDashboard: Story = {
 				toolPart("tool-checkins_trend", checkinsTrendOutput),
 				toolPart("tool-checkins_list", checkinsListOutput),
 				toolPart("tool-goals_list", goalsOutput),
+				toolPart("tool-billing_status", billingStatusOutput),
 			]}
 		/>
 	),

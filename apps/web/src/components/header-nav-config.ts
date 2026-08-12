@@ -50,15 +50,20 @@ export const SECONDARY_LINKS: readonly NavItem[] = [
 /** Admin nav sections — aligned across Admin side menu, siteheader Admin dropdown, and mobile AccountMenu. */
 export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 	{
-		title: "Admin",
+		title: "Overview",
 		items: [
 			{ key: "dashboard", href: "/admin/dashboard", label: "Dashboard" },
 			{ key: "users", href: "/admin/users", label: "Users" },
 			{ key: "waitinglist", href: "/admin/waitinglist", label: "Waiting list" },
+			{ key: "feedback", href: "/admin/feedback", label: "Feedback" },
+		],
+	},
+	{
+		title: "Operations",
+		items: [
 			{ key: "usage", href: "/admin/usage", label: "Usage" },
 			{ key: "billing", href: "/admin/billing", label: "Billing" },
 			{ key: "models", href: "/admin/models", label: "Models" },
-			{ key: "feedback", href: "/admin/feedback", label: "Feedback" },
 		],
 	},
 	{
@@ -66,6 +71,11 @@ export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 		items: [
 			{ key: "content", href: "/admin/content", label: "Content" },
 			{ key: "images", href: "/admin/images", label: "Images" },
+		],
+	},
+	{
+		title: "Taxonomy",
+		items: [
 			{ key: "schools", href: "/admin/schools", label: "Schools" },
 			{ key: "areas", href: "/admin/areas", label: "Areas" },
 		],

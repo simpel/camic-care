@@ -1,14 +1,12 @@
 "use client";
 
-import NumberFlow from "@number-flow/react";
+import { StatTile } from "@repo/ui/components/stat-tile";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { AlertTriangle, CreditCard } from "lucide-react";
 import Link from "next/link";
 import {
 	ChatCard,
 	ChatCardPending,
 	readToolOutput,
-	shortDate,
 	type ChatCardProps,
 } from "./chat-card";
 
@@ -24,9 +22,10 @@ export type BillingStatusOutput = {
 };
 
 /**
- * Renders `billing_status` tool output (#134).
- * Shows tier name badge, remaining credit balance with NumberFlow,
- * renewal/cancellation date, past_due warning, and CTA to manage billing.
+ * Renders `billing_status` tool output stacked vertically:
+ * 1. StatTile (Credits remaining & plan)
+ * 2. Progress bar
+ * 3. Action button at the bottom.
  */
 export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<BillingStatusOutput>(part);
@@ -38,8 +37,6 @@ export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 	const hasSubscription = output?.hasSubscription ?? false;
 	const creditsBalance = output?.creditsBalance ?? 0;
 	const tierCredits = output?.tierCredits ?? 0;
-	const periodEnd = output?.periodEnd ?? null;
-	const cancelAtPeriodEnd = output?.cancelAtPeriodEnd ?? false;
 	const status = output?.status ?? "active";
 	const billingUrl = output?.url ?? "/account/billing";
 
@@ -47,82 +44,48 @@ export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 	const percent =
 		tierCredits > 0 ? Math.min(100, Math.max(0, Math.round((creditsBalance / tierCredits) * 100))) : 0;
 
+	// Visual indicator colors
+	const barColor = isPastDue || percent === 0
+		? "bg-destructive"
+		: percent <= 30
+			? "bg-amber-500"
+			: "bg-emerald-500";
+
 	const content = (
-		<>
-			<ChatCard.Header
-				title={
-					<span className="flex items-center gap-2">
-						<CreditCard className="size-4 text-muted-foreground" />
-						Billing & usage
-					</span>
-				}
-				meta={<span className="font-medium">{tierName}</span>}
-			/>
+		<ChatCard.Body>
+			<div className="flex flex-col gap-3">
+				{/* 1. StatTile */}
+				<StatTile
+					label={tierCredits > 0 ? `${creditsBalance} of ${tierCredits} credits remaining (${tierName})` : `credits remaining (${tierName})`}
+					value={creditsBalance}
+				/>
 
-			<ChatCard.Body>
-				<div className="flex flex-col gap-3 pt-1">
-					{/* Stat Row */}
-					<div className="flex flex-col gap-1">
-						<div className="flex items-baseline gap-1 text-2xl font-semibold tabular-nums">
-							<NumberFlow value={creditsBalance} />
-							{tierCredits > 0 && (
-								<span className="text-sm font-normal text-muted-foreground">
-									/ {tierCredits} credits left
-								</span>
-							)}
-							{tierCredits === 0 && (
-								<span className="text-sm font-normal text-muted-foreground">
-									credits left
-								</span>
-							)}
-						</div>
-
-						{/* Progress Bar for Paid Tiers */}
-						{tierCredits > 0 && (
-							<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-								<div
-									className="h-full bg-primary transition-all duration-500"
-									style={{ width: `${percent}%` }}
-								/>
-							</div>
-						)}
+				{/* 2. Progress Bar */}
+				{tierCredits > 0 && (
+					<div className="h-2 w-full overflow-hidden rounded-full bg-muted/60">
+						<div
+							className={`h-full transition-all duration-500 rounded-full ${barColor}`}
+							style={{ width: `${percent}%` }}
+						/>
 					</div>
+				)}
 
-					{/* Warning Banner for Past Due */}
-					{isPastDue && (
-						<div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
-							<AlertTriangle className="size-4 shrink-0" />
-							<span>Payment failed. Please update your payment method to stay active.</span>
-						</div>
-					)}
-
-					{/* Subtext info */}
-					<p className="text-xs text-muted-foreground">
-						{periodEnd ? (
-							cancelAtPeriodEnd ? (
-								<>Cancels on {shortDate(periodEnd)}</>
-							) : (
-								<>Renews on {shortDate(periodEnd)}</>
-							)
-						) : (
-							<>Upgrade to get more monthly credits and unlimited companion features.</>
-						)}
-					</p>
-
-					{/* Footer CTA */}
-					<div className="flex justify-end pt-1">
+				{/* 3. Action Button at Bottom Vertically */}
+				{mode === "panel" && (
+					<div className="pt-1">
 						<Button
 							variant="outline"
 							size="sm"
+							className="w-full sm:w-auto text-xs"
 							render={<Link href={billingUrl} />}
 							nativeButton={false}
 						>
 							{hasSubscription ? "Manage subscription" : "Upgrade plan"}
 						</Button>
 					</div>
-				</div>
-			</ChatCard.Body>
-		</>
+				)}
+			</div>
+		</ChatCard.Body>
 	);
 
 	if (mode === "content") return content;

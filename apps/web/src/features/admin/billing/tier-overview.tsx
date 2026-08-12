@@ -25,9 +25,16 @@ export type BillingTierStat = {
 	customers: number;
 };
 
+export type BillingPackStat = {
+	id: string;
+	label: string;
+	purchases: number;
+};
+
 export type BillingOverview = {
 	stats: BillingStat[];
 	tiers: BillingTierStat[];
+	packs: BillingPackStat[];
 };
 
 /**
@@ -37,14 +44,18 @@ export type BillingOverview = {
  * `/admin/usage` (current window vs. the immediately preceding one of
  * the same length).
  *
- * Revenue has no per-payment history to sum locally (Stripe invoices aren't
- * mirrored) — it's MRR (active subscriptions × their tier price) prorated to
- * the selected window's length.
+ * Subscription revenue has no per-payment history to sum locally (Stripe
+ * invoices aren't mirrored) — it's MRR (active subscriptions × their tier
+ * price) prorated to the selected window's length. Top-up income is real
+ * per-purchase history (`CreditPackPurchase`), summed directly over the
+ * window rather than prorated, and is reported as its own stat and folded
+ * into margin, but not into the "MRR" stat itself.
  */
 export async function getBillingOverview(range: StatsPeriodRange): Promise<BillingOverview> {
 	const { from, to, prevFrom, prevTo } = range;
 
-	const [tiers, countsNow, countsBefore, costNow, costPrev] = await Promise.all([
+	const [tiers, countsNow, countsBefore, costNow, costPrev, topupNow, topupBefore, packs, packCounts] =
+		await Promise.all([
 		// Only currently-sellable tiers — an archived price should disappear
 		// from the page the moment it's archived in Stripe, same as it drops
 		// off the Checkout tier picker. A zero-subscriber *active* tier still
@@ -66,6 +77,26 @@ export async function getBillingOverview(range: StatsPeriodRange): Promise<Billi
 		}),
 		getUsageCostSummary({ from, to }),
 		getUsageCostSummary({ from: prevFrom, to: prevTo }),
+		prisma.creditPackPurchase.aggregate({
+			where: { createdAt: { gte: from, lt: to } },
+			_sum: { amountCents: true },
+		}),
+		prisma.creditPackPurchase.aggregate({
+			where: { createdAt: { gte: prevFrom, lt: prevTo } },
+			_sum: { amountCents: true },
+		}),
+		// Same "currently sellable" framing as `tiers` above — an archived pack
+		// still shows if it has purchase history, same reasoning as a
+		// zero-subscriber active tier still showing.
+		prisma.creditPack.findMany({ where: { active: true }, orderBy: { unitAmountCents: "asc" } }),
+		// Lifetime purchase counts, not period-scoped — this segment answers
+		// "how many people have bought each pack, ever," same as the
+		// subscriptions segment's `customers` is a current snapshot rather than
+		// a window count.
+		prisma.creditPackPurchase.groupBy({
+			by: ["creditPackId"] as const,
+			_count: { _all: true },
+		}),
 	]);
 
 	const countNowByTier = new Map(countsNow.map((row) => [row.tierId, row._count._all]));
@@ -94,6 +125,17 @@ export async function getBillingOverview(range: StatsPeriodRange): Promise<Billi
 		0,
 	);
 
+	const purchaseCountByPack = new Map(packCounts.map((row) => [row.creditPackId, row._count._all]));
+
+	const packStats: BillingPackStat[] = packs.map((pack) => ({
+		id: pack.id,
+		// Same fallback shape as `tierStats.label` above — description is the
+		// synced Price nickname distinguishing packs (name is the shared
+		// Product name), falling back to a price-derived label.
+		label: pack.description ?? `${formatUsd(pack.unitAmountCents / 100)} — ${pack.credits} credits`,
+		purchases: purchaseCountByPack.get(pack.id) ?? 0,
+	}));
+
 	const customersNow = tierStats.reduce((sum, row) => sum + row.customers, 0);
 	const customersBefore = [...countBeforeByTier.values()].reduce((sum, n) => sum + n, 0);
 
@@ -109,8 +151,13 @@ export async function getBillingOverview(range: StatsPeriodRange): Promise<Billi
 	const costNowUsd = costNow.costMicroUsd / 1_000_000;
 	const costBeforeUsd = costPrev.costMicroUsd / 1_000_000;
 
-	const marginNowUsd = revenueNowUsd - costNowUsd;
-	const marginBeforeUsd = revenueBeforeUsd - costBeforeUsd;
+	// Actual cash, not prorated like MRR — a top-up is a one-off charge that
+	// lands fully in whichever window it happened in.
+	const topupNowUsd = (topupNow._sum.amountCents ?? 0) / 100;
+	const topupBeforeUsd = (topupBefore._sum.amountCents ?? 0) / 100;
+
+	const marginNowUsd = revenueNowUsd + topupNowUsd - costNowUsd;
+	const marginBeforeUsd = revenueBeforeUsd + topupBeforeUsd - costBeforeUsd;
 
 	const stats: BillingStat[] = [
 		{
@@ -123,6 +170,12 @@ export async function getBillingOverview(range: StatsPeriodRange): Promise<Billi
 			value: mrrNowUsd,
 			format: USD_FORMAT,
 			trend: computeTrend(mrrNowUsd, mrrBeforeUsd),
+		},
+		{
+			label: "Top-up income",
+			value: topupNowUsd,
+			format: USD_FORMAT,
+			trend: computeTrend(topupNowUsd, topupBeforeUsd),
 		},
 		{
 			label: "AI cost",
@@ -138,5 +191,5 @@ export async function getBillingOverview(range: StatsPeriodRange): Promise<Billi
 		},
 	];
 
-	return { stats, tiers: tierStats };
+	return { stats, tiers: tierStats, packs: packStats };
 }

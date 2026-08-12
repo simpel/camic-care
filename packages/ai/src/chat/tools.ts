@@ -109,6 +109,7 @@ function mainThreadUrl(): string {
 /** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
  * @repo/ai/insights/kinds without adding it here is a type error. */
 const INSIGHT_KIND_VALUES = [
+  "overview",
   "themes",
   "effectiveness",
   "patterns",
@@ -601,18 +602,15 @@ export function buildChatTools({
 
     insights_get: tool({
       description:
-        "Fetch one of the user's computed insights: 'themes' (recurring topics " +
-        "and emotional trajectory), 'effectiveness' (which techniques have " +
-        "actually moved their mood), or 'patterns' (weekday/time-of-day mood " +
-        "patterns, triggers, early warnings). One kind per call — ask for the " +
-        "one that answers the question rather than fetching all three. An empty " +
-        "result means there isn't enough history yet, which is normal early on; " +
-        "say so instead of inventing a pattern. The chat renders the result as a " +
-        "card, so speak to what it means rather than listing it back.",
+        "Fetch one of the user's computed insights: 'overview' (synthesized " +
+        "1-sentence lay of the land answering 'How am I doing?' plus root drivers " +
+        "answering 'Why am I like this?'), 'themes' (recurring topics and trajectory), " +
+        "'effectiveness' (technique mood impact), or 'patterns' (weekday/trigger patterns). " +
+        "Prefer 'overview' when the user asks how they are doing overall. One kind per call.",
       inputSchema: z.object({
         kind: z
           .enum(INSIGHT_KIND_VALUES)
-          .describe("Which insight to fetch: 'themes', 'effectiveness', or 'patterns'"),
+          .describe("Which insight to fetch: 'overview', 'themes', 'effectiveness', or 'patterns'"),
       }),
       execute: async ({ kind }) => {
         // Cache-only read — never computes. Freshness comes from the daily

@@ -9,6 +9,7 @@ import {
 	HoverCardContent,
 	HoverCardTrigger,
 } from "@repo/ui/shadcn/components/ui/hover-card";
+import { shortDate } from "./chat-card";
 
 const chartConfig = {
 	rating: {
@@ -46,9 +47,9 @@ function CheckinDot(props: DotProps & { payload?: CheckinPoint }) {
 			/>
 			<HoverCardContent className="w-auto max-w-64">
 				<div className="flex flex-col gap-1">
-					<span className="text-xs text-muted-foreground">{formatDate(payload.date)}</span>
+					<span className="text-xs text-muted-foreground">{shortDate(payload.date)}</span>
 					<span className="text-sm font-semibold text-foreground">
-						{payload.rating}/{MAX_MOOD_RATING}
+						{Number(payload.rating).toFixed(1)} / {MAX_MOOD_RATING}
 					</span>
 					{payload.note && (
 						<span className="text-sm text-muted-foreground text-balance">{payload.note}</span>

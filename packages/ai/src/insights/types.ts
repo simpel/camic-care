@@ -136,3 +136,31 @@ export const PatternsInsightSchema = z.object({
   tagCorrelations: z.array(TagCorrelationSchema).catch([]),
 });
 export type PatternsInsight = z.infer<typeof PatternsInsightSchema>;
+
+// ---------------------------------------------------------------------------
+// overview (synthesized "How am I doing?" + "Why am I like this?")
+// ---------------------------------------------------------------------------
+
+export const OverviewDriverSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  kind: z.enum(["stressor", "stabilizer", "rhythm", "theme"]),
+  badgeText: z.string().optional(),
+  /** Source attribution string (e.g. "4 mood check-ins (Jul 12–18)" or "Session on Work Stress") */
+  source: z.string().optional(),
+  sourceUrl: z.string().optional(),
+});
+export type OverviewDriver = z.infer<typeof OverviewDriverSchema>;
+
+export const OverviewInsightSchema = z.object({
+  /** One-sentence synthesized lay of the land answering "How am I doing?" */
+  headline: z.string().min(1),
+  statusLabel: z.string().min(1),
+  tone: z.enum(["improving", "stable", "vulnerable", "strained"]).default("stable"),
+  /** Structured drivers answering "Why am I doing like this?" */
+  whyDrivers: z.array(OverviewDriverSchema).default([]),
+  /** Key recommendation or takeaway */
+  keyTakeaway: z.string().optional(),
+});
+export type OverviewInsight = z.infer<typeof OverviewInsightSchema>;
+

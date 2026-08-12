@@ -15,6 +15,8 @@ export {
   GoalStatusSchema,
   GoalSchema,
   PatternsInsightSchema,
+  OverviewInsightSchema,
+  OverviewDriverSchema,
   type Theme,
   type TrajectoryPoint,
   type MoodSeriesPoint,
@@ -29,7 +31,11 @@ export {
   type GoalStatus,
   type Goal,
   type PatternsInsight,
+  type OverviewInsight,
+  type OverviewDriver,
 } from "./types";
+export { computeOverview } from "./overview";
+
 export {
   refreshInsight,
   getCachedInsight,
