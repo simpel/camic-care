@@ -16,7 +16,7 @@ import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 export const metadata: Metadata = publicPageMetadata({
 	title: "Join the waiting list",
 	description:
-		"Real therapeutic techniques with interactive AI support. Join the waiting list for early access.",
+		"Real therapeutic techniques, guided step by step with AI-driven follow-up. Join the waiting list for early access.",
 	path: "/waitlist",
 });
 
