@@ -137,7 +137,7 @@ export function HomepageComposer({
 						<PromptInputTextarea
 							value={input}
 							onChange={(e) => setInput(e.target.value)}
-							placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"
+							placeholder="Tell me what's on your mind…"
 						/>
 					</PromptInputBody>
 					<PromptInputFooter className="justify-end">
