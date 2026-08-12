@@ -91,3 +91,20 @@ export async function updateGoalStatus(
     select: GOAL_SELECT,
   });
 }
+
+/**
+ * Delete a goal, scoped to the owning user via the same `findFirst({ id,
+ * profileId })` ownership check as `updateGoalStatus`. Returns false when
+ * the goal doesn't exist or isn't the user's, true on success.
+ */
+export async function deleteGoal(userId: string, id: string): Promise<boolean> {
+  const profileId = await resolveProfileId(userId);
+  const existing = await prisma.goal.findFirst({
+    where: { id, profileId },
+    select: { id: true },
+  });
+  if (!existing) return false;
+
+  await prisma.goal.delete({ where: { id: existing.id } });
+  return true;
+}

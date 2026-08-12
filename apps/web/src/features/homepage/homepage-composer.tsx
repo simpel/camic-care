@@ -14,7 +14,8 @@ import {
 } from "@repo/ui/components/ai-elements/prompt-input";
 import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
-import { QuickActionCards } from "@/src/features/chat/quick-action-cards";
+import { stashPendingDirectAction } from "@/lib/pending-direct-action";
+import { QuickActionCards, type QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
@@ -102,6 +103,20 @@ export function HomepageComposer({
 		sendText(message.text);
 	}
 
+	// A quick-action card's `direct` action (see quick-action-cards.tsx) is
+	// stashed the same way sendText stashes typed text — `/you` doesn't exist
+	// yet here, so there's no live thread to render the tool card into until
+	// after the navigation. Only reachable while logged in (the cards render
+	// only then, below), so unlike sendText there's no sign-in dialog branch.
+	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
+		if (!action.direct) {
+			sendText(action.message);
+			return;
+		}
+		stashPendingDirectAction(action.direct);
+		router.push("/you");
+	}
+
 	return (
 		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
 			<div className="flex flex-col gap-4">
@@ -128,7 +143,7 @@ export function HomepageComposer({
 					</p>
 				</div>
 
-				{loggedIn && <QuickActionCards ref={cardsRef} onAction={sendText} />}
+				{loggedIn && <QuickActionCards ref={cardsRef} onAction={runQuickAction} />}
 			</div>
 
 			<div ref={promptContainerRef} className="flex flex-col gap-4">

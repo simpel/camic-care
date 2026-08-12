@@ -23,6 +23,8 @@ import {
   listConversationSummaries,
   saveGoal,
   listGoals,
+  deleteGoal,
+  updateGoalStatus,
   completeSessionThread,
   appendSessionCompletionNotice,
   listRecentCheckins,
@@ -508,6 +510,46 @@ export function buildChatTools({
             lastMentioned: g.lastMentioned.toISOString(),
             createdAt: g.createdAt.toISOString(),
           })),
+        };
+      },
+    }),
+
+    goals_delete: tool({
+      description:
+        "Delete a saved goal. Call this when the user asks to remove or drop a " +
+        "goal they no longer want tracked. Only delete a goal the user " +
+        "explicitly asked to remove — confirm which one if there's any " +
+        "ambiguity, and call goals_list first if you don't already have its id.",
+      inputSchema: z.object({
+        id: z.string().min(1).describe("The id of the goal to delete"),
+      }),
+      execute: async ({ id }) => {
+        const deleted = await deleteGoal(userId, id);
+        return { id, deleted };
+      },
+    }),
+
+    goals_update_status: tool({
+      description:
+        "Update how far along a saved goal is. Call this when the user reports " +
+        "movement on a goal they already saved, or explicitly asks to change its " +
+        "status — set 'progressing' for movement, 'achieved' once they've reached " +
+        "it, or back to 'mentioned' if it hasn't started. Use goals_list first if " +
+        "you don't already have the goal's id.",
+      inputSchema: z.object({
+        id: z.string().min(1).describe("The id of the goal to update"),
+        status: z
+          .enum(["mentioned", "progressing", "achieved"])
+          .describe("The goal's new status"),
+      }),
+      execute: async ({ id, status }) => {
+        const updated = await updateGoalStatus(userId, id, status);
+        if (!updated) return { error: "Goal not found." };
+        return {
+          ...updated,
+          firstMentioned: updated.firstMentioned.toISOString(),
+          lastMentioned: updated.lastMentioned.toISOString(),
+          createdAt: updated.createdAt.toISOString(),
         };
       },
     }),

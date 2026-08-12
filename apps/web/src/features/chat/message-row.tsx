@@ -606,6 +606,7 @@ export function ChatMessageRow({
 	message,
 	interactive,
 	onSelectOption,
+	onDirectMessage,
 	onOpenSession,
 }: {
 	message: UIMessage;
@@ -613,6 +614,11 @@ export function ChatMessageRow({
 	 * whether any present_choices buttons in it are still clickable. */
 	interactive: boolean;
 	onSelectOption: (option: string) => void;
+	/** For a card action that needs to prompt for more input rather than
+	 * resolve against a canned phrase (see `GoalsCard`'s "Add goal") — drops
+	 * an assistant message straight into the thread instead of faking a
+	 * user turn. */
+	onDirectMessage: (text: string) => void;
 	onOpenSession: (session: SessionStart) => void;
 }) {
 	const isUser = message.role === "user";
@@ -713,14 +719,18 @@ export function ChatMessageRow({
 					const centered = CENTERED_CARD_TOOL_TYPES.has(group.part.type);
 					return (
 						<div key={i} className={cn("max-w-prose", centered && "mx-auto w-full")}>
-							<Card part={group.part} onAction={onSelectOption} />
+							<Card part={group.part} onAction={onSelectOption} onDirectMessage={onDirectMessage} />
 						</div>
 					);
 				}
 				if (group.type === "card-group")
 					return (
 						<div key={i} className="max-w-prose">
-							<ChatCardGroup parts={group.parts} onAction={onSelectOption} />
+							<ChatCardGroup
+								parts={group.parts}
+								onAction={onSelectOption}
+								onDirectMessage={onDirectMessage}
+							/>
 						</div>
 					);
 				return (

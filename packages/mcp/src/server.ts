@@ -18,6 +18,8 @@ import {
 import { saveConversationSummary } from "./conversation-summary-save";
 import { saveGoal } from "./goals-save";
 import { MAX_GOALS_LIST_LIMIT, listGoals } from "./goals-list";
+import { deleteGoal } from "./goals-delete";
+import { updateGoalStatus } from "./goals-update-status";
 import { listExercises } from "./exercises-list";
 import { completeIntake } from "./intake-complete";
 import { saveIntakeNote } from "./intake-note-save";
@@ -488,6 +490,82 @@ export const mcpHandler = createMcpHandler(
         }
         return {
           content: [{ type: "text", text: JSON.stringify(result.goals, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_delete",
+      {
+        title: "Delete a goal",
+        description:
+          "Delete a saved goal by id. Call this when the user asks to remove or " +
+          "drop a goal they no longer want tracked. Only delete a goal the user " +
+          "explicitly asked to remove — confirm which one if there's any " +
+          "ambiguity, and use goals_list first if you don't already have its id.",
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+        inputSchema: {
+          id: z.string().min(1).describe("The id of the goal to delete"),
+        },
+      },
+      withEventLogging("goals_delete", async ({ id }) => {
+        const deleted = await deleteGoal({ id });
+        if (deleted === null) {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        if (!deleted) {
+          return {
+            isError: true,
+            content: [{ type: "text", text: "Goal not found." }],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify({ id, deleted: true }, null, 2) }],
+        };
+      }),
+    );
+
+    server.registerTool(
+      "goals_update_status",
+      {
+        title: "Update a goal's status",
+        description:
+          "Update how far along a saved goal is. Call this when the user reports " +
+          "movement on a goal they already saved, or explicitly asks to change " +
+          "its status — set 'progressing' for movement, 'achieved' once they've " +
+          "reached it, or back to 'mentioned' if it hasn't started. Use " +
+          "goals_list first if you don't already have the goal's id.",
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        inputSchema: {
+          id: z.string().min(1).describe("The id of the goal to update"),
+          status: z
+            .enum(["mentioned", "progressing", "achieved"])
+            .describe("The goal's new status"),
+        },
+      },
+      withEventLogging("goals_update_status", async ({ id, status }) => {
+        const result = await updateGoalStatus({ id, status });
+        if (result.status === "unauthenticated") {
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No authenticated user for this request." },
+            ],
+          };
+        }
+        if (result.status === "not_found") {
+          return {
+            isError: true,
+            content: [{ type: "text", text: "Goal not found." }],
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.goal, null, 2) }],
         };
       }),
     );

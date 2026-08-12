@@ -41,6 +41,7 @@ export function ThreadHistoryView({
 					message={message}
 					interactive={false}
 					onSelectOption={() => {}}
+					onDirectMessage={() => {}}
 					onOpenSession={() => {}}
 				/>
 			))}

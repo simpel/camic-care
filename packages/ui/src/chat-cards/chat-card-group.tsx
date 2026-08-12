@@ -43,9 +43,11 @@ const CARD_META: Record<string, { tabLabel: string; icon: React.ReactNode }> = {
 export function ChatCardGroup({
 	parts,
 	onAction,
+	onDirectMessage,
 }: {
 	parts: UIMessage["parts"][number][];
 	onAction?: (action: string) => void;
+	onDirectMessage?: (text: string) => void;
 }) {
 	const [active, setActive] = useState(0);
 
@@ -53,7 +55,7 @@ export function ChatCardGroup({
 	if (parts.length === 1) {
 		const part = parts[0]!;
 		const Card = CHAT_CARDS[part.type];
-		return Card ? <Card part={part} onAction={onAction} /> : null;
+		return Card ? <Card part={part} onAction={onAction} onDirectMessage={onDirectMessage} /> : null;
 	}
 
 	const activePart = parts[active] ?? parts[0]!;
@@ -85,7 +87,14 @@ export function ChatCardGroup({
 			</div>
 
 			<div className="flex flex-col gap-2 pt-1">
-				{ActiveCard ? <ActiveCard part={activePart} mode="content" onAction={onAction} /> : null}
+				{ActiveCard ? (
+					<ActiveCard
+						part={activePart}
+						mode="content"
+						onAction={onAction}
+						onDirectMessage={onDirectMessage}
+					/>
+				) : null}
 			</div>
 		</div>
 	);
