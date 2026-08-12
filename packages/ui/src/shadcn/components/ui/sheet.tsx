@@ -7,18 +7,8 @@ import { cn } from "@repo/ui/shadcn/lib/utils"
 import { Button } from "@repo/ui/shadcn/components/ui/button"
 import { XIcon } from "lucide-react"
 
-// See dialog.tsx's Dialog for why `disablePointerDismissal` defaults to true
-// here (upstream default: false) — same Base UI primitive, same touch
-// sloppy-outside-press-dismisses-on-scroll issue. Documented in
-// packages/ui/CLAUDE.md's shadcn-hand-edit exception list.
-function Sheet({ disablePointerDismissal = true, ...props }: SheetPrimitive.Root.Props) {
-  return (
-    <SheetPrimitive.Root
-      data-slot="sheet"
-      disablePointerDismissal={disablePointerDismissal}
-      {...props}
-    />
-  )
+function Sheet({ ...props }: SheetPrimitive.Root.Props) {
+  return <SheetPrimitive.Root data-slot="sheet" {...props} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

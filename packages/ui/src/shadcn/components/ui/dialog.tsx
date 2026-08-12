@@ -7,26 +7,8 @@ import { cn } from "@repo/ui/shadcn/lib/utils"
 import { Button } from "@repo/ui/shadcn/components/ui/button"
 import { XIcon } from "lucide-react"
 
-// `disablePointerDismissal` defaults to true here (upstream default: false) — see
-// packages/ui/CLAUDE.md's shadcn-hand-edit exception list before assuming a
-// `shadcn update` restores upstream's default and reverts this silently.
-// Base UI's touch outside-press dismissal is "sloppy": a touchstart on the
-// backdrop followed by >10px of touchmove closes the dialog, which is exactly
-// the gesture a finger makes trying to scroll the page behind it. With the
-// backdrop covering the full viewport, that turns any attempt to scroll a
-// page taller than the dialog into an accidental dismiss, after which the
-// same drag scrolls the now-unlocked page — see the join-waitlist dialog
-// repro. Escape and the explicit close button still work; only outside-press
-// (click/tap/drag on the backdrop) is disabled. Pass `disablePointerDismissal={false}`
-// at a call site to opt back into outside-press dismissal there.
-function Dialog({ disablePointerDismissal = true, ...props }: DialogPrimitive.Root.Props) {
-  return (
-    <DialogPrimitive.Root
-      data-slot="dialog"
-      disablePointerDismissal={disablePointerDismissal}
-      {...props}
-    />
-  )
+function Dialog({ ...props }: DialogPrimitive.Root.Props) {
+  return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
