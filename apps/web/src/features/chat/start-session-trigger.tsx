@@ -60,7 +60,13 @@ export function StartSessionTrigger({
 					{label}
 					{icon}
 				</Button>
-				<Sheet open={gateOpen} onOpenChange={setGateOpen}>
+				{/* `disablePointerDismissal`: this opens over article/technique pages,
+				which are routinely taller than the viewport. Base UI's touch
+				outside-press dismissal is "sloppy" — a touchstart on the backdrop
+				followed by >10px of touchmove closes the sheet, indistinguishable
+				from a finger trying to scroll the page behind it. Escape and the
+				close button still work. */}
+				<Sheet open={gateOpen} onOpenChange={setGateOpen} disablePointerDismissal>
 					<SheetContent side="right" className="w-[95%] gap-0 overflow-y-auto p-0 sm:max-w-prose">
 						<AuthGateContent open={gateOpen} loginRedirectTo={pathname} />
 					</SheetContent>
