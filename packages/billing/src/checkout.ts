@@ -100,6 +100,16 @@ export type CreateTopUpCheckoutSessionParams = {
  * `resolveCheckoutProfileId` in `sync.ts` (subscription-agnostic, reused
  * as-is) reads the first; `topup.ts`'s webhook/return-page handlers read the
  * latter two directly off the session, with no `line_items` fetch needed.
+ *
+ * `customer_creation: "always"` is load-bearing, not tidiness. Stripe
+ * defaults a `mode: "payment"` session to `if_required`, and a plain card
+ * payment requires nothing — so the completed session comes back with
+ * `customer: null`, `ensureBillingAccountFromCheckoutSession` (which needs a
+ * customer id) silently no-ops, and a buyer with no `BillingAccount` row yet
+ * has nowhere for `addMilliCreditsLocked` to write the credits they just
+ * paid for. `BillingAccount.stripeCustomerId` is non-nullable, so the row
+ * genuinely cannot be created without this. Subscription mode needs no
+ * equivalent: it always creates a Customer.
  */
 export async function createTopUpCheckoutSession(
   params: CreateTopUpCheckoutSessionParams,
@@ -110,7 +120,7 @@ export async function createTopUpCheckoutSession(
     line_items: [{ price: params.priceId, quantity: 1 }],
     ...(params.existingStripeCustomerId
       ? { customer: params.existingStripeCustomerId }
-      : { customer_email: params.fallbackEmail }),
+      : { customer_email: params.fallbackEmail, customer_creation: "always" }),
     metadata: {
       profileId: params.profileId,
       creditPackId: params.creditPackId,

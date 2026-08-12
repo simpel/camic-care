@@ -56,6 +56,16 @@ export async function GET(request: Request) {
 			if (outcome === "granted" || outcome === "already_granted") {
 				destination.searchParams.set("topup", "1");
 				if (creditsParam) destination.searchParams.set("credits", creditsParam);
+			} else if (outcome !== "not_ready") {
+				// Paid at Stripe, but the credits did not land — an
+				// unattributable session, a profile mismatch, or a buyer with no
+				// BillingAccount row to credit. Say so. Silently redirecting to
+				// an unchanged balance is the worst possible outcome here: the
+				// customer has been charged and has no way to tell that anything
+				// went wrong, which is exactly how this bug went unnoticed.
+				// `not_ready` is excluded on purpose — payment is still settling
+				// and the webhook will finish the job.
+				destination.searchParams.set("topup", "failed");
 			}
 			return NextResponse.redirect(destination);
 		}
@@ -69,6 +79,11 @@ export async function GET(request: Request) {
 		return NextResponse.redirect(destination);
 	} catch (err) {
 		console.error("[checkout-return] failed to reconcile checkout session", err);
-		return NextResponse.redirect(new URL("/account/billing", appUrl()));
+		// Same reasoning as the `topup: "failed"` branch above: the customer
+		// may well have paid, so land them somewhere that admits the sync
+		// didn't complete rather than on a silently unchanged balance.
+		const failed = new URL(safeReturnPathParam ?? "/account/billing", appUrl());
+		failed.searchParams.set(kind === "topup" ? "topup" : "upgraded", "failed");
+		return NextResponse.redirect(failed);
 	}
 }

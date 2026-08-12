@@ -151,6 +151,16 @@ export async function POST(request: Request) {
           console.error(`[stripe-webhook] could not resolve a profile for top-up session ${session.id}`);
         } else if (outcome === "not_ready") {
           console.warn(`[stripe-webhook] top-up session ${session.id} completed but not yet paid`);
+        } else if (outcome === "no_billing_account") {
+          // Paid, attributable, and still ungrantable — the buyer has no
+          // BillingAccount row to credit (already logged in detail by the
+          // handler). Not retryable: nothing about redelivering the event
+          // creates the missing row. Complete the claim rather than parking
+          // it in Stripe's retry queue for three days, and rely on the error
+          // log to drive a manual grant or refund.
+          console.error(
+            `[stripe-webhook] top-up session ${session.id} paid but not granted — no BillingAccount for the buyer`,
+          );
         }
       } catch (err) {
         console.error(`[stripe-webhook] failed to grant top-up for session ${session.id} (${event.id})`, err);
