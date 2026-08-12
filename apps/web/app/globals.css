@@ -178,4 +178,21 @@
 	.container-narrow {
 		@apply max-w-4xl;
 	}
+
+	/* GSAP intro (the homepage composer): the server-rendered markup paints
+	   before hydration runs the timeline, so a `gsap.from()` alone shows the
+	   finished layout for a frame and then yanks it back to opacity 0 — the
+	   flash of content. Items start hidden here instead; the effect restates
+	   that inline and flips the root's `data-gsap-intro` to `done`, so nothing
+	   can be left invisible if the animation never runs (reduced motion below,
+	   no-JS via the `<noscript>` fallback in app/layout.tsx). */
+	[data-gsap-intro="pending"] .gsap-intro-item {
+		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		[data-gsap-intro="pending"] .gsap-intro-item {
+			opacity: 1;
+		}
+	}
 }
