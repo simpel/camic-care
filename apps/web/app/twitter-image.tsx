@@ -25,7 +25,7 @@ export default async function TwitterImage() {
 					backgroundColor: BRAND_BACKGROUND,
 				}}
 			>
-				<Symbol size={110} variant="light" />
+				<Symbol size={220} variant="light" />
 				<div style={{ ...wordmarkTextStyle(140), marginLeft: 32 }}>
 					{first}
 					{second && <span style={{ fontWeight: 100 }}>{second}</span>}

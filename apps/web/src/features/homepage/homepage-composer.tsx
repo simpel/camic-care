@@ -14,7 +14,8 @@ import {
 } from "@repo/ui/components/ai-elements/prompt-input";
 import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
-import { QuickActionCards } from "@/src/features/chat/quick-action-cards";
+import { stashPendingDirectAction } from "@/lib/pending-direct-action";
+import { QuickActionCards, type QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
@@ -122,6 +123,20 @@ export function HomepageComposer({
 		sendText(message.text);
 	}
 
+	// A quick-action card's `direct` action (see quick-action-cards.tsx) is
+	// stashed the same way sendText stashes typed text — `/you` doesn't exist
+	// yet here, so there's no live thread to render the tool card into until
+	// after the navigation. Only reachable while logged in (the cards render
+	// only then, below), so unlike sendText there's no sign-in dialog branch.
+	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
+		if (!action.direct) {
+			sendText(action.message);
+			return;
+		}
+		stashPendingDirectAction(action.direct);
+		router.push("/you");
+	}
+
 	return (
 		// `svh`, not `vh` — see the note in app/page.tsx: `vh` is mobile
 		// Safari's toolbars-collapsed height, which parked the composer behind
@@ -157,7 +172,7 @@ export function HomepageComposer({
 				</div>
 
 				{loggedIn && (
-					<QuickActionCards ref={cardsRef} onAction={sendText} className="gsap-intro-item" />
+					<QuickActionCards ref={cardsRef} onAction={runQuickAction} className="gsap-intro-item" />
 				)}
 			</div>
 

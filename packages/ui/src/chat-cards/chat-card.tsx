@@ -91,6 +91,10 @@ export type ChatCardProps = {
 	part: UIMessage["parts"][number];
 	mode?: "panel" | "content";
 	onAction?: (action: string) => void;
+	/** Appends an assistant message straight into the thread — for a card
+	 * action that needs to prompt the user for more input without faking a
+	 * user turn (see `GoalsCard`'s "Add goal"). */
+	onDirectMessage?: (text: string) => void;
 };
 
 /**

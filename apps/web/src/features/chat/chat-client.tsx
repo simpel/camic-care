@@ -33,10 +33,11 @@ import {
 import { toast } from "sonner";
 import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
+import { consumePendingDirectAction } from "@/lib/pending-direct-action";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
-import { QUICK_ACTIONS } from "./quick-action-cards";
+import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
 import { ChatHistory, HistoryTop, useThreadHistory } from "./thread-history";
 import {
 	ChatMessageRow,
@@ -401,6 +402,18 @@ export function ChatClient({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage, sendMessage]);
 
+	// Same handoff as above, for a quick-action card's `direct` action tapped
+	// on the `/` landing composer (pending-direct-action.ts) — that surface
+	// has no live thread yet, so it stashes and navigates here instead of
+	// rendering the tool card itself. `consumePendingDirectAction` clears the
+	// stash on first read, same StrictMode-safety as consumePendingMessage.
+	useEffect(() => {
+		if (!autoSendPendingMessage) return;
+		const direct = consumePendingDirectAction();
+		if (direct) runDirectAction(direct);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [autoSendPendingMessage]);
+
 	// Sends the initialInput automatically on mount if requested. Uses a ref
 	// to ensure it strictly fires once, even under StrictMode double-invoke.
 	const initialInputSent = useRef(false);
@@ -441,6 +454,95 @@ export function ChatClient({
 		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		commitVisit();
 		sendMessage({ text: option });
+	}
+
+	// Drops an assistant message straight into the thread — for a card action
+	// that needs to prompt the user for more input (GoalsCard's "Add goal")
+	// rather than resolve against a canned phrase. Appended locally only,
+	// same as `dismissSessionSheet`'s session-reference card below: there's
+	// nothing for the model to respond to yet, so this isn't a model turn,
+	// just a chat-shaped prompt.
+	function sendDirectMessage(text: string) {
+		setMessages((current) => [
+			...current,
+			{
+				id: `direct-message-${Date.now()}`,
+				role: "assistant",
+				parts: [{ type: "text", text }],
+			} as UIMessage,
+		]);
+	}
+
+	// Whether a direct quick action's fetch is in flight — separate from
+	// `isBusy` (that one guards the model stream) so the composer row stays
+	// disabled for the beat between tapping "Goals"/"Gain insights" and the
+	// synthetic card landing, without touching useChat's own status.
+	const [directActionPending, setDirectActionPending] = useState(false);
+
+	// Appends (or, once a fetch resolves, patches) a synthetic assistant
+	// message carrying one tool part — same shape a real model-driven tool
+	// call would leave in `messages`, so the existing CHAT_CARDS renderer
+	// (message-row.tsx) draws it identically either way. Mirrors the
+	// tool-upgrade_required synthetic message above.
+	function upsertDirectToolMessage(
+		id: string,
+		type: DirectQuickAction["toolType"],
+		state: "input-streaming" | "output-available" | "output-error",
+		output?: unknown
+	) {
+		setMessages((current) => {
+			const existing = current.find((message) => message.id === id);
+			const part = { type, toolCallId: id, state, input: {}, output };
+			if (existing) {
+				return current.map((message) =>
+					message.id === id ? ({ ...message, parts: [part] } as UIMessage) : message
+				);
+			}
+			return [...current, { id, role: "assistant", parts: [part] } as UIMessage];
+		});
+	}
+
+	// Renders a `direct` action's tool output straight from the API,
+	// skipping the model turn entirely (see quick-action-cards.tsx's
+	// DirectQuickAction doc comment). Shared by the composer's quick-action
+	// row and the mount effect that picks up a direct action stashed by the
+	// `/` landing composer's cards (pending-direct-action.ts) — that surface
+	// has no live thread to render into yet, so it stashes and navigates
+	// here instead of calling this directly.
+	async function runDirectAction(direct: DirectQuickAction) {
+		if (isBusy || directActionPending) return;
+		commitVisit();
+		const id = `direct-${direct.toolType}-${Date.now()}`;
+		if (direct.toolType === "tool-request_mood_rating") {
+			// Nothing to fetch — request_mood_rating fetches nothing server-side
+			// either (see tools.ts), it just hands the UI something to render.
+			upsertDirectToolMessage(id, direct.toolType, "output-available", { question: null });
+			return;
+		}
+		setDirectActionPending(true);
+		upsertDirectToolMessage(id, direct.toolType, "input-streaming");
+		try {
+			const res = await fetch(direct.endpoint);
+			if (!res.ok) throw new Error(`${direct.endpoint} responded ${res.status}`);
+			const output = await res.json();
+			upsertDirectToolMessage(id, direct.toolType, "output-available", output);
+		} catch (err) {
+			console.error("[chat] quick action failed", err);
+			upsertDirectToolMessage(id, direct.toolType, "output-error");
+		} finally {
+			setDirectActionPending(false);
+		}
+	}
+
+	// The composer's quick-action row (below): anything without `direct`
+	// (Suggest a technique — genuinely needs the model's judgment) falls
+	// back to the old send-as-message path.
+	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
+		if (!action.direct) {
+			selectOption(action.message);
+			return;
+		}
+		runDirectAction(action.direct);
 	}
 
 	// The composer's End session button — routes into the conversation so the
@@ -566,6 +668,7 @@ export function ChatClient({
 							message={message}
 							interactive={false}
 							onSelectOption={selectOption}
+							onDirectMessage={sendDirectMessage}
 							onOpenSession={setManualSessionStart}
 						/>
 					))}
@@ -576,6 +679,7 @@ export function ChatClient({
 							message={message}
 							interactive={!isBusy && message.id === messages.at(-1)?.id}
 							onSelectOption={selectOption}
+							onDirectMessage={sendDirectMessage}
 							onOpenSession={setManualSessionStart}
 						/>
 					))}
@@ -649,15 +753,15 @@ export function ChatClient({
 								// The quick-start row's actions, always reachable here (#118)
 								// — so switching a technique or logging a check-in mid-
 								// conversation is one tap, not a retyped message.
-								QUICK_ACTIONS.map(({ label, description, message, icon: Icon }) => (
+								QUICK_ACTIONS.map((action) => (
 									<PromptInputButton
-										key={label}
-										disabled={isBusy}
-										onClick={() => selectOption(message)}
-										aria-label={label}
-										tooltip={{ content: `${label} — ${description}` }}
+										key={action.label}
+										disabled={isBusy || directActionPending}
+										onClick={() => runQuickAction(action)}
+										aria-label={action.label}
+										tooltip={{ content: `${action.label} — ${action.description}` }}
 									>
-										<Icon className="size-4" />
+										<action.icon className="size-4" />
 									</PromptInputButton>
 								))
 							)}
