@@ -33,7 +33,12 @@ export const metadata: Metadata = {
 // Deliberately no longer auto-redirects a mid-conversation visitor to `/you`
 // — landing on `/` is always a choice to start fresh now, not a dead end.
 //
-// Two sections: the composer pins to a full viewport (the site header is
+// Two sections: the composer pins to a full *small* viewport — `svh`, not
+// `vh`/`screen`: on mobile Safari `100vh` is the large viewport (the one you
+// get with the toolbars collapsed), so a `100vh` section centred its content
+// against a box taller than what's actually on screen and pushed the composer
+// under the browser's bottom bar. `svh` is the toolbars-shown height, so the
+// composer always lands above the UI (the site header is
 // `fixed` with no flow space reserved, see site-header.tsx, and floats over
 // the top of it rather than pushing it down — no top offset here, the
 // header's own gradient fade is what keeps the composer readable underneath
@@ -44,7 +49,7 @@ export default async function Home() {
 
 	return (
 		<div className="flex flex-col">
-			<section className="flex min-h-screen flex-col justify-center">
+			<section className="flex min-h-svh flex-col justify-center">
 				<HomepageComposer loggedIn={Boolean(session)} />
 			</section>
 

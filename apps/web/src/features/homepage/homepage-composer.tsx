@@ -32,6 +32,7 @@ export function HomepageComposer({
 	const router = useRouter();
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
+	const rootRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLHeadingElement>(null);
 	const questionRef = useRef<HTMLParagraphElement>(null);
 	const promptContainerRef = useRef<HTMLDivElement>(null);
@@ -39,15 +40,40 @@ export function HomepageComposer({
 
 	useGSAP(
 		() => {
-			if (!bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
+			const root = rootRef.current;
+			if (!root || !bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
+
+			const words = Array.from(bodyRef.current.children);
+			const cards = cardsRef.current ? Array.from(cardsRef.current.children) : [];
+
+			// Hands the intro's targets back to normal CSS: while the root is
+			// `pending`, globals.css keeps every `.gsap-intro-item` at opacity 0
+			// so the server-rendered markup can't paint at full opacity for a
+			// frame before this effect runs (the flash of content) — a plain
+			// `gsap.from()` fires too late to prevent that on its own.
+			const reveal = () => {
+				root.dataset.gsapIntro = "done";
+			};
+
+			if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+				reveal();
+				return;
+			}
+
+			// Restate the hidden state inline *before* dropping the class, so
+			// the handoff happens within this one layout effect — the browser
+			// never paints a frame with the elements visible-but-unanimated.
+			gsap.set([...words, questionRef.current], { opacity: 0, y: 10 });
+			gsap.set([...cards, promptContainerRef.current], { opacity: 0, y: 14 });
+			reveal();
 
 			const tl = gsap.timeline();
 
 			// 1. Fade in the body text word by word
-			if (bodyRef.current.children.length > 0) {
-				tl.from(Array.from(bodyRef.current.children), {
-					opacity: 0,
-					y: 10,
+			if (words.length > 0) {
+				tl.to(words, {
+					opacity: 1,
+					y: 0,
 					duration: 0.4,
 					stagger: 0.03,
 					ease: "power2.out",
@@ -56,11 +82,11 @@ export function HomepageComposer({
 			}
 
 			// 2. Fade in "What's on your mind?"
-			tl.from(
+			tl.to(
 				questionRef.current,
 				{
-					opacity: 0,
-					y: 10,
+					opacity: 1,
+					y: 0,
 					duration: 0.4,
 					ease: "power2.out",
 					clearProps: "opacity,transform",
@@ -69,22 +95,16 @@ export function HomepageComposer({
 			);
 
 			// 3. Directly after text animation is done, fade in cards & prompt input
-			const targetsToFade: (Element | HTMLElement)[] = [];
-			if (cardsRef.current && cardsRef.current.children.length > 0) {
-				targetsToFade.push(...Array.from(cardsRef.current.children));
-			}
-			targetsToFade.push(promptContainerRef.current);
-
-			tl.from(targetsToFade, {
-				opacity: 0,
-				y: 14,
+			tl.to([...cards, promptContainerRef.current], {
+				opacity: 1,
+				y: 0,
 				duration: 0.5,
 				stagger: 0.06,
 				ease: "power2.out",
 				clearProps: "opacity,transform",
 			});
 		},
-		{ dependencies: [loggedIn] }
+		{ scope: rootRef, dependencies: [loggedIn] }
 	);
 
 	function sendText(text: string, hidden = false) {
@@ -122,10 +142,18 @@ export function HomepageComposer({
 	}
 
 	return (
-		<div className="mx-auto flex min-h-[80vh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-12 sm:justify-center sm:py-24">
+		// `svh`, not `vh` — see the note in app/page.tsx: `vh` is mobile
+		// Safari's toolbars-collapsed height, which parked the composer behind
+		// the browser's bottom bar. The bottom padding adds the home-indicator
+		// inset on top of its own spacing, for any surface rendered edge-to-edge.
+		<div
+			ref={rootRef}
+			data-gsap-intro="pending"
+			className="mx-auto flex min-h-[80svh] w-full flex-1 container-narrow flex-col justify-between gap-6 px-4 pt-[5.5rem] pb-[calc(3rem+env(safe-area-inset-bottom))] sm:justify-center sm:py-24"
+		>
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-3">
-					<h1 ref={bodyRef} className="text-xl text-muted-foreground text-balance">
+					<h1 ref={bodyRef} className="gsap-intro-item text-xl text-muted-foreground text-balance">
 						{PREFIX_WORDS.map((word, i) => (
 							<Fragment key={`pre-${i}`}>
 								<span className="inline-block">{word}</span>{" "}
@@ -142,15 +170,17 @@ export function HomepageComposer({
 						))}
 					</h1>
 
-					<p ref={questionRef} className="text-xl font-medium text-foreground text-balance">
+					<p ref={questionRef} className="gsap-intro-item text-xl font-medium text-foreground text-balance">
 						What's on your mind?
 					</p>
 				</div>
 
-				{loggedIn && <QuickActionCards ref={cardsRef} onAction={runQuickAction} />}
+				{loggedIn && (
+					<QuickActionCards ref={cardsRef} onAction={runQuickAction} className="gsap-intro-item" />
+				)}
 			</div>
 
-			<div ref={promptContainerRef} className="flex flex-col gap-4">
+			<div ref={promptContainerRef} className="gsap-intro-item flex flex-col gap-4">
 				<PromptInput onSubmit={handleSubmit}>
 					<PromptInputBody>
 						<PromptInputTextarea

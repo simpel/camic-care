@@ -118,6 +118,12 @@ export default async function RootLayout({
 	return (
 		<html lang="en" className={cn(inter.variable, "font-sans")} suppressHydrationWarning>
 			<body className="font-sans">
+				{/* Without JS the GSAP intro never runs, so its targets would stay
+				    at the opacity 0 globals.css gives them while the root is
+				    `pending` — unhide them instead. */}
+				<noscript>
+					<style>{`[data-gsap-intro="pending"] .gsap-intro-item{opacity:1}`}</style>
+				</noscript>
 				<ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
 					<script
 						type="application/ld+json"
