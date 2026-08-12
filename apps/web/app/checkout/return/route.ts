@@ -56,6 +56,20 @@ export async function GET(request: Request) {
 			if (outcome === "granted" || outcome === "already_granted") {
 				destination.searchParams.set("topup", "1");
 				if (creditsParam) destination.searchParams.set("credits", creditsParam);
+			} else if (outcome === "unattributable" || outcome === "no_billing_account") {
+				// Paid at Stripe, and nobody can be credited — the session has no
+				// resolvable profile, or the buyer has no BillingAccount row to
+				// write into. Say so. Silently redirecting to an unchanged
+				// balance is the worst possible outcome here: the customer has
+				// been charged and has no way to tell that anything went wrong,
+				// which is exactly how this bug went unnoticed for as long as it
+				// did. The two outcomes NOT treated as failures are the two that
+				// aren't ones: `not_ready` (payment still settling — the webhook
+				// finishes the job) and `mismatch` (the session belongs to a
+				// different profile, which the webhook still credits correctly;
+				// whoever is looking at this page simply isn't its owner and is
+				// owed nothing).
+				destination.searchParams.set("topup", "failed");
 			}
 			return NextResponse.redirect(destination);
 		}
@@ -65,10 +79,26 @@ export async function GET(request: Request) {
 		if (outcome === "synced") {
 			destination.searchParams.set("upgraded", "1");
 			if (creditsParam) destination.searchParams.set("credits", creditsParam);
+		} else if (outcome === "unattributable") {
+			// Same reasoning as the top-up branch: a paid subscription nobody
+			// can be attributed to is a real failure, and a redirect with no
+			// param at all is indistinguishable from success. Much rarer here
+			// than for a top-up — `createCheckoutSession` always stamps
+			// `metadata.profileId` — but the silent shape is identical, so it
+			// gets the same honest signal. `not_ready` and `superseded` stay
+			// silent: the first means the webhook hasn't landed yet, the second
+			// is a late event about a subscription this profile has already
+			// replaced. Neither is anything the customer needs to act on.
+			destination.searchParams.set("upgraded", "failed");
 		}
 		return NextResponse.redirect(destination);
 	} catch (err) {
 		console.error("[checkout-return] failed to reconcile checkout session", err);
-		return NextResponse.redirect(new URL("/account/billing", appUrl()));
+		// Same reasoning as the `topup: "failed"` branch above: the customer
+		// may well have paid, so land them somewhere that admits the sync
+		// didn't complete rather than on a silently unchanged balance.
+		const failed = new URL(safeReturnPathParam ?? "/account/billing", appUrl());
+		failed.searchParams.set(kind === "topup" ? "topup" : "upgraded", "failed");
+		return NextResponse.redirect(failed);
 	}
 }
