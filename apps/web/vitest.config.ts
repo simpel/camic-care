@@ -13,6 +13,14 @@ export default defineConfig({
     // Route handlers and the plain modules under lib/ — never the app's React
     // components, which are covered by typechecking and the build and would
     // drag the whole Next runtime into the test environment.
-    include: ["src/features/api/**/*.test.ts", "lib/**/*.test.ts"],
+    //
+    // `src/features/checkout/` mirrors `app/checkout/` the same way
+    // `src/features/api/` mirrors `app/api/` — `/checkout/return` is a route
+    // handler like any other, it just doesn't live under `app/api`.
+    include: [
+      "src/features/api/**/*.test.ts",
+      "src/features/checkout/**/*.test.ts",
+      "lib/**/*.test.ts",
+    ],
   },
 });

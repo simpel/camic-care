@@ -87,6 +87,39 @@ attributes via `client_reference_id` at checkout-completion time instead;
 `createCheckoutSession`, so the fallback should see decreasingly little
 traffic.
 
+## Top-ups (one-off credit packs)
+
+A credit pack is a `mode: "payment"` Checkout Session
+(`createTopUpCheckoutSession`, hit via `/api/billing/credit-packs/checkout`),
+granted by `topup.ts` from two independent paths that race freely and dedupe
+on `CreditPackPurchase.stripeCheckoutSessionId`: the webhook's
+`checkout.session.completed` branch for `session.mode === "payment"`, and
+`/checkout/return`'s `kind=topup` recovery path.
+
+**A top-up session must set `customer_creation: "always"`.** Stripe defaults
+payment-mode sessions to `if_required`, and a plain card payment requires
+nothing — so the completed session comes back with `customer: null`,
+`ensureBillingAccountFromCheckoutSession` (which needs a customer id)
+silently no-ops, and a buyer who has no `BillingAccount` row yet has nowhere
+for the credits to land. `BillingAccount.stripeCustomerId` is non-nullable,
+so the row genuinely cannot be created without a Customer. That is not a
+hypothetical state: `enrollFreeTier` never throws and quietly gives up when
+the $0 `PriceTier` is missing or Stripe is unreachable, and dev-seeded users
+only get a `BillingAccount` if they were seeded onto a tier. The failure was
+silent from both ends — the webhook 500'd into Stripe's retry queue and
+`/checkout/return` swallowed the throw and redirected to an unchanged
+balance — so the customer was charged and saw a normal-looking return with
+no credits and no error.
+
+Both grant paths now check for the `BillingAccount` up front and return
+`"no_billing_account"` rather than letting `addMilliCreditsLocked`'s UPDATE
+match zero rows and throw from inside raw SQL. That outcome is terminal, not
+retryable (redelivering the event does not create the missing row): the
+webhook logs and completes the claim, and `/checkout/return` redirects with
+`?topup=failed`, which `CheckoutUpgradeToast` turns into an error toast
+telling the buyer to contact support. Never let a paid-but-ungranted top-up
+redirect look like a successful one.
+
 ## Free-tier enrollment at signup
 
 Every new Profile is auto-enrolled in a real, Stripe-backed $0/month
