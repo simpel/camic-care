@@ -10,3 +10,4 @@ export {
 } from "./hotlines";
 export { detectCrisisSignal } from "./crisis-detection";
 export { CRISIS_SYSTEM_DIRECTIVE } from "./directive";
+export { PERSONA_GROUND_RULES } from "./persona";

@@ -1,5 +1,6 @@
 import { INTAKE_TOPICS, INTAKE_TOPIC_SLUGS } from "@repo/ai/chat/intake-topics";
 import type { InsightKind } from "@repo/ai/insights/kinds";
+import { PERSONA_GROUND_RULES } from "@repo/ai/safety";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { getBillingStatus } from "./billing-status";
@@ -31,6 +32,7 @@ import { getSession } from "./sessions-get";
 import { MAX_SESSIONS_LIST_LIMIT, listSessions } from "./sessions-list";
 import { getTechnique } from "./techniques-get";
 import { searchTechniques } from "./techniques-search";
+import { withCrisisCheck } from "./with-crisis-check";
 import { withEventLogging } from "./with-event-logging";
 
 /** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
@@ -79,6 +81,9 @@ const MAX_INTAKE_NOTE_LENGTH = 1200;
  * - SSE transport is explicitly disabled: only Streamable HTTP is exposed.
  * - The handler itself must stay free of in-memory state. Anything that
  *   needs to persist across calls belongs in @repo/db, not in this package.
+ *
+ * Persona, non-clinical framing, and crisis-safety behavior: see the comment
+ * above `instructions` below, and `with-crisis-check.ts`.
  */
 export const mcpHandler = createMcpHandler(
   (server) => {
@@ -252,20 +257,26 @@ export const mcpHandler = createMcpHandler(
             .describe("A few sentences summarizing what was discussed"),
         },
       },
-      withEventLogging("save_conversation_summary", async ({ title, summary }) => {
-        const saved = await saveConversationSummary({ title, summary });
-        if (saved === null) {
-          return {
-            isError: true,
-            content: [
-              { type: "text", text: "No authenticated user for this request." },
-            ],
-          };
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
-        };
-      }),
+      withEventLogging(
+        "save_conversation_summary",
+        withCrisisCheck(
+          async ({ title, summary }) => {
+            const saved = await saveConversationSummary({ title, summary });
+            if (saved === null) {
+              return {
+                isError: true,
+                content: [
+                  { type: "text", text: "No authenticated user for this request." },
+                ],
+              };
+            }
+            return {
+              content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+            };
+          },
+          ({ title, summary }) => `${title}\n${summary}`,
+        ),
+      ),
     );
 
     server.registerTool(
@@ -313,20 +324,27 @@ export const mcpHandler = createMcpHandler(
             ),
         },
       },
-      withEventLogging("checkins_save", async ({ rating, note, tags }) => {
-        const saved = await saveMoodCheckin({ rating, note, tags });
-        if (saved === null) {
+      withEventLogging(
+        "checkins_save",
+        // `note` is the one free-text field here that's genuinely the
+        // user's own words (per the tool description above) — `rating` is a
+        // number and `tags` are short reused labels, neither worth running
+        // the crisis backstop against.
+        withCrisisCheck(async ({ rating, note, tags }) => {
+          const saved = await saveMoodCheckin({ rating, note, tags });
+          if (saved === null) {
+            return {
+              isError: true,
+              content: [
+                { type: "text", text: "No authenticated user for this request." },
+              ],
+            };
+          }
           return {
-            isError: true,
-            content: [
-              { type: "text", text: "No authenticated user for this request." },
-            ],
+            content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
           };
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
-        };
-      }),
+        }, ({ note }) => note),
+      ),
     );
 
     server.registerTool(
@@ -438,20 +456,26 @@ export const mcpHandler = createMcpHandler(
             ),
         },
       },
-      withEventLogging("goals_save", async ({ label, status }) => {
-        const saved = await saveGoal({ label, status });
-        if (saved === null) {
-          return {
-            isError: true,
-            content: [
-              { type: "text", text: "No authenticated user for this request." },
-            ],
-          };
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
-        };
-      }),
+      withEventLogging(
+        "goals_save",
+        withCrisisCheck(
+          async ({ label, status }) => {
+            const saved = await saveGoal({ label, status });
+            if (saved === null) {
+              return {
+                isError: true,
+                content: [
+                  { type: "text", text: "No authenticated user for this request." },
+                ],
+              };
+            }
+            return {
+              content: [{ type: "text", text: JSON.stringify(saved, null, 2) }],
+            };
+          },
+          ({ label }) => label,
+        ),
+      ),
     );
 
     server.registerTool(
@@ -885,20 +909,28 @@ export const mcpHandler = createMcpHandler(
             .describe("A few plain sentences of what the user said about this topic"),
         },
       },
-      withEventLogging("intake_note_save", async ({ topic, content }) => {
-        const result = await saveIntakeNote(topic, content);
-        if (result === null) {
+      withEventLogging(
+        "intake_note_save",
+        // `content` is the assistant's own-words record of what the user
+        // said, including the 'risk' topic where the intake prompt
+        // explicitly asks about self-harm — the single most likely place a
+        // crisis disclosure lands in this tool set. Scanned regardless of
+        // `topic`, since a disclosure can surface while covering any topic.
+        withCrisisCheck(async ({ topic, content }) => {
+          const result = await saveIntakeNote(topic, content);
+          if (result === null) {
+            return {
+              isError: true,
+              content: [
+                { type: "text", text: "No authenticated user for this request." },
+              ],
+            };
+          }
           return {
-            isError: true,
-            content: [
-              { type: "text", text: "No authenticated user for this request." },
-            ],
+            content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
           };
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-        };
-      }),
+        }, ({ content }) => content),
+      ),
     );
 
     server.registerTool(
@@ -935,7 +967,31 @@ export const mcpHandler = createMcpHandler(
     );
   },
   {
+    // `PERSONA_GROUND_RULES` (@repo/ai/safety, shared with the in-app chat's
+    // CHAT_SYSTEM_PROMPT — see packages/ai/src/chat/system-prompt.ts) is the
+    // persona + not-a-therapist / crisis-priority / anti-fabrication /
+    // scope-redirect ground rules. It used to live only in the in-app
+    // prompt, which meant an external MCP client (Claude Desktop, claude.ai,
+    // etc.) carried none of that framing even though it's marketed as the
+    // same companion — see #184. Splicing it in here is the full extent of
+    // what a static `instructions` string CAN do for crisis safety on this
+    // surface: it's sent once (at session initialize), so it can tell the
+    // connected model to always lead with hotline resources on a
+    // disclosure, but — unlike the in-app chat route's per-turn
+    // detectCrisisSignal check against the user's raw message — it can't be
+    // conditionally swapped in for a specific inbound message, because this
+    // server never sees the user's raw conversational turns at all (MCP
+    // only transmits the tool calls the connected model chooses to make).
+    // The deterministic detectCrisisSignal backstop IS wired in below, but
+    // only reaches the tool-argument fields that are genuinely the user's
+    // own words (checkins_save's `note`, save_conversation_summary's
+    // `title`/`summary`, goals_save's `label`, intake_note_save's `content`
+    // — see withCrisisCheck in with-crisis-check.ts and its call sites
+    // above). That's a real, narrower backstop, not a full per-message one;
+    // this instructions block is the rest of the mitigation for everything
+    // else the connected model handles on its own.
     instructions:
+      `${PERSONA_GROUND_RULES}\n\n` +
       "This connector gives an assistant persistent memory of this user's past " +
       "therapy-adjacent conversations. Treat recall_conversation_summaries as a " +
       "required first step, not an optional one: call it before your first reply " +

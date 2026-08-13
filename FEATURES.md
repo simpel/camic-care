@@ -198,13 +198,29 @@ models in use.
   check-in is a tap and not a typed number.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
+  This persona and its ground rules (not-a-therapist framing, the
+  crisis-priority behavior, anti-fabrication, the off-topic scope redirect)
+  are one shared block (`PERSONA_GROUND_RULES`, `@repo/ai/safety`) spliced
+  into both the in-app chat's system prompt and the MCP connector's
+  `instructions`, so the assistant carries the same persona and safety
+  framing whichever surface you reach it from.
 - **Crisis-safety detection** — the chat scans your message text for language
   that may indicate acute distress or self-harm risk, using a deterministic
   keyword match (not a clinical or diagnostic assessment) so it can proactively
   lead its reply with crisis-support resources (hotline numbers). Only a
   content-free audit entry is logged; your message text is never stored for
-  this check. This detection runs only in the in-app chat, not via the MCP
-  connector.
+  this check. **Via MCP**, the same detector runs against the tool-argument
+  fields that carry your own words — `checkins_save`'s note,
+  `save_conversation_summary`'s title/summary, `goals_save`'s label,
+  `intake_note_save`'s content — and on a hit appends the same forced crisis
+  directive to that tool's result plus logs the same content-free audit
+  entry. It can't be a full per-message backstop the way the in-app chat's
+  is: MCP only ever transmits the tool calls the connected model chooses to
+  make, never your raw conversational turns, so a disclosure the model
+  doesn't turn into a tool call never reaches this server at all. The
+  connector's `instructions` (see above) carry the crisis-priority ground
+  rule as the mitigation for that gap, relying on the connected model's own
+  judgment rather than a deterministic check.
 - Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
   auto-set from your first message. Tool activity renders as subtle status
   lines ("Checked your sessions"), not raw JSON.
