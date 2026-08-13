@@ -12,6 +12,7 @@ export {
   getCachedFeaturePreset,
   type CachedFeaturePreset,
 } from "./feature-preset-cache";
+export { GATED_FEATURES, SAFETY_REVIEWED_MODEL_IDS, isSafetyReviewedModel } from "./model-safety";
 export {
   FALLBACK_PRICE,
   MODEL_PRICES,

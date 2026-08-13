@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { Feature } from "@repo/ai";
+import { GATED_FEATURES, isSafetyReviewedModel } from "@repo/ai/model-safety";
 import {
   Table,
   TableBody,
@@ -30,7 +31,15 @@ const ASSIGNMENT_TOAST = "feature-assignment";
  * repo's save-on-blur convention for toggle/select controls. `assignments`
  * is pre-resolved server-side to each feature's *effective* preset id
  * (its own assignment, or the default preset's id when unassigned) — so
- * the control always shows a real selection, never a blank. */
+ * the control always shows a real selection, never a blank.
+ *
+ * A gated feature's (`GATED_FEATURES`, issue #188) row only lists presets
+ * backed by a safety-reviewed model — an admin can't even attempt an
+ * unreviewed assignment through this picker. This is the UI half only:
+ * the real enforcement is the 400 `PUT /api/admin/models/assignments/
+ * [feature]` returns for a non-allowlisted preset (see
+ * `packages/ai/src/model-safety.ts`), which still fires here as the error
+ * toast below if this filter and that check ever disagree. */
 export function FeatureAssignmentsTable({
   features,
   presets,
@@ -77,31 +86,37 @@ export function FeatureAssignmentsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {features.map((feature) => (
-          <TableRow key={feature}>
-            <TableCell>{ADMIN_FEATURE_LABELS[feature]}</TableCell>
-            <TableCell>
-              <Select
-                value={assignments[feature]}
-                onValueChange={(v) => v && assign(feature, v)}
-                disabled={pending === feature}
-              >
-                <SelectTrigger className="ml-auto w-64">
-                  <SelectValue>
-                    {(value: string | null) => presets.find((p) => p.id === value)?.name ?? ""}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {presets.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name} {p.isDefault && "(default)"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </TableCell>
-          </TableRow>
-        ))}
+        {features.map((feature) => {
+          const isGated = GATED_FEATURES.has(feature);
+          const selectablePresets = isGated
+            ? presets.filter((p) => isSafetyReviewedModel(feature, p.gatewayModelId))
+            : presets;
+          return (
+            <TableRow key={feature}>
+              <TableCell>{ADMIN_FEATURE_LABELS[feature]}</TableCell>
+              <TableCell>
+                <Select
+                  value={assignments[feature]}
+                  onValueChange={(v) => v && assign(feature, v)}
+                  disabled={pending === feature}
+                >
+                  <SelectTrigger className="ml-auto w-64">
+                    <SelectValue>
+                      {(value: string | null) => presets.find((p) => p.id === value)?.name ?? ""}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectablePresets.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name} {p.isDefault && "(default)"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

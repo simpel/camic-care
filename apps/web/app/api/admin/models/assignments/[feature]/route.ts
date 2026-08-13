@@ -1,5 +1,5 @@
 import { prisma } from "@repo/db";
-import { ALL_FEATURES, refreshFeaturePresetCache, type Feature } from "@repo/ai";
+import { ALL_FEATURES, isSafetyReviewedModel, refreshFeaturePresetCache, type Feature } from "@repo/ai";
 import { requireAdmin } from "@/lib/require-admin";
 
 function isFeature(value: string): value is Feature {
@@ -35,6 +35,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ feature:
   const preset = await prisma.modelPreset.findUnique({ where: { id: presetId } });
   if (!preset) {
     return Response.json({ error: "Preset not found" }, { status: 404 });
+  }
+
+  // Safety-reviewed allowlist enforcement (issue #188): chat (and any other
+  // clinically-adjacent feature in GATED_FEATURES) may only be assigned a
+  // preset backed by a model that's actually been reviewed for it — see
+  // packages/ai/src/model-safety.ts. A no-op for every other feature.
+  if (!isSafetyReviewedModel(feature, preset.gatewayModelId)) {
+    return Response.json(
+      {
+        error: `"${preset.name}" (${preset.gatewayModelId}) isn't on the safety-reviewed allowlist for ${feature} — see SAFETY_REVIEWED_MODEL_IDS in packages/ai/src/model-safety.ts. Point this feature at an allowlisted preset instead.`,
+      },
+      { status: 400 },
+    );
   }
 
   try {
