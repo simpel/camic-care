@@ -247,6 +247,18 @@ How this session ends:
 - The same reply rules apply in here: short turns, one thing at a time, buttons over prose.`;
 }
 
+/**
+ * The per-turn marker appended to CHAT_SYSTEM_PROMPT when this turn's
+ * message was just flagged as opening a new topic on the main thread
+ * (execute.ts's topic-shift detection, topic-shift.ts). Full history stays
+ * in the prompt either way — the "long-term memory" intent of feeding the
+ * whole thread is deliberately untouched — this is a scoping instruction,
+ * not a data-fetch change, same shape as CRISIS_SYSTEM_DIRECTIVE.
+ */
+export function buildTopicShiftMarkerPrompt(): string {
+  return `Topic boundary: the message you're replying to marks the start of a new topic in this conversation, distinct from whatever came before it. Treat everything earlier in the thread as background only — don't lean on it, reference it, or steer this reply back toward it unless the user brings it up again themselves. Respond to what they just said, on its own terms.`;
+}
+
 /** What the intake brief needs to know about where the interview has got to. */
 export type IntakeBrief = {
   /** Topic slugs already saved, from `getCoveredIntakeTopics`. */

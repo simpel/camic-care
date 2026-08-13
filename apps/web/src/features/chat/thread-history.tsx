@@ -31,7 +31,7 @@ export type ChatHistory = {
 };
 
 type HistoryPage = {
-	messages: { id: string; role: string; parts: unknown; createdAt: string }[];
+	messages: { id: string; role: string; parts: unknown; createdAt: string; topicShift: boolean }[];
 	nextCursor: string | null;
 	hasMore: boolean;
 };
@@ -111,7 +111,7 @@ export function useThreadHistory(
 					id: m.id,
 					role: m.role as UIMessage["role"],
 					parts: m.parts as UIMessage["parts"],
-					metadata: { createdAt: m.createdAt } as UIMessage["metadata"],
+					metadata: { createdAt: m.createdAt, topicShift: m.topicShift } as UIMessage["metadata"],
 				})),
 				...current,
 			]);
@@ -188,6 +188,41 @@ export function VisitDivider() {
 		<div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
 			<Separator className="flex-1" />
 			<span>New visit</span>
+			<Separator className="flex-1" />
+		</div>
+	);
+}
+
+/**
+ * Ids of messages that open a new topic (topic-shift detection, see
+ * packages/ai/src/chat/execute.ts) — unlike `visitStartIdsIn`, this is a
+ * real persisted fact rather than a computed gap, so it checks
+ * `metadata.topicShift` directly. `metadata.isNewTopicEntry` also counts:
+ * that's the hard-signal case set client-side at send time (the homepage
+ * composer's fresh-visit flow, chat-client.tsx's autoSendPendingMessage
+ * effect) — known immediately, before the server's `x-topic-shift` response
+ * header round trip has a chance to land, so the divider doesn't have to
+ * wait on anything for that case.
+ */
+export function topicShiftIdsIn(messages: UIMessage[]): Set<string> {
+	const ids = new Set<string>();
+	for (const message of messages) {
+		const metadata = message.metadata as
+			| { topicShift?: boolean; isNewTopicEntry?: boolean }
+			| undefined;
+		if (metadata?.topicShift || metadata?.isNewTopicEntry) ids.add(message.id);
+	}
+	return ids;
+}
+
+/** Same shape as VisitDivider, for a real topic boundary rather than a
+ * computed idle gap — more specific/informative, so callers show this
+ * instead of VisitDivider where a message would open both. */
+export function TopicShiftDivider() {
+	return (
+		<div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+			<Separator className="flex-1" />
+			<span>New topic</span>
 			<Separator className="flex-1" />
 		</div>
 	);

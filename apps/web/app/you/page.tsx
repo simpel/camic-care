@@ -95,8 +95,13 @@ export default async function YouPage({
 			// Lets the client tell this visit's first message apart from the
 			// scrollback loaded above it (thread-history.tsx's visitStartIdsIn) —
 			// the same gap this page's `getCurrentVisitMessages` cutoff is
-			// itself computed from.
-			metadata: { createdAt: m.createdAt.toISOString() } as UIMessage["metadata"],
+			// itself computed from. `topicShift` is the persisted counterpart to
+			// that same file's topicShiftIdsIn, for a "New topic" divider that
+			// survives a reload.
+			metadata: {
+				createdAt: m.createdAt.toISOString(),
+				topicShift: m.topicShift,
+			} as UIMessage["metadata"],
 		}));
 	} else {
 		// Nothing said yet this visit, no contextual entry point — the same

@@ -148,19 +148,16 @@ export function PresetDialog({
                   <FormItem className="flex flex-col">
                     <FormLabel>Model</FormLabel>
                     <Popover>
-                      <PopoverTrigger asChild disabled={saving}>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            role="combobox"
-                            className="w-full justify-between"
-                          >
-                            {selectedModel
-                              ? `${selectedModel.name} (${selectedModel.provider})${selectedModel.stale ? " · stale" : ""}`
-                              : "Select model…"}
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
+                      <FormControl>
+                        <PopoverTrigger
+                          disabled={saving}
+                          render={<Button variant="outline" role="combobox" className="w-full justify-between" />}
+                        >
+                          {selectedModel
+                            ? `${selectedModel.name} (${selectedModel.provider})${selectedModel.stale ? " · stale" : ""}`
+                            : "Select model…"}
+                        </PopoverTrigger>
+                      </FormControl>
                       <PopoverContent className="w-full p-0" align="start">
                         <Command>
                           <CommandInput placeholder="Search models…" />

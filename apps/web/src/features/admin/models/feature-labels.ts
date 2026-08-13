@@ -19,4 +19,5 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   opening_greeting: "Opening greeting",
   formulation: "Intake formulation",
   intake_extraction: "Intake extraction",
+  topic_shift: "Topic-shift detection",
 };

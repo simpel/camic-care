@@ -15,7 +15,8 @@ export type Feature =
   | "checkin_tags"
   | "opening_greeting"
   | "formulation"
-  | "intake_extraction";
+  | "intake_extraction"
+  | "topic_shift";
 
 /** Canonical enumeration of every `Feature`, e.g. for `/privacy`'s
  * per-feature model disclosure (issue #166) or building `CREDIT_ESTIMATES`-
@@ -35,6 +36,7 @@ export const ALL_FEATURES: Feature[] = [
   "opening_greeting",
   "formulation",
   "intake_extraction",
+  "topic_shift",
 ];
 
 /** Output-token ceiling per feature — unchanged by the preset system
@@ -54,6 +56,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   opening_greeting: 256,
   formulation: 512,
   intake_extraction: 512,
+  topic_shift: 32,
 };
 
 /**

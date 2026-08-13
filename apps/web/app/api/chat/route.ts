@@ -41,12 +41,12 @@ export async function POST(req: Request) {
     }, { status: 402 });
   }
 
-  const { threadId: activeThreadId, threadSlug: activeThreadSlug, result } = turnResult;
+  const { threadId: activeThreadId, threadSlug: activeThreadSlug, topicShift, result } = turnResult;
 
   result.consumeStream();
 
   return result.toUIMessageStreamResponse({
-    headers: { "x-thread-id": activeThreadId },
+    headers: { "x-thread-id": activeThreadId, "x-topic-shift": topicShift ? "1" : "0" },
     messageMetadata: ({ part }) => ({
       threadId: activeThreadId,
       slug: activeThreadSlug,
