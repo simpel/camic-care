@@ -12,6 +12,7 @@ export {
   buildGenericSessionSystemPrompt,
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
+  buildTopicShiftMarkerPrompt,
   type SessionTechniqueBrief,
   type ClientContext,
   type IntakeBrief,
@@ -24,4 +25,5 @@ export {
 } from "./opening";
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
 export { generateSessionTitle } from "./session-title";
+export { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

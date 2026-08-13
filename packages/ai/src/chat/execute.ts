@@ -8,13 +8,21 @@ import {
   buildIntakeSystemPrompt,
   buildSessionSystemPrompt,
   buildGenericSessionSystemPrompt,
+  buildTopicShiftMarkerPrompt,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
 import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignalAcrossRecentTurns } from "../safety";
 import { generateSessionTitle } from "./session-title";
+import { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
-import { getIntakeState, refineSessionThreadTitle, resolveProfileId } from "@repo/db/queries";
+import {
+  getCurrentTopicBoundary,
+  getIntakeState,
+  refineSessionThreadTitle,
+  resolveProfileId,
+  wasReturnFromIncompleteSession,
+} from "@repo/db/queries";
 
 /** Window size (in user turns, current turn included) for the rolling crisis
  * check: distress disclosed gradually across several turns can escalate to
@@ -123,6 +131,11 @@ export type ExecuteChatTurnResult =
       type: "success";
       threadId: string;
       threadSlug: string | null;
+      /** Whether this turn's own message was just flagged as opening a new
+       * topic (see the hard/soft signal wiring below) — relayed to the
+       * client via `/api/chat`'s `x-topic-shift` response header so it can
+       * patch the just-sent message's metadata without a reload. */
+      topicShift: boolean;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -167,6 +180,54 @@ export async function executeChatTurn({
     role: m.role as UIMessage["role"],
     parts: m.parts as UIMessage["parts"],
   }));
+
+  // Topic-shift detection (the main thread only — a session thread is
+  // already scoped to one technique, so the concept doesn't apply there).
+  // Hard signals never touch the model: a brand-new main thread (`!thread`,
+  // the profile's very first-ever message) or a message that arrived via
+  // the homepage composer's fresh-visit flow (`isNewTopicEntry`, set
+  // client-side — see chat-client.tsx's autoSendPendingMessage effect) are
+  // both trivially boundaries. Otherwise, the soft signal only spends a
+  // classification call once a cheap heuristic gate has already fired
+  // (cost-consciousness — see packages/ai/CLAUDE.md): an 8h+ gap since the
+  // thread's last message, or the profile just came back from an unfinished
+  // session. Fails closed — a classifier error never blocks the turn, it
+  // just means this message isn't flagged as a boundary.
+  const isMainThread = !thread || thread.kind === "main";
+  let thisTurnIsTopicShift = false;
+  if (isMainThread && message.role === "user") {
+    const hardSignal =
+      !thread ||
+      (message.metadata as { isNewTopicEntry?: boolean } | undefined)?.isNewTopicEntry === true;
+
+    if (hardSignal) {
+      thisTurnIsTopicShift = true;
+    } else if (thread) {
+      const lastMessageAt = thread.messages.at(-1)?.createdAt ?? null;
+      const gapGate =
+        lastMessageAt !== null && Date.now() - lastMessageAt.getTime() >= TOPIC_SHIFT_GAP_MS;
+      const sessionReturnGate =
+        gapGate ? false : await wasReturnFromIncompleteSession(profileId, thread.id);
+
+      if (gapGate || sessionReturnGate) {
+        try {
+          const boundary = await getCurrentTopicBoundary(thread.id);
+          const windowMessages = boundary
+            ? thread.messages.filter((m) => m.createdAt.getTime() >= boundary.createdAt.getTime())
+            : thread.messages;
+          thisTurnIsTopicShift = await classifyTopicShift({
+            userId,
+            windowMessages: windowMessages.map((m) => ({ role: m.role, parts: m.parts })),
+            newMessage: { role: message.role, parts: message.parts },
+            defer,
+          });
+        } catch (err) {
+          console.error("[chat] topic-shift classification failed", err);
+          thisTurnIsTopicShift = false;
+        }
+      }
+    }
+  }
 
   const entitlements = await getEntitlements(userId);
   if (!entitlements.canUseLlm) {
@@ -300,6 +361,7 @@ export async function executeChatTurn({
         ]
       : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
+    ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
   ].join("\n\n");
 
   const validation = await safeValidateUIMessages<UIMessage>({
@@ -337,6 +399,7 @@ export async function executeChatTurn({
                       threadId: activeThread.id,
                       role: "user",
                       parts: message.parts as unknown as Prisma.InputJsonValue,
+                      topicShift: thisTurnIsTopicShift,
                     },
                   }),
                 ]
@@ -387,6 +450,7 @@ export async function executeChatTurn({
     type: "success",
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
+    topicShift: thisTurnIsTopicShift,
     result,
   };
 }

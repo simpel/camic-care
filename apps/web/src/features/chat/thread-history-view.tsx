@@ -1,7 +1,14 @@
 "use client";
 
 import { useRef } from "react";
-import { useThreadHistory, HistoryTop, VisitDivider, visitStartIdsIn } from "./thread-history";
+import {
+	useThreadHistory,
+	HistoryTop,
+	TopicShiftDivider,
+	VisitDivider,
+	topicShiftIdsIn,
+	visitStartIdsIn,
+} from "./thread-history";
 import { ChatMessageRow } from "./message-row";
 
 /**
@@ -32,13 +39,18 @@ export function ThreadHistoryView({
 		bottomRef
 	);
 	const visitStartIds = visitStartIdsIn(older);
+	const topicShiftIds = topicShiftIdsIn(older);
 
 	return (
 		<div ref={pageRef} className="flex flex-col gap-4 py-8">
 			<HistoryTop loading={loading} hasMore={hasMore} started={started} onLoad={loadMore} />
 			{older.map((message) => (
 				<div key={message.id} className="flex flex-col gap-4">
-					{visitStartIds.has(message.id) && <VisitDivider />}
+					{topicShiftIds.has(message.id) ? (
+						<TopicShiftDivider />
+					) : (
+						visitStartIds.has(message.id) && <VisitDivider />
+					)}
 					<ChatMessageRow
 						message={message}
 						interactive={false}

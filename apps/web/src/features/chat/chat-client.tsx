@@ -38,7 +38,15 @@ import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
-import { ChatHistory, HistoryTop, useThreadHistory, VisitDivider, visitStartIdsIn } from "./thread-history";
+import {
+	ChatHistory,
+	HistoryTop,
+	TopicShiftDivider,
+	useThreadHistory,
+	VisitDivider,
+	topicShiftIdsIn,
+	visitStartIdsIn,
+} from "./thread-history";
 import {
 	ChatMessageRow,
 	sessionCompleteFrom,
@@ -253,6 +261,14 @@ export function ChatClient({
 	);
 	const [manualSessionStart, setManualSessionStart] = useState<SessionStart | null>(null);
 
+	// Captured by the transport's `fetch` override below, read by the effect
+	// just after it — there's no `onResponse` hook on this AI SDK version's
+	// `useChat`, so a response header (`x-topic-shift`, set by `/api/chat`
+	// alongside the existing `x-thread-id`) has to be intercepted here
+	// instead. `null` means "nothing pending"; the effect resets it back to
+	// null the moment it's applied, so a later render doesn't reapply it.
+	const pendingTopicShiftRef = useRef<boolean | null>(null);
+
 	const [transport] = useState(
 		() =>
 			new DefaultChatTransport({
@@ -266,6 +282,11 @@ export function ChatClient({
 				prepareSendMessagesRequest: ({ messages }) => ({
 					body: { threadId: currentThreadId.current, message: messages.at(-1) },
 				}),
+				fetch: async (input, init) => {
+					const res = await fetch(input, init);
+					pendingTopicShiftRef.current = res.headers.get("x-topic-shift") === "1";
+					return res;
+				},
 			})
 	);
 
@@ -274,11 +295,38 @@ export function ChatClient({
 		messages: initialMessages,
 	});
 
+	// Applies the soft (LLM-classified) topic-shift signal once the header
+	// above has arrived — patches the *user* message this turn just sent
+	// (not the assistant reply) since that's what's persisted server-side
+	// (ChatMessage.topicShift) and what topicShiftIdsIn checks. The hard
+	// (client-known) signal below doesn't need this: it sets
+	// `isNewTopicEntry` on the message directly at send time.
+	useEffect(() => {
+		if (pendingTopicShiftRef.current === null) return;
+		const topicShift = pendingTopicShiftRef.current;
+		pendingTopicShiftRef.current = null;
+		setMessages((current) => {
+			const lastUserIndex = current.map((m) => m.role).lastIndexOf("user");
+			if (lastUserIndex === -1) return current;
+			const target = current[lastUserIndex]!;
+			if ((target.metadata as { topicShift?: boolean } | undefined)?.topicShift === topicShift) {
+				return current;
+			}
+			return current.map((m, i) =>
+				i === lastUserIndex ? ({ ...m, metadata: { ...(m.metadata ?? {}), topicShift } } as UIMessage) : m
+			);
+		});
+	}, [messages, setMessages]);
+
 	// Only messages carrying a `createdAt` in metadata (loaded scrollback, or
 	// `/you`'s current-visit initial messages) can open a divider — a message
 	// still being typed/streamed never does, so recomputing this on every
 	// streaming render is harmless: nothing about the live tail changes it.
 	const visitStartIds = visitStartIdsIn([...older, ...messages]);
+	// A real persisted (or, for the hard signal, client-known) fact rather
+	// than a computed gap — where a message would open both, the render loop
+	// below shows this instead of VisitDivider (more specific/informative).
+	const topicShiftIds = topicShiftIdsIn([...older, ...messages]);
 
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
@@ -397,7 +445,12 @@ export function ChatClient({
 	// Sends a message stashed by the landing page (`/`), if one is waiting.
 	// `consumePendingMessage` clears the stash on the very first read, so
 	// this is safe to run twice under StrictMode's dev double-invoke without
-	// sending the message twice.
+	// sending the message twice. Arriving here via this stash is always a
+	// fresh topic (topic-shift detection, execute.ts) — the `/` landing
+	// composer is purely "start a new visit" (see app/page.tsx's own doc
+	// comment), never a continuation of whatever the main thread was already
+	// talking about — so this is the hard, no-LLM signal case, known
+	// client-side at send time rather than waiting on the model to notice.
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
 		const pending = consumePendingMessage();
@@ -405,7 +458,7 @@ export function ChatClient({
 			commitVisit();
 			sendMessage({
 				text: pending.text,
-				...(pending.hidden ? { metadata: { hidden: true } } : {}),
+				metadata: { isNewTopicEntry: true, ...(pending.hidden ? { hidden: true } : {}) },
 			});
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -704,7 +757,11 @@ export function ChatClient({
 					    interactive: an offer made three days ago isn't live now. */}
 					{older.map((message) => (
 						<div key={message.id} className="flex flex-col gap-4">
-							{visitStartIds.has(message.id) && <VisitDivider />}
+							{topicShiftIds.has(message.id) ? (
+								<TopicShiftDivider />
+							) : (
+								visitStartIds.has(message.id) && <VisitDivider />
+							)}
 							<ChatMessageRow
 								message={message}
 								interactive={false}
@@ -717,7 +774,11 @@ export function ChatClient({
 
 					{messages.map((message) => (
 						<div key={message.id} className="flex flex-col gap-4">
-							{visitStartIds.has(message.id) && <VisitDivider />}
+							{topicShiftIds.has(message.id) ? (
+								<TopicShiftDivider />
+							) : (
+								visitStartIds.has(message.id) && <VisitDivider />
+							)}
 							<ChatMessageRow
 								message={message}
 								interactive={!isBusy && message.id === messages.at(-1)?.id}

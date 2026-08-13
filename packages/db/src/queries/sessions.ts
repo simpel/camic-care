@@ -438,6 +438,43 @@ export async function findResumableSession(userId: string): Promise<ResumableSes
   };
 }
 
+/** The current topic's boundary in a thread, for topic-shift detection
+ * (packages/ai/src/chat/execute.ts): the latest message marked
+ * `topicShift: true`, or null when the whole thread is still one topic.
+ * Index-backed ([threadId, topicShift, createdAt]) rather than served by
+ * the plain [threadId, createdAt] index — see the doc comment on that
+ * index in schema.prisma. */
+export async function getCurrentTopicBoundary(
+  threadId: string,
+): Promise<{ id: string; createdAt: Date } | null> {
+  const row = await prisma.chatMessage.findFirst({
+    where: { threadId, topicShift: true },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, createdAt: true },
+  });
+  return row ?? null;
+}
+
+/**
+ * Gate (b) of topic-shift's soft signal: true when the profile's most
+ * recently touched thread among {the main thread itself, its session
+ * children} is a session still `in_progress` — i.e. they just came back
+ * from an unfinished session rather than continuing the main thread's own
+ * last topic. Scoped to `profileId` as a defense-in-depth ownership guard,
+ * same shape as the rest of this file's reads.
+ */
+export async function wasReturnFromIncompleteSession(
+  profileId: string,
+  mainThreadId: string,
+): Promise<boolean> {
+  const mostRecent = await prisma.chatThread.findFirst({
+    where: { profileId, OR: [{ id: mainThreadId }, { parentId: mainThreadId }] },
+    orderBy: { updatedAt: "desc" },
+    select: { kind: true, status: true },
+  });
+  return mostRecent?.kind === "session" && mostRecent.status === "in_progress";
+}
+
 /** The profile's one persistent main thread (#114), plus what the return
  * landing needs to offer its scrollback: the newest persisted message's id,
  * which anchors the first history page (#102). Null `latestMessageId` means
@@ -525,6 +562,7 @@ export type ThreadHistoryMessage = {
   role: string;
   parts: unknown;
   createdAt: Date;
+  topicShift: boolean;
 };
 
 export type ThreadHistoryPage = {
@@ -577,7 +615,7 @@ export async function listThreadMessagesPage(
     orderBy: { createdAt: "desc" },
     take: take + 1,
     ...(before ? { cursor: { id: before }, skip: inclusive ? 0 : 1 } : {}),
-    select: { id: true, role: true, parts: true, createdAt: true },
+    select: { id: true, role: true, parts: true, createdAt: true, topicShift: true },
   });
 
   const hasMore = rows.length > take;
@@ -594,6 +632,7 @@ export type CurrentVisitMessage = {
 	role: string;
 	parts: unknown;
 	createdAt: Date;
+	topicShift: boolean;
 };
 
 export type CurrentVisitMessages = {
@@ -641,7 +680,7 @@ export async function getCurrentVisitMessages(
 		where: { threadId },
 		orderBy: { createdAt: "desc" },
 		take: VISIT_SCAN_CAP,
-		select: { id: true, role: true, parts: true, createdAt: true },
+		select: { id: true, role: true, parts: true, createdAt: true, topicShift: true },
 	});
 
 	let cutoff = rows.length;

@@ -1354,9 +1354,21 @@ model ChatMessage {
   thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   role      String
   parts     Json
+  /// True on the one message that opens a new topic in this thread (topic-
+  /// shift detection, see packages/ai/src/chat/topic-shift.ts) — the current
+  /// topic's window is "everything since the latest row with this true",
+  /// found via the composite index below rather than a separate stored
+  /// boundary timestamp, since a boundary has to name *which message*
+  /// started the topic.
+  topicShift Boolean   @default(false)
   createdAt DateTime   @default(now())
 
   @@index([threadId, createdAt])
+  /// Backs `getCurrentTopicBoundary`'s `findFirst({ topicShift: true },
+  /// orderBy: createdAt desc)` — the plain [threadId, createdAt] index above
+  /// isn't selective enough once a long-lived main thread accumulates
+  /// thousands of rows with only a handful ever marked true.
+  @@index([threadId, topicShift, createdAt])
   @@map("chat_message")
 }
 
