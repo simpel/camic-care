@@ -13,13 +13,20 @@ import { refreshFormulationIfStale } from "../intake";
 import {
   CRISIS_SYSTEM_DIRECTIVE,
   createCrisisComplianceTransform,
-  detectCrisisSignal,
+  detectCrisisSignalAcrossRecentTurns,
   verifyCrisisReply,
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import { getIntakeState, refineSessionThreadTitle, resolveProfileId } from "@repo/db/queries";
+
+/** Window size (in user turns, current turn included) for the rolling crisis
+ * check: distress disclosed gradually across several turns can escalate to
+ * an obvious signal even when no single message trips the keyword backstop
+ * on its own (issue #183). Concatenating a short trailing window before the
+ * pattern pass catches most of that gap without a new classifier. */
+const CRISIS_ROLLING_WINDOW_USER_TURNS = 5;
 
 /** Once a session thread has this many stored messages, its placeholder
  * "{technique} session" title is regenerated from the transcript so far
@@ -281,8 +288,23 @@ export async function executeChatTurn({
     intakeOpen,
   });
 
-  const crisisSignal =
-    message.role === "user" ? detectCrisisSignal(textFromParts(message)) : false;
+  // Recent user turns (oldest first), current message last, capped to the
+  // rolling window — this is a superset of the old single-message check
+  // (the array degenerates to just [currentText] on a thread's first turn,
+  // so that fast path's behavior is unchanged) while also catching distress
+  // that only reads as a crisis signal once recent turns are read together.
+  const recentUserTexts =
+    message.role === "user"
+      ? [
+          ...previousMessages
+            .filter((m) => m.role === "user")
+            .slice(-(CRISIS_ROLLING_WINDOW_USER_TURNS - 1))
+            .map(textFromParts),
+          textFromParts(message),
+        ]
+      : [];
+
+  const crisisSignal = detectCrisisSignalAcrossRecentTurns(recentUserTexts);
 
   if (crisisSignal) {
     defer(async () => {

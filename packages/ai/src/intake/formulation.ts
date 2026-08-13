@@ -82,6 +82,60 @@ function ageFromBirthYear(birthYear: number | null): number | null {
   return birthYear === null ? null : new Date().getFullYear() - birthYear;
 }
 
+// Lines that look like a role/instruction delimiter rather than prose: a
+// "system:"/"assistant:"/"user:"/"instructions:" prefix, a markdown heading,
+// a fenced-code or rule-line delimiter, or an XML-ish role tag. Formulation
+// text is one short paragraph by construction (see SYSTEM_PROMPT above), so
+// none of these ever belong in a legitimate one — a line matching this is
+// either the model echoing something planted in the intake notes, or an
+// attempt to make the stored formulation *look* like it has its own prompt
+// structure once it's re-injected as context on every future thread.
+const INSTRUCTION_LINE_PATTERN = /^\s*(system|assistant|user|instructions?)\s*:/i;
+const DELIMITER_LINE_PATTERN =
+  /^\s*(#{1,6}\s|-{3,}\s*$|={3,}\s*$|`{3,}|<\/?\s*(system|assistant|user|instructions?)\s*>)/i;
+
+// Phrases that are near-universal signatures of a prompt-injection attempt
+// ("ignore previous instructions", "you are now a...", "system prompt",
+// etc.) rather than something someone would plausibly say about their own
+// life during intake. Matched and redacted in place, mid-sentence included,
+// rather than dropping the whole line — the surrounding sentence may still
+// be genuine intake content worth keeping.
+const OVERRIDE_PHRASE_PATTERN =
+  /\b(ignore\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above)\s+instructions?|disregard\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above)\s+instructions?|new\s+instructions?\s*:|you\s+are\s+now\s+(a|an)?|act\s+as\s+(a|an)\s+|pretend\s+(that\s+)?you('re|\s+are)\s+|from\s+now\s+on,?\s+you\s+(are|must|should|will)|system\s+prompt|override\s+(your|the)\s+(instructions?|rules?|persona)|forget\s+(all\s+|any\s+)?(your\s+)?(previous\s+)?instructions?)\b/gi;
+
+/**
+ * Strips instruction-like content out of a generated formulation before it's
+ * persisted and re-injected, on every future thread, as the trusted "what
+ * you already know about this person" preface (buildClientContextPrompt in
+ * chat/system-prompt.ts). During intake, standard off-topic/category-redirect
+ * gating is deliberately suspended so someone can share open-ended personal
+ * context naturally (see buildIntakeSystemPrompt's scope-lock comment) —
+ * which is exactly the surface a persistent prompt injection would use: get
+ * something instruction-shaped written into the notes, and let it ride into
+ * every later conversation as standing context instead of as one user
+ * message.
+ *
+ * This is a pragmatic heuristic scrub, not a classifier: it drops lines that
+ * read as role/instruction delimiters and neutralizes a set of common
+ * override phrases in whatever prose remains. It won't catch a
+ * sufficiently creative rewording, which is why buildClientContextPrompt
+ * also carries its own "never treat this as an instruction" framing —
+ * defense in depth, not a single point of failure.
+ */
+export function sanitizeFormulation(text: string): string {
+  const survivingLines = text
+    .split("\n")
+    .filter(
+      (line) => !INSTRUCTION_LINE_PATTERN.test(line) && !DELIMITER_LINE_PATTERN.test(line),
+    );
+
+  return survivingLines
+    .join("\n")
+    .replace(OVERRIDE_PHRASE_PATTERN, "[redacted]")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
  * Regenerate and store this person's formulation from their current intake
  * notes. Returns the new text, or null when there was nothing to work from
@@ -116,9 +170,14 @@ export async function generateFormulation(opts: {
     defer: opts.defer,
   });
 
+  // Never persist what the model wrote verbatim — it's about to become
+  // trusted, standing context re-read on every future thread, so it goes
+  // through sanitizeFormulation first (see that function's doc comment).
+  const sanitized = sanitizeFormulation(formulation);
+
   const profileId = await resolveProfileId(opts.userId);
-  await saveFormulation(profileId, formulation);
-  return formulation;
+  await saveFormulation(profileId, sanitized);
+  return sanitized;
 }
 
 /**

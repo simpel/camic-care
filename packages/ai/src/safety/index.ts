@@ -10,7 +10,8 @@ export {
   HOTLINE_INLINE,
   type Hotline,
 } from "./hotlines";
-export { detectCrisisSignal } from "./crisis-detection";
+export { detectCrisisSignal, detectCrisisSignalAcrossRecentTurns } from "./crisis-detection";
 export { CRISIS_SYSTEM_DIRECTIVE } from "./directive";
 export { verifyCrisisReply, type CrisisComplianceResult } from "./crisis-compliance";
 export { createCrisisComplianceTransform } from "./crisis-compliance-transform";
+export { PERSONA_GROUND_RULES } from "./persona";
