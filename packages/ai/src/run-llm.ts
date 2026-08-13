@@ -7,6 +7,7 @@ import {
   type LanguageModelUsage,
   type ModelMessage,
   type StopCondition,
+  type StreamTextTransform,
   type ToolSet,
 } from "ai";
 import type { z } from "zod";
@@ -291,6 +292,16 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
    * nothing in the repo needs true request cancellation yet.
    */
   abortSignal?: AbortSignal;
+  /**
+   * Passed straight through to `streamText`'s `experimental_transform` — a
+   * hook to reshape the output stream before it reaches `onFinish` or the
+   * caller's response. Used by the chat route's crisis-compliance check
+   * (@repo/ai/safety's `createCrisisComplianceTransform`), which needs to
+   * inspect and, if necessary, add to a crisis-flagged turn's reply before
+   * it's forwarded onward — nothing else in the repo needs this today, but
+   * it's a generic passthrough rather than a crisis-specific parameter.
+   */
+  experimentalTransform?: StreamTextTransform<TOOLS>;
 };
 
 /**
@@ -330,6 +341,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
     maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
     providerOptions: getProviderOptions(model),
     abortSignal: opts.abortSignal,
+    experimental_transform: opts.experimentalTransform,
     onError: async ({ error }) => {
       console.error(`[ai] ${opts.feature} stream errored before finishing`, error);
       try {
