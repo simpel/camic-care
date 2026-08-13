@@ -87,6 +87,28 @@ generation.
   ever changes **how much work one credit buys** for a model; it must never
   touch `CREDIT_COST_MICRO_USD`, the tier catalog, or `LlmUsage.costMicroUsd`
   — see the warning box in docs/plans/credit-metering-hardening.md.
+- **Model *choice* is admin-editable; model *eligibility* for a
+  clinically-adjacent feature isn't** (issue #188, part of #179's
+  chat-guardrails audit). `src/model-safety.ts`'s `GATED_FEATURES` (currently
+  just `chat`) and `SAFETY_REVIEWED_MODEL_IDS` are a hardcoded allowlist —
+  not a DB table, since the issue only asked for enforcement, not an admin
+  UI to curate the allowlist itself. `isSafetyReviewedModel(feature,
+  gatewayModelId)` is the one check both write paths call before committing:
+  `PUT /api/admin/models/assignments/[feature]` (assigning a feature to a
+  preset) and `PATCH /api/admin/models/presets/[id]` (editing a preset's
+  model, for a preset that currently backs a gated feature — presets are
+  shared across features, so repointing one's model is just as much a
+  routing decision as reassigning a feature). `/admin/models`'s
+  feature-assignment picker also filters a gated feature's preset options to
+  the allowlist client-side, but that's UI-only convenience layered on top —
+  the two API routes are what actually enforce it. `model-safety.ts` has no
+  `@repo/db` import, unlike `models.ts` itself, so it's safely
+  value-importable from that client component via `@repo/ai/model-safety`
+  without pulling Prisma into the browser bundle (same reasoning as
+  `./insights/kinds`/`./admin-image` above). Extend `GATED_FEATURES`/
+  `SAFETY_REVIEWED_MODEL_IDS` together if another feature starts doing
+  open-ended reasoning over clinically-sensitive content; every extraction-
+  tier feature today stays ungated on purpose.
 - `getProviderOptions(modelId)` carries per-provider request options for an
   *already-resolved* model id (not a `Feature` — `run-llm.ts` passes the
   same `modelId` it just got back from `getModel`, rather than triggering a

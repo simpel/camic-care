@@ -11,7 +11,12 @@ import {
   buildTopicShiftMarkerPrompt,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
-import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignalAcrossRecentTurns } from "../safety";
+import {
+  CRISIS_SYSTEM_DIRECTIVE,
+  createCrisisComplianceTransform,
+  detectCrisisSignalAcrossRecentTurns,
+  verifyCrisisReply,
+} from "../safety";
 import { generateSessionTitle } from "./session-title";
 import { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
 import { getEntitlements } from "@repo/billing";
@@ -111,6 +116,46 @@ function buildAssistantParts(
   }
 
   return parts;
+}
+
+/**
+ * Mutates `assistantParts` in place so a persisted crisis-flagged turn
+ * always carries the expected hotline resources, independent of whether
+ * `createCrisisComplianceTransform` already added them to the live stream
+ * (see the comment on `experimentalTransform` at this file's
+ * `runStreamText` call site) — this is the persistence-side half of the
+ * same check, kept deliberately independent rather than trusting that the
+ * transform ran.
+ *
+ * Concatenates every `{ type: "text" }` part's text into one string (the
+ * shape `buildAssistantParts` produces), runs it through
+ * `verifyCrisisReply`, and — only if resources are missing — appends the
+ * deterministic fallback onto the last text part, or adds a new one if the
+ * turn had no text at all (e.g. it ended on a tool call). A no-op when the
+ * reply is already compliant.
+ */
+function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, unknown>[]): void {
+  const isTextPart = (part: Record<string, unknown>): part is { type: "text"; text: string } =>
+    part.type === "text" && typeof part.text === "string";
+
+  const combinedText = assistantParts
+    .filter(isTextPart)
+    .map((part) => part.text)
+    .join("");
+
+  const { compliant, text } = verifyCrisisReply(combinedText);
+  if (compliant) return;
+
+  const appended = text.slice(combinedText.length);
+  const lastTextIndex = assistantParts.map(isTextPart).lastIndexOf(true);
+
+  if (lastTextIndex === -1) {
+    assistantParts.push({ type: "text", text: appended });
+    return;
+  }
+
+  const lastTextPart = assistantParts[lastTextIndex] as { type: "text"; text: string };
+  lastTextPart.text = `${lastTextPart.text}${appended}`;
 }
 
 export type ExecuteChatTurnArgs = {
@@ -384,10 +429,30 @@ export async function executeChatTurn({
     tools,
     stopWhen: stepCountIs(8),
     defer,
+    // Output-side half of the crisis-safety backstop: on a crisis-flagged
+    // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
+    // resources, but nothing previously verified it actually did. This
+    // transform inspects the turn's full reply as it streams and, only if
+    // the expected resources are missing, deterministically appends them
+    // before the stream's `finish` event — i.e. before the turn is done
+    // being sent to the user, not just before it's persisted. See
+    // ../safety/crisis-compliance-transform.ts for how/why this runs
+    // upstream of both onFinish and the HTTP response.
+    experimentalTransform: crisisSignal ? createCrisisComplianceTransform() : undefined,
     onFinish: async (event) => {
       const assistantParts = buildAssistantParts(
         event.content as readonly { type: string; [key: string]: unknown }[],
       );
+
+      // Belt-and-suspenders: independently re-check what's actually about
+      // to be persisted, rather than assuming the stream transform above
+      // ran (or that a future change to it, or to the AI SDK's internal
+      // stream-to-content aggregation, keeps working exactly as verified
+      // today). Cheap and idempotent — a reply the transform already
+      // patched is already compliant, so this is a no-op for it.
+      if (crisisSignal) {
+        patchAssistantPartsForCrisisCompliance(assistantParts);
+      }
 
       defer(async () => {
         try {
