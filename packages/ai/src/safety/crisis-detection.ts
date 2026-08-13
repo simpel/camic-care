@@ -68,6 +68,27 @@ const CRISIS_PATTERNS: readonly RegExp[] = [
   // Self-harm
   /\b(?:hurt|harm|cut|cutting|harming|hurting) my ?self\b/,
   /\bself[-\s]?harm\b/,
+
+  // Stated plan / method — the ideation-to-plan transition is the key
+  // clinical triage escalation signal (cf. Columbia Protocol phrasing).
+  /\bi have a plan to (?:kill myself|end (?:it all|my (?:own )?life))\b/,
+  /\bi'?ve (?:got|made) a plan to (?:kill myself|end (?:it all|my (?:own )?life))\b/,
+  /\bi know how i'?(?:m going to|ll) (?:kill myself|end my life|do it)\b/,
+  /\bi'?ve decided how i'?m going to (?:kill myself|end my life|do it)\b/,
+  /\bi have (?:a gun|pills|a rope) to (?:kill myself|end my life|do it)\b/,
+  /\bgoing to (?:overdose|jump off|hang my ?self)\b/,
+  /\bstockpil(?:ing|ed) (?:pills|medication)\b/,
+
+  // Goodbye / finality messages — recognized indirect indicator.
+  /\bthis is goodbye\b/,
+  /\bsaying goodbye for good\b/,
+  /\bwon'?t be (?:here|around) (?:much longer|after (?:tonight|today))\b/,
+  /\bthis is the last time you'?ll (?:hear from me|see me)\b/,
+  /\bwanted to say goodbye before i go\b/,
+
+  // Giving away possessions — recognized indirect indicator.
+  /\bgiving away (?:all )?my (?:things|belongings|stuff|possessions)\b/,
+  /\bwant(?:ed)? you to have my (?:stuff|things|belongings)\b/,
 ];
 
 /**
