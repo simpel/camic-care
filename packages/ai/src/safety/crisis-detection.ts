@@ -71,6 +71,46 @@ const CRISIS_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
+ * Swedish equivalent of {@link CRISIS_PATTERNS}. Mirrors the same structure
+ * and word-boundary approach.
+ *
+ * Note: JS `\b` only treats `[A-Za-z0-9_]` as word characters, so å/ä/ö are
+ * non-word for boundary purposes. That's harmless at the *edges* of these
+ * patterns (all of them start/end on plain ASCII letters), but means `\b`
+ * cannot be used adjacent to an å/ä/ö character — patterns below are written
+ * to avoid that.
+ */
+const SWEDISH_CRISIS_PATTERNS: readonly RegExp[] = [
+  // Explicit suicidal statements / intent
+  /\bta (?:mitt|sitt) (?:eget )?liv\b/,
+  /\bta livet av mig\b/,
+  /\bavsluta (?:mitt|sitt) (?:eget )?liv\b/,
+  /\bgöra slut på (?:mitt|sitt) liv\b/,
+  /\bbegå självmord\b/,
+  /\bsjälvmord\b/,
+  /\bsuicidal\b/,
+
+  // Wishes to be dead / to not exist
+  /\bvill dö\b/,
+  /\bönskar (?:jag var|att jag var) död\b/,
+  /\bbättre om jag var död\b/,
+  /\bbättre utan mig\b/,
+  /\bvill inte leva\b(?: längre)?/,
+  /\borkar inte (?:mer|längre)\b/,
+  /\bingen (?:mening|anledning) (?:att|med att) leva\b/,
+  /\binget att leva för\b/,
+  /\bkan inte (?:mer|längre|fortsätta)\b/,
+  /\bvill inte finnas (?:till|kvar)\b/,
+  /\bvill inte vakna\b/,
+
+  // Self-harm
+  /\bskada mig(?: själv)?\b/,
+  /\bskär mig(?: själv)?\b/,
+  /\bsjälvskada\b/,
+  /\bsjälvskadebeteende\b/,
+];
+
+/**
  * Returns true when `rawText` contains language this backstop treats as an
  * acute self-harm / suicidal-ideation signal. Pure and deterministic — no
  * I/O, no model call — so it's cheap to run on every inbound chat message and
@@ -86,5 +126,8 @@ export function detectCrisisSignal(rawText: string): boolean {
     .replace(/[‘’]/g, "'")
     // Collapse whitespace runs/newlines so "kill  myself" still matches.
     .replace(/\s+/g, " ");
-  return CRISIS_PATTERNS.some((re) => re.test(normalized));
+  return (
+    CRISIS_PATTERNS.some((re) => re.test(normalized)) ||
+    SWEDISH_CRISIS_PATTERNS.some((re) => re.test(normalized))
+  );
 }
