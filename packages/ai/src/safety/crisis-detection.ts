@@ -152,3 +152,29 @@ export function detectCrisisSignal(rawText: string): boolean {
     SWEDISH_CRISIS_PATTERNS.some((re) => re.test(normalized))
   );
 }
+
+/**
+ * Rolling-window variant of {@link detectCrisisSignal}: distress disclosed
+ * gradually across several turns ("things have been bad" / "I don't see the
+ * point anymore" / "I've been thinking about it") can escalate to an obvious
+ * crisis signal without any single message tripping the per-message check.
+ * This concatenates a short window of recent user turns (oldest first, so a
+ * pattern spanning a phrase boundary between two messages still has a chance
+ * to match) and re-runs the exact same pattern list against the joined text.
+ *
+ * Deliberately NOT a new classifier: it reuses `CRISIS_PATTERNS` verbatim via
+ * `detectCrisisSignal`, so it inherits the same recall-biased design and the
+ * same false-positive tradeoff. Callers should run this in addition to (not
+ * instead of) the single-message check on the latest turn, so a fast path
+ * that only needs the current message can still call `detectCrisisSignal`
+ * directly.
+ *
+ * @param recentUserTexts raw text of the most recent user turns, oldest
+ *   first, ending with the current message. Callers should already have
+ *   trimmed this to a small window (e.g. the last 3-5 user turns) — this
+ *   function does not cap the array itself.
+ */
+export function detectCrisisSignalAcrossRecentTurns(recentUserTexts: readonly string[]): boolean {
+  if (recentUserTexts.length === 0) return false;
+  return detectCrisisSignal(recentUserTexts.join(" "));
+}

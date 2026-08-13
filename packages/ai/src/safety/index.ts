@@ -8,5 +8,5 @@ export {
   HOTLINE_INLINE,
   type Hotline,
 } from "./hotlines";
-export { detectCrisisSignal } from "./crisis-detection";
+export { detectCrisisSignal, detectCrisisSignalAcrossRecentTurns } from "./crisis-detection";
 export { CRISIS_SYSTEM_DIRECTIVE } from "./directive";
