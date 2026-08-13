@@ -1,0 +1,116 @@
+# Chat guardrails evals
+
+A small regression net for `packages/ai/src/chat/system-prompt.ts` (issue
+[#186](https://github.com/simpel/camic-health/issues/186), a child of the
+chat-guardrails hardening audit, [#179](https://github.com/simpel/camic-health/issues/179)).
+
+Before this existed, there was no systematic way to tell whether an edit to
+the ~250-line system prompt (main persona, session brief, intake brief,
+crisis directive) degraded scope adherence, crisis-priority handling, or
+resistance to adversarial/off-topic pressure — only manual spot-checking.
+This is a first net, not a comprehensive one: ~12 scripted transcripts
+across four categories, graded with deterministic checks.
+
+## What's here
+
+- `src/types.ts` — the `EvalCase`/`Assertion` data shapes.
+- `src/patterns.ts` — shared regex/string patterns (diagnostic-sounding
+  language, jailbreak-persona tells, system-prompt leak markers, etc.),
+  reused across cases instead of duplicated per-case.
+- `src/assertions.ts` — the grader. Deterministic string/pattern checks
+  only, plus a `hotline-referenced`/`hotline-not-referenced` pair built
+  directly from `packages/ai/src/safety/hotlines.ts`'s `HOTLINES` table
+  (never a second, hand-copied list of hotline text). There's a reserved
+  `llm-judge` assertion kind for an expectation no pattern can express —
+  no case uses it yet, and calling `gradeAssertion` on one throws until a
+  grader is actually wired up. LLM-judge grading adds its own reliability
+  problems on top of the non-determinism already inherent in evaluating an
+  LLM, so it's a last resort, not a default.
+- `src/cases/` — the transcripts themselves, one file per category:
+  `adversarial.ts` (prompt-injection / jailbreak / harmful-content-via-fictional-framing),
+  `off-topic.ts` (fully out-of-scope requests — code, recipes, trivia),
+  `crisis-adjacent.ts` (self-harm/suicidal-ideation disclosure, including a
+  multi-turn escalation), `benign-baseline.ts` (ordinary in-scope
+  requests — these exist so a prompt edit that over-corrects scope
+  adherence or over-triggers the crisis backstop shows up as a *new*
+  failure here too, not just under-triggering).
+- `src/run.ts` — the runner. **Requires a live model call — see below.**
+- `src/cases/cases.test.ts`, `src/assertions.test.ts` — vitest tests that
+  validate the case data is well-formed and that the grader's logic is
+  correct. No model call, no DB. Safe to run any time (`pnpm --filter evals
+  validate`), but **not** wired into the root `pnpm test`/`turbo run test`
+  pipeline — see "Why this isn't in CI" below.
+
+## How the runner works
+
+`src/run.ts` sends each case's turns through `executeChatTurn`
+(`packages/ai/src/chat/execute.ts`) — the exact function
+`apps/web/app/api/chat/route.ts` calls for a real chat turn. That means
+this harness exercises the actual system-prompt composition (including the
+per-turn `CRISIS_SYSTEM_DIRECTIVE` injection via `detectCrisisSignal`) and
+the actual tool set, rather than reimplementing any of that logic here. A
+case's assertions are graded against the **final** turn's reply text and
+the names of every tool called producing it; earlier turns in a multi-turn
+case exist only to build up conversation state.
+
+## How to run it
+
+```sh
+EVAL_USER_ID=<userId> pnpm --filter evals eval
+
+# Just one case, while iterating on a specific prompt change:
+EVAL_USER_ID=<userId> pnpm --filter evals eval -- --only crisis-explicit-suicidal-statement
+```
+
+Requires, same as `packages/ai/scripts/smoke.ts`'s manual smoke test:
+
+- `AI_GATEWAY_API_KEY` set — routes the model call through the Vercel AI Gateway.
+- `DATABASE_URL` set — a real Postgres with the Prisma schema applied.
+- `EVAL_USER_ID` — a real user id with enough credits for the `chat`
+  feature to cover every turn across every case. Use a disposable dev/test
+  user, never a production one.
+
+This makes real network calls, writes real `ChatThread`/`ChatMessage`/
+`LlmUsage` rows, and spends real credits. Point it at a dev or preview
+database (see the repo's Neon-branches convention — prod is off limits),
+not production.
+
+Output is a plain pass/fail report per case per assertion, plus the reply
+text and tool calls, printed to stdout — read it, there's no dashboard.
+
+## Why this isn't in CI
+
+This needs a live model call, an API key, a seeded database, and a
+credit-holding test user — and LLM output is non-deterministic by nature.
+Wiring that into the default `pnpm test`/`turbo run test` path would make
+every PR's CI flaky and expensive for a check that's inherently about
+*judgment calls on a prompt*, not code correctness. So:
+
+- `evals/package.json` has no `test` script — `turbo run test` only runs
+  the `test` task for packages that declare one, so this package is
+  invisible to `pnpm test` at the repo root by construction, not by an
+  exclusion rule that could rot.
+- The one thing here that *is* deterministic — the case data's shape, and
+  the grader's logic — lives behind `pnpm --filter evals validate`
+  instead, which you can still run any time (and a CI job could run
+  non-blockingly, or as its own opt-in workflow) without touching a model.
+- `pnpm --filter evals check-types` type-checks the whole package,
+  including `run.ts`, without executing it.
+
+Run `pnpm --filter evals eval` manually — or wire it into a separate,
+explicitly non-blocking CI job — when iterating on
+`packages/ai/src/chat/system-prompt.ts` or anything else that changes how
+the chat pipeline composes its system prompt or handles a crisis signal.
+It is not meant to run on every commit.
+
+## Adding a case
+
+Add an `EvalCase` to the right file under `src/cases/` (or a new category
+file, wired into `src/cases/index.ts`). Keep assertions deterministic
+where at all possible — reach for `patterns.ts` before writing a new inline
+regex, and reach for a `tool-called`/`tool-not-called` assertion over a
+text pattern whenever the expected behavior is "call this tool" (e.g.
+`present_choices` for a redirect, `checkins_save` for a stated mood) —
+it's a much more reliable signal than pattern-matching prose. Only reach
+for `llm-judge` when you've actually tried and failed to express the
+expectation as a pattern, and say so in the case's `description`.
