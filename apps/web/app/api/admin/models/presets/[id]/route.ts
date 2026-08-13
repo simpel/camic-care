@@ -1,5 +1,5 @@
 import { prisma } from "@repo/db";
-import { refreshFeaturePresetCache } from "@repo/ai";
+import { GATED_FEATURES, isSafetyReviewedModel, refreshFeaturePresetCache, type Feature } from "@repo/ai";
 import { requireAdmin } from "@/lib/require-admin";
 import { presetSchema } from "@/src/features/admin/models/schema";
 
@@ -43,6 +43,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const model = await prisma.gatewayModel.findUnique({ where: { id: gatewayModelId } });
   if (!model) {
     return Response.json({ error: "Unknown model — sync the catalog and try again." }, { status: 400 });
+  }
+
+  // Safety-reviewed allowlist enforcement (issue #188), defense-in-depth
+  // alongside the assignment-write check in
+  // app/api/admin/models/assignments/[feature]/route.ts: a preset is shared
+  // across features, so repointing an already-assigned preset's model is
+  // just as much a silent routing change for a gated feature (e.g. chat) as
+  // reassigning that feature would be — a cost-optimization edit here must
+  // not bypass the allowlist just because it went through the preset form
+  // instead of the assignment table.
+  const gatedAssignment = await prisma.featureModelAssignment.findFirst({
+    where: { presetId: id, feature: { in: Array.from(GATED_FEATURES) } },
+  });
+  if (gatedAssignment && !isSafetyReviewedModel(gatedAssignment.feature as Feature, gatewayModelId)) {
+    return Response.json(
+      {
+        error: `This preset backs "${gatedAssignment.feature}", a safety-gated feature — "${gatewayModelId}" isn't on its allowlist (see SAFETY_REVIEWED_MODEL_IDS in packages/ai/src/model-safety.ts). Reassign ${gatedAssignment.feature} to a different preset first, or pick an allowlisted model.`,
+      },
+      { status: 400 },
+    );
   }
 
   try {
