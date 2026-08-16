@@ -50,6 +50,7 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   formulation: EXTRACTION_PRESET_ID,
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,
+  technique_suggestion: EXTRACTION_PRESET_ID,
 };
 
 export async function seedModelPresets(): Promise<void> {

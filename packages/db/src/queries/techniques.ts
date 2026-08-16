@@ -1,8 +1,18 @@
 import { Prisma, prisma } from "../index";
 import { resolveProfileId } from "./profile";
 
-const SIMILARITY_THRESHOLD = 0.15;
 const MAX_RESULTS = 10;
+
+/** Minimum cosine similarity (1 - cosine distance) for a vector match to
+ * count as a real hit rather than noise — the semantic-search analog of the
+ * old pg_trgm SIMILARITY_THRESHOLD. A vector KNN query always returns its
+ * nearest neighbors even when none of them are a good match (unlike trigram
+ * similarity, which naturally returns nothing below its threshold), so this
+ * is what keeps "found nothing relevant" a real, distinguishable outcome —
+ * both for callers (an empty array still means "no catalogue technique
+ * fits," the system prompt's cue to fall back to a generic session) and for
+ * `TechniqueSearchEvent` logging below. */
+const MIN_MATCH_SIMILARITY = 0.3;
 
 type TechniqueSearchRow = {
   id: string;
@@ -11,26 +21,35 @@ type TechniqueSearchRow = {
   description: string;
   area: string;
   school: string;
-  matchedTrigger: string | null;
   score: number | null;
 };
 
 export type TechniqueSearchResult = TechniqueSearchRow;
 
 export type SearchTechniquesInput = {
-  query?: string;
+  /** Pre-computed embedding of the caller's query text (see
+   * `@repo/ai/technique-embedding`'s `embedText`) — this stays a pure,
+   * LLM-free data-access read (consistent with the rest of this file), so
+   * embedding the query is the caller's job, not this function's. Omit to
+   * browse by `area`/`school` alone with no ranking. */
+  queryEmbedding?: number[];
   area?: string;
   school?: string;
 };
 
-/**
- * `query` is matched against name, description, and trigger example phrases
- * via pg_trgm similarity (see technique_trigger_examples_trgm_idx), so
- * paraphrased client language ("keeps replaying the argument") can still
- * find a technique whose trigger example reads differently.
- */
+/** Best-effort, content-gap-only logging — see `TechniqueSearchEvent`'s doc
+ * comment in schema.prisma for what this is for and why it carries no query
+ * text or profileId. Never lets a logging failure surface to the caller. */
+async function recordSearchEvent(hadResults: boolean, topScore: number | null): Promise<void> {
+  try {
+    await prisma.techniqueSearchEvent.create({ data: { hadResults, topScore } });
+  } catch (err) {
+    console.error("[db] failed to record technique search event", err);
+  }
+}
+
 export async function searchTechniques({
-  query,
+  queryEmbedding,
   area,
   school,
 }: SearchTechniquesInput): Promise<TechniqueSearchResult[]> {
@@ -38,15 +57,13 @@ export async function searchTechniques({
   if (area) filters.push(Prisma.sql`a.name ILIKE ${area}`);
   if (school) filters.push(Prisma.sql`s.name ILIKE ${school}`);
 
-  let rows: TechniqueSearchRow[];
-  if (!query) {
+  if (!queryEmbedding) {
     const where = filters.length
       ? Prisma.sql`WHERE ${Prisma.join(filters, " AND ")}`
       : Prisma.empty;
 
-    rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school,
-             NULL::text AS "matchedTrigger", NULL::float AS score
+    return prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
+      SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school, NULL::float AS score
       FROM technique t
       JOIN area a ON a.id = t."areaId"
       JOIN school s ON s.id = t."schoolId"
@@ -54,34 +71,33 @@ export async function searchTechniques({
       ORDER BY t.name ASC
       LIMIT ${MAX_RESULTS}
     `);
-  } else {
-    const matchesQuery = Prisma.sql`(
-      similarity(t.name, ${query}) > ${SIMILARITY_THRESHOLD}
-      OR similarity(t.description, ${query}) > ${SIMILARITY_THRESHOLD}
-      OR similarity(technique_trigger_examples_to_text(t."triggerExamples"), ${query}) > ${SIMILARITY_THRESHOLD}
-    )`;
-    const where = Prisma.sql`WHERE ${Prisma.join([matchesQuery, ...filters], " AND ")}`;
-
-    rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school,
-             (
-               SELECT te FROM unnest(t."triggerExamples") AS te
-               ORDER BY similarity(te, ${query}) DESC
-               LIMIT 1
-             ) AS "matchedTrigger",
-             GREATEST(
-               similarity(t.name, ${query}),
-               similarity(t.description, ${query}),
-               similarity(technique_trigger_examples_to_text(t."triggerExamples"), ${query})
-             ) AS score
-      FROM technique t
-      JOIN area a ON a.id = t."areaId"
-      JOIN school s ON s.id = t."schoolId"
-      ${where}
-      ORDER BY score DESC
-      LIMIT ${MAX_RESULTS}
-    `);
   }
+
+  // Prisma has no native vector scalar (Technique.embedding is
+  // `Unsupported("vector(1536)")`), so both the cast and the distance
+  // operator are raw SQL — `<=>` is pgvector's cosine-distance operator. No
+  // approximate index (HNSW/IVFFlat) backs this: at this catalog's size a
+  // plain sequential exact-KNN scan is both exact and fast (see the
+  // embedding column's own doc comment in schema.prisma).
+  const vectorLiteral = `[${queryEmbedding.join(",")}]`;
+  const where = Prisma.sql`WHERE t.embedding IS NOT NULL${
+    filters.length ? Prisma.sql` AND ${Prisma.join(filters, " AND ")}` : Prisma.empty
+  }`;
+
+  const nearest = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
+    SELECT t.id, t.slug, t.name, t.description, a.name AS area, s.name AS school,
+           1 - (t.embedding <=> ${vectorLiteral}::vector) AS score
+    FROM technique t
+    JOIN area a ON a.id = t."areaId"
+    JOIN school s ON s.id = t."schoolId"
+    ${where}
+    ORDER BY t.embedding <=> ${vectorLiteral}::vector ASC
+    LIMIT ${MAX_RESULTS}
+  `);
+
+  const rows = nearest.filter((r) => (r.score ?? 0) >= MIN_MATCH_SIMILARITY);
+
+  await recordSearchEvent(rows.length > 0, nearest[0]?.score ?? null);
 
   return rows;
 }

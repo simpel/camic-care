@@ -3,6 +3,7 @@ import {
   type SearchTechniquesInput as SearchTechniquesQueryInput,
   type TechniqueSearchResult as TechniqueSearchResultRow,
 } from "@repo/db/queries";
+import { embedText } from "@repo/ai/technique-embedding";
 import { techniqueUrl } from "./site-url";
 
 // Wire contract keeps "category" (input and output) even though the DB
@@ -20,18 +21,20 @@ export type TechniqueSearchResult = Omit<TechniqueSearchResultRow, "area"> & {
 };
 
 /**
- * `query` is matched against name, description, and trigger example phrases
- * via pg_trgm similarity (see technique_trigger_examples_trgm_idx), so
- * paraphrased client language ("keeps replaying the argument") can still
- * find a technique whose trigger example reads differently.
+ * `query` is matched semantically (vector embedding similarity, see
+ * `@repo/ai/technique-embedding`) against name, description, and trigger
+ * example phrases, so paraphrased client language ("keeps replaying the
+ * argument") can still find a technique whose trigger example reads
+ * differently.
  */
 export async function searchTechniques({
   query,
   category,
   school,
 }: SearchTechniquesInput): Promise<TechniqueSearchResult[]> {
+  const queryEmbedding = query ? await embedText(query) : undefined;
   const rows = await searchTechniquesQuery({
-    query,
+    queryEmbedding,
     area: category,
     school,
   } satisfies SearchTechniquesQueryInput);

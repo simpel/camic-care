@@ -20,4 +20,5 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   formulation: "Intake formulation",
   intake_extraction: "Intake extraction",
   topic_shift: "Topic-shift detection",
+  technique_suggestion: "Technique/session suggestion signal",
 };

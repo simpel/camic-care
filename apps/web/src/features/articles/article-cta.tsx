@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { searchTechniques } from "@repo/db/queries";
+import { embedText } from "@repo/ai/technique-embedding";
 import { Heading } from "@repo/ui/components/heading";
 import { getCachedSession } from "@/lib/auth";
 import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
@@ -12,7 +13,7 @@ import { APP_NAME } from "@/lib/app-name";
  * is the one place that invites the reader to act on what they just read.
  *
  * When `relatedQuery` is set, it surfaces up to three matching techniques
- * from the catalog — the same pg_trgm search the chat uses
+ * from the catalog — the same semantic search the chat uses
  * (`searchTechniques`, non-mutating, no usage logged) — each with its own
  * "Try in a session" trigger that opens the session dialog directly
  * (`StartSessionTrigger`), assistant-first, rather than a prefilled main
@@ -30,7 +31,11 @@ export async function ArticleCta({
 	relatedQuery?: string;
 }) {
 	const [related, session] = await Promise.all([
-		relatedQuery ? searchTechniques({ query: relatedQuery }).then((r) => r.slice(0, 3)) : Promise.resolve([]),
+		relatedQuery
+			? embedText(relatedQuery)
+					.then((queryEmbedding) => searchTechniques({ queryEmbedding }))
+					.then((r) => r.slice(0, 3))
+			: Promise.resolve([]),
 		getCachedSession(),
 	]);
 	const loggedIn = Boolean(session);

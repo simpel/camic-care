@@ -68,9 +68,14 @@ reserve credits before calling the model and throw `UsageLimitError` when
 the balance can't cover it.
 
 - `techniques_search` / `techniques_get` — The techniques library
-  (CBT/DBT/ACT etc.), with fuzzy search (`pg_trgm`). `techniques_get` records
-  a `TechniqueUsage` row — the raw signal behind usage analytics. No LLM
-  call, no credits spent.
+  (CBT/DBT/ACT etc.), with semantic search (embeddings, `pgvector`) so a
+  paraphrased description ("can't fall asleep, scrolling on my phone") can
+  match a technique whose own copy is worded differently. `techniques_get`
+  records a `TechniqueUsage` row — the raw signal behind usage analytics.
+  `techniques_search` does embed the query text (`@repo/ai/technique-
+  embedding`), but that call is a bounded, ungated content-retrieval lookup
+  outside `run-llm.ts` — same as technique-catalog embedding generation
+  itself — never metered against a user's credits.
 - `save_conversation_summary` / `checkins_save` / `goals_save` — Persist a
   session summary, a 1–10 mood check-in with an optional note and tags, or
   an explicitly stated goal. Pure DB writes, no LLM call, no credits spent.

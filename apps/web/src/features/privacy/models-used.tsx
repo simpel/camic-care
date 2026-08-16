@@ -19,6 +19,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	formulation: "The summary of what you shared about yourself",
 	intake_extraction: "Post-session intake re-evaluation",
 	topic_shift: "Detecting when you've moved on to a new topic in chat",
+	technique_suggestion: "Deciding when a coping technique or practice session might help",
 };
 
 /**

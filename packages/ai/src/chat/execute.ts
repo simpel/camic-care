@@ -9,6 +9,7 @@ import {
   buildSessionSystemPrompt,
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
+  buildSuggestionSignalDirective,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
 import {
@@ -19,6 +20,12 @@ import {
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
 import { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
+import {
+  computeWindowSignalScore,
+  clearsSuggestionGate,
+  classifySuggestionRelevance,
+  suggestionAlreadyOfferedInWindow,
+} from "./suggestion-signal";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import {
@@ -55,6 +62,53 @@ function textFromParts(message: UIMessage): string {
     .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
     .map((part) => part.text)
     .join("");
+}
+
+/** Same extraction as `textFromParts`, but for a `ChatMessage.parts` row
+ * read straight out of Prisma (`Json`, so `unknown` rather than a typed
+ * `UIMessage["parts"]`) — used when building the suggestion-signal window
+ * from `thread.messages` directly rather than the already-`UIMessage`-typed
+ * `previousMessages`. */
+function textFromMessageParts(parts: unknown): string {
+  if (!Array.isArray(parts)) return "";
+  return parts
+    .filter(
+      (part): part is { type: "text"; text: string } =>
+        part !== null &&
+        typeof part === "object" &&
+        (part as { type?: unknown }).type === "text" &&
+        typeof (part as { text?: unknown }).text === "string",
+    )
+    .map((part) => part.text)
+    .join("");
+}
+
+/**
+ * Structural compliance signal for a suggestion-flagged turn (the
+ * belt-and-suspenders half of `SuggestionSignalEvent` — see its doc
+ * comment in schema.prisma): did the persisted assistant reply actually
+ * attempt the directive's two-step chain (search, and if nothing fits,
+ * fall back to a generic session)? `complied` is true the moment either
+ * tool was called at all — this checks structure, not prose quality, the
+ * same "verify what actually happened" posture as the crisis-compliance
+ * check above. `searchedButNoMatch` isolates the specific failure this
+ * feature was built to catch: a catalog miss with no generic-session
+ * fallback, i.e. the directive fired and the turn still did nothing.
+ */
+function suggestionComplianceFromParts(assistantParts: Record<string, unknown>[]): {
+  complied: boolean;
+  searchedButNoMatch: boolean;
+} {
+  const searchPart = assistantParts.find((part) => part.type === "tool-techniques_search");
+  const startedSession = assistantParts.some((part) => part.type === "tool-sessions_start");
+
+  if (startedSession) return { complied: true, searchedButNoMatch: false };
+  if (searchPart) {
+    const output = (searchPart as { output?: unknown }).output;
+    const foundNothing = Array.isArray(output) && output.length === 0;
+    return { complied: false, searchedButNoMatch: foundNothing };
+  }
+  return { complied: false, searchedButNoMatch: false };
 }
 
 /**
@@ -226,20 +280,37 @@ export async function executeChatTurn({
     parts: m.parts as UIMessage["parts"],
   }));
 
-  // Topic-shift detection (the main thread only — a session thread is
-  // already scoped to one technique, so the concept doesn't apply there).
-  // Hard signals never touch the model: a brand-new main thread (`!thread`,
-  // the profile's very first-ever message) or a message that arrived via
-  // the homepage composer's fresh-visit flow (`isNewTopicEntry`, set
-  // client-side — see chat-client.tsx's autoSendPendingMessage effect) are
-  // both trivially boundaries. Otherwise, the soft signal only spends a
-  // classification call once a cheap heuristic gate has already fired
-  // (cost-consciousness — see packages/ai/CLAUDE.md): an 8h+ gap since the
-  // thread's last message, or the profile just came back from an unfinished
-  // session. Fails closed — a classifier error never blocks the turn, it
-  // just means this message isn't flagged as a boundary.
+  // Topic-shift detection AND the windowed technique/session-suggestion
+  // signal (both main-thread only — a session thread is already scoped to
+  // one technique, so neither concept applies there) share one notion of
+  // "the current topic window": everything since the latest message
+  // flagged topicShift (getCurrentTopicBoundary), or the whole thread when
+  // nothing's been flagged yet.
+  //
+  // Topic-shift's hard signals never touch the model: a brand-new main
+  // thread (`!thread`, the profile's very first-ever message) or a message
+  // that arrived via the homepage composer's fresh-visit flow
+  // (`isNewTopicEntry`, set client-side — see chat-client.tsx's
+  // autoSendPendingMessage effect) are both trivially boundaries. Its soft
+  // signal only spends a classification call once a cheap heuristic gate
+  // has already fired (cost-consciousness — see packages/ai/CLAUDE.md): an
+  // 8h+ gap since the thread's last message, or the profile just came back
+  // from an unfinished session.
+  //
+  // The suggestion signal is a separate cascade over the same window
+  // (`@repo/ai/chat/suggestion-signal` — consensus across the window, not a
+  // single message, per the app's own design decision): a deterministic,
+  // zero-cost affect signal gates a persistence+diversity check over the
+  // window's user turns, which in turn gates the one classifier call. A
+  // suggestion already offered somewhere in this window suppresses it
+  // outright (hysteresis — one offer per topic, not one per turn).
+  //
+  // Both fail closed — a classifier error never blocks the turn, it just
+  // means this turn isn't flagged.
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
+  let thisTurnShouldSuggest = false;
+
   if (isMainThread && message.role === "user") {
     const hardSignal =
       !thread ||
@@ -247,7 +318,34 @@ export async function executeChatTurn({
 
     if (hardSignal) {
       thisTurnIsTopicShift = true;
-    } else if (thread) {
+    }
+
+    // Window computation (and the suggestion-signal cascade below) runs
+    // even on a brand-new thread's very first message — `windowMessages`
+    // is simply empty in that case, so the window is just this one
+    // message. That matters: a single opening message loaded enough to
+    // clear the diversity bar on its own (see clearsSuggestionGate) should
+    // still be able to fire, the same way it would on turn 3 of an
+    // existing thread. Only the topic-shift *classifier* below stays
+    // scoped to an existing thread — its own soft-signal gates (an 8h gap,
+    // a session return) are meaningless without one, and its hard signal
+    // above already covers a new thread directly.
+    let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = thread?.messages ?? [];
+    if (thread) {
+      try {
+        const boundary = await getCurrentTopicBoundary(thread.id);
+        if (boundary) {
+          windowMessages = thread.messages.filter(
+            (m) => m.createdAt.getTime() >= boundary.createdAt.getTime(),
+          );
+        }
+      } catch (err) {
+        console.error("[chat] failed to load current topic boundary", err);
+      }
+    }
+    const windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
+
+    if (thread && !hardSignal) {
       const lastMessageAt = thread.messages.at(-1)?.createdAt ?? null;
       const gapGate =
         lastMessageAt !== null && Date.now() - lastMessageAt.getTime() >= TOPIC_SHIFT_GAP_MS;
@@ -256,19 +354,35 @@ export async function executeChatTurn({
 
       if (gapGate || sessionReturnGate) {
         try {
-          const boundary = await getCurrentTopicBoundary(thread.id);
-          const windowMessages = boundary
-            ? thread.messages.filter((m) => m.createdAt.getTime() >= boundary.createdAt.getTime())
-            : thread.messages;
           thisTurnIsTopicShift = await classifyTopicShift({
             userId,
-            windowMessages: windowMessages.map((m) => ({ role: m.role, parts: m.parts })),
+            windowMessages: windowAsTranscript,
             newMessage: { role: message.role, parts: message.parts },
             defer,
           });
         } catch (err) {
           console.error("[chat] topic-shift classification failed", err);
           thisTurnIsTopicShift = false;
+        }
+      }
+    }
+
+    if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
+      const userTurnTexts = [
+        ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
+        textFromParts(message),
+      ];
+      const score = computeWindowSignalScore(userTurnTexts);
+      if (clearsSuggestionGate(score)) {
+        try {
+          thisTurnShouldSuggest = await classifySuggestionRelevance({
+            userId,
+            windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
+            defer,
+          });
+        } catch (err) {
+          console.error("[chat] suggestion-relevance classification failed", err);
+          thisTurnShouldSuggest = false;
         }
       }
     }
@@ -407,6 +521,7 @@ export async function executeChatTurn({
       : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
     ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
+    ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
   ].join("\n\n");
 
   const validation = await safeValidateUIMessages<UIMessage>({
@@ -452,6 +567,26 @@ export async function executeChatTurn({
       // patched is already compliant, so this is a no-op for it.
       if (crisisSignal) {
         patchAssistantPartsForCrisisCompliance(assistantParts);
+      }
+
+      // Belt-and-suspenders for the suggestion signal, same posture as the
+      // crisis-compliance check above: don't just trust that the directive
+      // worked, verify what the turn actually did. Unlike crisis
+      // compliance, there's no server-side patch to apply here — inventing
+      // a technique or forcing a tool call would violate "look things up
+      // before offering them" — so this only ever logs, turning a silent
+      // miss into reviewable data (see SuggestionSignalEvent's doc comment).
+      if (thisTurnShouldSuggest) {
+        const { complied, searchedButNoMatch } = suggestionComplianceFromParts(assistantParts);
+        defer(async () => {
+          try {
+            await prisma.suggestionSignalEvent.create({
+              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch },
+            });
+          } catch (err) {
+            console.error("[chat] failed to log suggestion signal event", err);
+          }
+        });
       }
 
       defer(async () => {
