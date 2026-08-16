@@ -16,15 +16,17 @@ Turborepo monorepo, `pnpm`-managed. Cross-tool project instructions — Claude C
 
 ## Monorepo structure
 
-See root `README.md` for install/build commands and env vars. Each package documents its own commands and conventions in its own `CLAUDE.md` — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
+See root `README.md` for install/build commands and env vars. Each package documents its own commands and conventions in its own package-level file — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
 
 - [`apps/web`](apps/web/CLAUDE.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
 - [`packages/db`](packages/db/CLAUDE.md) — Prisma schema/migrations, Neon Postgres client, shared query layer
 - [`packages/ai`](packages/ai/CLAUDE.md) — Server-side LLM calls via Vercel AI SDK + AI Gateway, metered wrappers, insights, chat tools
 - [`packages/billing`](packages/billing/CLAUDE.md) — Stripe integration, subscription tiers, credit holds, entitlements
-- [`packages/ui`](packages/ui/CLAUDE.md) — Shared UI primitives (shadcn + Base UI) and composed components
-- [`packages/mcp`](packages/mcp/CLAUDE.md) — Stateless MCP server
-- [`packages/config`](packages/config/CLAUDE.md) — Shared ESLint/TypeScript configs
+- [`packages/ui`](packages/ui/AGENTS.md) — Shared UI primitives (shadcn + Base UI) and composed components
+- [`packages/mcp`](packages/mcp/AGENTS.md) — Stateless MCP server
+- [`packages/config`](packages/config/AGENTS.md) — Shared ESLint/TypeScript configs
+
+**Why some are `AGENTS.md` and some are `CLAUDE.md`:** every one of these is meant to be read by any agent working in that directory, but the two loading mechanisms have different limits. Claude Code loads a directory's `CLAUDE.md` in full, however long, the moment it reads a file there. Google Antigravity's equivalent — a nested `AGENTS.md`, auto-loaded once you enable **Settings → Agent → "Load nested AGENTS.md files"** — silently truncates anything past ~12,000 characters with no warning, so a file too big for that limit is worse off named `AGENTS.md` than left alone. `packages/ui`, `packages/mcp`, and `packages/config` fit comfortably under that limit, so they're `AGENTS.md` (single source of truth; each package's `CLAUDE.md` is a one-line `@AGENTS.md` import, same pattern as this file and root `CLAUDE.md`). `apps/web`, `packages/billing`, `packages/ai`, and `packages/db` are at or over it, so they stay plain `CLAUDE.md` — Antigravity won't auto-load them, but the pointers above still work for any agent that reads a linked file when told to, which is why this list exists at all.
 
 ## Agent skills
 

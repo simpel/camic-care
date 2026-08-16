@@ -34,7 +34,7 @@ type CallToolResult = { isError?: boolean; content: { type: "text"; text: string
  *
  * Never changes `isError` or removes/reorders the handler's own content —
  * the extra block is strictly additive, so the JSON tool-result contract
- * documented in packages/mcp/CLAUDE.md is untouched.
+ * documented in packages/mcp/AGENTS.md is untouched.
  */
 export function withCrisisCheck<Args, Result extends CallToolResult>(
   handler: (args: Args) => Promise<Result>,

@@ -22,7 +22,7 @@ See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature
   engine, chat tools, report generation
 - `packages/config` — shared ESLint/TypeScript configs
 
-See [`AGENTS.md`](./AGENTS.md) for repo-wide agent instructions (branch strategy, worktree conventions). Each package additionally has its own `CLAUDE.md` with commands and conventions.
+See [`AGENTS.md`](./AGENTS.md) for repo-wide agent instructions (branch strategy, worktree conventions, and the full package list with links). Each package additionally documents its own commands and conventions in its own `AGENTS.md` or `CLAUDE.md` — see `AGENTS.md`'s "Monorepo structure" section for which is which and why.
 
 ## Commands
 
