@@ -1,6 +1,8 @@
 # Issue tracker: GitHub
 
-Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations below.
+
+> **No local `gh`?** Claude Code on the web and other remote/cloud sessions typically have no shell access to GitHub — use the equivalent GitHub MCP tool instead (`list_issues`, `issue_read`, `issue_write`, `search_issues`, `add_issue_comment`, etc.), same operations, different transport. Check which one you actually have before assuming `gh` works.
 
 ## Conventions
 

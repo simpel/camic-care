@@ -14,6 +14,7 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 
 ## Conventions
 
+- Brand, color tokens, and motion conventions (e.g. `NumberFlow` for standalone metrics/stats) live in root [`.design-system.md`](../../.design-system.md) — read it before building or reviewing UI.
 - Env vars live in `.env` (local) — see `.env.example` for the full list. `DATABASE_URL`/`DIRECT_URL` are duplicated here from `packages/db/.env` because Next.js only loads env files from the app directory, not the monorepo root.
 - **`apps/web/vercel.json` is the only `vercel.json`** — cron schedules and any other Vercel config belong here, not at the repo root. Vercel reads exactly one `vercel.json`: the one inside the project's Root Directory, which is `apps/web`. A root-level `vercel.json` used to exist alongside this one; it was inert (every cron added to it never ran), the two silently drifted, and one commit had to reconcile them by hand before the root copy was deleted. Do not re-add it.
 - Import shadcn primitives from `@repo/ui/shadcn/components/ui/*`, composed components from `@repo/ui/components/*`. Never edit `@repo/ui`'s `src/shadcn/` directly from this app.
