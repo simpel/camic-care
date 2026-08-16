@@ -32,7 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
 	return (
 		<>
-			<div className="mx-auto flex w-full container-standard lg:grid lg:grid-cols-[240px_minmax(0,1fr)] gap-8 px-4 pb-16 pt-20">
+			<div className="mx-auto flex w-full flex-col container-standard lg:grid lg:grid-cols-[240px_minmax(0,1fr)] gap-8 px-4 pb-16 pt-20">
 				<aside className="hidden lg:block w-full sticky top-24 self-start">
 					<AdminNav variant="desktop" />
 				</aside>
