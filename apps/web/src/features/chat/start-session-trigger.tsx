@@ -11,7 +11,7 @@ import { SessionSheet } from "@/src/features/chat/session-sheet";
 import type { SessionStart } from "@/src/features/chat/message-row";
 import { startSessionForTechnique } from "@/src/features/techniques/start-session-action";
 
-/** apps/web/CLAUDE.md save-state rule 3: one stable id per flow. */
+/** apps/web/AGENTS.md save-state rule 3: one stable id per flow. */
 const START_SESSION_TOAST = "start-technique-session";
 
 type ButtonVariantProps = NonNullable<Parameters<typeof buttonVariants>[0]>;

@@ -3,7 +3,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 
 // Route prefixes that require a session. Every page under these still runs
-// its own authoritative `auth.api.getSession()` check (see apps/web/CLAUDE.md
+// its own authoritative `auth.api.getSession()` check (see apps/web/AGENTS.md
 // — this cookie check is optimistic only, per Better Auth's own docs: it
 // proves a session cookie exists, not that it's still valid). What it buys
 // is redirecting *before* the root layout (and its header/avatar) ever

@@ -43,7 +43,7 @@ See `.env.example` at the root, `apps/web/.env.example`, and
 ## Stripe setup
 
 Two separate concerns, owned by two separate things — see
-`packages/billing/CLAUDE.md` for the full split:
+`packages/billing/AGENTS.md` for the full split:
 
 - **Account connection** (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and the
   `/api/stripe/webhook` endpoint registration): owned by the Stripe native

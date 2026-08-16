@@ -3,7 +3,7 @@
 // full seed (dev users, sessions, checkins…), these two are safe in any
 // environment: `seedTechniques` upserts on `Technique.name`, `seedArticles`
 // upserts on `Article.slug`, and neither touches anything else. See
-// packages/db/CLAUDE.md's note on `seedTechniques` being exposed narrowly
+// packages/db/AGENTS.md's note on `seedTechniques` being exposed narrowly
 // for exactly this reason.
 //
 // Usage: DATABASE_URL="<target>" pnpm --filter @repo/db exec tsx scripts/seed-content.ts

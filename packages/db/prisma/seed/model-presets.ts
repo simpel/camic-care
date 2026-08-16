@@ -7,7 +7,7 @@ import { prisma } from "../../src/index";
  * bootstrap insert lives there too: avoiding a live Gateway network call
  * during deploy). This module exists so the baseline can be re-established
  * on demand, the same way `seedTechniques`/`seedArticles` can — see
- * `packages/db/CLAUDE.md` and `scripts/seed-model-presets.ts`.
+ * `packages/db/AGENTS.md` and `scripts/seed-model-presets.ts`.
  *
  * **Deliberately create-if-missing, not upsert-and-overwrite** — the one
  * real difference from `seedTechniques`'s pattern. Techniques are pure CMS

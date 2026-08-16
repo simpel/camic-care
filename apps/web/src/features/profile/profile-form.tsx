@@ -16,7 +16,7 @@ import { Section } from "@repo/ui/components/section";
 import { saveProfileFactsAction } from "./actions";
 import { profileFactsSchema, type ProfileFactsValues } from "./schema";
 
-/** Stable toast id — see the save-state UI flow in apps/web/CLAUDE.md. The
+/** Stable toast id — see the save-state UI flow in apps/web/AGENTS.md. The
  * facts save as one block, so they share a single toast. */
 const FACTS_TOAST = "profile-facts";
 

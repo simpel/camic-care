@@ -4,7 +4,7 @@
 > Checkout Session + Stripe usage-metering flow — since replaced twice: first
 > by a flat $1.99/month Stripe Payment Link, then by the current five-tier
 > credits model (a *different* backend-created Checkout Session; see
-> `packages/billing/CLAUDE.md` for what's live today). The metering sections
+> `packages/billing/AGENTS.md` for what's live today). The metering sections
 > (the sweep loop, `meter-errors`, the overage cap) and the original Checkout
 > Session findings no longer apply to the current code. The webhook
 > idempotency flow and the comped-account period logic they fixed are still in

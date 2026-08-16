@@ -151,7 +151,7 @@ function getRandomPlaceholder() {
 // mounted, past hydration entirely.
 const DEFAULT_PLACEHOLDER = INPUT_PLACEHOLDERS[0];
 
-/** Stable id (apps/web/CLAUDE.md save-state rule 3) for the toast fired when
+/** Stable id (apps/web/AGENTS.md save-state rule 3) for the toast fired when
  * a session wraps up and hands back to the main thread. */
 const SESSION_COMPLETE_TOAST = "session-complete";
 

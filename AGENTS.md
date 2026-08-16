@@ -18,15 +18,17 @@ Turborepo monorepo, `pnpm`-managed. Cross-tool project instructions — Claude C
 
 See root `README.md` for install/build commands and env vars. Each package documents its own commands and conventions in its own package-level file — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
 
-- [`apps/web`](apps/web/CLAUDE.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
-- [`packages/db`](packages/db/CLAUDE.md) — Prisma schema/migrations, Neon Postgres client, shared query layer
-- [`packages/ai`](packages/ai/CLAUDE.md) — Server-side LLM calls via Vercel AI SDK + AI Gateway, metered wrappers, insights, chat tools
-- [`packages/billing`](packages/billing/CLAUDE.md) — Stripe integration, subscription tiers, credit holds, entitlements
+- [`apps/web`](apps/web/AGENTS.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
+- [`packages/db`](packages/db/AGENTS.md) — Prisma schema/migrations, Neon Postgres client, shared query layer
+- [`packages/ai`](packages/ai/AGENTS.md) — Server-side LLM calls via Vercel AI SDK + AI Gateway, metered wrappers, insights, chat tools
+- [`packages/billing`](packages/billing/AGENTS.md) — Stripe integration, subscription tiers, credit holds, entitlements
 - [`packages/ui`](packages/ui/AGENTS.md) — Shared UI primitives (shadcn + Base UI) and composed components
 - [`packages/mcp`](packages/mcp/AGENTS.md) — Stateless MCP server
 - [`packages/config`](packages/config/AGENTS.md) — Shared ESLint/TypeScript configs
 
-**Why some are `AGENTS.md` and some are `CLAUDE.md`:** every one of these is meant to be read by any agent working in that directory, but the two loading mechanisms have different limits. Claude Code loads a directory's `CLAUDE.md` in full, however long, the moment it reads a file there. Google Antigravity's equivalent — a nested `AGENTS.md`, auto-loaded once you enable **Settings → Agent → "Load nested AGENTS.md files"** — silently truncates anything past ~12,000 characters with no warning, so a file too big for that limit is worse off named `AGENTS.md` than left alone. `packages/ui`, `packages/mcp`, and `packages/config` fit comfortably under that limit, so they're `AGENTS.md` (single source of truth; each package's `CLAUDE.md` is a one-line `@AGENTS.md` import, same pattern as this file and root `CLAUDE.md`). `apps/web`, `packages/billing`, `packages/ai`, and `packages/db` are at or over it, so they stay plain `CLAUDE.md` — Antigravity won't auto-load them, but the pointers above still work for any agent that reads a linked file when told to, which is why this list exists at all.
+Every package's conventions live in its own `AGENTS.md`, same status as this file — a package's `CLAUDE.md` is always just a one-line `@AGENTS.md` import, so Claude Code and Antigravity end up with identical content everywhere in the tree, not just at the root.
+
+**Why some packages also have files under `.agents/rules/`:** Claude Code loads a directory's `CLAUDE.md`/`AGENTS.md` in full, however long, the moment it reads a file there. Google Antigravity's equivalent — a nested `AGENTS.md`, auto-loaded once you enable **Settings → Agent → "Load nested AGENTS.md files"** — silently truncates anything past ~12,000 characters with no warning. `apps/web`, `packages/billing`, `packages/ai`, and `packages/db` had content that didn't fit a single file under that limit, so the overflow is split out into topic files under [`.agents/rules/`](.agents/rules/) (e.g. `.agents/rules/web/admin-cms.md`), each glob-scoped to the paths it covers and independently under the limit. Claude Code still gets everything in one shot — each package's `AGENTS.md` pulls its rule files back in via `@` imports — while Antigravity loads the package index plus whichever rule files match the path it's working in, all still under the limit individually. Don't grow one of these package or rule files back past ~10,000 characters without re-splitting; there's no warning when Antigravity silently drops the rest.
 
 ## Agent skills
 

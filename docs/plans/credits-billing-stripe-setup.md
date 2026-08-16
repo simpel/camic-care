@@ -78,7 +78,7 @@ Payment-Link checkout flow (`apps/web/lib/checkout-url.ts`,
 `apps/web/src/components/checkout-button.tsx`, the old unscoped
 `/api/stripe/portal` route) was deleted as part of this migration and
 replaced by `/api/billing/checkout`. Confirmed via a repo-wide grep: the only
-remaining references are in `apps/web/CLAUDE.md` (needs a docs update,
+remaining references are in `apps/web/AGENTS.md` (needs a docs update,
 tracked separately) and stale `.next` build output.
 
 Remove `STRIPE_PAYMENT_LINK_URL` from Vercel project → Settings →
