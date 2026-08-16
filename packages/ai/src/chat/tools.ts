@@ -1,6 +1,7 @@
 import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import { embedText } from "../technique-embedding";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
@@ -219,12 +220,15 @@ export function buildChatTools({
     techniques_search: tool({
       description:
         "Find therapy techniques by keyword, client situation, area, or school. " +
-        "`query` matches against name, description, and trigger example phrases " +
-        "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
-        "trigger example is phrased differently). Returns a short list — call " +
-        "techniques_get with a slug for the full technique. Each result includes a " +
-        "`url` to that technique's page on the website — link the name to it (markdown " +
-        "link) when you mention a technique by name.",
+        "`query` matches semantically against name, description, and trigger example " +
+        "phrases (e.g. 'client keeps replaying a mistake' can match a technique whose " +
+        "trigger example is phrased differently, or a completely different topic the " +
+        "catalog happens to cover by meaning rather than shared words). An empty result " +
+        "means no catalogue technique genuinely fits — don't retry with a narrower " +
+        "query, treat it as a real answer (see the generic-session fallback below). " +
+        "Returns a short list — call techniques_get with a slug for the full technique. " +
+        "Each result includes a `url` to that technique's page on the website — link " +
+        "the name to it (markdown link) when you mention a technique by name.",
       inputSchema: z.object({
         query: z
           .string()
@@ -234,7 +238,8 @@ export function buildChatTools({
         school: z.string().optional().describe("Filter by school name"),
       }),
       execute: async ({ query, area, school }) => {
-        const results = await searchTechniques({ query, area, school });
+        const queryEmbedding = query ? await embedText(query) : undefined;
+        const results = await searchTechniques({ queryEmbedding, area, school });
         return results.map((r) => ({ ...r, url: techniqueUrl(r.slug) }));
       },
     }),

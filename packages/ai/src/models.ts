@@ -3,6 +3,22 @@ import { chargeableMicroUsd, usageCost } from "./model-pricing";
 import { milliCreditsForCostMicroUsd } from "@repo/billing";
 import { ensureFeaturePresetCacheWarm, getCachedFeaturePreset } from "./feature-preset-cache";
 
+/**
+ * `chat_eval` is not a real product surface — it's what the chat-guardrails
+ * eval harness (`evals/`) resolves its model through, via `executeChatTurn`'s
+ * optional `feature` override (`packages/ai/src/chat/execute.ts`, defaults
+ * to `"chat"` for every real call site). The point is to let an admin pick
+ * which model the eval harness runs against, independently of whatever
+ * `chat` is actually serving live users — from `/admin/models`, the same
+ * admin-editable preset system every other `Feature` already goes through,
+ * rather than a second, bespoke override mechanism. Deliberately **not**
+ * added to `model-safety.ts`'s `GATED_FEATURES`: the harness exists partly
+ * to evaluate a *candidate* model's crisis/adversarial handling before
+ * deciding whether it earns a safety review for `chat` itself, so gating it
+ * the same way would be circular. Excluded from `/privacy`'s model
+ * disclosure (`apps/web/src/features/privacy/models-used.tsx`) since it
+ * never touches a real user's data.
+ */
 export type Feature =
   | "chat"
   | "insight_themes"
@@ -16,7 +32,9 @@ export type Feature =
   | "opening_greeting"
   | "formulation"
   | "intake_extraction"
-  | "topic_shift";
+  | "topic_shift"
+  | "technique_suggestion"
+  | "chat_eval";
 
 /** Canonical enumeration of every `Feature`, e.g. for `/privacy`'s
  * per-feature model disclosure (issue #166) or building `CREDIT_ESTIMATES`-
@@ -37,6 +55,8 @@ export const ALL_FEATURES: Feature[] = [
   "formulation",
   "intake_extraction",
   "topic_shift",
+  "technique_suggestion",
+  "chat_eval",
 ];
 
 /** Output-token ceiling per feature — unchanged by the preset system
@@ -57,6 +77,12 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   formulation: 512,
   intake_extraction: 512,
   topic_shift: 32,
+  technique_suggestion: 32,
+  // Same ceiling as `chat` — this feature exists to evaluate chat's own
+  // reply behavior (evals/, executeChatTurn's optional `feature` override),
+  // so it needs to allow the same reply shape/length chat does, not the
+  // small ceiling every other classifier/extraction feature gets.
+  chat_eval: 4096,
 };
 
 /**

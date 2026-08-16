@@ -50,6 +50,11 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   formulation: EXTRACTION_PRESET_ID,
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,
+  technique_suggestion: EXTRACTION_PRESET_ID,
+  // Defaults to the same preset as `chat` — an admin can then repoint just
+  // this one from /admin/models to run the eval harness against a
+  // candidate model, without touching what real users are served.
+  chat_eval: CONVERSATION_PRESET_ID,
 };
 
 export async function seedModelPresets(): Promise<void> {

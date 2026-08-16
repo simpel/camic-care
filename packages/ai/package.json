@@ -16,7 +16,8 @@
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts",
     "./admin-image": "./src/admin-image.ts",
-    "./admin-image-generate": "./src/admin-image-generate.ts"
+    "./admin-image-generate": "./src/admin-image-generate.ts",
+    "./technique-embedding": "./src/technique-embedding.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

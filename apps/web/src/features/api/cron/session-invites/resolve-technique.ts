@@ -1,5 +1,6 @@
 import { searchTechniques } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
+import { embedText } from "@repo/ai/technique-embedding";
 import type { DetectedPattern } from "./detect";
 
 /** Just enough to link a `SessionInvite` to its matched technique — the
@@ -14,13 +15,19 @@ const EARLY_WARNING_QUERY = "grounding";
 
 /**
  * Matches a detected check-in pattern (apps/web/app/api/cron/session-
- * invites/detect.ts) to one catalog technique, the same pure-code
- * `searchTechniques` fuzzy match the techniques_search chat tool uses —
- * never an LLM call, since this only needs to point at *a* reasonable
- * technique, not write anything a user reads. `tag_correlation` searches
- * on the tag's human phrase (the same de-slugged form the email/opener
- * copy already quotes back); `early_warning` searches on a fixed grounding
- * query, since there's no single tag to key off.
+ * invites/detect.ts) to one catalog technique, the same `searchTechniques`
+ * semantic match the techniques_search chat tool uses. This is a retrieval
+ * step, not a decision — *whether* to invite someone stays pure code
+ * (`detect.ts`'s `computeEarlyWarning`/`computeTagCorrelations`, per
+ * docs/decisions/checkin-vs-session.md: only a pattern the check-ins
+ * themselves produced may ask for a session, never a model's judgment).
+ * Embedding the query text here does make one small, ungated model call
+ * (see `@repo/ai/technique-embedding` — a bounded, schema-free lookup, not
+ * open-ended reasoning about the user), but it only ever points at *a*
+ * reasonable technique; it never decides whether the invite fires at all.
+ * `tag_correlation` searches on the tag's human phrase (the same de-slugged
+ * form the email/opener copy already quotes back); `early_warning` searches
+ * on a fixed grounding query, since there's no single tag to key off.
  *
  * Returns `null` when nothing matches closely enough — the session-invites
  * cron (route.tsx) stores that as `SessionInvite.techniqueId: null`, and
@@ -29,7 +36,8 @@ const EARLY_WARNING_QUERY = "grounding";
  */
 export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<InviteTechniqueMatch | null> {
   const query = pattern.kind === "early_warning" ? EARLY_WARNING_QUERY : formatTagPhrase(pattern.tag);
-  const results = await searchTechniques({ query });
+  const queryEmbedding = await embedText(query);
+  const results = await searchTechniques({ queryEmbedding });
   const top = results[0];
   if (!top) return null;
   return { id: top.id, slug: top.slug, name: top.name };
