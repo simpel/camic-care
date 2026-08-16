@@ -20,7 +20,21 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	intake_extraction: "Post-session intake re-evaluation",
 	topic_shift: "Detecting when you've moved on to a new topic in chat",
 	technique_suggestion: "Deciding when a coping technique or practice session might help",
+	// Never rendered (see PUBLIC_FEATURES below) — still required so this
+	// stays a total map over Feature.
+	chat_eval: "Internal chat-guardrails eval harness",
 };
+
+/**
+ * `ALL_FEATURES` minus `chat_eval`: this page discloses which models see a
+ * real user's own data, and chat_eval never does — it's the model the eval
+ * harness (evals/) runs scripted, synthetic transcripts through, on a
+ * disposable test account, never a real user's conversation. See
+ * chat_eval's doc comment in packages/ai/src/models.ts.
+ */
+const PUBLIC_FEATURES: Feature[] = (ALL_FEATURES as Feature[]).filter(
+	(feature) => feature !== "chat_eval",
+);
 
 /**
  * Renders whichever models are actually configured for each paid AI
@@ -34,7 +48,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
  */
 export async function ModelsUsed() {
 	const byModel = new Map<string, string[]>();
-	for (const feature of ALL_FEATURES as Feature[]) {
+	for (const feature of PUBLIC_FEATURES) {
 		const { modelId } = await getModel(feature);
 		byModel.set(modelId, [...(byModel.get(modelId) ?? []), FEATURE_LABELS[feature]]);
 	}

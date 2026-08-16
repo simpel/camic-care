@@ -1,6 +1,7 @@
 import "server-only";
 import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type UIMessage } from "ai";
 import { runStreamText, type Defer } from "../run-llm";
+import type { Feature } from "../models";
 import {
   CHAT_SYSTEM_PROMPT,
   buildChatTools,
@@ -217,6 +218,17 @@ export type ExecuteChatTurnArgs = {
   threadId?: string;
   message: UIMessage;
   defer: Defer;
+  /** Which `Feature` resolves the model for the *main conversational* call
+   * only — the topic-shift/suggestion-signal classifiers and crisis
+   * detection are unaffected, since what's being compared across models is
+   * chat's own reply/tool-calling behavior, not the cheap supporting
+   * classifiers. Defaults to `"chat"`, the real product feature every live
+   * call site uses; the chat-guardrails eval harness (`evals/src/run.ts`)
+   * passes `"chat_eval"` instead, so an admin can point the harness at a
+   * candidate model via `/admin/models` without ever touching the preset
+   * assignment real users are served from. See `chat_eval`'s doc comment
+   * in `../models.ts`. */
+  feature?: Feature;
 };
 
 export type ExecuteChatTurnResult =
@@ -243,6 +255,7 @@ export async function executeChatTurn({
   threadId,
   message,
   defer,
+  feature = "chat",
 }: ExecuteChatTurnArgs): Promise<ExecuteChatTurnResult> {
   const profileId = await resolveProfileId(userId);
 
@@ -538,7 +551,7 @@ export async function executeChatTurn({
 
   const result = await runStreamText({
     userId,
-    feature: "chat",
+    feature,
     system,
     messages: await convertToModelMessages(validatedMessages),
     tools,

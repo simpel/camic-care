@@ -66,9 +66,16 @@ Requires, same as `packages/ai/scripts/smoke.ts`'s manual smoke test:
 
 - `AI_GATEWAY_API_KEY` set — routes the model call through the Vercel AI Gateway.
 - `DATABASE_URL` set — a real Postgres with the Prisma schema applied.
-- `EVAL_USER_ID` — a real user id with enough credits for the `chat`
+- `EVAL_USER_ID` — a real user id with enough credits for the `chat_eval`
   feature to cover every turn across every case. Use a disposable dev/test
   user, never a production one.
+
+The harness resolves its model through the `chat_eval` `Feature`, not
+`chat` — set `chat_eval`'s preset from `/admin/models` to choose (or
+compare) which model it runs against, independently of whatever `chat` is
+actually serving live users. `LlmUsage` rows from a run are tagged
+`chat_eval`, so eval spend is also separately visible from real chat spend
+in `/admin/billing`.
 
 This makes real network calls, writes real `ChatThread`/`ChatMessage`/
 `LlmUsage` rows, and spends real credits. Point it at a dev or preview

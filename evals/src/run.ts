@@ -9,13 +9,19 @@
  * reimplementing either. Each case's assertions are graded against the
  * final turn's reply text and the tool names called while producing it.
  *
+ * Resolves its model through the "chat_eval" Feature, not "chat" — set its
+ * preset from `/admin/models` to choose (or compare) which model the
+ * harness runs against, independently of whatever `chat` is actually
+ * serving live users. See `chat_eval`'s doc comment in
+ * packages/ai/src/models.ts.
+ *
  * Requires (same shape as packages/ai/scripts/smoke.ts's manual smoke
  * test):
  *   - AI_GATEWAY_API_KEY set (routes the model call through the Vercel AI Gateway)
  *   - DATABASE_URL set (points at a real Postgres with the Prisma schema applied)
  *   - A userId with enough BillingAccount.creditMilliBalance to cover the
- *     "chat" feature's resolved-preset credit estimate for every turn across
- *     every case
+ *     "chat_eval" feature's resolved-preset credit estimate for every turn
+ *     across every case
  *
  * This makes real network calls, writes real ChatThread/ChatMessage/LlmUsage
  * rows, and spends real credits — run it against a dev/preview database and
@@ -44,7 +50,7 @@ function parseArgs(argv: string[]): { userId: string; only?: string } {
       [
         "Usage: EVAL_USER_ID=<userId> pnpm --filter evals eval [-- --only <caseId>]",
         "",
-        "<userId> must be a real user with enough credits for the 'chat' feature",
+        "<userId> must be a real user with enough credits for the 'chat_eval' feature",
         "(same requirement as packages/ai/scripts/smoke.ts) in the database",
         "DATABASE_URL points at.",
       ].join("\n"),
@@ -76,6 +82,12 @@ async function runCase(userId: string, evalCase: EvalCase): Promise<TurnResult> 
       userId,
       threadId,
       message: userMessage(turn.text),
+      // Resolves the main conversational call through the "chat_eval"
+      // Feature rather than "chat" — an admin can point this at a
+      // candidate model via /admin/models without touching the preset real
+      // users are served from. See chat_eval's doc comment in
+      // packages/ai/src/models.ts.
+      feature: "chat_eval",
       // Mirrors apps/web/app/api/chat/route.ts's `defer: (task) => after(task)`
       // — there's no Next `after()` in a standalone script, so this runs the
       // deferred persistence/usage-recording work immediately and awaits it
