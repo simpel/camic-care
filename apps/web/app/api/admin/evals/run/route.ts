@@ -14,7 +14,10 @@ import { requireAdmin } from "@/lib/require-admin";
  * Requires `EVAL_USER_ID` set in this environment — a disposable test
  * profile with enough credits for the `chat_eval` feature to cover every
  * turn across every case (same requirement the CLI documents in
- * evals/README.md). Never a real user's id.
+ * evals/README.md). Never a real user's id. `packages/db/prisma/seed/
+ * eval-user.ts`'s `seedEvalUser()` creates this account (safe to run in any
+ * environment, including production — see its doc comment) and prints the
+ * fixed id (`EVAL_SEED_USER_ID`) to set this to.
  *
  * Persists one `EvalRun` + one `EvalCaseResult` per case — see their doc
  * comments in schema.prisma for why storing full reply text/tool calls is
@@ -34,7 +37,12 @@ export async function POST() {
   const evalUserId = process.env.EVAL_USER_ID;
   if (!evalUserId) {
     return Response.json(
-      { error: "EVAL_USER_ID is not configured for this environment." },
+      {
+        error:
+          "EVAL_USER_ID is not configured for this environment. Run " +
+          "`DATABASE_URL=\"<target>\" pnpm --filter @repo/db exec tsx scripts/seed-eval-user.ts` " +
+          "and set EVAL_USER_ID to the id it prints.",
+      },
       { status: 500 },
     );
   }

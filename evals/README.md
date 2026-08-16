@@ -70,6 +70,20 @@ Requires, same as `packages/ai/scripts/smoke.ts`'s manual smoke test:
   feature to cover every turn across every case. Use a disposable dev/test
   user, never a production one.
 
+A dedicated account for this already exists as a seed:
+`packages/db/prisma/seed/eval-user.ts`'s `seedEvalUser()` creates (or
+re-enrolls, topping its balance back up) a fixed-id account enrolled on the
+most generous active `PriceTier`, so repeated/comparison runs don't run dry
+on the free tier's 20 credits/month. Safe to run in any environment,
+including production, the same way `seed-model-presets.ts` is:
+
+```sh
+DATABASE_URL="<target>" pnpm --filter @repo/db exec tsx scripts/seed-eval-user.ts
+```
+
+It prints the id to set `EVAL_USER_ID` to (`EVAL_SEED_USER_ID`, currently
+`"eval-seed-user"`) — the same account `/admin/evals`'s run route uses.
+
 The harness resolves its model through the `chat_eval` `Feature`, not
 `chat` — set `chat_eval`'s preset from `/admin/models` to choose (or
 compare) which model it runs against, independently of whatever `chat` is
