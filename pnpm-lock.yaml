@@ -106,6 +106,9 @@ importers:
       better-auth:
         specifier: ^1.6.25
         version: 1.6.25(c10b4103c5d06e7055ddfd6028821eb9)
+      evals:
+        specifier: workspace:*
+        version: link:../../evals
       gsap:
         specifier: ^3.15.0
         version: 3.15.0

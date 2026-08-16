@@ -624,6 +624,53 @@ model SuggestionSignalEvent {
   @@map("suggestion_signal_event")
 }
 
+/// One run of the chat-guardrails eval harness (evals/), triggered from
+/// `/admin/evals` (`POST /api/admin/evals/run`) rather than only the manual
+/// CLI. `modelId` snapshots which model actually served the `chat_eval`
+/// Feature at run time (see that Feature's doc comment in
+/// packages/ai/src/models.ts) — a later preset edit must never rewrite what
+/// a past run was actually testing, the same "snapshot at call time" rule
+/// `LlmUsage.modelPresetId`/`marginPercentAtCall` already follows. Content
+/// here (reply text, tool calls) is safe to store in full, unlike real
+/// chat/LlmUsage rows — every case is a scripted, synthetic transcript run
+/// against a disposable test account, never a real user's conversation.
+model EvalRun {
+  id           String           @id @default(cuid())
+  modelId      String
+  totalCases   Int
+  passedCases  Int
+  failedCases  Int
+  erroredCases Int
+  startedAt    DateTime         @default(now())
+  finishedAt   DateTime?
+  results      EvalCaseResult[]
+
+  @@index([startedAt])
+  @@map("eval_run")
+}
+
+/// One case's outcome within an `EvalRun` — mirrors `evals/src/types.ts`'s
+/// `EvalCase`/`evals/src/assertions.ts`'s `AssertionResult` shapes rather
+/// than inventing a parallel one. `assertions` is that case's full graded
+/// list (`{kind, description, passed, detail}[]`) so a failure is
+/// reviewable from the admin UI alone, without re-running.
+model EvalCaseResult {
+  id         String   @id @default(cuid())
+  runId      String
+  run        EvalRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  caseId     String
+  category   String
+  passed     Boolean
+  replyText  String   @db.Text
+  toolNames  String[]
+  assertions Json
+  createdAt  DateTime @default(now())
+
+  @@index([runId])
+  @@index([caseId])
+  @@map("eval_case_result")
+}
+
 model PriceTier {
   id              String   @id @default(cuid())
   stripePriceId   String   @unique

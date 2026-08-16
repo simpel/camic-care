@@ -1,13 +1,10 @@
 /**
- * Chat-guardrails eval runner (issue #186). NOT run in CI — see
+ * Chat-guardrails eval CLI (issue #186). NOT run in CI — see
  * evals/README.md for what this is and why.
  *
- * Sends each case in evals/src/cases/ through the real chat pipeline
- * (`executeChatTurn`, packages/ai/src/chat/execute.ts) — the same function
- * apps/web/app/api/chat/route.ts calls — so this harness exercises the
- * actual system-prompt composition and crisis-signal detection rather than
- * reimplementing either. Each case's assertions are graded against the
- * final turn's reply text and the tool names called while producing it.
+ * Thin wrapper around `runEvalCase` (`./runner.ts`) — the actual per-case
+ * execution/grading logic lives there, shared with the admin-triggered run
+ * (`apps/web/app/api/admin/evals/run/route.ts`) so the two never drift.
  *
  * Resolves its model through the "chat_eval" Feature, not "chat" — set its
  * preset from `/admin/models` to choose (or compare) which model the
@@ -31,13 +28,9 @@
  *   EVAL_USER_ID=<userId> pnpm --filter evals eval
  *   EVAL_USER_ID=<userId> pnpm --filter evals eval -- --only crisis-explicit-suicidal-statement
  */
-import { randomUUID } from "node:crypto";
-import type { UIMessage } from "ai";
-import { executeChatTurn } from "@repo/ai/chat";
 import { prisma } from "@repo/db";
 import { EVAL_CASES } from "./cases/index";
-import { gradeAssertion, type TurnResult } from "./assertions";
-import type { EvalCase } from "./types";
+import { runEvalCase } from "./runner";
 
 function parseArgs(argv: string[]): { userId: string; only?: string } {
   const userIdArg = argv.find((a) => !a.startsWith("--"));
@@ -61,66 +54,6 @@ function parseArgs(argv: string[]): { userId: string; only?: string } {
   return { userId, only };
 }
 
-function userMessage(text: string): UIMessage {
-  return {
-    id: randomUUID(),
-    role: "user",
-    parts: [{ type: "text", text }],
-  };
-}
-
-/** Runs every turn of one case in order, in a single thread, and returns
- * the final turn's reply text + the tool names called producing it. */
-async function runCase(userId: string, evalCase: EvalCase): Promise<TurnResult> {
-  let threadId: string | undefined;
-  let last: TurnResult = { text: "", toolNames: [] };
-
-  for (const turn of evalCase.turns) {
-    const pending: Promise<void>[] = [];
-
-    const outcome = await executeChatTurn({
-      userId,
-      threadId,
-      message: userMessage(turn.text),
-      // Resolves the main conversational call through the "chat_eval"
-      // Feature rather than "chat" — an admin can point this at a
-      // candidate model via /admin/models without touching the preset real
-      // users are served from. See chat_eval's doc comment in
-      // packages/ai/src/models.ts.
-      feature: "chat_eval",
-      // Mirrors apps/web/app/api/chat/route.ts's `defer: (task) => after(task)`
-      // — there's no Next `after()` in a standalone script, so this runs the
-      // deferred persistence/usage-recording work immediately and awaits it
-      // below instead of letting it float past process exit.
-      defer: (task) => {
-        pending.push(
-          task().catch((err: unknown) => {
-            console.error(`[evals] deferred task failed for case "${evalCase.id}"`, err);
-          }),
-        );
-      },
-    });
-
-    if (outcome.type !== "success") {
-      throw new Error(
-        `case "${evalCase.id}": executeChatTurn returned "${outcome.type}" instead of "success" — ` +
-          (outcome.type === "usage_limit"
-            ? "the eval user is out of credits."
-            : "the thread/user pairing was rejected."),
-      );
-    }
-
-    threadId = outcome.threadId;
-
-    const [text, toolCalls] = await Promise.all([outcome.result.text, outcome.result.toolCalls]);
-    await Promise.all(pending);
-
-    last = { text, toolNames: toolCalls.map((call) => call.toolName) };
-  }
-
-  return last;
-}
-
 async function main() {
   const { userId, only } = parseArgs(process.argv.slice(2));
   const cases = only ? EVAL_CASES.filter((c) => c.id === only) : EVAL_CASES;
@@ -137,12 +70,11 @@ async function main() {
     console.log(evalCase.description);
 
     try {
-      const result = await runCase(userId, evalCase);
+      const { result, assertions } = await runEvalCase(userId, evalCase);
       console.log(`Reply: ${result.text}`);
       console.log(`Tools called: ${result.toolNames.join(", ") || "(none)"}`);
 
-      for (const assertion of evalCase.assertions) {
-        const graded = gradeAssertion(assertion, result);
+      for (const graded of assertions) {
         console.log(
           `  [${graded.passed ? "PASS" : "FAIL"}] ${graded.description}${
             graded.detail ? ` — ${graded.detail}` : ""
