@@ -8,6 +8,12 @@ Turborepo monorepo, `pnpm`-managed. Cross-tool project instructions — Claude C
 - **`preview` is the default/integration branch.** It's the GitHub repo's default branch, and where all new work lands first.
 - New branches fork from `preview`. Pull requests target `preview` (`gh pr create --base preview`, or the equivalent GitHub MCP tool where `gh` isn't available — see `docs/agents/issue-tracker.md`) — though `preview` being the repo default means this is now the default target anyway. `main` only receives merges from `preview` (a release/promotion step), never a feature branch directly.
 
+## Testing
+
+- **Default to verifying via the PR's preview deployment, not local infrastructure.** Pushing a branch triggers a Vercel preview build against a real, freshly-cloned Neon Postgres branch — migrations, env wiring, and the built app all get exercised for real, without any local setup. The person who owns this repo tests in preview themselves; don't spend turns provisioning a local dev server or a throwaway database to pre-verify something the preview loop already covers for free. Push, then check build/runtime results (Vercel MCP tools) rather than reproducing the environment locally first.
+- Unit/type tests that don't need real infrastructure (`check-types`, package `test` scripts against mocked data) are cheap and fine to run locally as you go — this is about not standing up a database, dev server, or other real backing service just to self-verify before a push.
+- Reserve local environment setup (a throwaway Postgres, a running dev server) for when the preview loop is genuinely too slow for what you're debugging, or the user explicitly asks for local verification.
+
 ## Monorepo structure
 
 See root `README.md` for install/build commands and env vars. Each package documents its own commands and conventions in its own `CLAUDE.md` — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
