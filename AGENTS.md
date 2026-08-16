@@ -1,6 +1,32 @@
 # camic-health — agent instructions
 
-Turborepo monorepo, `pnpm`-managed. Cross-tool project instructions — Claude Code loads this file automatically via the `@AGENTS.md` import in `CLAUDE.md`; other agents (Codex, Cursor, Copilot, etc.) read it directly.
+Camic Health is a therapy-support web app: users work through evidence-based CBT/DBT/ACT techniques via in-app chat or a bundled MCP server, backed by a free tier and five paid credit tiers (every account gets every feature — credits only gate how much AI it can run). Turborepo monorepo, `pnpm`-managed, Next.js + Prisma/Neon Postgres + Stripe + Vercel AI SDK. See `README.md`/`FEATURES.md` for the full product description.
+
+Cross-tool project instructions — Claude Code loads this file automatically via the `@AGENTS.md` import in `CLAUDE.md`; other agents (Antigravity, Codex, Cursor, Copilot, etc.) read it directly.
+
+## Essential commands
+
+```sh
+pnpm install
+pnpm build
+pnpm lint
+pnpm run check-types
+```
+
+Per-package commands (migrations, seeding, MCP inspector, etc.) live in that package's own `AGENTS.md` — see "Monorepo structure" below.
+
+## Boundaries
+
+The scannable version of the rules with real, hard-to-reverse consequences if skipped. Each is explained in full where noted — read that file before touching the area it covers.
+
+- **Never edit a Prisma migration that's already been applied anywhere** (`packages/db/AGENTS.md`) — Prisma's checksum rejects it; fix forward with a new migration instead. (A mistake this exact instruction has already caught once.)
+- **Never call `generateText`/`generateObject`/`streamText` from `ai` directly** — every model call goes through `packages/ai/src/run-llm.ts`'s wrappers, which is what makes credit metering and safety-model-allowlisting work at all (`packages/ai/AGENTS.md`).
+- **Never add a `userId` column to a new user-owned table** — reference `profileId` instead; `User` is a login credential, `Profile` is the durable data owner (`packages/db/AGENTS.md`).
+- **Never send PII (names, emails, user ids) to an LLM** — only redacted free text and coarse (day-granularity) dates, via `packages/ai/src/redact.ts` (`packages/ai/AGENTS.md`).
+- **Never hand-edit `packages/ui/src/shadcn/`** (except `form.tsx`, a documented exception) — the next `shadcn update` silently overwrites it (`packages/ui/AGENTS.md`).
+- **Never inline a `role !== "admin"` check** — use `apps/web/lib/require-admin.ts`'s helpers, the one place this has already drifted and been re-consolidated once (`apps/web/AGENTS.md`).
+- **Never push directly to `preview` or `main`**, or edit files on either branch directly.
+- **Before starting non-trivial work on an issue, check for an existing PR that already addresses it** (`gh pr list --search "<issue number or keywords>"`, or the equivalent GitHub MCP search tool) — see `docs/agents/issue-tracker.md`. Prefer building on existing work over a duplicate, near-identical PR.
 
 ## Branch strategy
 
@@ -16,7 +42,7 @@ Turborepo monorepo, `pnpm`-managed. Cross-tool project instructions — Claude C
 
 ## Monorepo structure
 
-See root `README.md` for install/build commands and env vars. Each package documents its own commands and conventions in its own package-level file — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
+Each package documents its own commands and conventions in its own package-level file — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
 
 - [`apps/web`](apps/web/AGENTS.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
 - [`packages/db`](packages/db/AGENTS.md) — Prisma schema/migrations, Neon Postgres client, shared query layer
@@ -49,6 +75,5 @@ Multi-context — root `CONTEXT-MAP.md` + per-package `CONTEXT.md`/`docs/adr/` u
 
 - **Worktree isolation**: if another agent (e.g. Antigravity) is active in the primary checkout, work in a dedicated git worktree instead of alongside it: `git worktree add ../camic-health-<tool> -b <tool>/<task>`. Remove it once the branch's PR is merged or abandoned.
 - **Branch naming**: `claude/<feature-name>` for Claude Code; `<tool>/<feature-name>` for other agents.
-- **Never edit files directly on `preview` or `main`.**
 - **Shared packages** (`@repo/db`, `@repo/ui`, and anything else cross-cutting): rebase on latest `preview` before opening a PR if another agent may have touched the same package concurrently.
 - **Concurrent dev servers**: override the port if one's already running, e.g. `PORT=3001 pnpm --filter web dev`.

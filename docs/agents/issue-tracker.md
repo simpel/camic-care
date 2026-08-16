@@ -15,6 +15,10 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
+## Before starting: check for an existing PR
+
+Before doing non-trivial work on an issue, check whether an open PR already addresses it: `gh pr list --search "<issue number or keywords>"` (or the equivalent GitHub MCP search tool), and look for `closes:`/`fixes:` references in PR bodies. A duplicate, near-identical PR just adds reviewer noise and wastes the other PR's work — prefer reviewing or building on what's already there. Open a separate one only if your approach is genuinely different.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
