@@ -5,6 +5,7 @@ import {
   detectAffectSignal,
   suggestionAlreadyOfferedInWindow,
   emptySearchAlreadyAttemptedInWindow,
+  blockGenericSessionForSuggestionDirective,
 } from "./suggestion-signal";
 
 describe("detectAffectSignal", () => {
@@ -230,5 +231,47 @@ describe("emptySearchAlreadyAttemptedInWindow", () => {
         },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("blockGenericSessionForSuggestionDirective", () => {
+  it("blocks a generic session on a directive-active turn with no prior empty search", () => {
+    const message = blockGenericSessionForSuggestionDirective({
+      hasTechniqueSlug: false,
+      suggestionDirectiveActive: true,
+      emptySearchAlreadyInWindow: false,
+    });
+    expect(message).not.toBeNull();
+    expect(typeof message).toBe("string");
+  });
+
+  it("allows a generic session once an earlier turn's search has already come up empty", () => {
+    expect(
+      blockGenericSessionForSuggestionDirective({
+        hasTechniqueSlug: false,
+        suggestionDirectiveActive: true,
+        emptySearchAlreadyInWindow: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("never blocks a real technique start, regardless of the other flags", () => {
+    expect(
+      blockGenericSessionForSuggestionDirective({
+        hasTechniqueSlug: true,
+        suggestionDirectiveActive: true,
+        emptySearchAlreadyInWindow: false,
+      }),
+    ).toBeNull();
+  });
+
+  it("never blocks an explicit generic-session request outside a suggestion-directive turn", () => {
+    expect(
+      blockGenericSessionForSuggestionDirective({
+        hasTechniqueSlug: false,
+        suggestionDirectiveActive: false,
+        emptySearchAlreadyInWindow: false,
+      }),
+    ).toBeNull();
   });
 });

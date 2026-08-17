@@ -2,6 +2,7 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { embedText } from "../technique-embedding";
+import { blockGenericSessionForSuggestionDirective } from "./suggestion-signal";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
@@ -366,26 +367,17 @@ export function buildChatTools({
       }),
       execute: async ({ techniqueSlug, title, context }) => {
         // Generic-as-last-resort, enforced rather than just asked for
-        // (see suggestionDirectiveActive's doc comment above) — but only
-        // ever a floor, not a target: this blocks the zero-effort case
-        // (jumping to generic in the very first turn, with no search
-        // attempted yet), not anything past it. Once a real search has
-        // come back empty once, the call is allowed — how many rounds of
-        // asking happen before the model actually reaches for it is its
-        // own judgment call, not something this gate paces out. Doesn't
-        // apply outside a suggestion-signal turn — an explicit "let's
-        // just do something, no need to look it up" request is untouched.
-        if (!techniqueSlug && suggestionDirectiveActive && !emptySearchAlreadyInWindow) {
-          return {
-            error:
-              "Not yet — this needs a real search first (techniques_search) with what's been " +
-              "described so far. If it comes back empty, don't retry this call immediately: ask " +
-              "for a concrete detail (a specific situation, thought, or moment) and keep going for " +
-              "as many rounds as that's genuinely still surfacing something new — sometimes one " +
-              "follow-up is enough, sometimes it takes several. A generic session becomes available " +
-              "once a search has come up empty here, but only reach for it once asking has actually " +
-              "stopped helping, not the instant it's technically allowed.",
-          };
+        // (see suggestionDirectiveActive's doc comment above) — the
+        // decision itself lives in suggestion-signal.ts, pulled out as a
+        // pure function so it's unit-testable without constructing this
+        // whole tool set.
+        const blockedMessage = blockGenericSessionForSuggestionDirective({
+          hasTechniqueSlug: Boolean(techniqueSlug),
+          suggestionDirectiveActive,
+          emptySearchAlreadyInWindow,
+        });
+        if (blockedMessage) {
+          return { error: blockedMessage };
         }
 
         let techniqueId: string | null = null;

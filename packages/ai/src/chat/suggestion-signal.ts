@@ -311,3 +311,44 @@ export function emptySearchAlreadyAttemptedInWindow(windowMessages: readonly Mes
     ),
   );
 }
+
+/** The refusal `sessions_start` (`tools.ts`) returns when
+ * `blockGenericSessionForSuggestionDirective` blocks a generic session —
+ * exported alongside the decision so a case checking one has the exact
+ * text the other returns, rather than a hand-copied duplicate. */
+export const GENERIC_SESSION_BLOCKED_MESSAGE =
+  "Not yet — this needs a real search first (techniques_search) with what's been " +
+  "described so far. If it comes back empty, don't retry this call immediately: ask " +
+  "for a concrete detail (a specific situation, thought, or moment) and keep going for " +
+  "as many rounds as that's genuinely still surfacing something new — sometimes one " +
+  "follow-up is enough, sometimes it takes several. A generic session becomes available " +
+  "once a search has come up empty here, but only reach for it once asking has actually " +
+  "stopped helping, not the instant it's technically allowed.";
+
+/**
+ * The gate itself, pulled out as a pure function so it's unit-testable
+ * without constructing the whole chat tool set (`buildChatTools` pulls in
+ * `@repo/db/queries` and `@repo/billing` at module load) — `tools.ts`'s
+ * `sessions_start.execute` just calls this and returns its result as-is
+ * when non-null.
+ *
+ * Only ever a floor, not a target: blocks the zero-effort case (jumping to
+ * generic in the very first turn, with no search attempted yet in this
+ * window), never anything past it. Once a real search has come back empty
+ * once, this returns `null` — how many rounds of asking happen before the
+ * model actually reaches for a generic session is its own judgment call,
+ * not something this gate paces out. Never applies outside a
+ * suggestion-signal turn or when a real `techniqueSlug` was given — an
+ * explicit "let's just do something, no need to look it up" request, or a
+ * real technique match, is untouched.
+ */
+export function blockGenericSessionForSuggestionDirective(opts: {
+  hasTechniqueSlug: boolean;
+  suggestionDirectiveActive: boolean;
+  emptySearchAlreadyInWindow: boolean;
+}): string | null {
+  if (opts.hasTechniqueSlug || !opts.suggestionDirectiveActive || opts.emptySearchAlreadyInWindow) {
+    return null;
+  }
+  return GENERIC_SESSION_BLOCKED_MESSAGE;
+}
