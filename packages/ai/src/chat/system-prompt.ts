@@ -267,33 +267,41 @@ export function buildTopicShiftMarkerPrompt(): string {
  * the persona and every other ground rule still applies, this just makes
  * sure the turn doesn't end without having actually tried.
  *
- * Three moves, not two: search first; if that finds a real match, offer or
- * start it; if it comes back empty, the old version told the model to fall
- * straight to a generic session, and in practice that made generic the
- * common case rather than the last resort it was meant to be — every
- * catalogue technique is written around a *specific* situation
- * (`{{situation}}`/`{{automaticThought}}`-shaped variables), while this
- * signal fires on affect alone ("anxious", "overwhelmed"), so the window is
- * often specific enough to justify a suggestion but not specific enough for
- * search to land one. The fix is the third move: ask for the concrete
- * detail search actually needs, the same "clarify before recommending"
- * pattern conversational-recommender and motivational-interviewing chatbot
- * design converge on, rather than recommend against a vague query.
+ * Not a two-step script, and deliberately not a fixed-length one either:
+ * search first; if that finds a real match, offer or start it; if it comes
+ * back empty, the old version told the model to fall straight to a generic
+ * session, and in practice that made generic the common case rather than
+ * the last resort it was meant to be — every catalogue technique is written
+ * around a *specific* situation (`{{situation}}`/`{{automaticThought}}`-shaped
+ * variables), while this signal fires on affect alone ("anxious",
+ * "overwhelmed"), so the window is often specific enough to justify a
+ * suggestion but not specific enough for search to land one. The fix is
+ * asking for the concrete detail search actually needs — the same "clarify
+ * before recommending" pattern conversational-recommender and
+ * motivational-interviewing chatbot design converge on — and letting that
+ * repeat as many times as the conversation is actually still yielding
+ * something new, rather than settling after exactly one round. How many
+ * rounds that takes varies by person and topic; the prompt says so
+ * explicitly rather than implying a count.
  *
- * `sessions_start` backs this with a real gate, not just prose: it refuses
- * a generic (no `techniqueSlug`) call on a directive-active turn until
- * `emptySearchAlreadyAttemptedInWindow` is true (`tools.ts`,
- * `suggestion-signal.ts`) — i.e. until an earlier turn's search has
- * already come back empty for this topic. That's a deliberate one-turn
- * minimum: the model can't search-and-fall-back in the same turn, so
- * conceding to generic always costs at least one turn spent asking first.
+ * `sessions_start` backs the *floor* of this with a real gate, not just
+ * prose: it refuses a generic (no `techniqueSlug`) call on a
+ * directive-active turn until `emptySearchAlreadyAttemptedInWindow` is true
+ * (`tools.ts`, `suggestion-signal.ts`) — i.e. until an earlier turn's
+ * search has already come back empty for this topic. That only ever
+ * enforces the minimum (never resolve to generic in the same turn as the
+ * first search, with zero effort spent asking) — it does not enforce a
+ * maximum, and does not make generic the obviously-correct next move the
+ * instant it's unlocked. Judging when probing has stopped being productive
+ * stays the model's call, guided by the prompt below.
  */
 export function buildSuggestionSignalDirective(): string {
-  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Generic sessions are a last resort, not a fallback for a single vague search — work through these in order:
-1. Search the technique catalogue (techniques_search) for a real match using what's been described so far, and offer or start it.
-2. If that comes back empty, do NOT start a generic session yet (the tool will refuse it anyway). Instead, ask the person for one concrete detail — a specific situation, thought, or moment tied to what they've described — so the next search has something to match on. That's a legitimate way to end this turn.
-3. Only once a catalogue search has already come up empty for this topic on an earlier turn — i.e. you already tried step 2 and they answered — start a generic practice session (sessions_start with a descriptive title, no techniqueSlug).
-Do not end this turn having done none of the three.`;
+  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Generic sessions are a genuine last resort, not the second thing you try after one vague search. Handle this like an actual conversation, not a fixed script:
+- Search the technique catalogue (techniques_search) using what's been described so far. If it finds a real match, offer or start it.
+- If it comes back empty, don't reach for a generic session — search alone with nothing found is never enough (the tool refuses it on the very first empty search anyway). Ask for a concrete detail instead: a specific situation, thought, or moment. Then search again once you have it.
+- There's no fixed number of rounds. One follow-up can be enough when the next answer gives search something real to work with. Several rounds are fine when the picture is only sharpening gradually and the person keeps offering more — let it take as long as that's genuinely still happening.
+- Only settle for a generic session (sessions_start with a descriptive title, no techniqueSlug) once probing has actually stopped helping: they're repeating themselves, have nothing more to add, or say they'd rather just start something than keep digging into it. A generic session becomes available the moment your first search comes back empty, but "available" isn't "correct yet" — don't reach for it just because you can.
+Do not end this turn having neither searched, asked, nor offered/started something.`;
 }
 
 /** What the intake brief needs to know about where the interview has got to. */

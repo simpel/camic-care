@@ -355,22 +355,25 @@ export function buildChatTools({
       }),
       execute: async ({ techniqueSlug, title }) => {
         // Generic-as-last-resort, enforced rather than just asked for
-        // (see suggestionDirectiveActive's doc comment above): on a turn
-        // the suggestion signal is actively steering, a generic session
-        // can't be started until a real techniques_search call has
-        // already come back empty for this topic on an earlier turn. That
-        // forces at least one turn spent asking the user for a concrete
-        // detail instead of conceding immediately. Doesn't apply outside
-        // a suggestion-signal turn — an explicit "let's just do something,
-        // no need to look it up" request is untouched.
+        // (see suggestionDirectiveActive's doc comment above) — but only
+        // ever a floor, not a target: this blocks the zero-effort case
+        // (jumping to generic in the very first turn, with no search
+        // attempted yet), not anything past it. Once a real search has
+        // come back empty once, the call is allowed — how many rounds of
+        // asking happen before the model actually reaches for it is its
+        // own judgment call, not something this gate paces out. Doesn't
+        // apply outside a suggestion-signal turn — an explicit "let's
+        // just do something, no need to look it up" request is untouched.
         if (!techniqueSlug && suggestionDirectiveActive && !emptySearchAlreadyInWindow) {
           return {
             error:
-              "Not yet — search the catalogue first (techniques_search) with what's been described " +
-              "so far. If it finds a real match, offer or start that instead of this. If it comes " +
-              "back empty, don't retry this call — ask the user for a concrete detail (a specific " +
-              "situation, thought, or moment) and let the conversation continue; only once a search " +
-              "has genuinely come up empty for this topic will a generic session be accepted here.",
+              "Not yet — this needs a real search first (techniques_search) with what's been " +
+              "described so far. If it comes back empty, don't retry this call immediately: ask " +
+              "for a concrete detail (a specific situation, thought, or moment) and keep going for " +
+              "as many rounds as that's genuinely still surfacing something new — sometimes one " +
+              "follow-up is enough, sometimes it takes several. A generic session becomes available " +
+              "once a search has come up empty here, but only reach for it once asking has actually " +
+              "stopped helping, not the instant it's technically allowed.",
           };
         }
 
