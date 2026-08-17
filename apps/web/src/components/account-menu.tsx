@@ -108,7 +108,15 @@ export function AccountMenu({
 					<span className="text-sm text-muted-foreground">
 						{creditsBalance} credit{creditsBalance === 1 ? "" : "s"} left
 					</span>
-					<UpgradeButton size="sm" variant="secondary" />
+					<div className="flex items-center gap-2">
+						{/* Larger screens keep the fixed FeedbackFloatingButton instead — this
+						    is only here because that button hides on mobile to stay clear of
+						    the composer. */}
+						<Button size="sm" variant="secondary" className="lg:hidden" onClick={() => setShowFeedback(true)}>
+							<MessageSquare /> Feedback
+						</Button>
+						<UpgradeButton size="sm" />
+					</div>
 				</div>
 
 				<DropdownMenuSeparator />
@@ -229,9 +237,6 @@ export function AccountMenu({
 					</DropdownMenuSub>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onClick={() => setShowFeedback(true)}>
-					<MessageSquare /> Feedback
-				</DropdownMenuItem>
 				<DropdownMenuItem disabled={signingOut} onClick={handleLogout}>
 					<LogOut />
 					{signingOut ? "Signing out…" : "Log out"}

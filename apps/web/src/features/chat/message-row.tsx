@@ -694,23 +694,23 @@ export function ChatMessageRow({
 	}
 
 	return (
-		<div className="flex flex-col gap-1">
+		<div className="flex min-w-0 flex-col gap-1">
 			{groups.map((group, i) => {
 				if (group.type === "text")
 					return (
-						<div key={i} className={cn("max-w-prose", isUser && "ml-auto")}>
+						<div key={i} className={cn("min-w-0 max-w-prose", isUser && "ml-auto")}>
 							<MessageBubble isUser={isUser} text={group.text} />
 						</div>
 					);
 				if (group.type === "tools")
 					return (
-						<div key={i} className="max-w-prose">
+						<div key={i} className="min-w-0 max-w-prose">
 							<ToolStatusLine parts={group.parts} />
 						</div>
 					);
 				if (group.type === "mood-scale")
 					return (
-						<div key={i} className="max-w-prose">
+						<div key={i} className="min-w-0 max-w-prose">
 							<MoodScaleButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
 						</div>
 					);
@@ -719,7 +719,7 @@ export function ChatMessageRow({
 				// cards instead of hugging the assistant's left edge.
 				if (group.type === "session-start")
 					return (
-						<div key={i} className="mx-auto w-full max-w-prose">
+						<div key={i} className="mx-auto w-full min-w-0 max-w-prose">
 							<SessionStartRow part={group.part} onOpen={onOpenSession} />
 						</div>
 					);
@@ -728,14 +728,14 @@ export function ChatMessageRow({
 					if (!Card) return null;
 					const centered = CENTERED_CARD_TOOL_TYPES.has(group.part.type);
 					return (
-						<div key={i} className={cn("max-w-prose", centered && "mx-auto w-full")}>
+						<div key={i} className={cn("min-w-0 max-w-prose", centered && "mx-auto w-full")}>
 							<Card part={group.part} onAction={onSelectOption} onDirectMessage={onDirectMessage} />
 						</div>
 					);
 				}
 				if (group.type === "card-group")
 					return (
-						<div key={i} className="max-w-prose">
+						<div key={i} className="min-w-0 max-w-prose">
 							<ChatCardGroup
 								parts={group.parts}
 								onAction={onSelectOption}
@@ -744,7 +744,7 @@ export function ChatMessageRow({
 						</div>
 					);
 				return (
-					<div key={i} className="max-w-prose">
+					<div key={i} className="min-w-0 max-w-prose">
 						<ChoiceButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
 					</div>
 				);
