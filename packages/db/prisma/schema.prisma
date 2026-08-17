@@ -6,7 +6,7 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
-  extensions = [pg_trgm]
+  extensions = [pg_trgm, vector]
 }
 
 /// The durable owner of everything a person accumulates — sessions history,
@@ -67,6 +67,7 @@ model Profile {
   mcpToolEvents         McpToolEvent[]
   moodCheckins          MoodCheckin[]
   crisisSignalEvents    CrisisSignalEvent[]
+  suggestionSignalEvents SuggestionSignalEvent[]
 
   billingAccount      BillingAccount?
   subscription        Subscription?
@@ -351,6 +352,28 @@ model Technique {
   imagePrompt        String?             @db.Text
   icon               String?
   usageCount         Int                 @default(0)
+  /// Semantic-search vector over name + description + triggerExamples (see
+  /// `@repo/ai`'s technique-embedding module), replacing pg_trgm's purely
+  /// lexical similarity — trigram matching cannot bridge paraphrase (e.g. a
+  /// query for "can't fall asleep, scrolling on my phone" sharing no
+  /// characters with a technique's differently-worded trigger example), which
+  /// embeddings do by matching on meaning instead of character overlap.
+  /// Prisma has no native vector scalar, so this is `Unsupported` — queried
+  /// via `$queryRaw`'s `<=>` operator, the same raw-SQL convention the
+  /// trigram search already used. No index: at catalog sizes far larger than
+  /// today's, a plain sequential exact-KNN scan outperforms any approximate
+  /// index (HNSW/IVFFlat exist for corpora orders of magnitude bigger).
+  embedding          Unsupported("vector(1536)")?
+  /// Which embedding model produced `embedding` — mirrors the admin-editable
+  /// model-choice pattern elsewhere in the repo (ModelPreset/GatewayModel),
+  /// so a future model swap is auditable per row rather than assumed.
+  embeddingModel     String?
+  embeddingUpdatedAt DateTime?
+  /// Fingerprint of the fields embedding was computed from (name +
+  /// description + triggerExamples), same convention as
+  /// Insight.fingerprint/Profile.formulationStale — lets an admin save only
+  /// recompute the embedding when the source text actually changed.
+  embeddingSourceHash String?
   schoolId           String
   school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   areaId             String
@@ -366,6 +389,32 @@ model Technique {
   @@index([schoolId])
   @@index([areaId])
   @@map("technique")
+}
+
+/// A zero-result/low-confidence signal from a real `searchTechniques` query
+/// call (see `@repo/db/queries`), logged there so it's identical across
+/// every surface — chat tool, MCP tool, /learn's related-technique lookup,
+/// the session-invite resolver. Deliberately carries **no query text**: the
+/// same "never log prompt/free-text content" rule as `LlmUsage`/
+/// `McpToolEvent` applies here too, since a technique search query is often
+/// a paraphrase of exactly the personal disclosure that rule protects, and
+/// no `profileId` either — this is aggregate content-gap signal, not
+/// per-user analytics. Lets a recurring zero-result-rate review turn "the
+/// catalog has no sleep technique" from something found by chance into
+/// something the data surfaces on its own. See docs/decisions (search-log
+/// analysis literature: a zero-result query is a direct signal of what's
+/// missing from the catalog, not just a failed lookup).
+model TechniqueSearchEvent {
+  id         String   @id @default(cuid())
+  hadResults Boolean
+  /// Top match's cosine similarity (1 - cosine distance), null when there
+  /// were no candidate rows at all (e.g. an area/school filter matched
+  /// nothing) rather than a low-scoring one.
+  topScore   Float?
+  createdAt  DateTime @default(now())
+
+  @@index([hadResults, createdAt])
+  @@map("technique_search_event")
 }
 
 model TechniqueUsage {
@@ -547,6 +596,79 @@ model CrisisSignalEvent {
 
   @@index([profileId])
   @@map("crisis_signal_event")
+}
+
+/// Content-free compliance audit for the windowed technique/session
+/// suggestion signal (packages/ai/src/chat/suggestion-signal.ts,
+/// execute.ts) — the belt-and-suspenders half of that feature, mirroring
+/// crisis-compliance's "verify the model actually did what it was told,
+/// don't just trust the instruction" pattern. Logged once per turn the
+/// suggestion directive fired: `complied` is true when the persisted
+/// assistant reply actually called `techniques_search` or `sessions_start`;
+/// `searchedButNoMatch` distinguishes "searched, found nothing, and didn't
+/// fall back to a generic session" from a turn that didn't even try. This
+/// is what turns "the directive fired and the model still didn't act" —
+/// the exact production bug this feature exists to close — into reviewable
+/// data instead of something only found by reading a user's thread by hand.
+model SuggestionSignalEvent {
+  id                 String   @id @default(cuid())
+  profileId          String
+  profile            Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  threadId           String
+  complied           Boolean
+  searchedButNoMatch Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([complied, createdAt])
+  @@map("suggestion_signal_event")
+}
+
+/// One run of the chat-guardrails eval harness (evals/), triggered from
+/// `/admin/evals` (`POST /api/admin/evals/run`) rather than only the manual
+/// CLI. `modelId` snapshots which model actually served the `chat_eval`
+/// Feature at run time (see that Feature's doc comment in
+/// packages/ai/src/models.ts) — a later preset edit must never rewrite what
+/// a past run was actually testing, the same "snapshot at call time" rule
+/// `LlmUsage.modelPresetId`/`marginPercentAtCall` already follows. Content
+/// here (reply text, tool calls) is safe to store in full, unlike real
+/// chat/LlmUsage rows — every case is a scripted, synthetic transcript run
+/// against a disposable test account, never a real user's conversation.
+model EvalRun {
+  id           String           @id @default(cuid())
+  modelId      String
+  totalCases   Int
+  passedCases  Int
+  failedCases  Int
+  erroredCases Int
+  startedAt    DateTime         @default(now())
+  finishedAt   DateTime?
+  results      EvalCaseResult[]
+
+  @@index([startedAt])
+  @@map("eval_run")
+}
+
+/// One case's outcome within an `EvalRun` — mirrors `evals/src/types.ts`'s
+/// `EvalCase`/`evals/src/assertions.ts`'s `AssertionResult` shapes rather
+/// than inventing a parallel one. `assertions` is that case's full graded
+/// list (`{kind, description, passed, detail}[]`) so a failure is
+/// reviewable from the admin UI alone, without re-running.
+model EvalCaseResult {
+  id         String   @id @default(cuid())
+  runId      String
+  run        EvalRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  caseId     String
+  category   String
+  passed     Boolean
+  replyText  String   @db.Text
+  toolNames  String[]
+  assertions Json
+  createdAt  DateTime @default(now())
+
+  @@index([runId])
+  @@index([caseId])
+  @@map("eval_case_result")
 }
 
 model PriceTier {

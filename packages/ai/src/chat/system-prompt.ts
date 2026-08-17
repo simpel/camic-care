@@ -259,6 +259,27 @@ export function buildTopicShiftMarkerPrompt(): string {
   return `Topic boundary: the message you're replying to marks the start of a new topic in this conversation, distinct from whatever came before it. Treat everything earlier in the thread as background only — don't lean on it, reference it, or steer this reply back toward it unless the user brings it up again themselves. Respond to what they just said, on its own terms.`;
 }
 
+/**
+ * The per-turn directive appended to CHAT_SYSTEM_PROMPT when the windowed
+ * consensus signal (execute.ts, `@repo/ai/chat/suggestion-signal`) has
+ * decided this conversation window genuinely calls for a technique or
+ * session offer. Same additive-emphasis shape as CRISIS_SYSTEM_DIRECTIVE —
+ * the persona and every other ground rule still applies, this just makes
+ * sure the turn doesn't end without having actually tried.
+ *
+ * Chains both halves of the "Using your tools" guidance above into one
+ * instruction for this specific turn, rather than trusting the model to
+ * recall and connect two separate bullets on its own: search first, and —
+ * this is the part that's easy to silently skip — if nothing in the
+ * catalogue fits, start a generic session anyway rather than doing nothing.
+ * That generic-session path is what makes this topic-agnostic: it's the
+ * fallback for a topic the catalogue was never written to cover, which will
+ * always be possible no matter how the catalogue grows.
+ */
+export function buildSuggestionSignalDirective(): string {
+  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Before anything else, search the technique catalogue (techniques_search) for a real match and offer or start it. If nothing in the catalogue fits, do not skip this — start a generic practice session instead (sessions_start with a descriptive title, no techniqueSlug). Do not end this turn without having done one of the two.`;
+}
+
 /** What the intake brief needs to know about where the interview has got to. */
 export type IntakeBrief = {
   /** Topic slugs already saved, from `getCoveredIntakeTopics`. */

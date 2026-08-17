@@ -13,6 +13,7 @@ export {
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
   buildTopicShiftMarkerPrompt,
+  buildSuggestionSignalDirective,
   type SessionTechniqueBrief,
   type ClientContext,
   type IntakeBrief,
@@ -26,4 +27,13 @@ export {
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
 export { generateSessionTitle } from "./session-title";
 export { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
+export {
+  detectAffectSignal,
+  computeWindowSignalScore,
+  clearsSuggestionGate,
+  classifySuggestionRelevance,
+  suggestionAlreadyOfferedInWindow,
+  type AffectCategory,
+  type WindowSignalScore,
+} from "./suggestion-signal";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

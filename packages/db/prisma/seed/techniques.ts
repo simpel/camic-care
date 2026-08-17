@@ -25,6 +25,7 @@ import { DecisionalBalanceChangeTalkTechnique } from "./techniques/decisional-ba
 import { MiracleQuestionScalingTechnique } from "./techniques/miracle-question-scaling";
 import { SelfCompassionBreakTechnique } from "./techniques/self-compassion-break";
 import { PartsDialogueSelfLeadershipTechnique } from "./techniques/parts-dialogue-self-leadership";
+import { CbtiSleepResetTechnique } from "./techniques/cbt-i-sleep-reset";
 
 function slugify(name: string): string {
   return name
@@ -59,6 +60,7 @@ const TECHNIQUES: TechniqueSeed[] = [
   MiracleQuestionScalingTechnique,
   SelfCompassionBreakTechnique,
   PartsDialogueSelfLeadershipTechnique,
+  CbtiSleepResetTechnique,
 ];
 
 export async function seedTechniques() {

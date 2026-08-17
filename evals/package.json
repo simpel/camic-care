@@ -3,6 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./cases": "./src/cases/index.ts",
+    "./types": "./src/types.ts",
+    "./assertions": "./src/assertions.ts",
+    "./runner": "./src/runner.ts"
+  },
   "scripts": {
     "check-types": "tsc --noEmit",
     "validate": "vitest run",

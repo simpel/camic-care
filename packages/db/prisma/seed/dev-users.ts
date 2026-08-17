@@ -70,7 +70,7 @@ const BASE_DEV_USERS: DevUserDef[] = [
   },
 ];
 
-type SeedTier = { id: string; name: string; credits: number };
+export type SeedTier = { id: string; name: string; credits: number };
 
 /**
  * Give a seeded profile the billing state a real signup would have — the
@@ -94,8 +94,14 @@ type SeedTier = { id: string; name: string; credits: number };
  * into. That's the one case where the row is created without a subscription
  * or a grant: an account with no credits is a normal state the app handles,
  * an account that doesn't exist is not.
+ *
+ * Exported for reuse by `./eval-user.ts` — the eval harness's dedicated
+ * test account needs exactly the same "give it a real BillingAccount and a
+ * subscription, bypassing Better Auth's `user.create.before` hook" setup
+ * this file already does for dev users, so it's shared rather than
+ * duplicated.
  */
-async function enrollSeededProfile(
+export async function enrollSeededProfile(
   userId: string,
   profileId: string,
   tier: SeedTier | null,
