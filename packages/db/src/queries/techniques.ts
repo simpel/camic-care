@@ -128,16 +128,28 @@ export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | 
  * technique session (button clicks via startSessionForTechnique, the
  * model's own sessions_start tool call) so the assistant's first word is
  * the same regardless of who triggered it.
+ *
+ * `context` is optional because not every entry point has any: a cold
+ * click on a technique's own detail page has no prior conversation to draw
+ * from, so `startSessionForTechnique` never passes one. The model's own
+ * `sessions_start` tool call does, when the main thread already
+ * established what's going on — that's what lets the session open already
+ * grounded in it instead of re-asking. It's appended as its own sentence
+ * rather than woven into the lead-in, since it's the caller's own
+ * free-written text, not a fixed phrase this function controls the
+ * grammar of.
  */
 export function techniqueSessionOpener(
   name: string,
   tagline: string | null,
   bestForSummary: string | null,
+  context?: string | null,
 ): string {
   const lead = tagline || bestForSummary;
-  return lead
+  const intro = lead
     ? `Let's work through **${name}** together — ${lead}`
     : `Let's work through **${name}** together.`;
+  return context ? `${intro} ${context}` : intro;
 }
 
 export type TechniqueSummary = { slug: string; name: string; description: string };

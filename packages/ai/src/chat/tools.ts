@@ -2,6 +2,7 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { embedText } from "../technique-embedding";
+import { blockGenericSessionForSuggestionDirective } from "./suggestion-signal";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
@@ -207,6 +208,20 @@ export type BuildChatToolsOptions = {
    * volunteered in month three deserves to land as much as one given on
    * day one. */
   intakeOpen?: boolean;
+  /** True when this turn's system prompt carries `buildSuggestionSignalDirective()`
+   * (execute.ts's `thisTurnShouldSuggest`, main thread only) — the one case
+   * `sessions_start` restricts a generic (no `techniqueSlug`) call, so the
+   * directive-driven path can't shortcut straight to generic. An explicit,
+   * user-initiated generic session request outside of a suggestion-signal
+   * turn is never affected. */
+  suggestionDirectiveActive?: boolean;
+  /** Whether this window already has a `techniques_search` call that came
+   * back with zero results (`emptySearchAlreadyAttemptedInWindow`,
+   * `./suggestion-signal.ts`) — the condition that lifts the
+   * `suggestionDirectiveActive` restriction above, once a real search
+   * attempt (and a turn spent asking the user for more) has already come
+   * up empty for this topic. */
+  emptySearchAlreadyInWindow?: boolean;
 };
 
 export function buildChatTools({
@@ -215,6 +230,8 @@ export function buildChatTools({
   threadSlug,
   threadKind = "main",
   intakeOpen = false,
+  suggestionDirectiveActive = false,
+  emptySearchAlreadyInWindow = false,
 }: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
@@ -332,15 +349,40 @@ export function buildChatTools({
         "just to mention a practice exists. If you are starting a session for a known catalogue technique, " +
         "pass its `techniqueSlug`. If you are starting a generic or custom session (e.g. because no catalogue " +
         "technique matched their need), leave `techniqueSlug` empty and pass a descriptive `title` instead " +
-        "(e.g. 'Sleep grounding practice'). The result includes a `url` to the session.",
+        "(e.g. 'Sleep grounding practice'). A session thread starts with none of this conversation's history — " +
+        "pass `context` (a sentence or two, your own words) summarizing what's going on and why this fits, " +
+        "whenever the main thread already has that; it becomes part of the session's opening message so the " +
+        "exercise starts from what's already known instead of asking again. Leave it empty only when there's " +
+        "genuinely nothing yet to summarize. The result includes a `url` to the session.",
       inputSchema: z.object({
         techniqueSlug: z.string().optional().describe("Technique slug, from techniques_search or techniques_get. Leave empty for generic sessions."),
         title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
+        context: z
+          .string()
+          .optional()
+          .describe(
+            "One or two sentences, in your own words, on what's going on and why this technique fits — " +
+              "drawn from the conversation so far. Becomes part of the session's opening message.",
+          ),
       }),
-      execute: async ({ techniqueSlug, title }) => {
+      execute: async ({ techniqueSlug, title, context }) => {
+        // Generic-as-last-resort, enforced rather than just asked for
+        // (see suggestionDirectiveActive's doc comment above) — the
+        // decision itself lives in suggestion-signal.ts, pulled out as a
+        // pure function so it's unit-testable without constructing this
+        // whole tool set.
+        const blockedMessage = blockGenericSessionForSuggestionDirective({
+          hasTechniqueSlug: Boolean(techniqueSlug),
+          suggestionDirectiveActive,
+          emptySearchAlreadyInWindow,
+        });
+        if (blockedMessage) {
+          return { error: blockedMessage };
+        }
+
         let techniqueId: string | null = null;
         let techniqueName = title ?? "Practice session";
-        let opener = `Let's begin: ${techniqueName}.`;
+        let opener = context ? `Let's begin: ${techniqueName}. ${context}` : `Let's begin: ${techniqueName}.`;
 
         if (techniqueSlug) {
           const technique = await resolveTechniqueRef(techniqueSlug);
@@ -349,7 +391,7 @@ export function buildChatTools({
           }
           techniqueId = technique.id;
           techniqueName = technique.name;
-          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
+          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary, context);
         }
 
         try {

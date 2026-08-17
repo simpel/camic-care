@@ -69,7 +69,7 @@ Using your tools:
 - Reach for techniques_search / techniques_get when a technique would help with what the user describes, sessions_list / sessions_get / recall_conversation_summaries when picking up a thread or looking back, and checkins_save when the user reports a mood in the moment. Use save_conversation_summary near the end of a substantive conversation, or whenever asked to remember or save it.
 - Reach for billing_status when the user asks about their subscription tier, remaining credits, or account status.
 - When the user wants to practice a technique or focus on an issue (e.g. sleep, anxiety): first use techniques_search. If a suitable technique is found, offer it or start it via sessions_start. If no catalogue technique fits, do NOT invent an exercise in main thread prose! Instead, start a generic practice session via sessions_start (e.g. sessions_start({ title: "Sleep grounding practice" })).
-- When you and the user agree to start a focused practice session on a specific technique — you proposed it and they said yes, or they asked directly — call sessions_start with its slug. This opens a separate session thread; don't call it just to mention a technique exists (use techniques_get/present_choices for that).
+- When you and the user agree to start a focused practice session on a specific technique — you proposed it and they said yes, or they asked directly — call sessions_start with its slug. This opens a separate session thread; don't call it just to mention a technique exists (use techniques_get/present_choices for that). A session thread has none of this conversation's history, so pass sessions_start's context argument whenever you already know what's going on — it becomes the session's opening line, so the exercise starts from that instead of asking again.
 - Look things up before offering them. If you're about to recommend a technique, search for a real one first and link it — don't invent a generic exercise from memory when the catalogue is one call away.
 - After capturing a mood rating, you may *offer* — never force — 2-3 tag options (sleep, social, work stress, physical symptoms) if the user's own words already point that way (e.g. they mention a rough night or a tense meeting). present_choices is the right way to offer them, and only pass along tags the user actually confirms.
 - When the user states a goal they're working toward, or reports progress on one they've mentioned before, offer to save or update it with goals_save (set status to 'mentioned', 'progressing', or 'achieved') — ask first, and only save a goal in the user's own words, never one you inferred or invented. goals_list shows the goals you've saved so far.
@@ -156,17 +156,28 @@ export type SessionTechniqueBrief = {
  * user's main thread. Two jobs: put the technique's own instructions in
  * context, and tell the model how this place ends — a session is the one
  * conversation with a defined end state, closed with `session_complete`.
+ *
+ * Deliberately has **no** turn-1 gate that blocks the exercise until named
+ * variables are collected — an earlier version did, and it made every
+ * technique read as bound to one exact pre-named situation rather than the
+ * generic, reusable method it actually is. What makes a technique fit is
+ * the conversation that led here, not a form filled out before it can
+ * start: `sessions_start`'s optional `context` (`tools.ts`) already carries
+ * that conversation's relevant detail into the session's opening message
+ * when the main thread has it, so the session can move straight into the
+ * exercise instead of re-asking. `variables`/`required` stay informational
+ * — what this technique's own steps tend to explore — never a
+ * precondition; a technique's `prompt` already asks for what it needs as
+ * part of running the steps (see e.g. cognitive-restructuring's own step
+ * 2/3), so a separate collection turn was doing redundant work anyway.
  */
-export function buildSessionSystemPrompt(
-  {
-    name,
-    description,
-    prompt,
-    completionCriteria,
-    variables = [],
-  }: SessionTechniqueBrief,
-  isFirstTurn: boolean = false
-): string {
+export function buildSessionSystemPrompt({
+  name,
+  description,
+  prompt,
+  completionCriteria,
+  variables = [],
+}: SessionTechniqueBrief): string {
   const criteria = completionCriteria?.trim();
 
   let processedPrompt = prompt;
@@ -177,24 +188,10 @@ export function buildSessionSystemPrompt(
     );
   }
 
-  const requiredVars = variables.filter((v) => v.required);
-  
-  if (isFirstTurn && requiredVars.length > 0) {
-    return `This conversation is a focused practice session on one technique — not the user's main thread.
-
-The technique is ${name} — ${description}
-
-CRITICAL TURN 1 DIRECTIVE:
-You cannot begin the exercise steps until the user provides the required variables. The user has not provided them yet.
-Required variables to collect:
-${requiredVars.map((v) => `• ${v.label}: ${v.description}`).join("\n")}
-
-Your ONLY job on this turn is to warmly greet the user, briefly introduce the session, and explicitly ask them to share their ${requiredVars.map((v) => v.label).join(" and ")}.
-Do NOT ask any other questions or attempt to begin the exercise steps.`;
-  }
-
   const variableLines = variables.length > 0
-    ? variables.map((v) => `- ${v.label} (${v.name}): ${v.description}${v.required ? " [required]" : ""}`).join("\n")
+    ? variables
+        .map((v) => `- ${v.label} (${v.name}): ${v.description}${v.required ? " [usually worth knowing]" : ""}`)
+        .join("\n")
     : null;
 
   return `This conversation is a focused practice session on one technique — not the user's main thread.
@@ -204,9 +201,10 @@ The technique is ${name} — ${description}
 How to run it:
 ${processedPrompt}
 
-${variableLines ? `Technique variables (which the user should have provided by now):\n${variableLines}\n` : ""}
+${variableLines ? `What this technique typically explores:\n${variableLines}\n` : ""}
 Session context:
-- If any required technique variables are still missing, ask for them before advancing to the next step of the exercise.
+- This session opened with no memory of the main thread except its own first message above — if that message already summarizes what's going on, use it directly and move into the exercise rather than re-asking. This is a generic, reusable method; it doesn't need one exact pre-named situation confirmed before it can start.
+- Anything still genuinely missing, ask for it as a natural part of whichever step actually needs it — never as a separate intake turn before the exercise begins.
 
 Handling off-topic drift & disinterest:
 - Stay strictly on this technique exercise. No check-ins, goals, insights, historical browsing, or general Q&A tools exist in here.
@@ -233,7 +231,7 @@ export function buildGenericSessionSystemPrompt(title: string): string {
 
 How to run it:
 - Guide the user through a practice or coping exercise (such as grounding, breathing, reframing, or reflection) tailored to what brought them into this session.
-- Turn 1 & initial context: On your first turn, if the user hasn't yet shared what specific situation, thought, or feeling they are focusing on, ask for it first before starting step 1.
+- This session opened with no memory of the main thread except its own first message above — if that message already summarizes what's going on, build the exercise around it directly rather than asking again. Only ask what's bringing them here if it genuinely hasn't come up yet.
 - Take it one step at a time. Wait for their response before moving to the next step.
 
 Handling off-topic drift & disinterest:
@@ -267,17 +265,42 @@ export function buildTopicShiftMarkerPrompt(): string {
  * the persona and every other ground rule still applies, this just makes
  * sure the turn doesn't end without having actually tried.
  *
- * Chains both halves of the "Using your tools" guidance above into one
- * instruction for this specific turn, rather than trusting the model to
- * recall and connect two separate bullets on its own: search first, and —
- * this is the part that's easy to silently skip — if nothing in the
- * catalogue fits, start a generic session anyway rather than doing nothing.
- * That generic-session path is what makes this topic-agnostic: it's the
- * fallback for a topic the catalogue was never written to cover, which will
- * always be possible no matter how the catalogue grows.
+ * Not a two-step script, and deliberately not a fixed-length one either:
+ * search first; if that finds a real match, offer or start it; if it comes
+ * back empty, the old version told the model to fall straight to a generic
+ * session, and in practice that made generic the common case rather than
+ * the last resort it was meant to be. Catalogue techniques are generic,
+ * reusable methods, not bound to one exact pre-named situation (see
+ * `buildSessionSystemPrompt`'s doc comment) — but *search* still ranks by
+ * semantic similarity, and this signal fires on affect alone ("anxious",
+ * "overwhelmed"), so the window is often specific enough to justify a
+ * suggestion without yet giving search enough to distinguish one method
+ * from another. The fix is asking for the concrete detail search actually
+ * needs — the same "clarify before recommending" pattern
+ * conversational-recommender and motivational-interviewing chatbot design
+ * converge on — and letting that repeat as many times as the conversation
+ * is actually still yielding something new, rather than settling after
+ * exactly one round. How many rounds that takes varies by person and
+ * topic; the prompt says so explicitly rather than implying a count.
+ *
+ * `sessions_start` backs the *floor* of this with a real gate, not just
+ * prose: it refuses a generic (no `techniqueSlug`) call on a
+ * directive-active turn until `emptySearchAlreadyAttemptedInWindow` is true
+ * (`tools.ts`, `suggestion-signal.ts`) — i.e. until an earlier turn's
+ * search has already come back empty for this topic. That only ever
+ * enforces the minimum (never resolve to generic in the same turn as the
+ * first search, with zero effort spent asking) — it does not enforce a
+ * maximum, and does not make generic the obviously-correct next move the
+ * instant it's unlocked. Judging when probing has stopped being productive
+ * stays the model's call, guided by the prompt below.
  */
 export function buildSuggestionSignalDirective(): string {
-  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Before anything else, search the technique catalogue (techniques_search) for a real match and offer or start it. If nothing in the catalogue fits, do not skip this — start a generic practice session instead (sessions_start with a descriptive title, no techniqueSlug). Do not end this turn without having done one of the two.`;
+  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Generic sessions are a genuine last resort, not the second thing you try after one vague search. Handle this like an actual conversation, not a fixed script:
+- Search the technique catalogue (techniques_search) using what's been described so far. If it finds a real match, offer or start it.
+- If it comes back empty, don't reach for a generic session — search alone with nothing found is never enough (the tool refuses it on the very first empty search anyway). Ask for a concrete detail instead: a specific situation, thought, or moment. Then search again once you have it.
+- There's no fixed number of rounds. One follow-up can be enough when the next answer gives search something real to work with. Several rounds are fine when the picture is only sharpening gradually and the person keeps offering more — let it take as long as that's genuinely still happening.
+- Only settle for a generic session (sessions_start with a descriptive title, no techniqueSlug) once probing has actually stopped helping: they're repeating themselves, have nothing more to add, or say they'd rather just start something than keep digging into it. A generic session becomes available the moment your first search comes back empty, but "available" isn't "correct yet" — don't reach for it just because you can.
+Do not end this turn having neither searched, asked, nor offered/started something.`;
 }
 
 /** What the intake brief needs to know about where the interview has got to. */
