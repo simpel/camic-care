@@ -207,6 +207,20 @@ export type BuildChatToolsOptions = {
    * volunteered in month three deserves to land as much as one given on
    * day one. */
   intakeOpen?: boolean;
+  /** True when this turn's system prompt carries `buildSuggestionSignalDirective()`
+   * (execute.ts's `thisTurnShouldSuggest`, main thread only) — the one case
+   * `sessions_start` restricts a generic (no `techniqueSlug`) call, so the
+   * directive-driven path can't shortcut straight to generic. An explicit,
+   * user-initiated generic session request outside of a suggestion-signal
+   * turn is never affected. */
+  suggestionDirectiveActive?: boolean;
+  /** Whether this window already has a `techniques_search` call that came
+   * back with zero results (`emptySearchAlreadyAttemptedInWindow`,
+   * `./suggestion-signal.ts`) — the condition that lifts the
+   * `suggestionDirectiveActive` restriction above, once a real search
+   * attempt (and a turn spent asking the user for more) has already come
+   * up empty for this topic. */
+  emptySearchAlreadyInWindow?: boolean;
 };
 
 export function buildChatTools({
@@ -215,6 +229,8 @@ export function buildChatTools({
   threadSlug,
   threadKind = "main",
   intakeOpen = false,
+  suggestionDirectiveActive = false,
+  emptySearchAlreadyInWindow = false,
 }: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
@@ -338,6 +354,26 @@ export function buildChatTools({
         title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
       }),
       execute: async ({ techniqueSlug, title }) => {
+        // Generic-as-last-resort, enforced rather than just asked for
+        // (see suggestionDirectiveActive's doc comment above): on a turn
+        // the suggestion signal is actively steering, a generic session
+        // can't be started until a real techniques_search call has
+        // already come back empty for this topic on an earlier turn. That
+        // forces at least one turn spent asking the user for a concrete
+        // detail instead of conceding immediately. Doesn't apply outside
+        // a suggestion-signal turn — an explicit "let's just do something,
+        // no need to look it up" request is untouched.
+        if (!techniqueSlug && suggestionDirectiveActive && !emptySearchAlreadyInWindow) {
+          return {
+            error:
+              "Not yet — search the catalogue first (techniques_search) with what's been described " +
+              "so far. If it finds a real match, offer or start that instead of this. If it comes " +
+              "back empty, don't retry this call — ask the user for a concrete detail (a specific " +
+              "situation, thought, or moment) and let the conversation continue; only once a search " +
+              "has genuinely come up empty for this topic will a generic session be accepted here.",
+          };
+        }
+
         let techniqueId: string | null = null;
         let techniqueName = title ?? "Practice session";
         let opener = `Let's begin: ${techniqueName}.`;

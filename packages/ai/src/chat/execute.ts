@@ -26,6 +26,7 @@ import {
   clearsSuggestionGate,
   classifySuggestionRelevance,
   suggestionAlreadyOfferedInWindow,
+  emptySearchAlreadyAttemptedInWindow,
 } from "./suggestion-signal";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
@@ -323,6 +324,12 @@ export async function executeChatTurn({
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
   let thisTurnShouldSuggest = false;
+  // Deterministic floor `sessions_start`'s tool-level gate checks before
+  // accepting a generic (no techniqueSlug) session while the suggestion
+  // directive is active this turn — see suggestion-signal.ts's doc
+  // comment on emptySearchAlreadyAttemptedInWindow. Only meaningful when
+  // thisTurnShouldSuggest ends up true; stays false otherwise.
+  let emptySearchAlreadyInWindow = false;
 
   if (isMainThread && message.role === "user") {
     const hardSignal =
@@ -381,6 +388,7 @@ export async function executeChatTurn({
     }
 
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
+      emptySearchAlreadyInWindow = emptySearchAlreadyAttemptedInWindow(windowAsTranscript);
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
         textFromParts(message),
@@ -474,6 +482,8 @@ export async function executeChatTurn({
     threadSlug: activeThread.slug,
     threadKind: thread?.kind === "session" ? "session" : "main",
     intakeOpen,
+    suggestionDirectiveActive: thisTurnShouldSuggest && thread?.kind !== "session",
+    emptySearchAlreadyInWindow,
   });
 
   // Recent user turns (oldest first), current message last, capped to the

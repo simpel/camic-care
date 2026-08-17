@@ -4,6 +4,7 @@ import {
   computeWindowSignalScore,
   detectAffectSignal,
   suggestionAlreadyOfferedInWindow,
+  emptySearchAlreadyAttemptedInWindow,
 } from "./suggestion-signal";
 
 describe("detectAffectSignal", () => {
@@ -124,7 +125,26 @@ describe("suggestionAlreadyOfferedInWindow", () => {
     ).toBe(false);
   });
 
-  it("returns true once techniques_search was called by the assistant", () => {
+  it("returns true once techniques_search found a real match", () => {
+    expect(
+      suggestionAlreadyOfferedInWindow([
+        { role: "user", parts: [{ type: "text", text: "hi" }] },
+        {
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-techniques_search",
+              toolCallId: "1",
+              state: "output-available",
+              output: [{ slug: "cognitive-restructuring" }],
+            },
+          ],
+        },
+      ]),
+    ).toBe(true);
+  });
+
+  it("returns false for an empty-handed techniques_search — nothing was actually offered", () => {
     expect(
       suggestionAlreadyOfferedInWindow([
         { role: "user", parts: [{ type: "text", text: "hi" }] },
@@ -133,7 +153,7 @@ describe("suggestionAlreadyOfferedInWindow", () => {
           parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "output-available", output: [] }],
         },
       ]),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("returns true once sessions_start was called by the assistant", () => {
@@ -159,5 +179,56 @@ describe("suggestionAlreadyOfferedInWindow", () => {
     expect(suggestionAlreadyOfferedInWindow([{ role: "assistant", parts: "not-an-array" }])).toBe(
       false,
     );
+  });
+});
+
+describe("emptySearchAlreadyAttemptedInWindow", () => {
+  it("returns false when no search has happened yet", () => {
+    expect(
+      emptySearchAlreadyAttemptedInWindow([
+        { role: "user", parts: [{ type: "text", text: "hi" }] },
+        { role: "assistant", parts: [{ type: "text", text: "hello" }] },
+      ]),
+    ).toBe(false);
+  });
+
+  it("returns true once a techniques_search call resolved with zero results", () => {
+    expect(
+      emptySearchAlreadyAttemptedInWindow([
+        {
+          role: "assistant",
+          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "output-available", output: [] }],
+        },
+      ]),
+    ).toBe(true);
+  });
+
+  it("returns false when the search found a real match — nothing empty-handed to fall back from", () => {
+    expect(
+      emptySearchAlreadyAttemptedInWindow([
+        {
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-techniques_search",
+              toolCallId: "1",
+              state: "output-available",
+              output: [{ slug: "cognitive-restructuring" }],
+            },
+          ],
+        },
+      ]),
+    ).toBe(false);
+  });
+
+  it("returns false for a call that hasn't resolved to an output yet", () => {
+    expect(
+      emptySearchAlreadyAttemptedInWindow([
+        {
+          role: "assistant",
+          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "input-available" }],
+        },
+      ]),
+    ).toBe(false);
   });
 });

@@ -267,17 +267,33 @@ export function buildTopicShiftMarkerPrompt(): string {
  * the persona and every other ground rule still applies, this just makes
  * sure the turn doesn't end without having actually tried.
  *
- * Chains both halves of the "Using your tools" guidance above into one
- * instruction for this specific turn, rather than trusting the model to
- * recall and connect two separate bullets on its own: search first, and —
- * this is the part that's easy to silently skip — if nothing in the
- * catalogue fits, start a generic session anyway rather than doing nothing.
- * That generic-session path is what makes this topic-agnostic: it's the
- * fallback for a topic the catalogue was never written to cover, which will
- * always be possible no matter how the catalogue grows.
+ * Three moves, not two: search first; if that finds a real match, offer or
+ * start it; if it comes back empty, the old version told the model to fall
+ * straight to a generic session, and in practice that made generic the
+ * common case rather than the last resort it was meant to be — every
+ * catalogue technique is written around a *specific* situation
+ * (`{{situation}}`/`{{automaticThought}}`-shaped variables), while this
+ * signal fires on affect alone ("anxious", "overwhelmed"), so the window is
+ * often specific enough to justify a suggestion but not specific enough for
+ * search to land one. The fix is the third move: ask for the concrete
+ * detail search actually needs, the same "clarify before recommending"
+ * pattern conversational-recommender and motivational-interviewing chatbot
+ * design converge on, rather than recommend against a vague query.
+ *
+ * `sessions_start` backs this with a real gate, not just prose: it refuses
+ * a generic (no `techniqueSlug`) call on a directive-active turn until
+ * `emptySearchAlreadyAttemptedInWindow` is true (`tools.ts`,
+ * `suggestion-signal.ts`) — i.e. until an earlier turn's search has
+ * already come back empty for this topic. That's a deliberate one-turn
+ * minimum: the model can't search-and-fall-back in the same turn, so
+ * conceding to generic always costs at least one turn spent asking first.
  */
 export function buildSuggestionSignalDirective(): string {
-  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Before anything else, search the technique catalogue (techniques_search) for a real match and offer or start it. If nothing in the catalogue fits, do not skip this — start a generic practice session instead (sessions_start with a descriptive title, no techniqueSlug). Do not end this turn without having done one of the two.`;
+  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Generic sessions are a last resort, not a fallback for a single vague search — work through these in order:
+1. Search the technique catalogue (techniques_search) for a real match using what's been described so far, and offer or start it.
+2. If that comes back empty, do NOT start a generic session yet (the tool will refuse it anyway). Instead, ask the person for one concrete detail — a specific situation, thought, or moment tied to what they've described — so the next search has something to match on. That's a legitimate way to end this turn.
+3. Only once a catalogue search has already come up empty for this topic on an earlier turn — i.e. you already tried step 2 and they answered — start a generic practice session (sessions_start with a descriptive title, no techniqueSlug).
+Do not end this turn having done none of the three.`;
 }
 
 /** What the intake brief needs to know about where the interview has got to. */
