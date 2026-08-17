@@ -34,6 +34,14 @@ const EVAL_SEED_USER = {
  * valid state `enrollSeededProfile` already handles) if the catalog hasn't
  * been synced yet — the eval route will simply report `usage_limit` until
  * it has.
+ *
+ * `intakeStatus: "complete"` is set on create — a fresh, never-onboarded
+ * profile holds back feature tools (techniques_search, sessions_start,
+ * billing_status, ...) behind the intake conversation
+ * (`buildIntakeSystemPrompt`'s "Intake Steering & Scope Lock"), which is
+ * exactly the wrong default for an account whose whole purpose is
+ * exercising those tools every run — an eval case sees onboarding
+ * questions instead of the behavior it's actually testing otherwise.
  */
 export async function seedEvalUser(): Promise<string> {
   const tiers = await prisma.priceTier.findMany({
@@ -56,7 +64,15 @@ export async function seedEvalUser(): Promise<string> {
       name: EVAL_SEED_USER.name,
       role: EVAL_SEED_USER.role,
       emailVerified: true,
-      profile: { create: { email: EVAL_SEED_USER.email, name: EVAL_SEED_USER.name, onboardedAt: new Date() } },
+      profile: {
+        create: {
+          email: EVAL_SEED_USER.email,
+          name: EVAL_SEED_USER.name,
+          onboardedAt: new Date(),
+          intakeStatus: "complete",
+          intakeCompletedAt: new Date(),
+        },
+      },
     },
     update: {
       email: EVAL_SEED_USER.email,
