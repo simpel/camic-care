@@ -530,7 +530,7 @@ export async function executeChatTurn({
     ...(thread?.kind === "session"
       ? [
           thread.technique
-            ? buildSessionSystemPrompt(thread.technique, previousMessages.length === 0)
+            ? buildSessionSystemPrompt(thread.technique)
             : buildGenericSessionSystemPrompt(thread.title ?? "Practice Session"),
         ]
       : []),

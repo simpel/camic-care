@@ -348,12 +348,23 @@ export function buildChatTools({
         "just to mention a practice exists. If you are starting a session for a known catalogue technique, " +
         "pass its `techniqueSlug`. If you are starting a generic or custom session (e.g. because no catalogue " +
         "technique matched their need), leave `techniqueSlug` empty and pass a descriptive `title` instead " +
-        "(e.g. 'Sleep grounding practice'). The result includes a `url` to the session.",
+        "(e.g. 'Sleep grounding practice'). A session thread starts with none of this conversation's history — " +
+        "pass `context` (a sentence or two, your own words) summarizing what's going on and why this fits, " +
+        "whenever the main thread already has that; it becomes part of the session's opening message so the " +
+        "exercise starts from what's already known instead of asking again. Leave it empty only when there's " +
+        "genuinely nothing yet to summarize. The result includes a `url` to the session.",
       inputSchema: z.object({
         techniqueSlug: z.string().optional().describe("Technique slug, from techniques_search or techniques_get. Leave empty for generic sessions."),
         title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
+        context: z
+          .string()
+          .optional()
+          .describe(
+            "One or two sentences, in your own words, on what's going on and why this technique fits — " +
+              "drawn from the conversation so far. Becomes part of the session's opening message.",
+          ),
       }),
-      execute: async ({ techniqueSlug, title }) => {
+      execute: async ({ techniqueSlug, title, context }) => {
         // Generic-as-last-resort, enforced rather than just asked for
         // (see suggestionDirectiveActive's doc comment above) — but only
         // ever a floor, not a target: this blocks the zero-effort case
@@ -379,7 +390,7 @@ export function buildChatTools({
 
         let techniqueId: string | null = null;
         let techniqueName = title ?? "Practice session";
-        let opener = `Let's begin: ${techniqueName}.`;
+        let opener = context ? `Let's begin: ${techniqueName}. ${context}` : `Let's begin: ${techniqueName}.`;
 
         if (techniqueSlug) {
           const technique = await resolveTechniqueRef(techniqueSlug);
@@ -388,7 +399,7 @@ export function buildChatTools({
           }
           techniqueId = technique.id;
           techniqueName = technique.name;
-          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
+          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary, context);
         }
 
         try {
