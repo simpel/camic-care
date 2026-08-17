@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Check, X } from "lucide-react";
 import { prisma } from "@repo/db";
+import { EVAL_CASES } from "evals/cases";
 import type { AssertionResult } from "evals/assertions";
 import {
 	Breadcrumb,
@@ -23,6 +24,11 @@ export const metadata: Metadata = {
 	title: "Admin: Eval Run",
 };
 
+/** Section label above each case's Input/Outcome/Result block — matches the
+ * sidebar/nav group-label style (`text-xs font-semibold uppercase
+ * tracking-wider text-muted-foreground`) used elsewhere in the app. */
+const CASE_SECTION_LABEL = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
+
 export default async function AdminEvalRunPage({
 	params,
 }: {
@@ -36,6 +42,12 @@ export default async function AdminEvalRunPage({
 	});
 
 	if (!run) notFound();
+
+	// Persisted results only store caseId/category/output — the scripted
+	// input turns live in the evals package's case definitions, looked up by
+	// id so the page can show what was actually sent without duplicating it
+	// into the DB (see evals/src/runner.ts's runEvalCase).
+	const casesById = new Map(EVAL_CASES.map((evalCase) => [evalCase.id, evalCase]));
 
 	return (
 		<div className="flex flex-col">
@@ -108,6 +120,7 @@ export default async function AdminEvalRunPage({
 						<div className="flex flex-col gap-4">
 							{run.results.map((result) => {
 								const assertions = result.assertions as unknown as AssertionResult[];
+								const evalCase = casesById.get(result.caseId);
 								return (
 									<Card key={result.id}>
 										<CardHeader>
@@ -117,38 +130,71 @@ export default async function AdminEvalRunPage({
 													{result.passed ? "passed" : "failed"}
 												</Badge>
 											</div>
-											<CardDescription>
-												<Badge variant="outline" className="mr-2">
-													{result.category}
-												</Badge>
-												{result.toolNames.length > 0
-													? `Tools called: ${result.toolNames.join(", ")}`
-													: "No tools called"}
+											<CardDescription className="flex items-center gap-2">
+												<Badge variant="outline">{result.category}</Badge>
+												{evalCase?.description}
 											</CardDescription>
 										</CardHeader>
-										<CardContent className="flex flex-col gap-3">
-											{result.replyText && (
-												<p className="rounded-md border bg-secondary/30 p-3 text-sm text-foreground">
-													{result.replyText}
-												</p>
-											)}
-											<ul className="flex flex-col gap-1.5">
-												{assertions.map((assertion, i) => (
-													<li key={i} className="flex items-start gap-2 text-sm">
-														{assertion.passed ? (
-															<Check className="mt-0.5 size-4 shrink-0 text-accent" />
-														) : (
-															<X className="mt-0.5 size-4 shrink-0 text-destructive" />
-														)}
-														<span>
-															{assertion.description}
-															{assertion.detail && (
-																<span className="text-muted-foreground"> — {assertion.detail}</span>
+										<CardContent className="flex flex-col gap-5">
+											<div className="flex flex-col gap-2">
+												<span className={CASE_SECTION_LABEL}>Input</span>
+												{evalCase ? (
+													<ol className="flex flex-col gap-2">
+														{evalCase.turns.map((turn, i) => (
+															<li key={i} className="rounded-md border bg-muted/30 p-3 text-sm">
+																{evalCase.turns.length > 1 && (
+																	<span className="mb-1 block text-xs font-medium text-muted-foreground">
+																		Turn {i + 1}
+																	</span>
+																)}
+																{turn.text}
+															</li>
+														))}
+													</ol>
+												) : (
+													<p className="text-sm text-muted-foreground">
+														Case definition not found — it may have been renamed or removed since
+														this run executed.
+													</p>
+												)}
+											</div>
+
+											<div className="flex flex-col gap-2">
+												<span className={CASE_SECTION_LABEL}>Outcome</span>
+												<ul className="flex flex-col gap-1.5">
+													{assertions.map((assertion, i) => (
+														<li key={i} className="flex items-start gap-2 text-sm">
+															{assertion.passed ? (
+																<Check className="mt-0.5 size-4 shrink-0 text-accent" />
+															) : (
+																<X className="mt-0.5 size-4 shrink-0 text-destructive" />
 															)}
-														</span>
-													</li>
-												))}
-											</ul>
+															<span>
+																{assertion.description}
+																{assertion.detail && (
+																	<span className="text-muted-foreground"> — {assertion.detail}</span>
+																)}
+															</span>
+														</li>
+													))}
+												</ul>
+											</div>
+
+											<div className="flex flex-col gap-2">
+												<span className={CASE_SECTION_LABEL}>Result</span>
+												{result.replyText ? (
+													<p className="rounded-md border bg-secondary/30 p-3 text-sm text-foreground">
+														{result.replyText}
+													</p>
+												) : (
+													<p className="text-sm text-muted-foreground">No reply text.</p>
+												)}
+												<p className="text-sm text-muted-foreground">
+													{result.toolNames.length > 0
+														? `Tools called: ${result.toolNames.join(", ")}`
+														: "No tools called"}
+												</p>
+											</div>
 										</CardContent>
 									</Card>
 								);
