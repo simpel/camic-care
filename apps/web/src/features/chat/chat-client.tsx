@@ -6,6 +6,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
 import { useStickToBottom } from "use-stick-to-bottom";
+import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	Conversation,
@@ -167,6 +168,7 @@ export function ChatClient({
 	autoSendPendingMessage = false,
 	trackVisit = false,
 	isSession = false,
+	underSiteHeader = false,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -216,6 +218,17 @@ export function ChatClient({
 	 * this same component with no completion callback to hand it, since
 	 * nothing there needs telling. Defaults to false (the main-thread row). */
 	isSession?: boolean;
+	/** Whether this surface sits directly under the fixed, flow-space-free
+	 * global `SiteHeader` (`/you`, the only non-Dialog host) rather than inside
+	 * a Dialog with its own in-flow header (the session sheet, `/sessions/
+	 * {slug}`). The header clearance has to live *inside* the scrollable
+	 * transcript (ConversationContent below), not on a non-scrolling ancestor
+	 * — otherwise the scrollable region's own box stops short of the true
+	 * viewport top, and older messages can never scroll up underneath the
+	 * header the way `SiteHeader`'s own doc comment says every page should
+	 * work. Defaults to false (a Dialog host's own header already reserves
+	 * real flow space, so no extra clearance is needed here). */
+	underSiteHeader?: boolean;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
@@ -744,7 +757,12 @@ export function ChatClient({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<Conversation instance={stickToBottom} className="flex-1 min-h-0 ">
-				<ConversationContent className="gap-4 py-8 container-narrow mx-auto">
+				<ConversationContent
+					className={cn(
+						"gap-4 pb-8 container-narrow mx-auto",
+						underSiteHeader ? "pt-20" : "pt-8"
+					)}
+				>
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
