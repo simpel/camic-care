@@ -124,7 +124,15 @@ export default async function YouPage({
 	}
 
 	return (
-		<div className="mx-auto flex h-svh w-full flex-col pt-20">
+		// No top padding here — `/you` sits directly under the fixed,
+		// flow-space-free `SiteHeader` (see its own doc comment: "page content
+		// starts at the very top and scrolls underneath it"), so the header
+		// clearance lives inside ChatClient's scrollable transcript instead
+		// (`underSiteHeader`), not on this non-scrolling wrapper. Padding here
+		// would make the scrollable region's own box stop short of the real
+		// viewport top, so scrolling up could never bring older messages
+		// underneath the header — just a hard cut a bit below it.
+		<div className="mx-auto flex h-svh w-full flex-col">
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}
@@ -141,6 +149,7 @@ export default async function YouPage({
 				// Exactly one main thread per user — never rewrite the URL to a
 				// slug the way a brand-new session thread does.
 				skipUrlRewrite
+				underSiteHeader
 			/>
 
 		</div>
