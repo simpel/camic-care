@@ -9,7 +9,6 @@ import { ProgressReportEmail, type ProgressReportEmailProps } from "./progress-r
 import { SessionInviteEmail, type SessionInviteEmailProps } from "./session-invite";
 import { UsageAlertEmail, type UsageAlertEmailProps } from "./usage-alert";
 import { WaitlistConfirmationEmail, type WaitlistConfirmationEmailProps } from "./waitlist-confirmation";
-import { WaitlistJoinPromptEmail, type WaitlistJoinPromptEmailProps } from "./waitlist-join-prompt";
 
 /**
  * Every transactional/marketing email template lives in @repo/ui/emails so
@@ -121,8 +120,7 @@ export const CheckIn: StoryObj<CheckinEmailProps> = {
 
 export const InviteCode: StoryObj<InviteCodeEmailProps> = {
   args: {
-    code: "CAMIC-7F3K9",
-    redeemUrl: "https://example.com/invite?code=CAMIC-7F3K9",
+    verifyUrl: "https://example.com/api/auth/magic-link/verify?token=abc123&callbackURL=%2Fyou",
     privacyUrl: "https://example.com/privacy",
     note: "Welcome — glad to have you.",
   },
@@ -215,14 +213,3 @@ export const WaitlistConfirmation: StoryObj<WaitlistConfirmationEmailProps> = {
   ),
 };
 
-export const WaitlistJoinPrompt: StoryObj<WaitlistJoinPromptEmailProps> = {
-  args: {
-    joinUrl: "https://example.com/api/waitlist/join?token=demo",
-    privacyUrl: "https://example.com/privacy",
-  },
-  render: (args) => (
-    <EmailPreview>
-      <WaitlistJoinPromptEmail {...args} />
-    </EmailPreview>
-  ),
-};

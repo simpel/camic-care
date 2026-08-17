@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { listUnifiedSessions, MAX_UNIFIED_SESSIONS } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
  * The `sessions_list` chat tool's own output, fetched directly for the
@@ -12,12 +11,12 @@ import { auth } from "@/lib/auth";
  * through the same `SessionsListCard` either way.
  */
 export async function GET() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const sessions = await listUnifiedSessions(session.user.id, MAX_UNIFIED_SESSIONS);
+  const sessions = await listUnifiedSessions(access.session.user.id, MAX_UNIFIED_SESSIONS);
   return NextResponse.json(
     sessions.map((s) => ({
       id: s.id,

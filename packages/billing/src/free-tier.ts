@@ -1,4 +1,5 @@
 import { prisma } from "@repo/db";
+import { seedProfileDefaults } from "@repo/db/queries";
 import { getStripe } from "./stripe";
 import { syncNewSubscriptionWithInitialGrant } from "./sync";
 
@@ -93,5 +94,28 @@ export async function enrollFreeTier(profileId: string, email: string | null): P
     }
   } catch (err) {
     console.error(`[billing] enrollFreeTier failed for profile ${profileId}`, err);
+  }
+}
+
+/**
+ * The one "let this profile actually use the product" chokepoint — enrolls
+ * the free tier and seeds notification-preference defaults. Called both at
+ * signup for a profile with a valid invite (`apps/web/lib/auth.ts`'s
+ * `user.create.before` hook), and lazily by `apps/web/lib/require-app-access.ts`
+ * the first time it observes that a previously-blocked profile (created with
+ * no invite) has since gained access — e.g. an admin invited that email
+ * after the account already existed. Safe to call more than once for the
+ * same profile: `enrollFreeTier` no-ops once a `BillingAccount`/`Subscription`
+ * exists, and `seedProfileDefaults` upserts with `update: {}`.
+ */
+export async function activateProfileAccess(
+  profileId: string,
+  email: string | null,
+): Promise<void> {
+  await enrollFreeTier(profileId, email);
+  try {
+    await seedProfileDefaults(profileId);
+  } catch (err) {
+    console.error(`[billing] activateProfileAccess: failed to seed profile defaults`, err);
   }
 }

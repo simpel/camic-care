@@ -1,11 +1,10 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 
 import { getCurrentVisitMessages, getMainThread } from "@repo/db/queries";
 import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 import { privatePageMetadata } from "@/lib/metadata";
 import { greetingForHour } from "@/lib/greeting";
 import { ChatClient } from "@/src/features/chat/chat-client";
@@ -25,11 +24,11 @@ export default async function YouPage({
 }: {
 	searchParams: Promise<{ invite?: string; input?: string; message?: string }>;
 }) {
-	const session = await auth.api.getSession({ headers: await headers() });
+	const access = await checkAppAccess();
 	const { invite: inviteId, input: queryInput, message: queryMessage } = await searchParams;
 	const requestedInput = queryInput || queryMessage || undefined;
 
-	if (!session) {
+	if (access.status === "no-session") {
 		// An invite deep link reaches `/you` directly regardless of auth state
 		// (see the session-invite click route) — a logged-out visitor is sent
 		// back to the landing composer with the same query string, which
@@ -40,7 +39,11 @@ export default async function YouPage({
 		const query = params.toString();
 		redirect(query ? `/?${query}` : "/");
 	}
+	if (access.status === "no-access") {
+		redirect(`/waitlist?email=${encodeURIComponent(access.email)}`);
+	}
 
+	const session = access.session;
 	const userId = session.user.id;
 	const firstName = (session.user.name || session.user.email).split(" ")[0] ?? session.user.email;
 

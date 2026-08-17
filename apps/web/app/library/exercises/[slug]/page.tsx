@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { redirect, notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ComponentType } from "react";
 import type { Metadata } from "next";
@@ -21,8 +21,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
-import { auth } from "@/lib/auth";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { submitExerciseAction } from "../actions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -56,10 +56,7 @@ export default async function ExercisePage({
 }) {
   const { slug } = await params;
   const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
-  if (!session) {
-    redirect(signInUrl(h.get(PATHNAME_HEADER)));
-  }
+  await requireAppAccess(h.get(PATHNAME_HEADER));
 
   const exercise = await getExerciseBySlug(slug);
   const Widget = exercise ? EXERCISE_COMPONENTS[exercise.slug] : undefined;

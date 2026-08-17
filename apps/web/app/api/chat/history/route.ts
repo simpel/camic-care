@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { MAX_THREAD_HISTORY_PAGE_SIZE, listThreadMessagesPage } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
  * One page of a thread's scrollback, newest page first (#102).
@@ -18,10 +17,11 @@ import { auth } from "@/lib/auth";
  * exists — the same shape of IDOR guard `/api/chat` uses.
  */
 export async function GET(req: Request) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  const session = access.session;
 
   const url = new URL(req.url);
   const threadId = url.searchParams.get("threadId");

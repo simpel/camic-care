@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { getUsageCostByProfile } from "@repo/db/queries";
+import { getUsageCostByProfile, listInviteStatusByEmail } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
 import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
 import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
@@ -58,6 +58,11 @@ export default async function AdminUsersPage() {
   );
   const planPriceMicroUsd = basePriceUsdCents * 10_000;
 
+  // Account creation no longer rejects an uninvited sign-in attempt (see
+  // lib/auth.tsx) — this is what makes those attempts visible here instead
+  // of leaving no trace at all.
+  const inviteStatusByEmail = await listInviteStatusByEmail(users.map((u) => u.email));
+
   // Whether a paying user's subscription is actually an admin comp — checked
   // against Stripe, not the local DB, since `Subscription` carries no local
   // "this is a comp" flag. Needed so the table only offers "revoke free
@@ -81,6 +86,7 @@ export default async function AdminUsersPage() {
       isComp,
       costLabel: formatUsageUsd(costMicroUsd),
       losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
+      inviteStatus: inviteStatusByEmail.get(user.email.toLowerCase()) ?? "never-invited",
     };
   });
 

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import { resolveProfileId, launchTechniqueSession } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
 import { resolveInviteSession } from "@/src/features/chat/resolve-invite";
 
@@ -42,11 +41,14 @@ export async function GET(request: Request) {
     return redirectTo("/", request);
   }
 
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status === "no-session") {
     return redirectTo("/sign-in", request);
   }
-  const userId = session.user.id;
+  if (access.status === "no-access") {
+    return redirectTo(`/waitlist?email=${encodeURIComponent(access.email)}`, request);
+  }
+  const userId = access.session.user.id;
   const profileId = await resolveProfileId(userId);
 
   const invite = await prisma.sessionInvite.findUnique({ where: { id: inviteId } });

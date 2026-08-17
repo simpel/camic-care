@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
@@ -20,10 +19,10 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { auth } from "@/lib/auth";
+import { requireAppAccess } from "@/lib/require-app-access";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { BuyCreditsButton } from "@/src/components/buy-credits-button";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { ManageSubscriptionButton } from "@/src/features/profile/billing/manage-subscription-button";
 
 export const metadata: Metadata = {
@@ -40,10 +39,7 @@ function formatDate(date: Date): string {
 
 export default async function BillingPage() {
 	const h = await headers();
-	const session = await auth.api.getSession({ headers: h });
-	if (!session) {
-		redirect(signInUrl(h.get(PATHNAME_HEADER)));
-	}
+	const session = await requireAppAccess(h.get(PATHNAME_HEADER));
 	const user = session.user;
 	const profileId = await resolveProfileId(user.id);
 

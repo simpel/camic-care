@@ -3,8 +3,28 @@ import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { inviteEmail } from "@repo/db/queries";
 import { InviteCodeEmail } from "@repo/ui/emails/invite-code";
+import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { getEmailSender } from "@/lib/email-sender";
 import { requireAdmin } from "@/lib/require-admin";
+
+/** Mints a real Better Auth magic-link token for `email` without sending its
+ * own generic "Sign in" email — the same server-side capture pattern
+ * `app/api/cron/checkin-prompts/route.tsx` uses — so the invite email below
+ * can embed the real verify URL directly and be the only email sent. */
+async function mintMagicLinkToken(email: string): Promise<string> {
+  const captureHeaders = systemMagicLinkCaptureHeaders();
+  if (!captureHeaders) {
+    throw new Error("CRON_SECRET is not set");
+  }
+  globalThis.__systemMagicLinkToken = undefined;
+  await auth.api.signInMagicLink({ body: { email }, headers: captureHeaders });
+  const token = globalThis.__systemMagicLinkToken;
+  globalThis.__systemMagicLinkToken = undefined;
+  if (!token) {
+    throw new Error("failed to mint magic-link token");
+  }
+  return token;
+}
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -24,20 +44,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       /\/$/,
       "",
     );
+    const magicLinkToken = await mintMagicLinkToken(email);
+    const verifyUrl =
+      `${appBase}/api/auth/magic-link/verify?token=${encodeURIComponent(magicLinkToken)}` +
+      `&callbackURL=${encodeURIComponent("/you")}`;
+
     const html = await render(
-      <InviteCodeEmail
-        code={code}
-        redeemUrl={`${appBase}/invite?code=${encodeURIComponent(code)}`}
-        privacyUrl={`${appBase}/privacy`}
-        note={note}
-      />,
+      <InviteCodeEmail verifyUrl={verifyUrl} privacyUrl={`${appBase}/privacy`} note={note} />,
     );
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
       to: email,
-      subject: "You're in — here's your invite code",
+      subject: "You're in",
       html,
     });
 

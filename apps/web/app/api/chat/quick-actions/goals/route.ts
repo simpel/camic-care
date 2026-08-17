@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { listGoals } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
  * The `goals_list` chat tool's own output, fetched directly for the
@@ -11,12 +10,12 @@ import { auth } from "@/lib/auth";
  * renders through the same GoalsCard either way.
  */
 export async function GET() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const goals = await listGoals(session.user.id);
+  const goals = await listGoals(access.session.user.id);
   return NextResponse.json({
     goals: goals.map((g) => ({
       ...g,

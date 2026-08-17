@@ -19,12 +19,9 @@ export const metadata: Metadata = publicPageMetadata({
 });
 
 /**
- * The one "you're on the list" landing page, shared by both ways to end up
- * here: the standalone /waitlist form's own submission (join-waitlist-form.tsx
- * redirects here on success) and the signed /api/waitlist/join link the
- * "join the waitlist" prompt email sends (lib/auth.ts's `sendMagicLink`,
- * when the address has no account and no active invite). One page, one
- * message, regardless of entry point.
+ * The "you're on the list" landing page — the standalone /waitlist form's
+ * own submission (join-waitlist-form.tsx redirects here on success) for its
+ * "inline" variant.
  */
 export default function WaitlistJoinedPage() {
 	return (
