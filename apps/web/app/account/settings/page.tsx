@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
@@ -15,8 +14,8 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { auth } from "@/lib/auth";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { CadencePicker } from "@/src/features/profile/settings/cadence-picker";
 import type { ReportCadence } from "@/src/features/profile/settings/cadence";
 import { CheckinEmailPicker } from "@/src/features/profile/settings/checkin-email-picker";
@@ -38,10 +37,7 @@ function SettingsRow({ label, children }: { label: string; children: React.React
 
 export default async function SettingsPage() {
 	const h = await headers();
-	const session = await auth.api.getSession({ headers: h });
-	if (!session) {
-		redirect(signInUrl(h.get(PATHNAME_HEADER)));
-	}
+	const session = await requireAppAccess(h.get(PATHNAME_HEADER));
 	const user = session.user;
 
 	const profileId = await resolveProfileId(user.id);

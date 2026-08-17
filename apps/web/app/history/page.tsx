@@ -1,12 +1,11 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 
 import { getMainThread } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { requireAppAccess } from "@/lib/require-app-access";
 import { privatePageMetadata } from "@/lib/metadata";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { ThreadHistoryView } from "@/src/features/chat/thread-history-view";
 
 // A generic, static title — this page renders the user's own private
@@ -21,10 +20,7 @@ export const metadata: Metadata = privatePageMetadata({ title: "History" });
  */
 export default async function HistoryPage() {
 	const h = await headers();
-	const session = await auth.api.getSession({ headers: h });
-	if (!session) {
-		redirect(signInUrl(h.get(PATHNAME_HEADER)));
-	}
+	const session = await requireAppAccess(h.get(PATHNAME_HEADER));
 
 	const mainThread = await getMainThread(session.user.id);
 

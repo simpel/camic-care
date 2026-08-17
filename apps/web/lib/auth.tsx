@@ -5,19 +5,11 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin, magicLink, mcp } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { render } from "@react-email/render";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
-import {
-  consumeInviteForSignup,
-  hasActiveInvite,
-  markInviteConsumedBy,
-  seedProfileDefaults,
-} from "@repo/db/queries";
-import { enrollFreeTier } from "@repo/billing";
-import { WaitlistJoinPromptEmail } from "@repo/ui/emails/waitlist-join-prompt";
+import { consumeInviteForSignup, markInviteConsumedBy } from "@repo/db/queries";
+import { activateProfileAccess } from "@repo/billing";
 import { getEmailSender } from "@/lib/email-sender";
-import { waitlistJoinUrl } from "@/lib/waitlist-join-link";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
@@ -92,32 +84,22 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // The actual invite-gate enforcement (see docs/decisions on the
-        // Notion/Superhuman-style refactor): reject account creation outright
-        // for any email without an active, unconsumed InviteCode — magic-link
-        // and Google alike, since this hook fires for both. This replaces the
-        // old proxy.ts page-visit gate; there is no other checkpoint, so this
-        // throw is what makes signup actually invite-only.
+        // Account creation itself is never rejected for invite reasons —
+        // magic-link and Google alike always get a real User + Profile row,
+        // so an admin can see every sign-in attempt (including an uninvited
+        // one) at /admin/users. `consumeInviteForSignup` still burns the
+        // invite atomically when one exists; a signup with no active invite
+        // just gets a Profile with nothing activated (no free tier, no
+        // preference defaults) until `hasAccess` (packages/db/src/queries/
+        // invites.ts) says otherwise — checked on every protected-page load
+        // by apps/web/lib/require-app-access.ts, which self-heals the moment
+        // an admin invites that email, without a separate reactivation step.
         before: async (user) => {
           const email = user.email?.toLowerCase();
           if (!email) {
             throw new APIError("BAD_REQUEST", { message: "An email is required to sign up." });
           }
           const outcome = await consumeInviteForSignup(email);
-          if (outcome !== "ok") {
-            // `code` (not just `message`) is what makes the Google OAuth
-            // callback (callback.mjs) redirect to `errorCallbackURL` with
-            // `?error=NOT_INVITED` instead of surfacing a raw 500 — see
-            // sign-in-form.tsx's `handleGoogle`. The magic-link plugin's
-            // verify endpoint has no equivalent catch, so that path is
-            // handled separately by inspecting the raw response for this
-            // exact `{code}` shape — see app/api/auth/[...all]/route.ts's
-            // `redirectMagicLinkRejection`.
-            throw new APIError("FORBIDDEN", {
-              code: "NOT_INVITED",
-              message: "This email hasn't been invited yet.",
-            });
-          }
 
           // Mint a fresh Profile for every new User (Google or magic-link
           // alike) and attach it at creation time. All user-owned data hangs
@@ -129,25 +111,16 @@ export const auth = betterAuth({
           const profile = await prisma.profile.create({
             data: { email: user.email ?? null, name: user.name ?? null },
           });
-          // Auto-enroll every new profile in the $0/mo free tier and give it
-          // its notification-preference defaults, since this hook is the one
-          // chokepoint every Profile is minted through — there's no
-          // onboarding form to carry either of them anymore.
-          // Deferred to `after()` (post-response) rather than awaited here
-          // so Stripe's request latency never gates the request that created
-          // the account. `enrollFreeTier` never throws — a profile that
-          // fails enrollment is simply unpaid/empty, which every downstream
-          // check already handles. `seedProfileDefaults` can, so it's caught:
-          // a missing preference row costs someone a weekly email, and is not
-          // worth failing a signup over.
-          after(async () => {
-            await enrollFreeTier(profile.id, user.email ?? null);
-            try {
-              await seedProfileDefaults(profile.id);
-            } catch (err) {
-              console.error("[auth] failed to seed profile defaults", err);
-            }
-          });
+          if (outcome === "ok") {
+            // Auto-enroll every genuinely-invited new profile in the $0/mo
+            // free tier and give it its notification-preference defaults.
+            // Deferred to `after()` (post-response) rather than awaited here
+            // so Stripe's request latency never gates the request that
+            // created the account. `activateProfileAccess` never throws.
+            after(async () => {
+              await activateProfileAccess(profile.id, user.email ?? null);
+            });
+          }
           return { data: { ...user, profileId: profile.id } };
         },
         // The invite gets burned in `before` (no User.id exists yet there),
@@ -198,36 +171,13 @@ export const auth = betterAuth({
           return;
         }
 
+        // Every magic-link request gets the real sign-in link, invited or
+        // not — access is enforced after sign-in completes (see
+        // require-app-access.ts), not by withholding the email up front.
+        // This is also what lets an uninvited attempt still create a real
+        // User row (databaseHooks.user.create.before, above), which is what
+        // makes it visible at /admin/users.
         const resend = new Resend(process.env.RESEND_API_KEY);
-        const normalizedEmail = email.toLowerCase();
-        const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-
-        // Every magic-link request gets *an* email — the product is
-        // invite-gated (databaseHooks.user.create.before, below), but an
-        // uninvited address shouldn't be sent a sign-in link that's only
-        // going to be rejected the moment it's clicked. Existing accounts
-        // always get the real sign-in link regardless of invite state
-        // (this is a login, not a signup).
-        if (!existingUser && !(await hasActiveInvite(normalizedEmail))) {
-          const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
-            /\/$/,
-            "",
-          );
-          const html = await render(
-            <WaitlistJoinPromptEmail
-              joinUrl={waitlistJoinUrl(normalizedEmail)}
-              privacyUrl={`${appBase}/privacy`}
-            />,
-          );
-          await resend.emails.send({
-            from: getEmailSender(),
-            to: email,
-            subject: "Join the waiting list",
-            html,
-          });
-          return;
-        }
-
         await resend.emails.send({
           from: getEmailSender(),
           to: email,

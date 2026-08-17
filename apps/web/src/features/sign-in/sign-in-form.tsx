@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -24,7 +24,6 @@ export function SignInForm({
    * its own to carry the destination. */
   redirectTo?: string;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -47,20 +46,6 @@ export function SignInForm({
   const callbackURL = isOAuthFlow
     ? `/api/auth/mcp/authorize?${searchParams.toString()}`
     : (redirectTo ?? safeRedirectPath(searchParams.get("redirect")) ?? "/you");
-
-  // Surfaces the invite-gate rejection the Google OAuth callback redirects
-  // back here with (see lib/auth.ts's `user.create.before` hook and
-  // handleGoogle's `errorCallbackURL` below) — strip the param after showing
-  // it so a refresh doesn't re-toast.
-  useEffect(() => {
-    const error = searchParams.get("error");
-    if (error === "NOT_INVITED") {
-      toast.error("This email hasn't been invited yet.", {
-        description: "Join the waiting list and we'll email you a code.",
-      });
-      router.replace("/waitlist");
-    }
-  }, [searchParams, router]);
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();

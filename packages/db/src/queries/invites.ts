@@ -146,6 +146,66 @@ export async function hasActiveInvite(rawEmail: string): Promise<boolean> {
   return true;
 }
 
+/** True if `email` should be let into the app: either it consumed an invite
+ * at signup (an `InviteCode` for it has `consumedAt` set), or an invite for
+ * it is active right now. The second branch is what makes this self-healing
+ * — a `User` created before any invite existed (see `user.create.before` in
+ * `apps/web/lib/auth.ts`) gains access on its very next check the moment an
+ * admin invites that same email, with no separate "reactivate" step. Both
+ * branches key on `email`, which is indexed — no schema change needed. */
+export async function hasAccess(rawEmail: string): Promise<boolean> {
+  const email = normalizeEmail(rawEmail);
+  const consumed = await prisma.inviteCode.findFirst({
+    where: { email, consumedAt: { not: null } },
+    select: { id: true },
+  });
+  if (consumed) return true;
+  return hasActiveInvite(email);
+}
+
+export type InviteStatusForAdmin =
+  | "never-invited"
+  | "invited-pending"
+  | "consumed"
+  | "revoked"
+  | "expired";
+
+/** Batched, email-keyed invite status for the `/admin/users` table — there's
+ * no FK/relation between `User` and `InviteCode`, so this is an explicit
+ * lookup rather than a join. One query regardless of list size. Status is
+ * derived from the most recently created code for that email, if any. */
+export async function listInviteStatusByEmail(
+  emails: string[],
+): Promise<Map<string, InviteStatusForAdmin>> {
+  const normalized = emails.map(normalizeEmail);
+  const codes = await prisma.inviteCode.findMany({
+    where: { email: { in: normalized } },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const latestByEmail = new Map<string, (typeof codes)[number]>();
+  for (const code of codes) {
+    if (!latestByEmail.has(code.email)) latestByEmail.set(code.email, code);
+  }
+
+  const result = new Map<string, InviteStatusForAdmin>();
+  for (const email of normalized) {
+    const latest = latestByEmail.get(email);
+    if (!latest) {
+      result.set(email, "never-invited");
+    } else if (latest.consumedAt) {
+      result.set(email, "consumed");
+    } else if (latest.revokedAt) {
+      result.set(email, "revoked");
+    } else if (latest.expiresAt && latest.expiresAt < new Date()) {
+      result.set(email, "expired");
+    } else {
+      result.set(email, "invited-pending");
+    }
+  }
+  return result;
+}
+
 export type ConsumeInviteResult = "ok" | "no-invite" | "expired" | "consumed";
 
 /** Called from `user.create.before` (lib/auth.ts) — the actual enforcement

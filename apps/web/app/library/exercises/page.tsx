@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import {
@@ -14,8 +13,8 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { publicPageMetadata } from "@/lib/metadata";
-import { auth } from "@/lib/auth";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { listAllExercises } from "@repo/db/queries";
 
 export const metadata: Metadata = publicPageMetadata({
@@ -27,10 +26,7 @@ export const metadata: Metadata = publicPageMetadata({
 
 export default async function ExercisesPage() {
   const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
-  if (!session) {
-    redirect(signInUrl(h.get(PATHNAME_HEADER)));
-  }
+  await requireAppAccess(h.get(PATHNAME_HEADER));
 
   const exercises = await listAllExercises();
 

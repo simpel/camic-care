@@ -24,7 +24,7 @@ export {
 } from "./entitlements";
 export { pruneWebhookEventLog } from "./meter";
 export { COMP_COUPON_ID, isCompSubscription } from "./comp";
-export { enrollFreeTier } from "./free-tier";
+export { enrollFreeTier, activateProfileAccess } from "./free-tier";
 export type { CatalogSyncSummary, CreditPackSyncSummary } from "./catalog-sync";
 export {
   CATALOG_SYNC_EVENTS,

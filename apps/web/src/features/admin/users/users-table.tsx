@@ -84,6 +84,12 @@ interface User {
   /** True when a paid user's AI cost this month exceeds the flat plan price
    * — a net loss on this subscriber. */
   losingMoney: boolean;
+  /** Derived from InviteCode state for this email (see
+   * apps/web/app/admin/users/page.tsx's `listInviteStatusByEmail`) — account
+   * creation no longer rejects an uninvited sign-in attempt, so
+   * "never-invited" is how an admin sees someone who signed in without ever
+   * being invited. */
+  inviteStatus: "never-invited" | "invited-pending" | "consumed" | "revoked" | "expired";
 }
 
 async function toggleFreePaidTier(userId: string, grant: boolean) {
@@ -212,6 +218,11 @@ export function UsersTable({
               title={row.original.banReason || "Account suspended"}
             >
               Suspended
+            </Badge>
+          )}
+          {row.original.inviteStatus === "never-invited" && (
+            <Badge variant="outline" title="Signed in without ever being invited">
+              Never invited
             </Badge>
           )}
         </div>

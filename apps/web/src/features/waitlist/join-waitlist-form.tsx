@@ -29,18 +29,23 @@ export function JoinWaitlistForm({
 	size = "default",
 	buttonText,
 	placeholder,
+	defaultEmail,
 }: {
 	variant?: "inline" | "stacked" | "integrated";
 	size?: "default" | "xl";
 	buttonText?: string;
 	placeholder?: string;
+	/** Prefills the email field — used when arriving here from a blocked
+	 * sign-in attempt (see app/waitlist/page.tsx), which already knows the
+	 * email, so the visitor isn't asked to retype it. */
+	defaultEmail?: string;
 }) {
 	const router = useRouter();
 	const [joined, setJoined] = useState(false);
 
 	const form = useForm<WaitlistFormValues>({
 		resolver: zodResolver(waitlistSchema),
-		defaultValues: { email: "" },
+		defaultValues: { email: defaultEmail ?? "" },
 	});
 
 	const pending = form.formState.isSubmitting;

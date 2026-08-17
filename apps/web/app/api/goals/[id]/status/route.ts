@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { updateGoalStatus, type GoalStatus } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 const GOAL_STATUSES: GoalStatus[] = ["mentioned", "progressing", "achieved"];
 
@@ -19,8 +18,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -34,7 +33,7 @@ export async function PATCH(
     );
   }
 
-  const updated = await updateGoalStatus(session.user.id, id, body.status);
+  const updated = await updateGoalStatus(access.session.user.id, id, body.status);
   if (!updated) {
     return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }

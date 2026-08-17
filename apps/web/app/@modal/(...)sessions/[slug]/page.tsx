@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
-import { redirect, notFound } from "next/navigation";
-import { auth } from "@/lib/auth";
-import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
+import { notFound } from "next/navigation";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { PATHNAME_HEADER } from "@/lib/redirect";
 import { resolveSessionOrSummary } from "@/src/features/sessions/resolve-session";
 import { SessionDetailModalClient } from "@/src/features/chat/session-detail-modal-client";
 import type { SessionDetailModalData } from "@/src/features/chat/session-detail-modal";
@@ -23,10 +23,7 @@ export default async function InterceptedSessionModal({
 }) {
   const { slug } = await params;
   const h = await headers();
-  const session = await auth.api.getSession({ headers: h });
-  if (!session) {
-    redirect(signInUrl(h.get(PATHNAME_HEADER)));
-  }
+  const session = await requireAppAccess(h.get(PATHNAME_HEADER));
 
   const resolved = await resolveSessionOrSummary(session.user.id, slug);
   if (resolved.kind === "not_found") {

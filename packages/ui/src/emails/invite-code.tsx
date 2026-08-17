@@ -4,11 +4,12 @@ import { APP_NAME } from "./lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 
 export type InviteCodeEmailProps = {
-  /** Unformatted code, as stored (packages/db/src/queries/invites.ts) —
-   * emailed as-is rather than reformatted with a display separator. */
-  code: string;
-  /** Absolute URL to /invite?code=..., prefilling the redeem form. */
-  redeemUrl: string;
+  /** Absolute magic-link verify URL (Better Auth's `/api/auth/magic-link/
+   * verify?token=...&callbackURL=...`), minted server-side at invite time
+   * (see app/api/admin/waitlist/[id]/invite/route.tsx) so this single click
+   * signs the recipient straight in — no separate redeem page, no second
+   * email. */
+  verifyUrl: string;
   /** Absolute URL to /privacy — stands in for the usual /profile/settings
    * footer link, since a waitlist recipient has no account yet. */
   privacyUrl: string;
@@ -17,15 +18,15 @@ export type InviteCodeEmailProps = {
 };
 
 /**
- * Sent when an admin hands a waitlist signup an invite code (see
+ * Sent when an admin hands a waitlist signup an invite (see
  * app/api/admin/waitlist/[id]/invite/route.tsx). One-time and not
  * opt-out-able — same reasoning as usage-alert.tsx's transactional emails —
  * since it's the thing that lets the recipient in, not an ongoing mailing.
  */
-export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCodeEmailProps) {
+export function InviteCodeEmail({ verifyUrl, privacyUrl, note }: InviteCodeEmailProps) {
   return (
     <EmailLayout
-      previewText="You're in: here's your invite code"
+      previewText="You're in — click to sign in"
       settingsUrl={privacyUrl}
       settingsLabel="Privacy"
       disclaimer={`You're receiving this because you joined the ${APP_NAME} waiting list.`}
@@ -34,7 +35,7 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCod
         You&rsquo;re in
       </Heading>
       <Text style={{ fontSize: 14, color: EMAIL_COLORS.foreground, margin: "0 0 24px" }}>
-        A spot opened up. Use the code below to start using {APP_NAME}.
+        A spot opened up. Click below to sign in and start using {APP_NAME}.
       </Text>
       {note && (
         <Text
@@ -57,21 +58,8 @@ export function InviteCodeEmail({ code, redeemUrl, privacyUrl, note }: InviteCod
           margin: "0 0 24px",
         }}
       >
-        <Text
-          style={{
-            fontFamily: "monospace",
-            fontSize: 24,
-            fontWeight: 700,
-            letterSpacing: 4,
-            color: EMAIL_COLORS.accent,
-            textAlign: "center",
-            margin: "0 0 20px",
-          }}
-        >
-          {code}
-        </Text>
         <Button
-          href={redeemUrl}
+          href={verifyUrl}
           style={{
             backgroundColor: EMAIL_COLORS.accent,
             color: EMAIL_COLORS.accentForeground,

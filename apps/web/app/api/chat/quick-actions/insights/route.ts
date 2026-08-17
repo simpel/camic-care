@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCachedInsightWithMeta } from "@repo/ai/insights";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
  * The `insights_get` chat tool's own output for the `overview` kind,
@@ -12,12 +11,12 @@ import { auth } from "@/lib/auth";
  * Cache-only read, same as the tool: never computes.
  */
 export async function GET() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const result = await getCachedInsightWithMeta(session.user.id, "overview");
+  const result = await getCachedInsightWithMeta(access.session.user.id, "overview");
   if (!result) {
     return NextResponse.json({ kind: "overview", empty: true });
   }

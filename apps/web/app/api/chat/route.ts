@@ -1,17 +1,16 @@
-import { headers } from "next/headers";
 import { NextResponse, after } from "next/server";
 import { type UIMessage } from "ai";
 import { executeChatTurn } from "@repo/ai/chat";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const access = await checkAppAccess();
+  if (access.status !== "ok") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const userId = session.user.id;
+  const userId = access.session.user.id;
 
   const body: { threadId?: string; message: UIMessage } = await req.json();
   const { message, threadId } = body;
