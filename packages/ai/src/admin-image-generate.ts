@@ -12,14 +12,14 @@ import {
 
 /**
  * Server-only counterpart to `./admin-image` — split out so that module can
- * stay Prisma-free for client bundling (see `packages/ai/CLAUDE.md`).
+ * stay Prisma-free for client bundling (see `packages/ai/AGENTS.md`).
  * Deliberately **not** routed through `run-llm.ts`: that wrapper's
  * `reserveCredits`/`settleHold`/`LlmUsage` machinery prices a user-facing
  * paid-tier feature against a `Profile`'s credit balance, keyed by token
  * counts. An admin generating a CMS asset has neither — no `Profile` to
  * charge, and an image is priced per-generation, not per-token. Calling
  * `generateImage` directly here is the sanctioned exception, not an
- * oversight; see packages/ai/CLAUDE.md.
+ * oversight; see packages/ai/AGENTS.md.
  */
 
 /**

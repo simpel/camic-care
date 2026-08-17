@@ -37,7 +37,7 @@ redirect. Tier definitions (price, name, credits) live entirely in Stripe,
 webhook-synced into the local `PriceTier` table
 (`packages/billing/src/catalog-sync.ts`) — see
 `docs/plans/credits-billing-stripe-setup.md` for the Dashboard setup and
-`packages/billing/CLAUDE.md` for the full architecture. There is no public
+`packages/billing/AGENTS.md` for the full architecture. There is no public
 marketing pricing page (`/pricing` was removed) — tiers are shown, and
 upgraded/switched, on `/profile/billing`.
 
@@ -373,7 +373,7 @@ with if they click through, so accepting still costs zero extra credits.
 - **Account connection** (keys, webhook registration) is owned by the
   Stripe native integration on Vercel, scoped per environment (sandbox on
   Preview/Development, live on Production) — see
-  `packages/billing/CLAUDE.md` for the ownership split. This app never
+  `packages/billing/AGENTS.md` for the ownership split. This app never
   provisions its own Stripe keys or webhook endpoints.
 - **What we sell**: five paid credit tiers ($1.99–$21.49/month, 100–1200
   credits) plus a $0/month free tier every signup auto-enrolls in — see the

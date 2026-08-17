@@ -276,7 +276,7 @@ describe("event coverage", () => {
    * `customer.subscription.created` is the one subscription event with a
    * grant-aware handler in that bucket — it's the defensive reconciliation
    * for `free-tier.ts`'s synchronous signup enrollment (see
-   * packages/billing/CLAUDE.md), so it must go through
+   * packages/billing/AGENTS.md), so it must go through
    * `syncNewSubscriptionByIdWithInitialGrant` (which grants the tier's initial
    * credits, idempotently), NOT the plain `syncSubscriptionById`.
    */

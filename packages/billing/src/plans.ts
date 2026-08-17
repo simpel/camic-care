@@ -13,7 +13,7 @@
  *
  * Five paid credit tiers ($1.99–$21.49/month, 100–1200 credits) plus a free
  * $0/month tier every signup is auto-enrolled in (`free-tier.ts`) — see
- * `packages/billing/CLAUDE.md` and `docs/plans/credits-billing-migration.md`.
+ * `packages/billing/AGENTS.md` and `docs/plans/credits-billing-migration.md`.
  * Signup is a backend-created Stripe Checkout Session
  * (`checkout.ts`'s `createCheckoutSession`, `/api/billing/checkout`); an
  * existing subscriber switches tiers via a direct backend call

@@ -16,7 +16,7 @@ import type { JSONValue } from "ai";
  * neither — no `Profile` to charge, and an image is priced per-generation,
  * not per-token.
  * Calling `generateImage` directly here is the sanctioned exception, not an
- * oversight; see packages/ai/CLAUDE.md.
+ * oversight; see packages/ai/AGENTS.md.
  *
  * Only **image-only** models (the Gateway's `getAvailableModels()` reports
  * `modelType: "image"`) work with `generateImage`/`gateway.imageModel()` —

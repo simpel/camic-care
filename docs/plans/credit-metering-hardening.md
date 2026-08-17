@@ -99,7 +99,7 @@ Outstanding items, as resolved 2026-08-04:
   BillingAccount and no credits, `canUseLlm` is false, and every AI feature is
   dead for them — silently, with no error surfaced to the user or the operator.
 
-Editing this already-applied migration contradicts `packages/db/CLAUDE.md`'s
+Editing this already-applied migration contradicts `packages/db/AGENTS.md`'s
 "never edit an applied migration" rule. That rule assumes fix-forward is
 possible; here it isn't, since Prisma runs the destructive migration first and
 no later migration can restore deleted rows. The blast radius is one database:

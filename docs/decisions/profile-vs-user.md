@@ -123,7 +123,7 @@ Ownership split rule of thumb:
 4. **Migration** — backfill: one `Profile` per existing `User`, set
    `User.profileId`, then re-point every owned FK from `userId` → `profileId`.
    Data-preserving; needs the `--create-only` + hand-edited backfill flow noted
-   in `packages/db/CLAUDE.md`.
+   in `packages/db/AGENTS.md`.
 
 ## Still required alongside Profile (the identity half)
 
@@ -260,7 +260,7 @@ The migration **is committed**:
 `packages/db/prisma/migrations/20260724120000_profile_split/migration.sql`. It's
 **hand-written** (the authoring environment had no database, so `prisma migrate
 dev` couldn't generate it — a deliberate, authorized exception to the
-"never hand-write migrations" rule in `packages/db/CLAUDE.md`). It runs on deploy
+"never hand-write migrations" rule in `packages/db/AGENTS.md`). It runs on deploy
 via the build's `prisma migrate deploy`.
 
 It is data-preserving and does, in order: create `profile`; one profile per

@@ -86,7 +86,7 @@ export type SeedTier = { id: string; name: string; credits: number };
  * and every AI feature blocked. It also had a sharper edge: a top-up
  * purchase resolves its profile from Stripe metadata and then writes to this
  * row, so a buyer without one had nowhere for paid-for credits to land (see
- * `topup.ts`'s `hasBillingAccount` and packages/billing/CLAUDE.md). Real
+ * `topup.ts`'s `hasBillingAccount` and packages/billing/AGENTS.md). Real
  * signups get this row from `enrollFreeTier`; seeded users bypass Better
  * Auth's `user.create.before` hook entirely and so never did.
  *

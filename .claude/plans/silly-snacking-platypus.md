@@ -14,7 +14,7 @@ Investigated and rejected two options: reusing `ConversationSummary` (unique-per
 
 Also rejected truncating what's fetched for the model — that fights the existing long-term-memory intent of full history and drags in the separate, out-of-scope unbounded-context problem. Scoping is a **prompt-level instruction**, not a data-fetch change — same shape the crisis directive already uses (`execute.ts`'s `CRISIS_SYSTEM_DIRECTIVE`, appended to `system`, never a slice of history).
 
-Cost-consciousness matters here: every LLM call in this repo is metered/billed per credit (`packages/ai/CLAUDE.md`). The soft-signal classifier must not run on every turn — gate it behind cheap heuristics first, matching the insights engine's existing "skip below threshold" pattern.
+Cost-consciousness matters here: every LLM call in this repo is metered/billed per credit (`packages/ai/AGENTS.md`). The soft-signal classifier must not run on every turn — gate it behind cheap heuristics first, matching the insights engine's existing "skip below threshold" pattern.
 
 **Confirmed while researching**: `apps/web/app/{page,you/page}.tsx` and `homepage-composer.tsx` currently have *uncommitted* in-progress changes that already introduce `?new=1` / `forceNewVisit` — a hard "this send always starts a new visit" signal from the homepage composer, currently used only to skip `getCurrentVisitMessages` scrollback. This plan reuses that exact signal for the hard topic-boundary case rather than inventing a parallel one — build on top of it, don't touch the visit-grouping logic itself.
 
@@ -44,7 +44,7 @@ Two ways a message's metadata carries `topicShift`:
 ## Files to change
 
 - **`packages/db/prisma/schema.prisma`** — `ChatMessage.topicShift Boolean @default(false)`, `@@index([threadId, topicShift, createdAt])`.
-- **`packages/db/prisma/migrations/<timestamp>_chat_message_topic_shift/migration.sql`** — hand-written (per `packages/db/CLAUDE.md`, the sanctioned agent path — never `prisma migrate dev` here): `ALTER TABLE` + `CREATE INDEX` + one `INSERT INTO feature_model_assignment` row for the new `topic_shift` feature, pointed at the existing extraction preset (`model_preset_extraction_seed`, per `packages/db/prisma/seed/model-presets.ts`).
+- **`packages/db/prisma/migrations/<timestamp>_chat_message_topic_shift/migration.sql`** — hand-written (per `packages/db/AGENTS.md`, the sanctioned agent path — never `prisma migrate dev` here): `ALTER TABLE` + `CREATE INDEX` + one `INSERT INTO feature_model_assignment` row for the new `topic_shift` feature, pointed at the existing extraction preset (`model_preset_extraction_seed`, per `packages/db/prisma/seed/model-presets.ts`).
 - **`packages/db/prisma/seed/model-presets.ts`** — add `topic_shift: EXTRACTION_PRESET_ID` to `SEED_ASSIGNMENTS`, so a fresh reseed matches what the migration inserts on a live DB.
 - **`packages/ai/src/models.ts`** — add `"topic_shift"` to the `Feature` union and `ALL_FEATURES`; add `topic_shift: 32` to `MAX_OUTPUT_TOKENS`.
 - **`packages/ai/src/chat/topic-shift.ts`** (new) — `classifyTopicShift()`, shaped like `session-invite.ts`/`session-title.ts`: zod schema `{ topicShift: z.boolean() }`, calls `runGenerateObject` (never the AI SDK directly — repo convention), reuses `buildTranscript` from `packages/ai/src/summaries` for PII-redacted transcript building. Exports `TOPIC_SHIFT_GAP_MS` (8h) colocated with the thing it gates.

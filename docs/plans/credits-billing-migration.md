@@ -1,6 +1,6 @@
 # Credits-based subscription billing: migration plan
 
-Status: **implemented** (#93). Produced by working the wayfinder map at [github.com/simpel/camic-health#81](https://github.com/simpel/camic-health/issues/81) — every ticket linked below has the full discussion; this document is the synthesized result, not a replacement for it. See `packages/billing/CLAUDE.md` for the current, maintained description of what's sold and how — this doc is kept as the design record, not updated as the implementation drifts further from it.
+Status: **implemented** (#93). Produced by working the wayfinder map at [github.com/simpel/camic-health#81](https://github.com/simpel/camic-health/issues/81) — every ticket linked below has the full discussion; this document is the synthesized result, not a replacement for it. See `packages/billing/AGENTS.md` for the current, maintained description of what's sold and how — this doc is kept as the design record, not updated as the implementation drifts further from it.
 
 ## What's changing
 
@@ -90,7 +90,7 @@ model CreditTransaction {
 
 `Profile` gains a `creditTransactions CreditTransaction[]` back-relation.
 
-**`FreePaidTier` is removed entirely** — not migrated, not adapted. Comps (free access grants) are a real Stripe subscription with a 100%-off forever coupon, flowing through the exact same webhook/credits machinery as any paying subscriber — no separate entitlement branch, no synthetic comped-period window. This is a deliberate deviation from `packages/billing/CLAUDE.md`'s current documented `isAdmin`/`FreePaidTier` split.
+**`FreePaidTier` is removed entirely** — not migrated, not adapted. Comps (free access grants) are a real Stripe subscription with a 100%-off forever coupon, flowing through the exact same webhook/credits machinery as any paying subscriber — no separate entitlement branch, no synthetic comped-period window. This is a deliberate deviation from `packages/billing/AGENTS.md`'s current documented `isAdmin`/`FreePaidTier` split.
 
 **Credits-per-tier source:** a `credits` key in each Stripe Price's metadata, read by the catalog sync. Stripe stays the single source of truth for a tier's full definition (price, name, description, credits).
 
@@ -158,7 +158,7 @@ Fires on tier switches, period rollover, reactivation, and status transitions al
 
 ### Reused unchanged
 
-`StripeWebhookEvent` claim/complete idempotency ledger, stale-payload re-fetch discipline, `stripeCreatedAt` stale-subject guard — all documented in `packages/billing/CLAUDE.md`.
+`StripeWebhookEvent` claim/complete idempotency ledger, stale-payload re-fetch discipline, `stripeCreatedAt` stale-subject guard — all documented in `packages/billing/AGENTS.md`.
 
 ## Monthly renewal semantics
 

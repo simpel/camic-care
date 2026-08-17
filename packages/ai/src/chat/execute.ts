@@ -306,7 +306,7 @@ export async function executeChatTurn({
   // (`isNewTopicEntry`, set client-side — see chat-client.tsx's
   // autoSendPendingMessage effect) are both trivially boundaries. Its soft
   // signal only spends a classification call once a cheap heuristic gate
-  // has already fired (cost-consciousness — see packages/ai/CLAUDE.md): an
+  // has already fired (cost-consciousness — see packages/ai/AGENTS.md): an
   // 8h+ gap since the thread's last message, or the profile just came back
   // from an unfinished session.
   //

@@ -20,7 +20,7 @@ import { saveNoteAction } from "./actions";
 import { noteSchema, type NoteValues } from "./schema";
 
 /** Stable toast id per topic — see the save-state UI flow in
- * apps/web/CLAUDE.md. Each note saves independently, so each gets its own
+ * apps/web/AGENTS.md. Each note saves independently, so each gets its own
  * toast id. */
 const noteToast = (topic: string) => `about-you-note-${topic}`;
 

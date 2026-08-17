@@ -5,7 +5,7 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 // Everything below is either an authenticated account surface, an admin
 // surface, or a functional/utility page with no indexable content of its
 // own — kept in sync with the per-page `robots: { index: false }` metadata
-// on each of these routes (see apps/web/CLAUDE.md's page inventory).
+// on each of these routes (see apps/web/AGENTS.md's page inventory).
 const DISALLOWED_PATHS = [
 	"/account",
 	"/admin",

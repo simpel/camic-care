@@ -1,6 +1,8 @@
 # Issue tracker: GitHub
 
-Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations below.
+
+> **No local `gh`?** Claude Code on the web and other remote/cloud sessions typically have no shell access to GitHub — use the equivalent GitHub MCP tool instead (`list_issues`, `issue_read`, `issue_write`, `search_issues`, `add_issue_comment`, etc.), same operations, different transport. Check which one you actually have before assuming `gh` works.
 
 ## Conventions
 
@@ -12,6 +14,10 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 - **Close**: `gh issue close <number> --comment "..."`
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
+
+## Before starting: check for an existing PR
+
+Before doing non-trivial work on an issue, check whether an open PR already addresses it: `gh pr list --search "<issue number or keywords>"` (or the equivalent GitHub MCP search tool), and look for `closes:`/`fixes:` references in PR bodies. A duplicate, near-identical PR just adds reviewer noise and wastes the other PR's work — prefer reviewing or building on what's already there. Open a separate one only if your approach is genuinely different.
 
 ## Pull requests as a triage surface
 

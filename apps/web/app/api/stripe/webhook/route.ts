@@ -19,7 +19,7 @@ import {
 //
 // Keep this in sync with the event types the endpoint is *subscribed* to in
 // Stripe. The Vercel native integration owns that configuration (see
-// packages/billing/CLAUDE.md), so handling an event here does nothing until
+// packages/billing/AGENTS.md), so handling an event here does nothing until
 // the destination is also subscribed to it — and vice versa.
 const SUBSCRIPTION_SYNC_EVENTS = new Set<Stripe.Event["type"]>([
   "checkout.session.completed",
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
         outcome = await handleSubscriptionUpdated(subscriptionId);
       } else if (event.type === "customer.subscription.created") {
         // Defensive reconciliation for `free-tier.ts`'s synchronous
-        // signup-time enrollment (see packages/billing/CLAUDE.md): if the
+        // signup-time enrollment (see packages/billing/AGENTS.md): if the
         // signup path crashed after `stripe.subscriptions.create()` but
         // before its own local write, this is the only thing that ever
         // grants the initial credits. Grant-aware rather than the plain sync
