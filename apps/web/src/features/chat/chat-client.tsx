@@ -221,13 +221,14 @@ export function ChatClient({
 	/** Whether this surface sits directly under the fixed, flow-space-free
 	 * global `SiteHeader` (`/you`, the only non-Dialog host) rather than inside
 	 * a Dialog with its own in-flow header (the session sheet, `/sessions/
-	 * {slug}`). The header clearance has to live *inside* the scrollable
-	 * transcript (ConversationContent below), not on a non-scrolling ancestor
-	 * — otherwise the scrollable region's own box stops short of the true
-	 * viewport top, and older messages can never scroll up underneath the
-	 * header the way `SiteHeader`'s own doc comment says every page should
-	 * work. Defaults to false (a Dialog host's own header already reserves
-	 * real flow space, so no extra clearance is needed here). */
+	 * {slug}`). Unlike a normal page, which is fine letting body content
+	 * scroll fully underneath the transparent header (see `SiteHeader`'s own
+	 * doc comment), a continuously-read chat transcript looks broken with
+	 * message cards sliding under the header's icons on every scroll — so
+	 * this instead gives `Conversation` a hard `mt-16` boundary (see below)
+	 * that keeps its scrollable area from ever reaching the header at all.
+	 * Defaults to false (a Dialog host's own header already reserves real
+	 * flow space, so no extra clearance is needed here). */
 	underSiteHeader?: boolean;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
@@ -756,13 +757,23 @@ export function ChatClient({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<Conversation instance={stickToBottom} className="flex-1 min-h-0 ">
-				<ConversationContent
-					className={cn(
-						"gap-4 pb-8 container-narrow mx-auto",
-						underSiteHeader ? "pt-20" : "pt-8"
-					)}
-				>
+			<Conversation
+				instance={stickToBottom}
+				// underSiteHeader: margin-top on this non-scrolling ancestor of the
+				// scroll region itself (not padding inside ConversationContent,
+				// which was tried before) shrinks Conversation's own box so its
+				// scrollable area starts right at the header's bottom edge and
+				// physically cannot scroll any further up into it. A normal
+				// body-scroll page can let its content pass fully under the
+				// transparent header while scrolling past a heading - that's a
+				// brief, rare overlap. A chat transcript is read continuously
+				// while scrolling, so letting message cards slide underneath the
+				// header's icons on every scroll reads as broken, not as a
+				// design flourish - this gives the transcript a hard boundary the
+				// header can never cut into instead.
+				className={cn("flex-1 min-h-0", underSiteHeader && "mt-16")}
+			>
+				<ConversationContent className="gap-4 pt-8 pb-8 container-narrow mx-auto">
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}

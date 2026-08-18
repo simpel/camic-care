@@ -125,13 +125,13 @@ export default async function YouPage({
 
 	return (
 		// No top padding here — `/you` sits directly under the fixed,
-		// flow-space-free `SiteHeader` (see its own doc comment: "page content
-		// starts at the very top and scrolls underneath it"), so the header
-		// clearance lives inside ChatClient's scrollable transcript instead
-		// (`underSiteHeader`), not on this non-scrolling wrapper. Padding here
-		// would make the scrollable region's own box stop short of the real
-		// viewport top, so scrolling up could never bring older messages
-		// underneath the header — just a hard cut a bit below it.
+		// flow-space-free `SiteHeader`, but unlike a normal page (see its own
+		// doc comment: "page content starts at the very top and scrolls
+		// underneath it") this surface deliberately does NOT let a
+		// continuously-read chat transcript scroll under the header — see
+		// ChatClient's `underSiteHeader` doc comment for why, and where that
+		// clearance actually lives (a hard `mt-16` boundary on `Conversation`,
+		// not padding on this wrapper).
 		// overflow-hidden: this box is a fixed h-svh shell, and ChatClient's
 		// Conversation region (flex-1 min-h-0) is the only thing meant to
 		// scroll inside it. Without this, anything that ever makes the
