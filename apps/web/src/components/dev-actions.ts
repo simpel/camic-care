@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { auth, DEV_MAGIC_LINK_HEADER } from "@/lib/auth";
+import { isProduction } from "@/lib/is-production";
 import { prisma } from "@repo/db";
 import { resolveProfileId, inviteEmail, getMainThreadConversation } from "@repo/db/queries";
 import { CREDIT_SUBUNITS } from "@repo/billing";
@@ -15,7 +16,7 @@ export type DevUserItem = {
 };
 
 export async function getDevUsersAction(): Promise<DevUserItem[]> {
-  if (process.env.NODE_ENV === "production") return [];
+  if (isProduction()) return [];
 
   const devUsers = await prisma.user.findMany({
     where: {
@@ -46,7 +47,7 @@ export async function getDevUsersAction(): Promise<DevUserItem[]> {
 }
 
 export async function getCurrentCreditsAction(): Promise<{ current: number; max: number } | null> {
-  if (process.env.NODE_ENV === "production") return null;
+  if (isProduction()) return null;
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) return null;
@@ -65,7 +66,7 @@ export async function getCurrentCreditsAction(): Promise<{ current: number; max:
 }
 
 export async function switchDevUserAction(userId: string): Promise<{ success: boolean; error?: string; token?: string }> {
-  if (process.env.NODE_ENV === "production") {
+  if (isProduction()) {
     return { success: false, error: "Not available in production" };
   }
 
@@ -101,7 +102,7 @@ export async function switchDevUserAction(userId: string): Promise<{ success: bo
 }
 
 export async function getWaitlistCodeAction(): Promise<{ code: string; email: string } | null> {
-  if (process.env.NODE_ENV === "production") return null;
+  if (isProduction()) return null;
 
   const DEV_WAITLIST_EMAIL = "dev-waitlist@local.test";
   const entry = await prisma.waitlistEntry.upsert({
@@ -190,7 +191,7 @@ export async function getMainThreadTranscriptAction(): Promise<{
   success: boolean;
   error?: string;
 }> {
-  if (process.env.NODE_ENV === "production") {
+  if (isProduction()) {
     return { transcript: "", success: false, error: "Not available in production" };
   }
 

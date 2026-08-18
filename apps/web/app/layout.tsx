@@ -9,6 +9,7 @@ import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
+import { isProduction } from "@/lib/is-production";
 import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
 import { getHeaderAccountData } from "@/src/components/header-nav";
 import { HeaderNavMenu, HeaderNavTrigger } from "@/src/components/header-nav-links";
@@ -158,7 +159,7 @@ export default async function RootLayout({
 						<CheckoutUpgradeToast />
 					</Suspense>
 					<Toaster />
-					{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
+					{!isProduction() && <DevUserSwitcher />}
 					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
 					<Analytics />
 				</ThemeProvider>
