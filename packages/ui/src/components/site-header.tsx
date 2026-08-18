@@ -30,8 +30,12 @@ function SiteHeader({
 	return (
 		<header
 			data-slot="site-header"
+			// will-change-transform: forces this fixed header onto its own
+			// compositing layer, so iOS Safari can't desync its painted
+			// position from its actual fixed position during the frequent
+			// scroll adjustments a streaming chat transcript makes.
 			className={cn(
-				"fixed inset-x-0 top-0 z-10 h-16 overflow-hidden text-accent-foreground empty:hidden",
+				"fixed inset-x-0 top-0 z-10 h-16 overflow-hidden text-accent-foreground empty:hidden will-change-transform",
 				className,
 			)}
 			{...props}

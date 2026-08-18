@@ -132,7 +132,15 @@ export default async function YouPage({
 		// would make the scrollable region's own box stop short of the real
 		// viewport top, so scrolling up could never bring older messages
 		// underneath the header — just a hard cut a bit below it.
-		<div className="mx-auto flex h-svh w-full flex-col">
+		// overflow-hidden: this box is a fixed h-svh shell, and ChatClient's
+		// Conversation region (flex-1 min-h-0) is the only thing meant to
+		// scroll inside it. Without this, anything that ever makes the
+		// composer/footer taller than the leftover space (e.g. larger iOS
+		// Dynamic Type settings) would make the whole page scroll instead of
+		// just shrinking the transcript - and a page-level scroll alongside
+		// SiteHeader's position: fixed is exactly the combination that
+		// desyncs a fixed header's paint position on iOS Safari.
+		<div className="mx-auto flex h-svh w-full flex-col overflow-hidden">
 			<ChatClient
 				threadId={mainThread?.id}
 				initialMessages={initialMessages}
