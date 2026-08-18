@@ -128,8 +128,8 @@ export default async function YouPage({
 		// flow-space-free `SiteHeader` (see its own doc comment: "page content
 		// starts at the very top and scrolls underneath it"), so the header
 		// clearance lives inside ChatClient's scrollable transcript instead
-		// (`underSiteHeader` — see its doc comment there), not on this
-		// non-scrolling wrapper.
+		// (its `ConversationContent`'s `pt-16`), not on this non-scrolling
+		// wrapper.
 		// overflow-hidden: this box is a fixed h-svh shell, and ChatClient's
 		// Conversation region (flex-1 min-h-0) is the only thing meant to
 		// scroll inside it. Without this, anything that ever makes the
@@ -155,7 +155,6 @@ export default async function YouPage({
 				// Exactly one main thread per user — never rewrite the URL to a
 				// slug the way a brand-new session thread does.
 				skipUrlRewrite
-				underSiteHeader
 			/>
 
 		</div>

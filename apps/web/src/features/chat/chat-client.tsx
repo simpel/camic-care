@@ -6,7 +6,6 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
 	Conversation,
@@ -168,7 +167,6 @@ export function ChatClient({
 	autoSendPendingMessage = false,
 	trackVisit = false,
 	isSession = false,
-	underSiteHeader = false,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -218,21 +216,6 @@ export function ChatClient({
 	 * this same component with no completion callback to hand it, since
 	 * nothing there needs telling. Defaults to false (the main-thread row). */
 	isSession?: boolean;
-	/** Whether this surface sits directly under the fixed, flow-space-free
-	 * global `SiteHeader` (`/you`, the only non-Dialog host) rather than inside
-	 * a Dialog with its own in-flow header (the session sheet, `/sessions/
-	 * {slug}`). The header clearance lives inside the scrollable transcript
-	 * itself (`ConversationContent`'s `pt-16` below) — Conversation, the
-	 * non-scrolling container, reserves no space of its own — so the
-	 * transcript's scrollable box runs the full height under the header, the
-	 * same "content scrolls underneath it" convention `SiteHeader`'s own doc
-	 * comment describes for every page. The `pt-16` is just a one-time gap
-	 * sized to the header's own height, sitting before the first message, so
-	 * scrolling up carries later messages under the header edge-to-edge and
-	 * runs out of room exactly when the header's own height is used up.
-	 * Defaults to false (a Dialog host's own header already reserves real
-	 * flow space, so no extra clearance is needed here). */
-	underSiteHeader?: boolean;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
@@ -761,22 +744,16 @@ export function ChatClient({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<Conversation instance={stickToBottom} className="flex-1 min-h-0">
-				<ConversationContent
-					className={cn(
-						"gap-4 pb-8 container-narrow mx-auto",
-						// underSiteHeader: this padding-top belongs on the scrollable
-						// content, not on Conversation (a non-scrolling ancestor) —
-						// the container itself reserves no clearance, so its
-						// scrollable box runs the full height under the header.
-						// The gap only exists as space before the first message,
-						// sized to exactly the header's own height (`h-16`) so
-						// scrolling up carries the transcript under the header
-						// edge-to-edge, the same "content scrolls underneath it"
-						// convention as every other page, with nothing left over
-						// once you reach the very top.
-						underSiteHeader ? "pt-16" : "pt-8"
-					)}
-				>
+				{/* pt-16: one-time gap before the first message, matching
+				    SiteHeader's own h-16 — the same everywhere ChatClient is hosted,
+				    whether that's directly under the fixed SiteHeader (/you) or
+				    below a Dialog's own in-flow header (the session sheet,
+				    /sessions/{slug}), so the thread always behaves the same
+				    regardless of host. Conversation itself (the non-scrolling
+				    container) reserves no space of its own — the scrollable box
+				    always runs full height, and this padding is what lets the
+				    transcript scroll under whatever's above it. */}
+				<ConversationContent className="gap-4 pt-16 pb-8 container-narrow mx-auto">
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
