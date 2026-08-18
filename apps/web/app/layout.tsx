@@ -149,7 +149,10 @@ export default async function RootLayout({
 						</SiteHeader.MenuTrigger>
 					</SiteHeader>
 
-					{children}
+					<main>
+						{children}
+					</main>
+
 					{modal}
 					<Suspense fallback={null}>
 						<CheckoutUpgradeToast />
