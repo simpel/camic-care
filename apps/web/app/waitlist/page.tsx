@@ -11,8 +11,10 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { Heading } from "@repo/ui/components/heading";
+import { isOnWaitlist } from "@repo/db/queries";
 import { publicPageMetadata } from "@/lib/metadata";
 import { checkAppAccess } from "@/lib/require-app-access";
+import { JoinWaitlistButton } from "@/src/features/waitlist/join-waitlist-button";
 import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 
 export const metadata: Metadata = publicPageMetadata({
@@ -29,11 +31,17 @@ export const metadata: Metadata = publicPageMetadata({
 //
 // Doubles as the landing spot for a blocked sign-in attempt (see
 // require-app-access.ts's `requireAppAccess`, and the session-invites click
-// route) — `?email=` prefills the form so the visitor isn't asked to retype
-// what we already know, and the copy adjusts to acknowledge they just tried
-// to sign in. If access has since been granted (an admin invited this email,
-// or this visitor already has access), skip the form entirely and let them
-// straight in — this page should never dead-end someone who's allowed in.
+// route), and the copy adjusts to acknowledge they just tried to sign in. If
+// access has since been granted (an admin invited this email, or this visitor
+// already has access), skip the form entirely and let them straight in — this
+// page should never dead-end someone who's allowed in.
+//
+// **A signed-in visitor is never asked for an email.** `checkAppAccess`
+// already resolved their session, so an authenticated account with no invite
+// gets a one-tap join button bound to the session's own address (or, if
+// they've already joined, just the confirmation) — no form, no retyping an
+// address we're holding. `?email=` stays for the signed-*out* arrival, where
+// it's the only thing that knows who was turned away.
 export default async function WaitlistPage({
 	searchParams,
 }: {
@@ -45,7 +53,20 @@ export default async function WaitlistPage({
 		redirect("/you");
 	}
 
-	const blocked = Boolean(email);
+	const sessionEmail = access.status === "no-access" ? access.email : null;
+	const alreadyJoined = sessionEmail ? await isOnWaitlist(sessionEmail) : false;
+	const blocked = Boolean(sessionEmail ?? email);
+
+	const heading = alreadyJoined
+		? "You're on the list"
+		: blocked
+			? "You're not on the list yet"
+			: "Join the waiting list";
+	const intro = alreadyJoined
+		? `You've joined with ${sessionEmail}. We'll email an invite as soon as a spot opens up — nothing else to do in the meantime.`
+		: blocked
+			? "This email hasn't been invited yet. Join the list and we'll send an invite."
+			: "We're onboarding gradually. Leave your email and we'll send you an invite.";
 
 	return (
 		<div className="flex flex-col">
@@ -66,17 +87,15 @@ export default async function WaitlistPage({
 			<main className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
 				<div className="flex w-full container-standard flex-col items-center gap-8">
 					<div className="flex flex-col items-center gap-3">
-						<Heading as="h1">{blocked ? "You're not on the list yet" : "Join the waiting list"}</Heading>
-						<p className="text-lg text-muted-foreground text-balance max-w-prose">
-							{blocked
-								? "This email hasn't been invited yet. Join the list and we'll send an invite."
-								: "We're onboarding gradually. Leave your email and we'll send you an invite."}
-						</p>
+						<Heading as="h1">{heading}</Heading>
+						<p className="text-lg text-muted-foreground text-balance max-w-prose">{intro}</p>
 					</div>
-					<div className="max-w-sm w-full">
-
-						<JoinWaitlistForm variant="stacked" defaultEmail={email} />
-					</div>
+					{sessionEmail && !alreadyJoined && <JoinWaitlistButton email={sessionEmail} />}
+					{!sessionEmail && (
+						<div className="max-w-sm w-full">
+							<JoinWaitlistForm variant="stacked" defaultEmail={email} />
+						</div>
+					)}
 				</div>
 			</main>
 		</div>

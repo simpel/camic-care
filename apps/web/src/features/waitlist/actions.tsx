@@ -1,8 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { render } from "@react-email/render";
 import { Resend } from "resend";
 import { joinWaitlist as joinWaitlistEntry } from "@repo/db/queries";
+import { auth } from "@/lib/auth";
 import { WaitlistConfirmationEmail } from "@repo/ui/emails/waitlist-confirmation";
 import { getEmailSender } from "@/lib/email-sender";
 import { APP_NAME } from "@/lib/app-name";
@@ -31,8 +33,25 @@ export async function joinWaitlist(rawEmail: string): Promise<JoinWaitlistResult
   return { status: "ok" };
 }
 
+/**
+ * The signed-in path: joins the waiting list with the session's own email
+ * rather than one typed into a form. `/waitlist` is where an authenticated
+ * account with no invite lands (see lib/require-app-access.ts), and asking
+ * that visitor to retype an address we're already holding is the one thing
+ * this page shouldn't do. Reads the email server-side on purpose — a
+ * client-supplied one would make this action a way to add arbitrary addresses
+ * to the list under someone else's session.
+ */
+export async function joinWaitlistAsCurrentUser(): Promise<JoinWaitlistResult> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) {
+    return { status: "error", message: "Your session expired. Sign in again to join." };
+  }
+  return joinWaitlist(session.user.email);
+}
+
 async function sendConfirmationEmail(email: string): Promise<void> {
-  const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
   const html = await render(<WaitlistConfirmationEmail privacyUrl={`${appBase}/privacy`} />);
 
   const resend = new Resend(process.env.RESEND_API_KEY);

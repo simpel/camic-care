@@ -25,7 +25,7 @@ function seededCode(email: string): string {
   const digest = createHash("sha256").update(email).digest();
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) {
-    code += CODE_ALPHABET[digest[i]! % CODE_ALPHABET.length];
+    code += CODE_ALPHABET[digest[i] % CODE_ALPHABET.length];
   }
   return code;
 }

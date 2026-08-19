@@ -18,6 +18,9 @@ interface DevUserDef {
   /** Drives how much history downstream seed modules generate for this
    * profile — see ./activity.ts. */
   activity: ActivityLevel;
+  /** Skips both the invite and the billing enrollment, leaving a signed-up
+   * account the access gate turns away — see `BASE_DEV_USERS`' last entry. */
+  blocked?: true;
 }
 
 /** The profile info every other seed module needs: who to write history for,
@@ -68,6 +71,23 @@ const BASE_DEV_USERS: DevUserDef[] = [
     name: "Dev New User",
     role: "user",
     activity: "new",
+  },
+  // The one dev account deliberately left *outside* the app: signed up, never
+  // invited, so `hasAccess` turns it away and every protected page redirects
+  // it to /waitlist. That's the state /waitlist's signed-in join button exists
+  // for, and the switcher is the only practical way to get into it — every
+  // other dev user is invited (./access.ts), and a real uninvited signup means
+  // waiting on a magic link to an address nobody owns. Gets no
+  // BillingAccount either: a real blocked profile is activated lazily once
+  // access lands (checkAppAccess -> activateProfileAccess), so enrolling this
+  // one would seed a state no real account passes through.
+  {
+    id: "dev-seed-blocked",
+    email: "dev-blocked@local.test",
+    name: "Dev Blocked User",
+    role: "user",
+    activity: "new",
+    blocked: true,
   },
 ];
 
@@ -217,8 +237,8 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
       onboardedAt: new Date(),
     };
 
-    // Don't pass tierId/activity to user.upsert - neither is a User field
-    const { tierId, activity, ...userFields } = user;
+    // Don't pass tierId/activity/blocked to user.upsert — none is a User field
+    const { tierId, activity, blocked, ...userFields } = user;
 
     const createdUser = await prisma.user.upsert({
       where: { id: user.id },
@@ -233,6 +253,11 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
         profile: { update: profileFields },
       },
     });
+
+    // Left out of the returned list as well as the enrollment below: the
+    // downstream modules generate sessions, goals, and check-ins from it, and
+    // an account that can't reach the app can't have accumulated any.
+    if (blocked) continue;
 
     seededProfiles.push({
       userId: createdUser.id,
@@ -255,6 +280,9 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
     await grantSeededAccess(createdUser.id, user.email);
   }
 
-  console.log(`Seeded ${devUsers.length} dev users.`);
+  console.log(
+    `Seeded ${devUsers.length} dev users (${seededProfiles.length} with access, ` +
+      `${devUsers.length - seededProfiles.length} blocked).`,
+  );
   return seededProfiles;
 }
