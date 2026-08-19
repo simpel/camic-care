@@ -456,23 +456,43 @@ export async function getCurrentTopicBoundary(
 }
 
 /**
- * Gate (b) of topic-shift's soft signal: true when the profile's most
- * recently touched thread among {the main thread itself, its session
- * children} is a session still `in_progress` — i.e. they just came back
- * from an unfinished session rather than continuing the main thread's own
- * last topic. Scoped to `profileId` as a defense-in-depth ownership guard,
- * same shape as the rest of this file's reads.
+ * Marks the thread's newest user message as opening a new topic — the write
+ * behind the "start a new topic?" card (`POST /api/chat/topic-shift`).
+ *
+ * A topic boundary is only ever created deliberately now: the classifier in
+ * `packages/ai/src/chat/execute.ts` proposes, and this is what running it
+ * through the card actually commits. Targets the newest user message rather
+ * than an id from the client because the persisted row gets its own cuid —
+ * the id the browser holds for a just-sent message is not this row's. The
+ * card is cleared the moment another message goes out (see chat-client.tsx),
+ * so "newest" is always the turn the user was answering about.
+ *
+ * Ownership-scoped the same way the reads here are: a thread that isn't the
+ * caller's simply has nothing to mark.
  */
-export async function wasReturnFromIncompleteSession(
-  profileId: string,
-  mainThreadId: string,
-): Promise<boolean> {
-  const mostRecent = await prisma.chatThread.findFirst({
-    where: { profileId, OR: [{ id: mainThreadId }, { parentId: mainThreadId }] },
-    orderBy: { updatedAt: "desc" },
-    select: { kind: true, status: true },
+export async function markTopicBoundary(
+  userId: string,
+  threadId: string,
+): Promise<{ id: string } | null> {
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
   });
-  return mostRecent?.kind === "session" && mostRecent.status === "in_progress";
+  if (!thread) return null;
+
+  const newest = await prisma.chatMessage.findFirst({
+    where: { threadId, role: "user" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, topicShift: true },
+  });
+  if (!newest || newest.topicShift) return newest ? { id: newest.id } : null;
+
+  await prisma.chatMessage.update({
+    where: { id: newest.id },
+    data: { topicShift: true },
+  });
+  return { id: newest.id };
 }
 
 /** The profile's one persistent main thread (#114), plus what the return
@@ -625,77 +645,6 @@ export async function listThreadMessagesPage(
     nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
     hasMore,
   };
-}
-
-export type CurrentVisitMessage = {
-	id: string;
-	role: string;
-	parts: unknown;
-	createdAt: Date;
-	topicShift: boolean;
-};
-
-export type CurrentVisitMessages = {
-	/** Chronological, oldest-first — ready to hand straight to a chat client
-	 * as `initialMessages`. */
-	messages: CurrentVisitMessage[];
-	/** True when the scan hit `VISIT_SCAN_CAP` before finding a real gap —
-	 * this "visit" may actually run longer than what's returned. Not
-	 * surfaced as an error, just a known edge case of the cap. */
-	truncated: boolean;
-};
-
-// Mirrors apps/web/lib/visit-session.ts's IDLE_LIMIT_MS. packages/db can't
-// import from apps/web, so the default is redeclared here rather than
-// shared — keep the two in sync by hand if the idle window ever changes.
-const DEFAULT_IDLE_LIMIT_MS = 30 * 60 * 1000;
-
-// How far back to scan for the start of the current visit before giving up
-// and treating the whole scanned window as "this visit" (see `truncated`).
-const VISIT_SCAN_CAP = 250;
-
-/**
- * The messages that belong to the thread's *current* visit (#118 follow-up):
- * walking backwards from the newest message, everything since the last gap
- * of `idleLimitMs` or more between consecutive messages. There's no stored
- * visit/session marker — this is computed purely from `createdAt` gaps,
- * using the same 30-minute idle rule the client-side visit cookie already
- * applies (`apps/web/lib/visit-session.ts`).
- *
- * Scoped to the caller's own profile, same guard as `listThreadMessagesPage`.
- */
-export async function getCurrentVisitMessages(
-	userId: string,
-	threadId: string,
-	idleLimitMs: number = DEFAULT_IDLE_LIMIT_MS,
-): Promise<CurrentVisitMessages> {
-	const profileId = await resolveProfileId(userId);
-	const thread = await prisma.chatThread.findFirst({
-		where: { id: threadId, profileId },
-		select: { id: true },
-	});
-	if (!thread) return { messages: [], truncated: false };
-
-	const rows = await prisma.chatMessage.findMany({
-		where: { threadId },
-		orderBy: { createdAt: "desc" },
-		take: VISIT_SCAN_CAP,
-		select: { id: true, role: true, parts: true, createdAt: true, topicShift: true },
-	});
-
-	let cutoff = rows.length;
-	for (let i = 0; i < rows.length - 1; i++) {
-		const gap = rows[i]!.createdAt.getTime() - rows[i + 1]!.createdAt.getTime();
-		if (gap >= idleLimitMs) {
-			cutoff = i + 1;
-			break;
-		}
-	}
-
-	return {
-		messages: rows.slice(0, cutoff).reverse(),
-		truncated: cutoff === rows.length && rows.length === VISIT_SCAN_CAP,
-	};
 }
 
 export type CompleteSessionThreadInput = {

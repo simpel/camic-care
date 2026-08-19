@@ -40,12 +40,7 @@ export const QUICK_ACTIONS: {
 		icon: Sparkles,
 		direct: { toolType: "tool-insights_get", endpoint: "/api/chat/quick-actions/insights" },
 	},
-	{
-		label: "Suggest a technique",
-		description: "Get a technique recommendation for how you're doing",
-		message: "Suggest a technique",
-		icon: Compass,
-	},
+
 	{
 		label: "Goals",
 		description: "Review the goals you're working on",
@@ -74,7 +69,7 @@ export const QuickActionCards = forwardRef<HTMLDivElement, QuickActionCardsProps
 			<div
 				ref={ref}
 				className={cn(
-					"grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4 my-2",
+					"grid grid-cols-1 gap-2.5 sm:grid-cols-1 sm:gap-3 lg:grid-cols-3 my-2",
 					className
 				)}
 			>
@@ -85,7 +80,7 @@ export const QuickActionCards = forwardRef<HTMLDivElement, QuickActionCardsProps
 						type="button"
 						disabled={disabled}
 						onClick={() => onAction(action)}
-						className="group flex flex-col items-start gap-2 rounded-xl border border-border/50 bg-secondary/60 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:bg-accent/80 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+						className="group flex flex-col items-start gap-2 rounded-xl border border-border/50 bg-secondary/60 p-4 text-left transition-all duration-200 hover:border-border hover:bg-accent/80 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
 					>
 						<div className="flex items-center gap-2">
 							<action.icon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground sm:size-5" />

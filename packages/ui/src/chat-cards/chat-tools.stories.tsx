@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { UIMessage } from "ai";
 import type { EffectivenessInsight, PatternsInsight, ThemesInsight } from "@repo/ai/insights";
@@ -8,9 +9,11 @@ import { CheckinsListCard } from "./checkins-list-card";
 import { CheckinsTrendCard } from "./checkins-trend-card";
 import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
+import { CHOICE_OPT_OUT_LABEL, PresentChoicesCard } from "./present-choices-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
 import { TechniqueCard } from "./technique-card";
+import { ToolActivity } from "./tool-activity";
 
 type ToolPart = UIMessage["parts"][number];
 
@@ -19,6 +22,19 @@ type ToolPart = UIMessage["parts"][number];
  * to drive every card without a real `useChat` stream behind it. */
 function toolPart(type: string, output: unknown, state: "output-available" | "output-error" | "input-streaming" = "output-available"): ToolPart {
 	return { type, state, output } as unknown as ToolPart;
+}
+
+/** Same idea for `ToolActivity`, which needs more of the part than the cards
+ * do: it reads `input` as well as `output` (so a call can describe itself
+ * while still in flight) and `errorText` (which is all a failed call leaves
+ * behind — there's no `output` on that path; see execute.ts's
+ * `buildAssistantParts`). */
+function activityPart(
+	type: string,
+	fields: { input?: unknown; output?: unknown; errorText?: string },
+	state: "output-available" | "output-error" | "input-available" | "input-streaming" = "output-available"
+): ToolPart {
+	return { type, state, ...fields } as unknown as ToolPart;
 }
 
 const goalsOutput = {
@@ -147,6 +163,11 @@ const techniqueOutput = {
 	],
 };
 
+const presentChoicesOutput = {
+	question: "You're feeling steady today — brief or focused?",
+	options: ["Do a short exercise", "Start a focused session"],
+};
+
 const billingStatusOutput = {
 	tierName: "Pro Companion",
 	hasSubscription: true,
@@ -223,12 +244,82 @@ export const SessionComplete: Story = {
 	render: () => <SessionCompleteCard part={toolPart("tool-session_complete", sessionCompleteOutput)} />,
 };
 
+/** Live in the canvas — click a button or press 1/2 to see the picked state
+ * settle in, same as a real turn. Unlike the data cards above, this one
+ * hugs its content width (a chat bubble, not a full-width panel) and carries
+ * the highlight gradient since it's the turn's main call-to-action. */
+function PresentChoicesDemo() {
+	const [picked, setPicked] = useState<string | null>(null);
+	return (
+		<PresentChoicesCard
+			part={toolPart("tool-present_choices", presentChoicesOutput)}
+			interactive
+			picked={picked}
+			onSelect={setPicked}
+		/>
+	);
+}
+
+export const PresentChoices: Story = {
+	render: () => <PresentChoicesDemo />,
+};
+
+export const PresentChoicesAnswered: Story = {
+	name: "PresentChoices (answered)",
+	render: () => (
+		<PresentChoicesCard
+			part={toolPart("tool-present_choices", presentChoicesOutput)}
+			interactive={false}
+			picked="Do a short exercise"
+			onSelect={() => {}}
+		/>
+	),
+};
+
+/** The opt-out row is what keeps the composer lock from being a dead end, so
+ * it's worth seeing picked: a question can be declined without answering it. */
+export const PresentChoicesOptedOut: Story = {
+	name: "PresentChoices (opted out)",
+	render: () => (
+		<PresentChoicesCard
+			part={toolPart("tool-present_choices", presentChoicesOutput)}
+			interactive={false}
+			picked={CHOICE_OPT_OUT_LABEL}
+			onSelect={() => {}}
+		/>
+	),
+};
+
+/** `optional: true` — the synthetic greeting `/you` builds itself. No opt-out
+ * row (there's nothing to decline) and it never locks the composer. */
+export const PresentChoicesGreeting: Story = {
+	name: "PresentChoices (optional greeting)",
+	render: () => (
+		<PresentChoicesCard
+			part={toolPart("tool-present_choices", {
+				question: "Good afternoon, Joel. Where would you like to pick up?",
+				options: ["Resume Box breathing"],
+				optional: true,
+			})}
+			interactive
+			picked={null}
+			onSelect={() => {}}
+		/>
+	),
+};
+
 export const Pending: Story = {
 	name: "Pending (in flight)",
 	render: () => (
 		<div className="flex flex-col gap-4">
 			<GoalsCard part={toolPart("tool-goals_list", undefined, "input-streaming")} />
 			<CheckinsTrendCard part={toolPart("tool-checkins_trend", undefined, "input-streaming")} />
+			<PresentChoicesCard
+				part={toolPart("tool-present_choices", undefined, "input-streaming")}
+				interactive
+				picked={null}
+				onSelect={() => {}}
+			/>
 		</div>
 	),
 };
@@ -246,5 +337,240 @@ export const GroupedDashboard: Story = {
 				toolPart("tool-billing_status", billingStatusOutput),
 			]}
 		/>
+	),
+};
+
+/* Behind-the-scenes tool calls (`ToolActivity`): a muted one-liner in the
+ * thread that expands into what each call actually did. Everything below is
+ * built from the real `input`/`output` shapes in packages/ai/src/chat/tools.ts.
+ *
+ * Wrapped in `max-w-prose` because that's the width message-row.tsx gives it —
+ * without it a long quoted note runs the full viewport here and wraps in the
+ * app, which would hide exactly the overflow these stories exist to catch. */
+function ThreadWidth({ children }: { children: React.ReactNode }) {
+	return <div className="min-w-0 max-w-prose">{children}</div>;
+}
+
+export const Activity: Story = {
+	name: "Activity (single call)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity
+				parts={[
+					activityPart("tool-intake_note_save", {
+						input: {
+							topic: "history",
+							content:
+								"It's been on and off since their early twenties, worse in winter, and this stretch has run about three months — longer than the previous ones.",
+						},
+						output: { saved: "history", remaining: ["risk", "goals"], readyToComplete: false },
+					}),
+				]}
+			/>
+		</ThreadWidth>
+	),
+};
+
+export const ActivityRun: Story = {
+	name: "Activity (several calls in one turn)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity
+				parts={[
+					activityPart("tool-checkins_save", {
+						input: { rating: 7, note: "Slept badly but the walk helped", tags: ["work", "sleep"] },
+						output: { id: "c1", rating: 7, note: "Slept badly but the walk helped", tags: ["work", "sleep"] },
+					}),
+					activityPart("tool-intake_note_save", {
+						input: { topic: "risk", content: "No thoughts of self-harm, now or before." },
+						output: { saved: "risk", remaining: [], readyToComplete: true },
+					}),
+					activityPart("tool-goals_save", {
+						input: { label: "Sleep before midnight", status: "mentioned" },
+						output: { id: "g9", label: "Sleep before midnight", status: "mentioned" },
+					}),
+				]}
+			/>
+		</ThreadWidth>
+	),
+};
+
+export const ActivityPending: Story = {
+	name: "Activity (in flight)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity
+				parts={[
+					activityPart(
+						"tool-intake_note_save",
+						{ input: { topic: "presenting", content: "Work stress that stopped feeling temporary." } },
+						"input-available"
+					),
+				]}
+			/>
+		</ThreadWidth>
+	),
+};
+
+export const ActivityFailed: Story = {
+	name: "Activity (failed call)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity
+				parts={[
+					activityPart(
+						"tool-goals_save",
+						{ input: { label: "Run twice a week" }, errorText: "Could not save that just now." },
+						"output-error"
+					),
+				]}
+			/>
+		</ThreadWidth>
+	),
+};
+
+/** A call that never got its result — the step loop ended between the call and
+ * the tool returning (execute.ts's `stopWhen`), so this is what stays on disk.
+ * It reads as permanently pending rather than as an error, which is honest:
+ * nobody knows whether the write landed. */
+export const ActivityStuck: Story = {
+	name: "Activity (no result recorded)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity
+				parts={[activityPart("tool-sessions_analyze", { input: { windowDays: 30 } }, "input-available")]}
+			/>
+		</ThreadWidth>
+	),
+};
+
+/** An unmapped tool has nothing to expand, so it stays a plain line rather
+ * than a disclosure that opens onto an empty panel. */
+export const ActivityUnknownTool: Story = {
+	name: "Activity (unmapped tool)",
+	render: () => (
+		<ThreadWidth>
+			<ToolActivity parts={[activityPart("tool-some_new_tool", { output: { ok: true } })]} />
+		</ThreadWidth>
+	),
+};
+
+/** The detail lines for every remaining tool that reaches this renderer, so a
+ * change to one output shape shows up here instead of in production. */
+export const ActivityEveryTool: Story = {
+	name: "Activity (every tool)",
+	render: () => (
+		<ThreadWidth>
+			<div className="flex flex-col gap-2">
+				<ToolActivity
+					parts={[
+						activityPart("tool-profile_save", {
+							input: { name: "Sam", birthYear: 1991, pronouns: "they/them" },
+							output: { saved: ["name", "birthYear", "pronouns"] },
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[activityPart("tool-intake_complete", { input: {}, output: { complete: true } })]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-goals_update_status", {
+							input: { id: "g1", status: "progressing" },
+							output: { id: "g1", label: "Sleep 7+ hours on weeknights", status: "progressing" },
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[activityPart("tool-goals_delete", { input: { id: "g3" }, output: { id: "g3", deleted: true } })]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-sessions_get", {
+							input: { id: "s1" },
+							output: {
+								id: "s1",
+								title: "Unpacking the Sunday dread",
+								summary:
+									"Worked through a thought record on Sunday-evening anxiety and landed on a smaller, testable version of the worry.",
+							},
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-sessions_analyze", {
+							input: { windowDays: 30 },
+							output: {
+								windowDays: 30,
+								totalSessions: 9,
+								totalTechniqueUsages: 14,
+								mostUsedSchool: "CBT",
+								trend: "up",
+							},
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-recall_conversation_summaries", {
+							input: { limit: 5 },
+							output: [
+								{ id: "r1", title: "Sunday dread" },
+								{ id: "r2", title: "Talking to my manager" },
+								{ id: "r3", title: "Sleep and screens" },
+							],
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-save_conversation_summary", {
+							input: {
+								title: "Sleep and screens",
+								summary:
+									"Talked through the evening routine and agreed to try leaving the phone outside the bedroom for a week.",
+							},
+							output: { id: "cs1", title: "Sleep and screens" },
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-exercises_list", {
+							input: {},
+							output: {
+								exercises: [
+									{ slug: "thought-record-matrix", name: "Thought record" },
+									{ slug: "grounding-54321-board", name: "5-4-3-2-1 grounding" },
+									{ slug: "breathing-pacer", name: "Breathing pacer" },
+								],
+							},
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-exercise_present", {
+							input: { exerciseSlug: "breathing-pacer", instructions: "Four counts in, six out, for two minutes." },
+							output: { exerciseSlug: "breathing-pacer", instructions: "Four counts in, six out, for two minutes." },
+						}),
+					]}
+				/>
+				<ToolActivity
+					parts={[
+						activityPart("tool-exercise_save", {
+							input: { exerciseSlug: "suds-distress-thermometer", data: {} },
+							output: {
+								saved: true,
+								exerciseSlug: "suds-distress-thermometer",
+								summary: "Distress went from 8 to 4 after grounding.",
+								distressDrop: 4,
+							},
+						}),
+					]}
+				/>
+			</div>
+		</ThreadWidth>
 	),
 };

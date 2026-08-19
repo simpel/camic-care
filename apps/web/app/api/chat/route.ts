@@ -40,12 +40,24 @@ export async function POST(req: Request) {
     }, { status: 402 });
   }
 
-  const { threadId: activeThreadId, threadSlug: activeThreadSlug, topicShift, result } = turnResult;
+  const {
+    threadId: activeThreadId,
+    threadSlug: activeThreadSlug,
+    topicShift,
+    topicShiftProposed,
+    result,
+  } = turnResult;
 
   result.consumeStream();
 
   return result.toUIMessageStreamResponse({
-    headers: { "x-thread-id": activeThreadId, "x-topic-shift": topicShift ? "1" : "0" },
+    headers: {
+      "x-thread-id": activeThreadId,
+      "x-topic-shift": topicShift ? "1" : "0",
+      // Not a boundary — an offer to make one. The client turns this into the
+      // "start a new topic?" card; only confirming it writes anything.
+      "x-topic-shift-proposed": topicShiftProposed ? "1" : "0",
+    },
     messageMetadata: ({ part }) => ({
       threadId: activeThreadId,
       slug: activeThreadSlug,

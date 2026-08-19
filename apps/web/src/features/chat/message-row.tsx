@@ -2,24 +2,7 @@
 
 import { type AnchorHTMLAttributes, type ComponentType } from "react";
 import type { UIMessage } from "ai";
-import {
-	Activity,
-	AlertCircle,
-	BookOpen,
-	Brain,
-	Check,
-	ClipboardCheck,
-	CreditCard,
-	Dumbbell,
-	History,
-	ListChecks,
-	NotebookPen,
-	Scissors,
-	Search,
-	Sparkles,
-	Target,
-	type LucideIcon,
-} from "lucide-react";
+import { Scissors } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { Message, MessageContent, MessageResponse } from "@repo/ui/components/ai-elements/message";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -28,6 +11,9 @@ import {
 	CHAT_CARDS as SHARED_CHAT_CARDS,
 	ChatCardGroup,
 	DATA_CARD_TOOL_TYPES,
+	PresentChoicesCard,
+	CHOICE_OPT_OUT_LABEL,
+	ToolActivity,
 	type ChatCardProps,
 } from "@repo/ui/chat-cards";
 import { UpgradeRequiredCard } from "./upgrade-required-card";
@@ -55,71 +41,6 @@ const CENTERED_CARD_TOOL_TYPES = new Set<string>([
 	"tool-session_reference",
 ]);
 
-// Friendly, non-technical status lines for tool calls — mirrors the tool
-// names in packages/ai/src/chat/tools.ts. Anything not listed here (there
-// shouldn't be any) falls back to a generic "Used <name>" label.
-const TOOL_STATUS_LABELS: Record<string, string> = {
-	techniques_search: "Looked through techniques",
-	techniques_get: "Checked a technique",
-	sessions_list: "Checked your sessions",
-	sessions_get: "Checked a past session",
-	recall_conversation_summaries: "Recalled past conversations",
-	checkins_save: "Saved a mood check-in",
-	save_conversation_summary: "Saved a summary of this conversation",
-	goals_save: "Saved a goal",
-	goals_list: "Checked your goals",
-	billing_status: "Checked billing status",
-	exercises_list: "Checked available exercises",
-	exercise_present: "Prepared interactive exercise",
-	exercise_save: "Saved exercise submission",
-};
-
-// Short, comma-joinable forms of the same tools, used when several calls
-// get folded into one "Used N tools: …" line.
-const TOOL_SHORT_LABELS: Record<string, string> = {
-	techniques_search: "technique search",
-	techniques_get: "technique lookup",
-	sessions_list: "session check",
-	sessions_get: "session lookup",
-	recall_conversation_summaries: "conversation recall",
-	checkins_save: "mood check-in",
-	save_conversation_summary: "conversation summary",
-	goals_save: "goal saved",
-	goals_list: "goal check",
-	billing_status: "billing status",
-	exercises_list: "exercise catalog",
-	exercise_present: "exercise widget",
-	exercise_save: "exercise saved",
-};
-
-const TOOL_ICONS: Record<string, LucideIcon> = {
-	techniques_search: Search,
-	techniques_get: BookOpen,
-	sessions_list: History,
-	sessions_get: History,
-	recall_conversation_summaries: Brain,
-	checkins_save: ClipboardCheck,
-	save_conversation_summary: NotebookPen,
-	goals_save: Target,
-	goals_list: Target,
-	billing_status: CreditCard,
-	exercises_list: Dumbbell,
-	exercise_present: Sparkles,
-	exercise_save: Activity,
-};
-
-function toolStatusLabel(toolName: string): string {
-	return TOOL_STATUS_LABELS[toolName] ?? `Used ${toolName}`;
-}
-
-function toolShortLabel(toolName: string): string {
-	return TOOL_SHORT_LABELS[toolName] ?? toolName;
-}
-
-function toolStatusIcon(toolName: string): LucideIcon {
-	return TOOL_ICONS[toolName] ?? Search;
-}
-
 // True for an actual tool-call part (built-in `tool-<name>` or MCP-style
 // `dynamic-tool`). UIMessage parts also include non-tool kinds — "text",
 // "step-start" (a multi-step tool loop's step boundary), "reasoning",
@@ -129,154 +50,6 @@ function toolStatusIcon(toolName: string): LucideIcon {
 // labels like "start" and "ning".
 function isToolPart(part: UIMessage["parts"][number]): boolean {
 	return part.type === "dynamic-tool" || part.type.startsWith("tool-");
-}
-
-function toolPartInfo(part: UIMessage["parts"][number]): { toolName: string; state?: string } {
-	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
-		type: string;
-		toolName?: string;
-		state?: string;
-	};
-	const toolName = part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
-	return { toolName, state: toolPart.state };
-}
-
-// A tool call is behind-the-scenes activity, not something the assistant
-// "said" — it renders as a slim, muted status line outside the message
-// bubble entirely, so it stays visually secondary to actual chat messages
-// rather than competing with them inside the same bordered box. Consecutive
-// tool calls (no message text between them) are passed in together and
-// folded into one line — e.g. "Used 2 tools: mood check-in, technique
-// search" — rather than stacking a status line per call.
-function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
-	const infos = parts.map(toolPartInfo);
-	const pendingCount = infos.filter((i) => i.state !== "output-available" && i.state !== "output-error").length;
-	const errorCount = infos.filter((i) => i.state === "output-error").length;
-	const isPending = pendingCount > 0;
-	const isError = errorCount > 0 && !isPending;
-
-	let label: string;
-	let Icon: LucideIcon;
-	if (infos.length === 1) {
-		label =
-			infos[0]!.state === "output-error" && !isPending
-				? `Couldn't finish: ${toolStatusLabel(infos[0]!.toolName).toLowerCase()}`
-				: toolStatusLabel(infos[0]!.toolName);
-		Icon = toolStatusIcon(infos[0]!.toolName);
-	} else {
-		const names = infos.map((i) =>
-			i.state === "output-error" ? `${toolShortLabel(i.toolName)} (failed)` : toolShortLabel(i.toolName)
-		);
-		label = `Used ${infos.length} tools: ${names.join(", ")}`;
-		Icon = ListChecks;
-	}
-
-	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center gap-1.5 py-0.5 pl-1 text-xs text-muted-foreground duration-300">
-			{isPending ? (
-				<Icon className="size-3.5 shrink-0 animate-pulse text-muted-foreground/70" aria-hidden />
-			) : isError ? (
-				<AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
-			) : (
-				<Check className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
-			)}
-			{isPending ? (
-				<Shimmer as="span" className="italic" duration={1.2}>
-					{`${label}…`}
-				</Shimmer>
-			) : (
-				<span className={cn("italic", isError && "text-destructive")}>{label}</span>
-			)}
-		</div>
-	);
-}
-
-// Renders the present_choices tool's output as an inline question box —
-// a real question UI for the assistant's closing "which do you want to do
-// next" turns, instead of leaving the user to retype one of the options.
-// Deliberately inline rather than a modal/bottom sheet: an offer of next
-// steps isn't urgent enough to blur the thread behind it, and a sheet on top
-// of an inline row meant the same three options were on screen twice.
-//
-// Only interactive on the latest, not-yet-answered turn. Once the user picks
-// one, `picked` names it and the box stays as the record of the exchange —
-// the chosen option marked as such, the rest faded — rather than three
-// buttons that look live but aren't.
-function ChoiceButtons({
-	part,
-	interactive,
-	picked,
-	onSelect,
-}: {
-	part: UIMessage["parts"][number];
-	interactive: boolean;
-	/** The option this set was answered with, if it was (see pickedChoicesIn). */
-	picked: string | null;
-	onSelect: (option: string) => void;
-}) {
-	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
-		state?: string;
-		output?: unknown;
-	};
-	if (toolPart.state === "output-error") return null;
-
-	const isPending = toolPart.state !== "output-available";
-	const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
-	if (!isPending && options.length === 0) return null;
-
-	if (isPending) {
-		return (
-			<div data-tool="present_choices" data-component="ChoiceButtons" className="py-1">
-				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
-					Preparing options…
-				</Shimmer>
-			</div>
-		);
-	}
-
-	const answered = picked !== null;
-	// Only the live, unanswered set invites a click. An answered one is
-	// history: the pick already went out as the next message, so re-clicking
-	// it would just send it twice.
-	const clickable = interactive && !answered;
-
-	return (
-		<div
-			data-tool="present_choices"
-			data-component="ChoiceButtons"
-			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-2 rounded-lg border-2 border-border bg-card/50 p-3 duration-300"
-		>
-			<p className="text-xs text-muted-foreground">
-				{answered ? "You picked" : "Pick one, or write your own reply"}
-			</p>
-			<div className="flex flex-col gap-1.5">
-				{options.map((option) => {
-					const isPicked = option === picked;
-					return (
-						<Button
-							key={option}
-							type="button"
-							variant={isPicked ? "default" : "outline"}
-							size="sm"
-							className={cn(
-								"h-auto w-full justify-start whitespace-normal py-2 text-left",
-								// Not `disabled`: an answered set is a record, and greying
-								// every label out makes the pick itself hard to read.
-								!clickable && "pointer-events-none",
-								answered && !isPicked && "opacity-50"
-							)}
-							aria-disabled={!clickable}
-							aria-pressed={answered ? isPicked : undefined}
-							onClick={() => clickable && onSelect(option)}
-						>
-							{isPicked && <Check className="size-3.5 shrink-0" aria-hidden />}
-							{option}
-						</Button>
-					);
-				})}
-			</div>
-		</div>
-	);
 }
 
 /** Which option each present_choices set was answered with, keyed by tool
@@ -310,23 +83,46 @@ export function pickedChoicesIn(messages: UIMessage[]): Map<string, string> {
 }
 
 /** A present_choices call the UI can act on: its id (so an answered set can
- * be matched back to what answered it) and the labels to show. */
-export type Choice = { toolCallId: string; options: string[] };
+ * be matched back to what answered it) and the labels to show. `optional`
+ * marks the synthetic greeting card, which is an opening line rather than a
+ * question — it never locks the composer (see blockingChoiceIn). */
+export type Choice = { toolCallId: string; options: string[]; optional: boolean };
 
 /** The choice set a message ends on, if any — the model is told to call
  * present_choices at most once and last, so the final one is the live offer.
- * Returns null for a pending or empty call, which has nothing to act on. */
+ * Returns null for a pending or empty call, which has nothing to act on.
+ *
+ * `options` includes the opt-out row PresentChoicesCard appends to every real
+ * question, so a reply that picked it still matches its offer in
+ * pickedChoicesIn rather than reading as an answer in the user's own words. */
 export function choiceFrom(message: UIMessage | undefined): Choice | null {
 	if (!message || message.role !== "assistant") return null;
 	for (const part of [...message.parts].reverse()) {
 		if (part.type !== "tool-present_choices") continue;
 		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
 		if (toolPart.state !== "output-available") return null;
-		const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
+		const output = toolPart.output as { options?: string[]; optional?: boolean } | undefined;
+		const options = output?.options ?? [];
 		if (options.length === 0 || !toolPart.toolCallId) return null;
-		return { toolCallId: toolPart.toolCallId, options };
+		const optional = output?.optional === true;
+		return {
+			toolCallId: toolPart.toolCallId,
+			options: optional ? options : [...options, CHOICE_OPT_OUT_LABEL],
+			optional,
+		};
 	}
 	return null;
+}
+
+/** The unanswered question the thread is currently waiting on, if any — what
+ * locks the composer until it's picked (the user asked for a hard lock, and
+ * every real question carries CHOICE_OPT_OUT_LABEL so the lock always has a
+ * way out). A pick is sent as the user's next message, so an offer is
+ * unanswered exactly when the newest message is still the assistant turn that
+ * made it. The synthetic greeting card is `optional` and never blocks. */
+export function blockingChoiceIn(messages: UIMessage[]): Choice | null {
+	const choice = choiceFrom(messages.at(-1));
+	return choice && !choice.optional ? choice : null;
 }
 
 /** A tool-upgrade_required call a message ends on, if any — mirrors
@@ -778,7 +574,7 @@ export function ChatMessageRow({
 				if (group.type === "tools")
 					return (
 						<div key={i} className="min-w-0 max-w-prose">
-							<ToolStatusLine parts={group.parts} />
+							<ToolActivity parts={group.parts} />
 						</div>
 					);
 				if (group.type === "mood-scale")
@@ -818,7 +614,7 @@ export function ChatMessageRow({
 					);
 				return (
 					<div key={i} className="min-w-0 max-w-prose">
-						<ChoiceButtons
+						<PresentChoicesCard
 							part={group.part}
 							interactive={interactive}
 							picked={

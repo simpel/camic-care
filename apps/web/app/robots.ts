@@ -12,7 +12,6 @@ const DISALLOWED_PATHS = [
 	"/api",
 	"/checkout",
 	"/claim",
-	"/history",
 	"/invite",
 	"/library/exercises",
 	"/sessions",

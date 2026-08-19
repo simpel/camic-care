@@ -14,17 +14,21 @@ import { Shimmer } from "@repo/ui/components/shimmer";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Separator } from "@repo/ui/shadcn/components/ui/separator";
 import { toast } from "sonner";
-import { IDLE_LIMIT_MS } from "@/lib/visit-session";
 
 /** What a surface has to say about a thread's stored scrollback (#102).
  * Present at all = there is a thread behind whatever is on screen; the
  * transcript itself is never rendered up front. */
 export type ChatHistory = {
-	/** The newest persisted message at render time. The first page walks back
-	 * from it *inclusively* (nothing has drawn it yet); null means the thread
-	 * is empty, so there's nothing to offer. Omit it to just take the newest
+	/** The message the first page walks back from. Null means the thread is
+	 * empty, so there's nothing to offer. Omit it to just take the newest
 	 * page, which is what the session sheet does on a resume. */
 	anchorId?: string | null;
+	/** Whether the first page includes `anchorId` itself. Defaults to true —
+	 * the return-landing case, where the anchor is the newest message at
+	 * render time and nothing has drawn it yet. `/you` passes false instead:
+	 * it already renders the newest page inline, so its anchor is the *oldest*
+	 * message on screen and including it again would duplicate it. */
+	inclusive?: boolean;
 	/** Load the first page straight away instead of waiting for the button —
 	 * a resumed session opens on what the user already did in it. */
 	auto?: boolean;
@@ -74,7 +78,7 @@ export function useThreadHistory(
 	// itself (only the first page does — see ChatHistory.anchorId).
 	const cursor = useRef<{ before?: string; inclusive: boolean }>({
 		before: history?.anchorId ?? undefined,
-		inclusive: true,
+		inclusive: history?.inclusive ?? true,
 	});
 	const inFlight = useRef(false);
 	// Captured before a page is prepended, applied once the DOM has it.
@@ -150,48 +154,14 @@ export function useThreadHistory(
 	return { older, loading, hasMore, started, loadMore };
 }
 
-function createdAtOf(message: UIMessage): number | null {
-	const value = (message.metadata as { createdAt?: string | Date } | undefined)?.createdAt;
-	if (!value) return null;
-	const time = new Date(value).getTime();
-	return Number.isNaN(time) ? null : time;
-}
-
-/**
- * Ids of messages that open a new visit: a gap of `IDLE_LIMIT_MS` or more
- * since the previous message's `createdAt` — the same idle rule
- * `getCurrentVisitMessages` uses server-side to decide what counts as "this
- * visit" (`@/lib/visit-session`'s comment on why the constant is duplicated
- * rather than shared). Only messages carrying a `createdAt` in `metadata`
- * (loaded scrollback, not a message still live in this render) can be
- * checked — a live turn simply never opens a gap, since nothing before it in
- * the array was idle long enough to have lapsed.
- */
-export function visitStartIdsIn(messages: UIMessage[]): Set<string> {
-	const ids = new Set<string>();
-	let prev: number | null = null;
-	for (const message of messages) {
-		const at = createdAtOf(message);
-		if (at !== null) {
-			if (prev !== null && at - prev >= IDLE_LIMIT_MS) ids.add(message.id);
-			prev = at;
-		}
-	}
-	return ids;
-}
-
-/** The seam between two visits in a scrolled-back transcript — a plain
- * marker, not interactive, so it reads as a timestamp on the thread rather
- * than a UI control. */
-export function VisitDivider() {
-	return (
-		<div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-			<Separator className="flex-1" />
-			<span>New visit</span>
-			<Separator className="flex-1" />
-		</div>
-	);
-}
+// `visitStartIdsIn`/`VisitDivider` used to live here: a "New visit" seam
+// drawn wherever two messages sat more than IDLE_LIMIT_MS apart. Both are
+// gone, along with the idle cutoff that used to truncate `/you`. Nothing
+// about the transcript is derived from elapsed time any more — the only seam
+// it draws is `TopicShiftDivider` below, and a topic boundary exists solely
+// because someone deliberately made one (`/`'s fresh start, or confirming
+// the "start a new topic?" card). Time still decides one unrelated thing:
+// whether `/` bounces a returning visitor to `/you` (`@/lib/visit-session`).
 
 /**
  * Ids of messages that open a new topic (topic-shift detection, see
@@ -215,9 +185,8 @@ export function topicShiftIdsIn(messages: UIMessage[]): Set<string> {
 	return ids;
 }
 
-/** Same shape as VisitDivider, for a real topic boundary rather than a
- * computed idle gap — more specific/informative, so callers show this
- * instead of VisitDivider where a message would open both. */
+/** The one seam the transcript still draws: a real topic boundary, always
+ * something the user created on purpose. */
 export function TopicShiftDivider() {
 	return (
 		<div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">

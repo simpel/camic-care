@@ -26,7 +26,7 @@ export {
 } from "./opening";
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
 export { generateSessionTitle } from "./session-title";
-export { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
+export { classifyTopicShift } from "./topic-shift";
 export {
   detectAffectSignal,
   computeWindowSignalScore,

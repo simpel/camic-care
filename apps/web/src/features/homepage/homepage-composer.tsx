@@ -181,16 +181,15 @@ export function HomepageComposer({
 
 						<Button   variant={"outline"} size={"lg"} render={ <Link href="/library/techniques"/>}>
 							Our thereputic techniques
-							<ArrowRight />
 						</Button>
 												<Button   variant={"outline"} size={"lg"} render={ <Link href="/about"/>}>
 							About Camic Health
-							
+
 
 						</Button>
 																		<Button   variant={"outline"} size={"lg"} render={ <Link href="/privacy"/>}>
 							Privacy
-							
+
 
 						</Button>
 					</div>
