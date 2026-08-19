@@ -15,7 +15,7 @@ export async function ArticleSchema({ slug }: { slug: string }) {
 	const [article, ogImage] = await Promise.all([getArticleBySlug(slug), getArticleImage(slug)]);
 	if (!article) return null;
 
-	const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+	const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 	const url = `${base}/learn/${article.slug}`;
 
 	const jsonLd = {

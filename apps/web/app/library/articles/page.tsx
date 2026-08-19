@@ -52,7 +52,7 @@ export default async function ArticlesIndexPage() {
 			"@type": "Article",
 			headline: a.title,
 			abstract: a.tagline,
-			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/library/articles/${a.slug}`,
+			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030"}/library/articles/${a.slug}`,
 		})),
 	};
 

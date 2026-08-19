@@ -83,7 +83,7 @@ export async function GET(request: Request) {
   if (rows.length > 0) {
     const adminEmails = await getAdminEmails();
     if (adminEmails.length > 0) {
-      const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+      const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
       const html = await render(
         <AdminDigestEmail
           dashboardUrl={`${appBase}/admin/dashboard`}

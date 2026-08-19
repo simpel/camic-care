@@ -99,7 +99,7 @@ Everything else this migration touches is either:
   `success_url`/`cancel_url`/the Portal `return_url`) and `DATABASE_URL`.
   Just confirm `NEXT_PUBLIC_APP_URL` is actually set per environment before
   testing checkout — if it's unset, the code falls back to
-  `http://localhost:3000`, which would silently break the return redirect on
+  `http://localhost:3030`, which would silently break the return redirect on
   a real deployment rather than erroring loudly.
 
 No new env var was introduced by this migration at all (unlike

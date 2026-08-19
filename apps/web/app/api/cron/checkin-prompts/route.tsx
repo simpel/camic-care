@@ -235,7 +235,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       throw new Error("REPORT_UNSUBSCRIBE_SECRET is not set");
     }
 
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
     const settingsUrl = `${appBase}/profile/settings`;
 
     const magicLinkToken = await mintMagicLinkToken(candidate.email);

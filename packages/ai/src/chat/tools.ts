@@ -59,7 +59,7 @@ import {
 import { getCachedInsightWithMeta } from "../insights/get-insight";
 import type { InsightKind } from "../insights/kinds";
 
-const DEFAULT_APP_URL = "http://localhost:3000";
+const DEFAULT_APP_URL = "http://localhost:3030";
 
 /**
  * Builds an absolute URL to a page on the web app. Mirrors

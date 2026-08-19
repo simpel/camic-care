@@ -6,7 +6,7 @@ import { createTopUpCheckoutSession, type CheckoutReturnPath } from "@repo/billi
 import { auth } from "@/lib/auth";
 
 function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 }
 
 function isSafeReturnPath(path: string): path is CheckoutReturnPath {

@@ -25,7 +25,7 @@ const inter = Inter({
 	variable: "--font-sans",
 });
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 const SITE_DESCRIPTION =
 	"Evidence-based therapeutic techniques from CBT, ACT, DBT and beyond — guided step-by-step, with AI woven through follow-up, insights, and progress tracking.";
 
