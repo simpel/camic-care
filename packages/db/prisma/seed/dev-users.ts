@@ -1,4 +1,5 @@
 import { prisma } from "../../src/index";
+import { grantSeededAccess } from "./access";
 import type { ActivityLevel } from "./activity";
 
 // Kept as a literal (not imported from @repo/billing) — this seed script
@@ -246,6 +247,12 @@ export async function seedDevUsers(): Promise<SeededProfile[]> {
       createdUser.profileId,
       (tierId ? tierById.get(tierId) : freeTier) ?? null,
     );
+
+    // Billing alone isn't enough to get in: access is derived from
+    // `InviteCode`, and a seeded user has no consumed invite unless we write
+    // one — see ./access.ts. Without this every dev user, credits and history
+    // and all, bounced straight to /waitlist.
+    await grantSeededAccess(createdUser.id, user.email);
   }
 
   console.log(`Seeded ${devUsers.length} dev users.`);

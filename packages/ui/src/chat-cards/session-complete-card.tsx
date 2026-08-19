@@ -3,7 +3,13 @@
 import { CheckCircle2, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { ChatCard, ChatCardPending, readToolOutput, type ChatCardProps } from "./chat-card";
+import {
+	ChatCard,
+	ChatCardPending,
+	readToolOutput,
+	toolNameFromPart,
+	type ChatCardProps,
+} from "./chat-card";
 
 type SessionCompleteOutput = {
 	techniqueName?: string | null;
@@ -17,6 +23,11 @@ type SessionCompleteOutput = {
  * Toned-down essential Session Wrap-Up component (#117).
  * Displays green checkmark indicator, session title, outcome summary,
  * optional "See session" CTA, and main navigation CTA.
+ *
+ * Shared by two different tools' cards (`SessionCompleteCard` below and
+ * `session-reference-card.tsx`), which don't otherwise agree on which tool
+ * produced this render — `tool`/`component` come from the caller rather
+ * than being inferred here.
  */
 export function SessionWrapUp({
 	techniqueName,
@@ -24,16 +35,20 @@ export function SessionWrapUp({
 	sessionUrl,
 	backHref = "/",
 	linkLabel = "Back to main thread",
+	tool,
+	component,
 }: {
 	techniqueName?: string | null;
 	outcomeSummary?: string | null;
 	sessionUrl?: string | null;
 	backHref?: string | null;
 	linkLabel?: string;
+	tool?: string;
+	component?: string;
 }) {
 	return (
-		<ChatCard>
-			<ChatCard.Body>
+		<ChatCard tool={tool} component={component}>
+			<ChatCard.Body tool={tool} component={component}>
 				<div className="flex flex-col gap-2 py-0.5">
 					{/* Header Row: Check icon + Title + Action buttons */}
 					<div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,8 +106,10 @@ export function SessionWrapUp({
 /** Renders `session_complete` (packages/ai/src/chat/tools.ts) inline at session close. */
 export function SessionCompleteCard({ part }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<SessionCompleteOutput>(part);
+	const tool = toolNameFromPart(part);
+	const component = "SessionCompleteCard";
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Wrapping up this session…" />;
+	if (pending) return <ChatCardPending label="Wrapping up this session…" tool={tool} component={component} />;
 	if (output?.error) return null;
 
 	return (
@@ -101,6 +118,8 @@ export function SessionCompleteCard({ part }: ChatCardProps) {
 			outcomeSummary={output?.outcomeSummary}
 			sessionUrl={output?.mainThreadUrl}
 			backHref="/"
+			tool={tool}
+			component={component}
 		/>
 	);
 }

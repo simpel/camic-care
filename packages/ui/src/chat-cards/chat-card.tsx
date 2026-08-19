@@ -10,6 +10,23 @@ import { Shimmer } from "@repo/ui/components/shimmer";
 import { Heading } from "@repo/ui/components/heading";
 import { Card, CardHeader } from "../shadcn/components/ui/card";
 
+/** `data-tool`/`data-component` on every card's rendered root, so a DOM node
+ * traces straight back to the tool that produced it and the component that
+ * drew it — `data-tool` from `toolNameFromPart`, `data-component` a literal
+ * matching the exported name in `./card-registry`'s (or `message-row.tsx`'s)
+ * dispatch map, even when the actual JSX comes from a shared helper
+ * underneath it (e.g. `SessionWrapUp`, insights-card.tsx's per-kind bodies). */
+type DataTraceProps = { tool?: string; component?: string };
+
+/** The tool name a card's `data-tool` traces back to — strips the `tool-`
+ * prefix AI SDK puts on a static tool part's `type` (e.g. `"tool-goals_list"`
+ * → `"goals_list"`). Not for `"dynamic-tool"` parts (message-row.tsx's
+ * present_choices/request_mood_rating/sessions_start rows), which carry no
+ * such prefix to strip and hardcode their own tool name instead. */
+export function toolNameFromPart(part: UIMessage["parts"][number]): string {
+	return part.type.replace(/^tool-/, "");
+}
+
 /**
  * The shared shell every inline tool card renders into (#116), styled as a
  * standalone narrative panel (#122): a single data-tool call in a turn gets
@@ -24,9 +41,19 @@ import { Card, CardHeader } from "../shadcn/components/ui/card";
  * tool's result shape directly. See `./index.ts` for the name → component
  * dispatch map, and `packages/ai/src/chat/tools.ts` for the output contract.
  */
-export function ChatCard({ children }: { children: ReactNode }) {
+export function ChatCard({
+	children,
+	tool,
+	component,
+}: {
+	children: ReactNode;
+} & DataTraceProps) {
 	return (
-		<Card className="flex animate-in  fade-in-0 slide-in-from-bottom-1 transition-all duration-300">
+		<Card
+			data-tool={tool}
+			data-component={component}
+			className="flex animate-in  fade-in-0 slide-in-from-bottom-1 transition-all duration-300"
+		>
 			{children}
 		</Card>
 	);
@@ -58,14 +85,42 @@ function ChatCardHeader({
 	);
 }
 
-function ChatCardBody({ children }: { children: ReactNode }) {
-	return <div className="flex flex-col gap-2 px-(--card-spacing) text-sm">{children}</div>;
+function ChatCardBody({
+	children,
+	tool,
+	component,
+}: {
+	children: ReactNode;
+} & DataTraceProps) {
+	return (
+		<div
+			data-tool={tool}
+			data-component={component}
+			className="flex flex-col gap-2 px-(--card-spacing) text-sm"
+		>
+			{children}
+		</div>
+	);
 }
 
 /** The "nothing here yet" state, a first-class result rather than an error:
  * a new user has no goals, no reports, and not enough data for an insight. */
-function ChatCardEmpty({ children }: { children: ReactNode }) {
-	return <p className="px-(--card-spacing) py-1 text-xs text-muted-foreground italic">{children}</p>;
+function ChatCardEmpty({
+	children,
+	tool,
+	component,
+}: {
+	children: ReactNode;
+} & DataTraceProps) {
+	return (
+		<p
+			data-tool={tool}
+			data-component={component}
+			className="px-(--card-spacing) py-1 text-xs text-muted-foreground italic"
+		>
+			{children}
+		</p>
+	);
 }
 
 function ChatCardFooter({ href, children }: { href: string; children: ReactNode }) {
@@ -117,9 +172,13 @@ export function readToolOutput<T>(part: UIMessage["parts"][number]): {
 }
 
 /** Placeholder while the call is in flight — uses AI elements Shimmer text component (no spinner). */
-export function ChatCardPending({ label }: { label: string }) {
+export function ChatCardPending({
+	label,
+	tool,
+	component,
+}: { label: string } & DataTraceProps) {
 	return (
-		<div className="py-1">
+		<div data-tool={tool} data-component={component} className="py-1">
 			<Shimmer as="span" className="text-xs" duration={1.2}>
 				{label}
 			</Shimmer>

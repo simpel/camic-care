@@ -7,6 +7,7 @@ import {
 	ChatCard,
 	ChatCardPending,
 	readToolOutput,
+	toolNameFromPart,
 	type ChatCardProps,
 } from "./chat-card";
 
@@ -29,9 +30,11 @@ export type BillingStatusOutput = {
  */
 export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<BillingStatusOutput>(part);
+	const tool = toolNameFromPart(part);
+	const component = "BillingStatusCard";
 
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking billing status…" />;
+	if (pending) return <ChatCardPending label="Checking billing status…" tool={tool} component={component} />;
 
 	const tierName = output?.tierName ?? "Free";
 	const hasSubscription = output?.hasSubscription ?? false;
@@ -52,7 +55,7 @@ export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 			: "bg-emerald-500";
 
 	const content = (
-		<ChatCard.Body>
+		<ChatCard.Body tool={tool} component={component}>
 			<div className="flex flex-col gap-3">
 				{/* 1. StatTile */}
 				<StatTile
@@ -89,5 +92,5 @@ export function BillingStatusCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }

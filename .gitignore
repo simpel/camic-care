@@ -46,3 +46,4 @@ yarn-error.log*
 
 # Agent worktrees (isolated background-agent checkouts, not repo content)
 .claude/worktrees/
+.env*

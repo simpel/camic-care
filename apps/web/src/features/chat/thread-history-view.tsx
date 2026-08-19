@@ -9,7 +9,7 @@ import {
 	topicShiftIdsIn,
 	visitStartIdsIn,
 } from "./thread-history";
-import { ChatMessageRow } from "./message-row";
+import { ChatMessageRow, pickedChoicesIn } from "./message-row";
 
 /**
  * `/history`'s read-only full scrollback (#118 follow-up): the same
@@ -40,6 +40,7 @@ export function ThreadHistoryView({
 	);
 	const visitStartIds = visitStartIdsIn(older);
 	const topicShiftIds = topicShiftIdsIn(older);
+	const pickedChoices = pickedChoicesIn(older);
 
 	return (
 		<div ref={pageRef} className="flex flex-col gap-4 py-8">
@@ -54,6 +55,7 @@ export function ThreadHistoryView({
 					<ChatMessageRow
 						message={message}
 						interactive={false}
+						pickedChoices={pickedChoices}
 						onSelectOption={() => {}}
 						onDirectMessage={() => {}}
 						onOpenSession={() => {}}

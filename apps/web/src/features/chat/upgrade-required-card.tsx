@@ -1,6 +1,12 @@
 "use client";
 
-import { ChatCard, readToolOutput, shortDate, type ChatCardProps } from "@repo/ui/chat-cards";
+import {
+	ChatCard,
+	readToolOutput,
+	shortDate,
+	toolNameFromPart,
+	type ChatCardProps,
+} from "@repo/ui/chat-cards";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { BuyCreditsButton } from "@/src/components/buy-credits-button";
 
@@ -43,10 +49,12 @@ export type UpgradeRequiredOutput = {
  */
 export function UpgradeRequiredCard({ part }: ChatCardProps) {
 	const { output } = readToolOutput<UpgradeRequiredOutput>(part);
+	const tool = toolNameFromPart(part);
+	const component = "UpgradeRequiredCard";
 
 	if (output?.resolved) {
 		return (
-			<ChatCard>
+			<ChatCard tool={tool} component={component}>
 				<ChatCard.Header title="Upgrade successful" />
 				<ChatCard.Body>
 					<p className="text-balance">You&apos;re all set. Continuing your conversation.</p>
@@ -58,7 +66,7 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 	const returnPath = output?.returnPath || "/";
 
 	return (
-		<ChatCard>
+		<ChatCard tool={tool} component={component}>
 			<ChatCard.Header title="Out of credits" />
 			<ChatCard.Body>
 				<p className="text-balance">

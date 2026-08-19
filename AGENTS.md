@@ -76,4 +76,4 @@ Multi-context — root `CONTEXT-MAP.md` + per-package `CONTEXT.md`/`docs/adr/` u
 - **Worktree isolation**: if another agent (e.g. Antigravity) is active in the primary checkout, work in a dedicated git worktree instead of alongside it: `git worktree add ../camic-health-<tool> -b <tool>/<task>`. Remove it once the branch's PR is merged or abandoned.
 - **Branch naming**: `claude/<feature-name>` for Claude Code; `<tool>/<feature-name>` for other agents.
 - **Shared packages** (`@repo/db`, `@repo/ui`, and anything else cross-cutting): rebase on latest `preview` before opening a PR if another agent may have touched the same package concurrently.
-- **Concurrent dev servers**: override the port if one's already running, e.g. `PORT=3001 pnpm --filter web dev`.
+- **Concurrent dev servers**: the dev server defaults to port 3030 — override it if one's already running, e.g. `PORT=3031 pnpm --filter web dev`.

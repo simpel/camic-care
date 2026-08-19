@@ -7,7 +7,7 @@ The Next.js 16 App Router app for the Camic Health monorepo: public pages
 `/api/mcp`, Stripe, chat, cron, unsubscribe).
 
 ```sh
-pnpm --filter web dev   # dev server on port 3000
+pnpm --filter web dev   # dev server on port 3030 (override with PORT=…)
 ```
 
 See `CLAUDE.md` in this directory for commands and conventions, the root

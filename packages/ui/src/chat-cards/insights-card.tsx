@@ -36,6 +36,11 @@ import {
 } from "lucide-react";
 import { subDays } from "date-fns";
 import { ChatCard, ChatCardPending, readToolOutput, shortDate, type ChatCardProps } from "./chat-card";
+
+// Every kind (`overview`/`themes`/`effectiveness`/`patterns`) is still the
+// one `insights_get` call — `data-tool` doesn't vary per body helper below.
+const TOOL = "insights_get";
+const COMPONENT = "InsightsCard";
 import { TimeRangeSelect, type TimeRangeOption } from "./time-range-select";
 
 /** Mirrors `insights_get`'s output (packages/ai/src/chat/tools.ts): one kind
@@ -72,12 +77,16 @@ function ThemesBody({
 	);
 
 	if (filteredThemes.length === 0) {
-		return <ChatCard.Empty>Not enough history yet for this time range.</ChatCard.Empty>;
+		return (
+			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+				Not enough history yet for this time range.
+			</ChatCard.Empty>
+		);
 	}
 	const totalSessions = filteredThemes.reduce((sum, t) => sum + t.sessionCount, 0);
 
 	return (
-		<ChatCard.Body>
+		<ChatCard.Body tool={TOOL} component={COMPONENT}>
 			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Time Range Dropdown */}
 			<div className="grid grid-cols-3 items-start gap-4 pb-2">
 				<StatTile label="Active themes" value={filteredThemes.length} />
@@ -118,12 +127,16 @@ function EffectivenessBody({
 	onRangeChange: (r: TimeRangeOption) => void;
 }) {
 	if (payload.techniques.length === 0) {
-		return <ChatCard.Empty>Not enough technique history yet to compare.</ChatCard.Empty>;
+		return (
+			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+				Not enough technique history yet to compare.
+			</ChatCard.Empty>
+		);
 	}
 	const totalPractices = payload.techniques.reduce((sum, t) => sum + t.usageCount, 0);
 
 	return (
-		<ChatCard.Body>
+		<ChatCard.Body tool={TOOL} component={COMPONENT}>
 			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Time Range Dropdown */}
 			<div className="grid grid-cols-3 items-start gap-4 pb-2">
 				<StatTile label="Techniques tracked" value={payload.techniques.length} />
@@ -201,11 +214,15 @@ function PatternsBody({
 		payload.earlyWarning?.active === true;
 
 	if (!hasAnything) {
-		return <ChatCard.Empty>Not enough check-ins yet to see a pattern.</ChatCard.Empty>;
+		return (
+			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+				Not enough check-ins yet to see a pattern.
+			</ChatCard.Empty>
+		);
 	}
 
 	return (
-		<ChatCard.Body>
+		<ChatCard.Body tool={TOOL} component={COMPONENT}>
 			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Help Popover + Time Range Dropdown */}
 			<div className="grid grid-cols-3 items-start gap-4 pb-2">
 				<StatTile
@@ -377,7 +394,7 @@ function OverviewBody({
 					: "bg-primary/10 text-primary border-primary/30";
 
 	return (
-		<ChatCard.Body>
+		<ChatCard.Body tool={TOOL} component={COMPONENT}>
 			<div className="space-y-4">
 				{/* Header Bar */}
 				<div className="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
@@ -472,11 +489,13 @@ export function InsightsCard({ part, mode = "panel" }: ChatCardProps) {
 	const [range, setRange] = useState<TimeRangeOption>("90d");
 
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Looking at your insights…" />;
+	if (pending) return <ChatCardPending label="Looking at your insights…" tool={TOOL} component={COMPONENT} />;
 	if (!output) return null;
 
 	const content = output.empty ? (
-		<ChatCard.Empty>Not enough history yet for this one.</ChatCard.Empty>
+		<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+			Not enough history yet for this one.
+		</ChatCard.Empty>
 	) : output.kind === "overview" ? (
 		<OverviewBody payload={output.payload} range={range} onRangeChange={setRange} />
 	) : output.kind === "themes" ? (
@@ -488,6 +507,6 @@ export function InsightsCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={TOOL} component={COMPONENT}>{content}</ChatCard>;
 }
 

@@ -22,14 +22,6 @@ import {
 	PromptInputTools,
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetFooter,
-	SheetHeader,
-	SheetTitle,
-} from "@repo/ui/shadcn/components/ui/sheet";
 import { toast } from "sonner";
 import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
@@ -49,15 +41,13 @@ import {
 } from "./thread-history";
 import {
 	ChatMessageRow,
+	pickedChoicesIn,
 	sessionCompleteFrom,
 	sessionStartFrom,
 	sessionStartIdsIn,
-	choiceFrom,
-	choiceIdsIn,
 	upgradeRequiredFrom,
 	ThinkingIndicator,
 	TruncatedNotice,
-	type Choice,
 	type SessionOutcome,
 	type SessionStart,
 } from "./message-row";
@@ -84,51 +74,6 @@ function parseError(error: Error): ChatErrorInfo {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
 	return { kind: "generic", message: error.message || "Something went wrong." };
-}
-
-// The foreground half of present_choices: when the assistant finishes a turn
-// by offering next steps, they come up as a bottom sheet, so picking one is a
-// thumb-reachable tap instead of a hunt back up the transcript. The inline
-// ChoiceButtons row (message-row.tsx) stays as the record of what was
-// offered — dismissing the sheet (to type something else instead) leaves the
-// same options sitting in the thread, still clickable.
-function ChoiceSheet({
-	choice,
-	onSelect,
-	onDismiss,
-}: {
-	choice: Choice;
-	onSelect: (option: string) => void;
-	onDismiss: () => void;
-}) {
-	return (
-		<Sheet
-			open
-			onOpenChange={(open) => {
-				if (!open) onDismiss();
-			}}
-		>
-			<SheetContent side="bottom" className="mx-auto container-standard gap-0 pb-2">
-				<SheetHeader>
-					<SheetTitle>Where do you want to go next?</SheetTitle>
-					<SheetDescription>Pick one, or close this and write your own reply.</SheetDescription>
-				</SheetHeader>
-				<SheetFooter>
-					{choice.options.map((option) => (
-						<Button
-							key={option}
-							type="button"
-							variant="outline"
-							className="w-full justify-start"
-							onClick={() => onSelect(option)}
-						>
-							{option}
-						</Button>
-					))}
-				</SheetFooter>
-			</SheetContent>
-		</Sheet>
-	);
 }
 
 const INPUT_PLACEHOLDERS = [
@@ -243,19 +188,11 @@ export function ChatClient({
 		loadMore: loadHistory,
 	} = useThreadHistory(threadId, history, transcriptRef, bottomRef);
 
-	// Choice sets that must not open as a sheet: ones already answered or
-	// dismissed here, plus everything that was on screen at mount. The sheet
-	// is a reaction to a turn that just landed — a thread resumed at a
-	// question shouldn't greet you with a modal on arrival. Both stay
-	// available as the inline button row.
-	const [handledChoiceIds, setHandledChoiceIds] = useState<string[]>(() =>
-		choiceIdsIn(initialMessages)
-	);
-
-	// Same "not on arrival" rule as handledChoiceIds, plus manualSessionStart
-	// for reopening an older sessions_start row explicitly (see
-	// SessionStartRow) — that one's allowed to bypass the auto-open gating
-	// entirely, since a deliberate click is never a surprise modal.
+	// A session's sheet must not open on arrival — it's a reaction to a turn
+	// that just landed, and a thread resumed at one shouldn't greet you with a
+	// modal. Plus manualSessionStart for reopening an older sessions_start row
+	// explicitly (see SessionStartRow) — that one's allowed to bypass the
+	// auto-open gating entirely, since a deliberate click is never a surprise.
 	const [handledSessionStartIds, setHandledSessionStartIds] = useState<string[]>(() =>
 		sessionStartIdsIn(initialMessages)
 	);
@@ -533,7 +470,6 @@ export function ChatClient({
 	// the 1-10 scale) as if the user had typed it.
 	function selectOption(option: string) {
 		if (isBusy) return;
-		if (activeChoice) markChoiceHandled(activeChoice.toolCallId);
 		commitVisit();
 		sendMessage({ text: option });
 	}
@@ -653,12 +589,6 @@ export function ChatClient({
 		);
 	}
 
-	function markChoiceHandled(toolCallId: string) {
-		setHandledChoiceIds((handled) =>
-			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
-		);
-	}
-
 	// usage_limit errors never reach here — the effect above intercepts them
 	// (synthetic card + clearError) before this render settles, so only a
 	// genuine mid-stream failure shows the generic retry banner.
@@ -677,18 +607,17 @@ export function ChatClient({
 		lastMessage?.role === "assistant" &&
 		(lastMessage.metadata as { truncated?: boolean } | undefined)?.truncated === true;
 
-	// The offer to raise as a sheet: the newest turn's choices, once that turn
-	// has finished streaming (mid-stream the model may still be writing, and a
-	// sheet sliding up over a half-written reply reads as an interruption).
-	const newestChoice = choiceFrom(lastMessage);
-	const activeChoice =
-		!isBusy && newestChoice && !handledChoiceIds.includes(newestChoice.toolCallId)
-			? newestChoice
-			: null;
+	// Which present_choices sets have already been answered (message-row.tsx
+	// draws those as a picked state rather than a live offer). Computed over
+	// the whole visible transcript, scrollback included, so the pair is never
+	// split across the two lists rendered below.
+	const pickedChoices = pickedChoicesIn([...older, ...messages]);
 
-	// Same pattern as activeChoice, for a session the model just started —
-	// plus manualSessionStart, set when the user taps "Open session" on an
-	// older SessionStartRow (that always wins, regardless of isBusy/handled).
+	// A session the model just started opens its sheet once that turn has
+	// finished streaming (mid-stream the model may still be writing, and a
+	// dialog opening over a half-written reply reads as an interruption), plus
+	// manualSessionStart, set when the user taps "Open session" on an older
+	// SessionStartRow (that always wins, regardless of isBusy/handled).
 	const newestSessionStart = sessionStartFrom(lastMessage);
 	const activeSessionStart =
 		!isBusy && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
@@ -774,6 +703,7 @@ export function ChatClient({
 							<ChatMessageRow
 								message={message}
 								interactive={false}
+								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
 								onOpenSession={setManualSessionStart}
@@ -791,6 +721,7 @@ export function ChatClient({
 							<ChatMessageRow
 								message={message}
 								interactive={!isBusy && message.id === messages.at(-1)?.id}
+								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
 								onOpenSession={setManualSessionStart}
@@ -805,14 +736,6 @@ export function ChatClient({
 				</ConversationContent>
 				<ConversationScrollButton />
 			</Conversation>
-
-			{activeChoice && (
-				<ChoiceSheet
-					choice={activeChoice}
-					onSelect={selectOption}
-					onDismiss={() => markChoiceHandled(activeChoice.toolCallId)}
-				/>
-			)}
 
 			{sessionStartToShow && (
 				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
