@@ -29,18 +29,18 @@ import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
+import { NewTopicPrompt } from "./new-topic-prompt";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
 import {
 	ChatHistory,
 	HistoryTop,
 	TopicShiftDivider,
 	useThreadHistory,
-	VisitDivider,
 	topicShiftIdsIn,
-	visitStartIdsIn,
 } from "./thread-history";
 import {
 	ChatMessageRow,
+	blockingChoiceIn,
 	pickedChoicesIn,
 	sessionCompleteFrom,
 	sessionStartFrom,
@@ -99,6 +99,20 @@ const DEFAULT_PLACEHOLDER = INPUT_PLACEHOLDERS[0];
 /** Stable id (apps/web/AGENTS.md save-state rule 3) for the toast fired when
  * a session wraps up and hands back to the main thread. */
 const SESSION_COMPLETE_TOAST = "session-complete";
+
+/**
+ * How many further user messages have to go by before a *declined* new-topic
+ * proposal can be raised again.
+ *
+ * The classifier runs on every turn and only sees the last few messages
+ * (TOPIC_SHIFT_CONTEXT_MESSAGES, topic-shift.ts), so a subject it has already
+ * been told isn't a new topic will keep looking like one on the next turn,
+ * and the next. Without this, saying no once would just mean being asked
+ * again immediately — a prompt that can't take no for an answer. Counted in
+ * turns rather than elapsed time on purpose: nothing about topics keys off
+ * the clock any more.
+ */
+const TOPIC_PROPOSAL_COOLDOWN_TURNS = 3;
 
 export function ChatClient({
 	threadId,
@@ -177,9 +191,9 @@ export function ChatClient({
 	const stickToBottom = useStickToBottom({ initial: "smooth", resize: "smooth" });
 	const { scrollRef: transcriptRef } = stickToBottom;
 
-	// Stored scrollback, if this surface offers any (only the session sheet
-	// does today — `/you` shows just the current visit, `/history` renders
-	// its own read-only view).
+	// Stored scrollback, if this surface offers any: the session sheet on a
+	// resume, and `/you` for anything above the deterministic newest page it
+	// renders inline. `/history` renders its own read-only view instead.
 	const {
 		older,
 		loading: loadingHistory,
@@ -205,6 +219,17 @@ export function ChatClient({
 	// instead. `null` means "nothing pending"; the effect resets it back to
 	// null the moment it's applied, so a later render doesn't reapply it.
 	const pendingTopicShiftRef = useRef<boolean | null>(null);
+	// Same interception, for the proposal half of the signal
+	// (`x-topic-shift-proposed`). Read straight into state by the effect below
+	// rather than patching a message: a proposal isn't a fact about the
+	// transcript, it's a question sitting under it until answered.
+	const pendingTopicProposalRef = useRef<boolean | null>(null);
+	const [topicProposed, setTopicProposed] = useState(false);
+	// The user-turn count at which a proposal was last declined, so the next
+	// few turns don't re-ask (see TOPIC_PROPOSAL_COOLDOWN_TURNS). A ref, and
+	// so per-mount: the proposal it suppresses is itself ephemeral, and a
+	// reload is a fair moment to let the question be asked once more.
+	const declinedAtUserTurnRef = useRef<number | null>(null);
 
 	const [transport] = useState(
 		() =>
@@ -222,6 +247,8 @@ export function ChatClient({
 				fetch: async (input, init) => {
 					const res = await fetch(input, init);
 					pendingTopicShiftRef.current = res.headers.get("x-topic-shift") === "1";
+					pendingTopicProposalRef.current =
+						res.headers.get("x-topic-shift-proposed") === "1";
 					return res;
 				},
 			})
@@ -255,14 +282,76 @@ export function ChatClient({
 		});
 	}, [messages, setMessages]);
 
+	// The proposal half: raise the card once the header lands. Any *new* turn
+	// clears it first (see the send helpers), so the card on screen always
+	// belongs to the newest user message — which is the row
+	// `markTopicBoundary` will mark if it's confirmed.
+	const userTurnCount = messages.reduce((n, m) => (m.role === "user" ? n + 1 : n), 0);
+
+	useEffect(() => {
+		if (pendingTopicProposalRef.current === null) return;
+		const proposed = pendingTopicProposalRef.current;
+		pendingTopicProposalRef.current = null;
+		const declinedAt = declinedAtUserTurnRef.current;
+		const withinCooldown =
+			declinedAt !== null && userTurnCount - declinedAt < TOPIC_PROPOSAL_COOLDOWN_TURNS;
+		setTopicProposed(proposed && !withinCooldown);
+	}, [messages, userTurnCount]);
+
+	// Retract the card the moment anything new goes out, whichever path sent
+	// it (composer, a choice button, a quick action, a direct action). Keying
+	// on `status` rather than patching every send helper is what makes that
+	// exhaustive — and it's what keeps "the newest user message" a safe target
+	// for markTopicBoundary.
+	useEffect(() => {
+		if (status === "submitted") setTopicProposed(false);
+	}, [status]);
+
+	// Commits the boundary the card is offering, then patches the same message
+	// metadata the soft-signal effect above would have set, so the divider
+	// appears immediately instead of waiting for a reload.
+	async function confirmNewTopic(): Promise<boolean> {
+		const activeThreadId = currentThreadId.current;
+		if (!activeThreadId) return false;
+		try {
+			const res = await fetch("/api/chat/topic-shift", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ threadId: activeThreadId }),
+			});
+			if (!res.ok) return false;
+		} catch {
+			return false;
+		}
+		setMessages((current) => {
+			const lastUserIndex = current.map((m) => m.role).lastIndexOf("user");
+			if (lastUserIndex === -1) return current;
+			return current.map((m, i) =>
+				i === lastUserIndex
+					? ({ ...m, metadata: { ...(m.metadata ?? {}), topicShift: true } } as UIMessage)
+					: m
+			);
+		});
+		// A boundary now exists, so the window the classifier compares against
+		// restarts here — an earlier "no" says nothing about the next topic.
+		declinedAtUserTurnRef.current = null;
+		setTopicProposed(false);
+		return true;
+	}
+
+	/** "No, keep going" — writes nothing, and holds the question back for the
+	 * next few turns so declining once actually sticks. */
+	function declineNewTopic() {
+		declinedAtUserTurnRef.current = userTurnCount;
+		setTopicProposed(false);
+	}
+
 	// Only messages carrying a `createdAt` in metadata (loaded scrollback, or
 	// `/you`'s current-visit initial messages) can open a divider — a message
 	// still being typed/streamed never does, so recomputing this on every
 	// streaming render is harmless: nothing about the live tail changes it.
-	const visitStartIds = visitStartIdsIn([...older, ...messages]);
-	// A real persisted (or, for the hard signal, client-known) fact rather
-	// than a computed gap — where a message would open both, the render loop
-	// below shows this instead of VisitDivider (more specific/informative).
+	// A persisted (or, for the hard signal, client-known) fact — and always
+	// one the user created deliberately. Nothing is derived from elapsed time.
 	const topicShiftIds = topicShiftIdsIn([...older, ...messages]);
 
 	const pathname = usePathname();
@@ -613,6 +702,14 @@ export function ChatClient({
 	// split across the two lists rendered below.
 	const pickedChoices = pickedChoicesIn([...older, ...messages]);
 
+	// A live question holds the conversation until it's answered: the composer
+	// and the quick actions are disabled, so the only way on is one of the
+	// card's own options. That's never a dead end — every real question draws
+	// CHOICE_OPT_OUT_LABEL as its last row, which releases the lock and tells
+	// the model to keep talking rather than press for an answer.
+	const blockingChoice = blockingChoiceIn(messages);
+	const awaitingChoice = blockingChoice !== null && !isBusy;
+
 	// A session the model just started opens its sheet once that turn has
 	// finished streaming (mid-stream the model may still be writing, and a
 	// dialog opening over a half-written reply reads as an interruption), plus
@@ -695,11 +792,7 @@ export function ChatClient({
 					    interactive: an offer made three days ago isn't live now. */}
 					{older.map((message) => (
 						<div key={message.id} className="flex flex-col gap-4">
-							{topicShiftIds.has(message.id) ? (
-								<TopicShiftDivider />
-							) : (
-								visitStartIds.has(message.id) && <VisitDivider />
-							)}
+							{topicShiftIds.has(message.id) && <TopicShiftDivider />}
 							<ChatMessageRow
 								message={message}
 								interactive={false}
@@ -713,11 +806,7 @@ export function ChatClient({
 
 					{messages.map((message) => (
 						<div key={message.id} className="flex flex-col gap-4">
-							{topicShiftIds.has(message.id) ? (
-								<TopicShiftDivider />
-							) : (
-								visitStartIds.has(message.id) && <VisitDivider />
-							)}
+							{topicShiftIds.has(message.id) && <TopicShiftDivider />}
 							<ChatMessageRow
 								message={message}
 								interactive={!isBusy && message.id === messages.at(-1)?.id}
@@ -728,6 +817,9 @@ export function ChatClient({
 							/>
 						</div>
 					))}
+					{topicProposed && !isBusy && currentThreadId.current && (
+						<NewTopicPrompt onConfirm={confirmNewTopic} onDismiss={declineNewTopic} />
+					)}
 					{lastWasTruncated && (
 						<TruncatedNotice onContinue={() => selectOption("Continue.")} disabled={isBusy} />
 					)}
@@ -764,8 +856,8 @@ export function ChatClient({
 						<PromptInputTextarea
 							value={input}
 							onChange={(e) => setInput(e.target.value)}
-							placeholder={placeholder}
-							disabled={isBusy}
+							placeholder={awaitingChoice ? "Pick an option above to carry on…" : placeholder}
+							disabled={isBusy || awaitingChoice}
 						/>
 					</PromptInputBody>
 					<PromptInputFooter>
@@ -780,7 +872,7 @@ export function ChatClient({
 								// session_complete.
 								<PromptInputButton
 									size="sm"
-									disabled={isBusy}
+									disabled={isBusy || awaitingChoice}
 									onClick={requestEndSession}
 									aria-label="End session"
 								>
@@ -793,7 +885,7 @@ export function ChatClient({
 								QUICK_ACTIONS.map((action) => (
 									<PromptInputButton
 										key={action.label}
-										disabled={isBusy || directActionPending}
+										disabled={isBusy || directActionPending || awaitingChoice}
 										onClick={() => runQuickAction(action)}
 										aria-label={action.label}
 										tooltip={{ content: `${action.label} — ${action.description}` }}
@@ -805,7 +897,7 @@ export function ChatClient({
 						</PromptInputTools>
 						<PromptInputSubmit
 							status={status}
-							disabled={isBusy || input.trim().length === 0}
+							disabled={isBusy || awaitingChoice || input.trim().length === 0}
 							aria-label="Send message"
 						/>
 					</PromptInputFooter>

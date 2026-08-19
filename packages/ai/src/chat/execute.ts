@@ -20,7 +20,7 @@ import {
   verifyCrisisReply,
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
-import { classifyTopicShift, TOPIC_SHIFT_GAP_MS } from "./topic-shift";
+import { classifyTopicShift } from "./topic-shift";
 import {
   computeWindowSignalScore,
   clearsSuggestionGate,
@@ -35,7 +35,6 @@ import {
   getIntakeState,
   refineSessionThreadTitle,
   resolveProfileId,
-  wasReturnFromIncompleteSession,
 } from "@repo/db/queries";
 
 /** Window size (in user turns, current turn included) for the rolling crisis
@@ -244,10 +243,16 @@ export type ExecuteChatTurnResult =
       threadId: string;
       threadSlug: string | null;
       /** Whether this turn's own message was just flagged as opening a new
-       * topic (see the hard/soft signal wiring below) — relayed to the
-       * client via `/api/chat`'s `x-topic-shift` response header so it can
-       * patch the just-sent message's metadata without a reload. */
+       * topic — now only ever true for a deliberate hard signal (a brand-new
+       * thread, or a fresh start from `/`). Relayed to the client via
+       * `/api/chat`'s `x-topic-shift` response header so it can patch the
+       * just-sent message's metadata without a reload. */
       topicShift: boolean;
+      /** The classifier reckons this message changed the subject, so the
+       * client should offer to start a new topic rather than assume one (see
+       * `x-topic-shift-proposed`). Never true at the same time as
+       * `topicShift` — a boundary that already exists needs no proposal. */
+      topicShiftProposed: boolean;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -301,15 +306,19 @@ export async function executeChatTurn({
   // flagged topicShift (getCurrentTopicBoundary), or the whole thread when
   // nothing's been flagged yet.
   //
-  // Topic-shift's hard signals never touch the model: a brand-new main
-  // thread (`!thread`, the profile's very first-ever message) or a message
-  // that arrived via the homepage composer's fresh-visit flow
+  // A topic boundary is only ever something the user did deliberately, and
+  // the two hard signals are exactly that — they never touch the model: a
+  // brand-new main thread (`!thread`, the profile's very first-ever message)
+  // or a message that arrived via the homepage composer's fresh-visit flow
   // (`isNewTopicEntry`, set client-side — see chat-client.tsx's
-  // autoSendPendingMessage effect) are both trivially boundaries. Its soft
-  // signal only spends a classification call once a cheap heuristic gate
-  // has already fired (cost-consciousness — see packages/ai/AGENTS.md): an
-  // 8h+ gap since the thread's last message, or the profile just came back
-  // from an unfinished session.
+  // autoSendPendingMessage effect), i.e. someone starting fresh from `/`.
+  // Both are boundaries on the spot.
+  //
+  // Everything else is a *proposal*: the classifier runs on every user turn
+  // and, when it thinks the subject moved on, the client asks before anything
+  // is written (`topicShiftProposed`). Nothing about a topic is inferred from
+  // elapsed time any more — the old 8h-gap gate both hid the detection behind
+  // a long absence and then applied its verdict unasked.
   //
   // The suggestion signal is a separate cascade over the same window
   // (`@repo/ai/chat/suggestion-signal` — consensus across the window, not a
@@ -323,6 +332,10 @@ export async function executeChatTurn({
   // means this turn isn't flagged.
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
+  /** The classifier thinks the subject moved on, so the client should ask —
+   * deliberately separate from `thisTurnIsTopicShift`, which is the persisted
+   * fact and is now only ever set by something the user did on purpose. */
+  let topicShiftProposed = false;
   let thisTurnShouldSuggest = false;
   // Deterministic floor `sessions_start`'s tool-level gate checks before
   // accepting a generic (no techniqueSlug) session while the suggestion
@@ -365,25 +378,30 @@ export async function executeChatTurn({
     }
     const windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
 
+    // Every main-thread user turn is classified now, not just one following a
+    // long pause: a topic turns over when the *writing* moves on, and the
+    // clock has nothing to say about that. What a true verdict buys is a
+    // question, not a boundary — `topicShiftProposed` rides back to the
+    // client, which offers "start a new topic?" and only then persists the
+    // flag (POST /api/chat/topic-shift). The user is the one who decides a
+    // topic has changed; this only notices and asks.
+    //
+    // The whole window goes in but only its tail is sent to the model —
+    // `classifyTopicShift` trims to TOPIC_SHIFT_CONTEXT_MESSAGES, so a call
+    // on every turn doesn't get dearer as the topic gets longer. The window
+    // is still computed in full above because the suggestion-signal cascade
+    // below reads all of it.
     if (thread && !hardSignal) {
-      const lastMessageAt = thread.messages.at(-1)?.createdAt ?? null;
-      const gapGate =
-        lastMessageAt !== null && Date.now() - lastMessageAt.getTime() >= TOPIC_SHIFT_GAP_MS;
-      const sessionReturnGate =
-        gapGate ? false : await wasReturnFromIncompleteSession(profileId, thread.id);
-
-      if (gapGate || sessionReturnGate) {
-        try {
-          thisTurnIsTopicShift = await classifyTopicShift({
-            userId,
-            windowMessages: windowAsTranscript,
-            newMessage: { role: message.role, parts: message.parts },
-            defer,
-          });
-        } catch (err) {
-          console.error("[chat] topic-shift classification failed", err);
-          thisTurnIsTopicShift = false;
-        }
+      try {
+        topicShiftProposed = await classifyTopicShift({
+          userId,
+          windowMessages: windowAsTranscript,
+          newMessage: { role: message.role, parts: message.parts },
+          defer,
+        });
+      } catch (err) {
+        console.error("[chat] topic-shift classification failed", err);
+        topicShiftProposed = false;
       }
     }
 
@@ -674,6 +692,7 @@ export async function executeChatTurn({
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     topicShift: thisTurnIsTopicShift,
+    topicShiftProposed,
     result,
   };
 }

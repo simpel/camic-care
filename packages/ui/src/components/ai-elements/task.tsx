@@ -9,6 +9,12 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
 import { ChevronDownIcon, SearchIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
+// Adapted from upstream AI Elements, which ships Radix output: the chevron and
+// panel selectors below are Base UI's (`data-panel-open` on the trigger,
+// `data-open`/`data-closed` + `--collapsible-panel-height` on the panel), not
+// Radix's `data-[state=open]`, which Base UI never emits. Same swap the rest of
+// `src/shadcn/` already made — see `shadcn/components/ui/accordion.tsx`.
+
 export type TaskItemFileProps = ComponentProps<"div">;
 
 export const TaskItemFile = ({
@@ -60,7 +66,7 @@ export const TaskTrigger = ({
       <div className="flex w-full cursor-pointer items-center gap-2 text-muted-foreground text-sm transition-colors hover:text-foreground">
         <SearchIcon className="size-4" />
         <p className="text-sm">{title}</p>
-        <ChevronDownIcon className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+        <ChevronDownIcon className="size-4 transition-transform group-data-[panel-open]:rotate-180" />
       </div>
     )}
   </CollapsibleTrigger>
@@ -75,7 +81,7 @@ export const TaskContent = ({
 }: TaskContentProps) => (
   <CollapsibleContent
     className={cn(
-      "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-popover-foreground outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
+      "h-(--collapsible-panel-height) overflow-hidden text-popover-foreground outline-none transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0",
       className
     )}
     {...props}

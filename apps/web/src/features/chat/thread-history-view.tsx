@@ -5,19 +5,21 @@ import {
 	useThreadHistory,
 	HistoryTop,
 	TopicShiftDivider,
-	VisitDivider,
 	topicShiftIdsIn,
-	visitStartIdsIn,
 } from "./thread-history";
 import { ChatMessageRow, pickedChoicesIn } from "./message-row";
 
 /**
- * `/history`'s read-only full scrollback (#118 follow-up): the same
- * lazy-paginated, infinite-scroll-up loading `ChatClient` uses for a
- * resumed session, minus everything that makes it live — no `useChat`, no
- * composer, nothing here is ever interactive. Loads its first page
- * immediately (`auto: true`) and lands on the newest message, exactly like
- * opening a resumed session sheet.
+ * A read-only full scrollback: the same lazy-paginated, infinite-scroll-up
+ * loading `ChatClient` uses for a resumed session, minus everything that
+ * makes it live — no `useChat`, no composer, nothing here is ever
+ * interactive. Loads its first page immediately (`auto: true`) and lands on
+ * the newest message, exactly like opening a resumed session sheet.
+ *
+ * Now used only for a *completed* session (`session-detail-modal.tsx`), where
+ * read-only is the point — a finished session can be read back but never
+ * accidentally continued. The `/history` route this was built for is gone;
+ * `/you` renders the main thread's own scrollback inline instead.
  */
 export function ThreadHistoryView({
 	threadId,
@@ -38,7 +40,6 @@ export function ThreadHistoryView({
 		pageRef,
 		bottomRef
 	);
-	const visitStartIds = visitStartIdsIn(older);
 	const topicShiftIds = topicShiftIdsIn(older);
 	const pickedChoices = pickedChoicesIn(older);
 
@@ -47,11 +48,7 @@ export function ThreadHistoryView({
 			<HistoryTop loading={loading} hasMore={hasMore} started={started} onLoad={loadMore} />
 			{older.map((message) => (
 				<div key={message.id} className="flex flex-col gap-4">
-					{topicShiftIds.has(message.id) ? (
-						<TopicShiftDivider />
-					) : (
-						visitStartIds.has(message.id) && <VisitDivider />
-					)}
+					{topicShiftIds.has(message.id) && <TopicShiftDivider />}
 					<ChatMessageRow
 						message={message}
 						interactive={false}

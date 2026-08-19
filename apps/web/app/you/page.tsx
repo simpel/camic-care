@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 
-import { getCurrentVisitMessages, getMainThread } from "@repo/db/queries";
+import { listThreadMessagesPage, getMainThread } from "@repo/db/queries";
 import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
 import { checkAppAccess } from "@/lib/require-app-access";
 import { privatePageMetadata } from "@/lib/metadata";
@@ -62,14 +62,30 @@ export default async function YouPage({
 	const contextualOpener = inviteOpener ?? null;
 	const contextualOptions = inviteOpener ? INVITE_OPENING_OPTIONS : [];
 
-	const currentVisit = mainThread
-		? await getCurrentVisitMessages(userId, mainThread.id)
-		: { messages: [], truncated: false };
+	// The newest fixed-size page of the thread, not "everything since the last
+	// idle gap". A time-based cutoff meant the same thread rendered differently
+	// depending on when you opened it — leave an offer sitting for half an hour
+	// and the question that produced your own last reply dropped off the top,
+	// which read as history silently deleting itself. Reading back is now
+	// deterministic: same messages every time, with `HistoryTop`'s lazy
+	// pagination (the same `listThreadMessagesPage` cursor `/api/chat/history`
+	// uses) for anything older. Visits are still *marked* — `visitStartIdsIn`
+	// draws a "New visit" divider on the same idle gaps — they just no longer
+	// truncate anything.
+	const recent = mainThread
+		? await listThreadMessagesPage(userId, { threadId: mainThread.id })
+		: { messages: [], nextCursor: null, hasMore: false };
 
 	// The greeting/opener line rides along as present_choices' own `question`
 	// rather than a separate text part — one card, not a text bubble stacked
 	// on top of a second, visually competing one (same reasoning as
 	// message-row.tsx's ChoiceButtons).
+	//
+	// `optional: true` marks it as an opening line with a shortcut or two
+	// rather than a question owed an answer: a real question locks the composer
+	// until it's picked, and being greeted is not a reason to be unable to
+	// type. It also skips the opt-out row, which would read as nonsense on a
+	// greeting. See present-choices-card.tsx's `optional`.
 	function choicesMessage(id: string, text: string, options: string[]): UIMessage {
 		return {
 			id,
@@ -81,8 +97,8 @@ export default async function YouPage({
 							type: "tool-present_choices" as const,
 							toolCallId: `${id}-choices`,
 							state: "output-available" as const,
-							input: { question: text, options },
-							output: { question: text, options },
+							input: { question: text, options, optional: true },
+							output: { question: text, options, optional: true },
 						},
 					]
 					: [{ type: "text" as const, text }],
@@ -92,25 +108,27 @@ export default async function YouPage({
 	let initialMessages: UIMessage[];
 	if (contextualOpener) {
 		initialMessages = [choicesMessage("opening", contextualOpener, contextualOptions)];
-	} else if (currentVisit.messages.length > 0) {
-		initialMessages = currentVisit.messages.map((m) => ({
+	} else if (recent.messages.length > 0) {
+		initialMessages = recent.messages.map((m) => ({
 			id: m.id,
 			role: m.role as UIMessage["role"],
 			parts: m.parts as UIMessage["parts"],
-			// Lets the client tell this visit's first message apart from the
-			// scrollback loaded above it (thread-history.tsx's visitStartIdsIn) —
-			// the same gap this page's `getCurrentVisitMessages` cutoff is
-			// itself computed from. `topicShift` is the persisted counterpart to
-			// that same file's topicShiftIdsIn, for a "New topic" divider that
-			// survives a reload.
+			// `createdAt` is what thread-history.tsx's visitStartIdsIn diffs to
+			// place a "New visit" divider on an idle gap — a marker inside the
+			// thread now, rather than the cutoff it used to also be.
+			// `topicShift` is the persisted counterpart to that same file's
+			// topicShiftIdsIn, for a "New topic" divider that survives a reload.
 			metadata: {
 				createdAt: m.createdAt.toISOString(),
 				topicShift: m.topicShift,
 			} as UIMessage["metadata"],
 		}));
 	} else {
-		// Nothing said yet this visit, no contextual entry point — the same
-		// ephemeral, non-persisted greeting the old combined `/` opened on.
+		// An empty thread — nothing has ever been said here, so there's no
+		// history to read back and the greeting is the whole screen. Keyed on
+		// the thread being empty rather than on an idle timer: a greeting that
+		// appeared or vanished with the clock is exactly the time-dependent
+		// rendering the window above deliberately drops.
 		// A resumable unfinished session (if any) rides along as a
 		// present_choices option — picking it is a normal chat turn, which
 		// gives the model the chance to resume it via the sessions_start tool
@@ -154,6 +172,15 @@ export default async function YouPage({
 				// Keeps the idle-timer cookie fresh so `/`'s own redirect check
 				// stays accurate for the rest of this visit.
 				trackVisit
+				// Anything older than the page rendered above, on demand. Only
+				// offered when there actually is more; the anchor is the
+				// *oldest* message on screen and is excluded, since it's
+				// already drawn (see ChatHistory.inclusive).
+				history={
+					recent.hasMore
+						? { anchorId: recent.messages[0]?.id ?? null, inclusive: false }
+						: undefined
+				}
 				// Exactly one main thread per user — never rewrite the URL to a
 				// slug the way a brand-new session thread does.
 				skipUrlRewrite

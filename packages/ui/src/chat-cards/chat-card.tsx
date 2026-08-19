@@ -6,6 +6,7 @@ import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
+import { cn } from "@repo/ui/shadcn/lib/utils";
 
 import { Heading } from "@repo/ui/components/heading";
 import { Card, CardHeader } from "../shadcn/components/ui/card";
@@ -45,14 +46,22 @@ export function ChatCard({
 	children,
 	tool,
 	component,
+	className,
 }: {
 	children: ReactNode;
+	/** Extra classes merged onto the `Card` root — e.g. `PresentChoicesCard`'s
+	 * highlight gradient, since it's the one card meant to read as the turn's
+	 * main call-to-action rather than a neutral data readout. */
+	className?: string;
 } & DataTraceProps) {
 	return (
 		<Card
 			data-tool={tool}
 			data-component={component}
-			className="flex animate-in  fade-in-0 slide-in-from-bottom-1 transition-all duration-300"
+			className={cn(
+				"flex animate-in fade-in-0 slide-in-from-bottom-1 transition-all duration-300",
+				className
+			)}
 		>
 			{children}
 		</Card>
