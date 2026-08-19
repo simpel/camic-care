@@ -6,10 +6,10 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 
 ## Key commands
 
-- `pnpm --filter web dev` — dev server (port 3000)
+- `pnpm --filter web dev` — dev server (port 3030 by default; `PORT=…` overrides)
 - `pnpm --filter web build` — production build
 - `pnpm --filter web check-types` — typecheck (also runs `next typegen`)
-- `pnpm --filter web mcp:inspector` — launch MCP Inspector's UI (paste `http://localhost:3000/api/mcp`, transport Streamable HTTP, header `Authorization: Bearer <MCP_API_KEY>`); requires `pnpm dev` running
+- `pnpm --filter web mcp:inspector` — launch MCP Inspector's UI (paste `http://localhost:3030/api/mcp`, transport Streamable HTTP, header `Authorization: Bearer <MCP_API_KEY>`); requires `pnpm dev` running
 - `pnpm --filter web mcp:inspector:cli` — non-interactive `tools/list` check against the local MCP route via `MCP_API_KEY`
 
 ## Conventions

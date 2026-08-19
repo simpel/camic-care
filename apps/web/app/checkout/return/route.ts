@@ -5,7 +5,7 @@ import { reconcileCheckoutSession, reconcileTopUpCheckoutSession } from "@repo/b
 import { auth } from "@/lib/auth";
 
 function appUrl(): string {
-	return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+	return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 }
 
 /**

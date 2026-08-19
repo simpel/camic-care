@@ -22,6 +22,7 @@ import {
 	ChatCardPending,
 	readToolOutput,
 	shortDate,
+	toolNameFromPart,
 	type ChatCardProps,
 } from "./chat-card";
 import { TimeRangeSelect, type TimeRangeOption } from "./time-range-select";
@@ -162,9 +163,13 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<CheckinsCombinedOutput>(part);
 	const [range, setRange] = useState<TimeRangeOption>("90d");
 	const [selectedCheckin, setSelectedCheckin] = useState<CheckinRow | null>(null);
+	// Doubles as `tool-checkins_trend`'s card (see `./checkins-trend-card.tsx`'s
+	// alias) — `data-tool` reflects whichever call actually rendered this.
+	const tool = toolNameFromPart(part);
+	const component = "CheckinsListCard";
 
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking your check-ins…" />;
+	if (pending) return <ChatCardPending label="Checking your check-ins…" tool={tool} component={component} />;
 
 	const checkinsList: CheckinRow[] = output?.checkins ?? [];
 	const pointsList: TrendPoint[] = output?.points ?? [];
@@ -182,7 +187,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const delta = output?.delta ?? null;
 
 	const content = (
-		<ChatCard.Body>
+		<ChatCard.Body tool={tool} component={component}>
 			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Time Range Dropdown */}
 			<div className="grid grid-cols-3 items-start gap-4 pb-2">
 				<StatTile
@@ -349,7 +354,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }
 
 /** Export CheckinsTrendCard pointing to the exact same unified card component so both tool calls render identically */

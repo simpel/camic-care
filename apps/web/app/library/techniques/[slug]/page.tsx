@@ -81,7 +81,7 @@ export default async function TechniqueDetailPage({
 		inDefinedTermSet: {
 			"@type": "DefinedTermSet",
 			name: `${APP_NAME} techniques`,
-			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/library/techniques`,
+			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030"}/library/techniques`,
 		},
 	};
 

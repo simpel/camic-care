@@ -43,6 +43,19 @@ export async function joinWaitlist(email: string): Promise<JoinWaitlistOutcome> 
   }
 }
 
+/** Whether `email` is already on the waiting list. Used by `/waitlist` for a
+ * signed-in visitor who has no access yet: it already knows their email, so
+ * the page can either offer a one-tap join or tell them they're on the list
+ * already, instead of asking for an email and calling `joinWaitlist` blind. */
+export async function isOnWaitlist(rawEmail: string): Promise<boolean> {
+  const email = normalizeEmail(rawEmail);
+  const entry = await prisma.waitlistEntry.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  return entry !== null;
+}
+
 export async function listWaitlistEntries() {
   return prisma.waitlistEntry.findMany({
     include: { inviteCode: true },

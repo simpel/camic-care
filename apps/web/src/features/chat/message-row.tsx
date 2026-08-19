@@ -191,20 +191,27 @@ function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
 	);
 }
 
-// Renders the present_choices tool's output as clickable option buttons —
+// Renders the present_choices tool's output as an inline question box —
 // a real question UI for the assistant's closing "which do you want to do
 // next" turns, instead of leaving the user to retype one of the options.
-// Only interactive on the latest, not-yet-answered turn: once the user
-// picks one (or the thread moves on), it's shown as inert history — what
-// was offered, not a still-live prompt — since the picked option already
-// appears as the next message.
+// Deliberately inline rather than a modal/bottom sheet: an offer of next
+// steps isn't urgent enough to blur the thread behind it, and a sheet on top
+// of an inline row meant the same three options were on screen twice.
+//
+// Only interactive on the latest, not-yet-answered turn. Once the user picks
+// one, `picked` names it and the box stays as the record of the exchange —
+// the chosen option marked as such, the rest faded — rather than three
+// buttons that look live but aren't.
 function ChoiceButtons({
 	part,
 	interactive,
+	picked,
 	onSelect,
 }: {
 	part: UIMessage["parts"][number];
 	interactive: boolean;
+	/** The option this set was answered with, if it was (see pickedChoicesIn). */
+	picked: string | null;
 	onSelect: (option: string) => void;
 }) {
 	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
@@ -217,32 +224,93 @@ function ChoiceButtons({
 	const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
 	if (!isPending && options.length === 0) return null;
 
-	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-wrap gap-2 py-1 duration-300">
-			{isPending ? (
+	if (isPending) {
+		return (
+			<div data-tool="present_choices" data-component="ChoiceButtons" className="py-1">
 				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
 					Preparing options…
 				</Shimmer>
-			) : (
-				options.map((option) => (
-					<Button
-						key={option}
-						type="button"
-						variant="outline"
-						size="sm"
-						disabled={!interactive}
-						onClick={() => onSelect(option)}
-					>
-						{option}
-					</Button>
-				))
-			)}
+			</div>
+		);
+	}
+
+	const answered = picked !== null;
+	// Only the live, unanswered set invites a click. An answered one is
+	// history: the pick already went out as the next message, so re-clicking
+	// it would just send it twice.
+	const clickable = interactive && !answered;
+
+	return (
+		<div
+			data-tool="present_choices"
+			data-component="ChoiceButtons"
+			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-2 rounded-lg border-2 border-border bg-card/50 p-3 duration-300"
+		>
+			<p className="text-xs text-muted-foreground">
+				{answered ? "You picked" : "Pick one, or write your own reply"}
+			</p>
+			<div className="flex flex-col gap-1.5">
+				{options.map((option) => {
+					const isPicked = option === picked;
+					return (
+						<Button
+							key={option}
+							type="button"
+							variant={isPicked ? "default" : "outline"}
+							size="sm"
+							className={cn(
+								"h-auto w-full justify-start whitespace-normal py-2 text-left",
+								// Not `disabled`: an answered set is a record, and greying
+								// every label out makes the pick itself hard to read.
+								!clickable && "pointer-events-none",
+								answered && !isPicked && "opacity-50"
+							)}
+							aria-disabled={!clickable}
+							aria-pressed={answered ? isPicked : undefined}
+							onClick={() => clickable && onSelect(option)}
+						>
+							{isPicked && <Check className="size-3.5 shrink-0" aria-hidden />}
+							{option}
+						</Button>
+					);
+				})}
+			</div>
 		</div>
 	);
 }
 
-/** A present_choices call the UI can act on: its id (so an answered or
- * dismissed set is never re-offered) and the labels to show. */
+/** Which option each present_choices set was answered with, keyed by tool
+ * call id. A pick is sent verbatim as the user's next message (see
+ * chat-client.tsx's selectOption), so the answer is readable straight off the
+ * transcript — no extra state to keep in sync, and it survives a reload. */
+export function pickedChoicesIn(messages: UIMessage[]): Map<string, string> {
+	const picked = new Map<string, string>();
+	// The reply to an offer is the next user turn, whatever assistant text or
+	// tool calls happen to sit between them — so carry the open offer forward
+	// until one arrives, then close it either way (a typed reply that matches
+	// nothing means the user answered in their own words).
+	let open: Choice | null = null;
+	for (const message of messages) {
+		if (message.role === "user") {
+			if (open) {
+				const text = message.parts
+					.filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+					.map((part) => part.text)
+					.join("")
+					.trim();
+				const match = open.options.find((option) => option === text);
+				if (match) picked.set(open.toolCallId, match);
+				open = null;
+			}
+			continue;
+		}
+		open = choiceFrom(message) ?? open;
+	}
+	return picked;
+}
+
+/** A present_choices call the UI can act on: its id (so an answered set can
+ * be matched back to what answered it) and the labels to show. */
 export type Choice = { toolCallId: string; options: string[] };
 
 /** The choice set a message ends on, if any — the model is told to call
@@ -276,14 +344,6 @@ export function upgradeRequiredFrom(
 		return { toolCallId: toolPart.toolCallId, resolved: output?.resolved === true };
 	}
 	return null;
-}
-
-/** Every present_choices id already in a message list — used to hold the
- * sheet back for choices that were on screen when the page loaded. */
-export function choiceIdsIn(messages: UIMessage[]): string[] {
-	return messages
-		.map((message) => choiceFrom(message)?.toolCallId)
-		.filter((id): id is string => id !== undefined);
 }
 
 /** A sessions_start call the UI can act on: enough to link/open the newly
@@ -407,7 +467,7 @@ function MoodScaleButtons({
 
 	if (isPending) {
 		return (
-			<div className="py-1">
+			<div data-tool="request_mood_rating" data-component="MoodScaleButtons" className="py-1">
 				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
 					Preparing a check-in…
 				</Shimmer>
@@ -416,7 +476,11 @@ function MoodScaleButtons({
 	}
 
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300">
+		<div
+			data-tool="request_mood_rating"
+			data-component="MoodScaleButtons"
+			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300"
+		>
 			<p className="text-sm text-muted-foreground">
 				{output?.question || "How are you feeling right now?"}
 			</p>
@@ -474,7 +538,7 @@ function SessionStartRow({
 
 	if (isPending) {
 		return (
-			<div className="py-1">
+			<div data-tool="sessions_start" data-component="SessionStartRow" className="py-1">
 				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
 					Starting a session…
 				</Shimmer>
@@ -494,7 +558,11 @@ function SessionStartRow({
 	};
 
 	return (
-		<div className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 rounded-2xl bg-accent/10 px-4 py-3 duration-300">
+		<div
+			data-tool="sessions_start"
+			data-component="SessionStartRow"
+			className="flex animate-in fade-in-0 slide-in-from-bottom-1 items-center justify-between gap-3 rounded-2xl bg-accent/10 px-4 py-3 duration-300"
+		>
 			<p className="text-sm">
 				{session.resumed ? "Session in progress: " : "Session started: "}
 				<span className="font-medium">{session.techniqueName}</span>
@@ -605,6 +673,7 @@ const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale" | "session-start"> 
 export function ChatMessageRow({
 	message,
 	interactive,
+	pickedChoices,
 	onSelectOption,
 	onDirectMessage,
 	onOpenSession,
@@ -613,6 +682,10 @@ export function ChatMessageRow({
 	/** Whether this is the latest, not-yet-superseded turn — controls
 	 * whether any present_choices buttons in it are still clickable. */
 	interactive: boolean;
+	/** Every already-answered present_choices set in the thread, keyed by tool
+	 * call id (see pickedChoicesIn) — how a choice row knows to draw its
+	 * picked state. */
+	pickedChoices?: ReadonlyMap<string, string>;
 	onSelectOption: (option: string) => void;
 	/** For a card action that needs to prompt for more input rather than
 	 * resolve against a canned phrase (see `GoalsCard`'s "Add goal") — drops
@@ -745,7 +818,16 @@ export function ChatMessageRow({
 					);
 				return (
 					<div key={i} className="min-w-0 max-w-prose">
-						<ChoiceButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
+						<ChoiceButtons
+							part={group.part}
+							interactive={interactive}
+							picked={
+								pickedChoices?.get(
+									(group.part as { toolCallId?: string }).toolCallId ?? ""
+								) ?? null
+							}
+							onSelect={onSelectOption}
+						/>
 					</div>
 				);
 			})}

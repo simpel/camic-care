@@ -11,6 +11,7 @@ import {
 	ChatCardPending,
 	readToolOutput,
 	shortDate,
+	toolNameFromPart,
 	type ChatCardProps,
 } from "./chat-card";
 
@@ -30,15 +31,19 @@ type ReportsListOutput = { reports?: ReportRow[] };
  */
 export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<ReportsListOutput>(part);
+	const tool = toolNameFromPart(part);
+	const component = "ReportsListCard";
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking your reports…" />;
+	if (pending) return <ChatCardPending label="Checking your reports…" tool={tool} component={component} />;
 
 	const reports = output?.reports ?? [];
 
 	const content = reports.length === 0 ? (
-		<ChatCard.Empty>No reports yet — the first one arrives on schedule.</ChatCard.Empty>
+		<ChatCard.Empty tool={tool} component={component}>
+			No reports yet — the first one arrives on schedule.
+		</ChatCard.Empty>
 	) : (
-		<ChatCard.Body>
+		<ChatCard.Body tool={tool} component={component}>
 			{/* PageIntro Header Layout: StatTile + Right-aligned Action */}
 			<div className="flex items-center justify-between gap-4 pb-2">
 				<StatTile label="Progress reports" value={reports.length} />
@@ -92,5 +97,5 @@ export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 	);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }

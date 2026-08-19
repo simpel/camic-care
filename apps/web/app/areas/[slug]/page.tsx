@@ -58,7 +58,7 @@ export default async function AreaDetailPage({
     notFound();
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",

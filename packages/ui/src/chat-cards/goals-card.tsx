@@ -23,7 +23,13 @@ import {
 	TooltipTrigger,
 } from "@repo/ui/shadcn/components/ui/tooltip";
 import { CheckCircle2, CircleDashed, Plus, TrendingUp, Trash2 } from "lucide-react";
-import { ChatCard, ChatCardPending, readToolOutput, type ChatCardProps } from "./chat-card";
+import {
+	ChatCard,
+	ChatCardPending,
+	readToolOutput,
+	toolNameFromPart,
+	type ChatCardProps,
+} from "./chat-card";
 
 type GoalStatus = "mentioned" | "progressing" | "achieved";
 
@@ -73,9 +79,11 @@ const STATUS_ORDER: GoalStatus[] = ["mentioned", "progressing", "achieved"];
 export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<GoalsListOutput>(part);
 	const [statusOverrides, setStatusOverrides] = useState<Record<string, GoalStatus>>({});
+	const tool = toolNameFromPart(part);
+	const component = "GoalsCard";
 
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking your goals…" />;
+	if (pending) return <ChatCardPending label="Checking your goals…" tool={tool} component={component} />;
 
 	const goals = (output?.goals ?? []).map((g) => ({
 		...g,
@@ -116,14 +124,14 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 	);
 
 	const content = goals.length === 0 ? (
-		<ChatCard.Body>
+		<ChatCard.Body tool={tool} component={component}>
 			<div className="flex items-center justify-between gap-3">
 				<ChatCard.Empty>No goals saved yet.</ChatCard.Empty>
 				{addButton}
 			</div>
 		</ChatCard.Body>
 	) : (
-		<ChatCard.Body>
+		<ChatCard.Body tool={tool} component={component}>
 			{/* StatTiles per goal status (Achieved last), Add goal to the right */}
 			<div className="flex items-center justify-between gap-4 pb-2">
 				<div className="grid grid-cols-3 gap-4 flex-1">
@@ -225,5 +233,5 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 	);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }

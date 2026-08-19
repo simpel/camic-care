@@ -8,6 +8,7 @@ import {
 	ChatCard,
 	ChatCardPending,
 	readToolOutput,
+	toolNameFromPart,
 	type ChatCardProps,
 } from "./chat-card";
 
@@ -51,8 +52,11 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 		TechniqueSearchOutput | SingleTechniqueOutput
 	>(part);
 
+	const tool = toolNameFromPart(part);
+	const component = "TechniqueCard";
+
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking technique details…" />;
+	if (pending) return <ChatCardPending label="Checking technique details…" tool={tool} component={component} />;
 
 	const techniques: TechniqueResult[] = Array.isArray(
 		(output as TechniqueSearchOutput)?.results
@@ -64,12 +68,20 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 			: [];
 
 	if (techniques.length === 0) {
-		const content = <ChatCard.Empty>No matching techniques found.</ChatCard.Empty>;
-		return mode === "content" ? content : <ChatCard>{content}</ChatCard>;
+		const content = (
+			<ChatCard.Empty tool={tool} component={component}>
+				No matching techniques found.
+			</ChatCard.Empty>
+		);
+		return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 	}
 
 	return (
-		<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-1">
+		<div
+			data-tool={tool}
+			data-component={component}
+			className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-1"
+		>
 			{techniques.map((tech) => {
 				const techName = tech.name ?? tech.title ?? "Technique";
 				const techDesc = tech.description ?? tech.summary ?? "";

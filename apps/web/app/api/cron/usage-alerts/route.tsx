@@ -137,7 +137,7 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
   }
 
   try {
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
 
     const html = await render(
       <UsageAlertEmail

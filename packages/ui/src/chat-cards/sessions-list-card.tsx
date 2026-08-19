@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
-import { ChatCard, ChatCardPending, readToolOutput, relativeTime, type ChatCardProps } from "./chat-card";
+import {
+	ChatCard,
+	ChatCardPending,
+	readToolOutput,
+	relativeTime,
+	toolNameFromPart,
+	type ChatCardProps,
+} from "./chat-card";
 
 type SessionListItem = {
 	id: string;
@@ -20,19 +27,21 @@ type SessionListItem = {
  * card never needs to know which. */
 export function SessionsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<SessionListItem[]>(part);
+	const tool = toolNameFromPart(part);
+	const component = "SessionsListCard";
 
 	if (failed) return null;
-	if (pending) return <ChatCardPending label="Loading your sessions…" />;
+	if (pending) return <ChatCardPending label="Loading your sessions…" tool={tool} component={component} />;
 
 	const sessions = output ?? [];
 
 	const content =
 		sessions.length === 0 ? (
-			<ChatCard.Body>
+			<ChatCard.Body tool={tool} component={component}>
 				<ChatCard.Empty>No sessions yet.</ChatCard.Empty>
 			</ChatCard.Body>
 		) : (
-			<ChatCard.Body>
+			<ChatCard.Body tool={tool} component={component}>
 				<div className="flex flex-col gap-1">
 					{sessions.map((s) => (
 						<Link
@@ -60,5 +69,5 @@ export function SessionsListCard({ part, mode = "panel" }: ChatCardProps) {
 		);
 
 	if (mode === "content") return content;
-	return <ChatCard>{content}</ChatCard>;
+	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }

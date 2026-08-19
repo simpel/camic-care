@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Regression tests for the two ways this seed used to leave dev users in a
- * state a real signup can't reach.
+ * Regression tests for the ways this seed used to leave dev users in a state a
+ * real signup can't reach.
  *
  * 1. **No `BillingAccount`.** The billing block was gated on `user.tierId`,
  *    which only the generated per-tier users had — so all five base dev users
@@ -14,6 +14,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *    and every tier in the Stripe account is called "Usage credits" — so all
  *    of them upserted over one another and only a single tiered dev user
  *    survived, holding whichever tier sorted last.
+ * 3. **No invite, so no access.** Access is derived from `InviteCode`, not a
+ *    flag on `User` (see src/queries/invites.ts's `hasAccess`), and seeded
+ *    users bypass the `user.create.before` hook that consumes a real signup's
+ *    invite — so every dev user was blocked at the app-access gate and
+ *    redirected to /waitlist on its first page load.
  */
 
 const prisma = {
@@ -22,6 +27,8 @@ const prisma = {
   billingAccount: { upsert: vi.fn(), update: vi.fn() },
   subscription: { upsert: vi.fn() },
   creditTransaction: { create: vi.fn() },
+  inviteCode: { upsert: vi.fn() },
+  waitlistEntry: { upsert: vi.fn() },
 };
 
 vi.mock("../../src/index", () => ({ prisma }));
@@ -36,6 +43,7 @@ const PAID_TIERS = [
   { id: "tier_799", name: "Usage credits", unitAmountCents: 799, credits: 1000 },
 ];
 
+/** Base users that get the full treatment — invite, billing, history. */
 const BASE_USER_IDS = [
   "dev-seed-user",
   "dev-seed-admin",
@@ -43,6 +51,9 @@ const BASE_USER_IDS = [
   "dev-seed-quiet",
   "dev-seed-new",
 ];
+
+/** The deliberately-uninvited one, which gets none of it. */
+const BLOCKED_USER_ID = "dev-seed-blocked";
 
 /** Every `user.upsert` id the seed wrote, in order. */
 function upsertedUserIds(): string[] {
@@ -56,6 +67,10 @@ function billedProfileIds(): string[] {
 
 function subscriptionFor(profileId: string) {
   return prisma.subscription.upsert.mock.calls.find((call) => call[0].where.profileId === profileId)?.[0];
+}
+
+function inviteFor(userId: string) {
+  return prisma.inviteCode.upsert.mock.calls.find((call) => call[0].where.id === `invite-${userId}`)?.[0];
 }
 
 beforeEach(() => {
@@ -73,13 +88,20 @@ beforeEach(() => {
       subscriptionMilliBalance: 0,
     }),
   );
+  prisma.inviteCode.upsert.mockImplementation(
+    async ({ where, create }: { where: { id: string }; create: { consumedAt: Date } }) => ({
+      id: where.id,
+      consumedAt: create.consumedAt,
+    }),
+  );
 });
 
 describe("BillingAccount coverage", () => {
   it("creates one for every dev user, not just the tiered ones", async () => {
     await seedDevUsers();
 
-    expect(billedProfileIds()).toEqual(upsertedUserIds().map((id) => `prof_${id}`));
+    const withAccess = upsertedUserIds().filter((id) => id !== BLOCKED_USER_ID);
+    expect(billedProfileIds()).toEqual(withAccess.map((id) => `prof_${id}`));
     for (const id of BASE_USER_IDS) {
       expect(billedProfileIds()).toContain(`prof_${id}`);
     }
@@ -132,7 +154,7 @@ describe("per-tier dev users", () => {
     await seedDevUsers();
 
     expect(upsertedUserIds()).not.toContain("dev-seed-tier-0");
-    expect(upsertedUserIds()).toHaveLength(BASE_USER_IDS.length + PAID_TIERS.length);
+    expect(upsertedUserIds()).toHaveLength(BASE_USER_IDS.length + 1 + PAID_TIERS.length);
   });
 
   it("grants each paid tier's own credit allotment", async () => {
@@ -141,6 +163,58 @@ describe("per-tier dev users", () => {
     expect(prisma.creditTransaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ profileId: "prof_dev-seed-tier-799", milliAmount: 1000 * 1000 }),
     });
+  });
+});
+
+describe("app access", () => {
+  it("gives every dev user a consumed invite, so none of them are blocked at the access gate", async () => {
+    await seedDevUsers();
+
+    const userIds = upsertedUserIds().filter((id) => id !== BLOCKED_USER_ID);
+    expect(prisma.inviteCode.upsert).toHaveBeenCalledTimes(userIds.length);
+    for (const userId of userIds) {
+      // `hasAccess` returns true on a consumed code for that email — anything
+      // less (a code that's revoked, expired, or simply absent) sends the user
+      // to /waitlist instead of into the app.
+      expect(inviteFor(userId)?.create).toMatchObject({
+        consumedByUserId: userId,
+        revokedAt: null,
+        expiresAt: null,
+      });
+      expect(inviteFor(userId)?.create.consumedAt).toBeInstanceOf(Date);
+    }
+  });
+
+  it("links each invite to a waiting-list entry, so /admin/waitinglist shows the account as invited", async () => {
+    await seedDevUsers();
+
+    for (const call of prisma.user.upsert.mock.calls) {
+      const { id } = call[0].where;
+      if (id === BLOCKED_USER_ID) continue;
+      const { email } = call[0].create;
+      const entry = prisma.waitlistEntry.upsert.mock.calls.find(
+        (entryCall) => entryCall[0].where.email === email,
+      )?.[0];
+      expect(entry?.create.inviteCodeId).toBe(`invite-${id}`);
+    }
+  });
+
+  it("leaves the one blocked dev user with no invite and no billing account", async () => {
+    // The switcher's way into the signed-in-but-uninvited state /waitlist's
+    // join button exists for. A real blocked signup has neither row.
+    await seedDevUsers();
+
+    expect(upsertedUserIds()).toContain(BLOCKED_USER_ID);
+    expect(inviteFor(BLOCKED_USER_ID)).toBeUndefined();
+    expect(billedProfileIds()).not.toContain(`prof_${BLOCKED_USER_ID}`);
+  });
+
+  it("keys the invite on the user id, so a reseed updates it instead of minting another code", async () => {
+    await seedDevUsers();
+
+    const ids = prisma.inviteCode.upsert.mock.calls.map((call) => call[0].where.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("invite-dev-seed-user");
   });
 });
 

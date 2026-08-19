@@ -6,6 +6,6 @@
  * so only the URL-building piece is duplicated here.
  */
 export function articleUrl(slug: string): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
   return `${base.replace(/\/$/, "")}/library/articles/${slug}`;
 }

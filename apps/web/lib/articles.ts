@@ -41,6 +41,6 @@ export function articleUrl(slug: string, opts?: { absolute?: boolean }): string 
 	const path = `/library/articles/${slug}`;
 	if (!opts?.absolute) return path;
 
-	const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+	const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 	return `${base.replace(/\/$/, "")}${path}`;
 }

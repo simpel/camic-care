@@ -1,6 +1,11 @@
 "use client";
 
-import { readToolOutput, SessionWrapUp, type ChatCardProps } from "@repo/ui/chat-cards";
+import {
+	readToolOutput,
+	SessionWrapUp,
+	toolNameFromPart,
+	type ChatCardProps,
+} from "@repo/ui/chat-cards";
 
 export type SessionReferenceOutput = {
 	techniqueName?: string | null;
@@ -33,6 +38,8 @@ export function SessionReferenceCard({ part }: ChatCardProps) {
 			outcomeSummary={output?.outcomeSummary}
 			backHref={output?.url ?? null}
 			linkLabel="View session"
+			tool={toolNameFromPart(part)}
+			component="SessionReferenceCard"
 		/>
 	);
 }
