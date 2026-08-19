@@ -756,17 +756,30 @@ export function buildChatTools({
         "them in prose — a reply that describes three options in text and calls no tool " +
         "is a worse version of this. Labels are short and concrete, phrased as the thing " +
         "that will happen ('Draft a message to Anna', 'Try box breathing', 'Look at last " +
-        "week'), and are never repeated in your reply text. Not for open-ended questions, " +
-        "and not for a 1-10 mood rating — use request_mood_rating for that. Call it at " +
-        "most once, as the last thing in your reply.",
+        "week'), and are never repeated in your reply text. `question` is the one short " +
+        "line of context shown above the buttons, in your own voice — put your entire " +
+        "reply there and call no other text this turn; don't write a separate reply " +
+        "alongside this call, the same way you wouldn't caption a button with a whole " +
+        "paragraph next to it. Not for open-ended questions, and not for a 1-10 mood " +
+        "rating — use request_mood_rating for that. Call it at most once, as the last " +
+        "thing in your reply.",
       inputSchema: z.object({
+        question: z
+          .string()
+          .min(1)
+          .max(160)
+          .optional()
+          .describe(
+            "Optional one-line lead-in shown above the buttons, in your own voice (e.g. " +
+              "'You're feeling steady today — brief or focused?'). Defaults to a neutral prompt.",
+          ),
         options: z
           .array(z.string().min(1).max(40))
           .min(2)
           .max(4)
           .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
       }),
-      execute: async ({ options }) => ({ options }),
+      execute: async ({ question, options }) => ({ question: question ?? null, options }),
     }),
 
     request_mood_rating: tool({
