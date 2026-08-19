@@ -191,17 +191,20 @@ function ToolStatusLine({ parts }: { parts: UIMessage["parts"][number][] }) {
 	);
 }
 
-// Renders the present_choices tool's output as an inline question box —
-// a real question UI for the assistant's closing "which do you want to do
-// next" turns, instead of leaving the user to retype one of the options.
-// Deliberately inline rather than a modal/bottom sheet: an offer of next
-// steps isn't urgent enough to blur the thread behind it, and a sheet on top
-// of an inline row meant the same three options were on screen twice.
+// Renders the present_choices tool's output as an inline row of reply
+// options, in place of the assistant's closing "which do you want to do
+// next" line — the user taps a button instead of retyping one of the
+// options. The lead-in line comes from the tool's own `question` argument
+// (mirrors MoodScaleButtons below), not a separate assistant text bubble:
+// that's what keeps this to one turn instead of a text message stacked on
+// top of a second, visually competing card. Styled to match
+// MoodScaleButtons/SessionStartRow — no bordered box — rather than standing
+// out as its own boxed component.
 //
 // Only interactive on the latest, not-yet-answered turn. Once the user picks
-// one, `picked` names it and the box stays as the record of the exchange —
-// the chosen option marked as such, the rest faded — rather than three
-// buttons that look live but aren't.
+// one, `picked` names it and the row stays as the record of the exchange —
+// the chosen option marked as such, the rest faded — rather than buttons
+// that look live but aren't.
 function ChoiceButtons({
 	part,
 	interactive,
@@ -221,7 +224,8 @@ function ChoiceButtons({
 	if (toolPart.state === "output-error") return null;
 
 	const isPending = toolPart.state !== "output-available";
-	const options = (toolPart.output as { options?: string[] } | undefined)?.options ?? [];
+	const output = toolPart.output as { question?: string | null; options?: string[] } | undefined;
+	const options = output?.options ?? [];
 	if (!isPending && options.length === 0) return null;
 
 	if (isPending) {
@@ -244,10 +248,10 @@ function ChoiceButtons({
 		<div
 			data-tool="present_choices"
 			data-component="ChoiceButtons"
-			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-2 rounded-lg border-2 border-border bg-card/50 p-3 duration-300"
+			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300"
 		>
-			<p className="text-xs text-muted-foreground">
-				{answered ? "You picked" : "Pick one, or write your own reply"}
+			<p className="text-sm text-muted-foreground">
+				{answered ? "You picked" : output?.question || "Pick one, or write your own reply"}
 			</p>
 			<div className="flex flex-col gap-1.5">
 				{options.map((option) => {
@@ -275,6 +279,9 @@ function ChoiceButtons({
 					);
 				})}
 			</div>
+			{!answered && output?.question && (
+				<p className="text-xs text-muted-foreground/70">Or write your own reply</p>
+			)}
 		</div>
 	);
 }

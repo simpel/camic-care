@@ -66,24 +66,26 @@ export default async function YouPage({
 		? await getCurrentVisitMessages(userId, mainThread.id)
 		: { messages: [], truncated: false };
 
+	// The greeting/opener line rides along as present_choices' own `question`
+	// rather than a separate text part — one card, not a text bubble stacked
+	// on top of a second, visually competing one (same reasoning as
+	// message-row.tsx's ChoiceButtons).
 	function choicesMessage(id: string, text: string, options: string[]): UIMessage {
 		return {
 			id,
 			role: "assistant",
-			parts: [
-				{ type: "text" as const, text },
-				...(options.length > 0
+			parts:
+				options.length > 0
 					? [
 						{
 							type: "tool-present_choices" as const,
 							toolCallId: `${id}-choices`,
 							state: "output-available" as const,
-							input: { options },
-							output: { options },
+							input: { question: text, options },
+							output: { question: text, options },
 						},
 					]
-					: []),
-			],
+					: [{ type: "text" as const, text }],
 		};
 	}
 
