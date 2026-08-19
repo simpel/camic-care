@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
@@ -36,7 +36,6 @@ export function HomepageComposer({
 	const [input, setInput] = useState("");
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
-	const bodyRef = useRef<HTMLHeadingElement>(null);
 	const questionRef = useRef<HTMLParagraphElement>(null);
 	const promptContainerRef = useRef<HTMLDivElement>(null);
 	const cardsRef = useRef<HTMLDivElement>(null);
@@ -44,16 +43,19 @@ export function HomepageComposer({
 	useGSAP(
 		() => {
 			const root = rootRef.current;
-			if (!root || !bodyRef.current || !questionRef.current || !promptContainerRef.current) return;
+			if (!root || !questionRef.current || !promptContainerRef.current) return;
 
-			const words = Array.from(bodyRef.current.children);
 			const cards = cardsRef.current ? Array.from(cardsRef.current.children) : [];
 
 			// Hands the intro's targets back to normal CSS: while the root is
 			// `pending`, globals.css keeps every `.gsap-intro-item` at opacity 0
 			// so the server-rendered markup can't paint at full opacity for a
 			// frame before this effect runs (the flash of content) — a plain
-			// `gsap.from()` fires too late to prevent that on its own.
+			// `gsap.from()` fires too late to prevent that on its own. The H1
+			// (the page's LCP element) is deliberately not a `.gsap-intro-item`
+			// — gating it behind hydration + an animation added seconds to LCP
+			// under real-world CPU/network conditions, so it always paints
+			// immediately instead.
 			const reveal = () => {
 				root.dataset.gsapIntro = "done";
 			};
@@ -66,38 +68,22 @@ export function HomepageComposer({
 			// Restate the hidden state inline *before* dropping the class, so
 			// the handoff happens within this one layout effect — the browser
 			// never paints a frame with the elements visible-but-unanimated.
-			gsap.set([...words, questionRef.current], { opacity: 0, y: 10 });
+			gsap.set(questionRef.current, { opacity: 0, y: 10 });
 			gsap.set([...cards, promptContainerRef.current], { opacity: 0, y: 14 });
 			reveal();
 
 			const tl = gsap.timeline();
 
-			// 1. Fade in the body text word by word
-			if (words.length > 0) {
-				tl.to(words, {
-					opacity: 1,
-					y: 0,
-					duration: 0.4,
-					stagger: 0.03,
-					ease: "power2.out",
-					clearProps: "opacity,transform",
-				});
-			}
+			// 1. Fade in "What's on your mind?"
+			tl.to(questionRef.current, {
+				opacity: 1,
+				y: 0,
+				duration: 0.4,
+				ease: "power2.out",
+				clearProps: "opacity,transform",
+			});
 
-			// 2. Fade in "What's on your mind?"
-			tl.to(
-				questionRef.current,
-				{
-					opacity: 1,
-					y: 0,
-					duration: 0.4,
-					ease: "power2.out",
-					clearProps: "opacity,transform",
-				},
-				"-=0.1"
-			);
-
-			// 3. Directly after text animation is done, fade in cards & prompt input
+			// 2. Directly after, fade in cards & prompt input
 			tl.to([...cards, promptContainerRef.current], {
 				opacity: 1,
 				y: 0,
@@ -156,21 +142,8 @@ export function HomepageComposer({
 		>
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-3">
-					<h1 ref={bodyRef} className="gsap-intro-item text-xl text-muted-foreground text-balance">
-						{PREFIX_WORDS.map((word, i) => (
-							<Fragment key={`pre-${i}`}>
-								<span className="inline-block">{word}</span>{" "}
-							</Fragment>
-						))}
-						<span className="inline-block">
-							<AppName />.
-						</span>{" "}
-						{BODY_WORDS.map((word, i) => (
-							<Fragment key={`body-${i}`}>
-								<span className="inline-block">{word}</span>
-								{i < BODY_WORDS.length - 1 ? " " : ""}
-							</Fragment>
-						))}
+					<h1 className="text-xl text-muted-foreground text-balance">
+						{PREFIX_WORDS.join(" ")} <AppName />. {BODY_WORDS.join(" ")}
 					</h1>
 
 					<p ref={questionRef} className="gsap-intro-item text-xl font-medium text-foreground text-balance">
