@@ -2,19 +2,20 @@ import { forwardRef, type ReactNode } from "react";
 import { Compass, SmilePlus, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 
-/** A quick action that skips the model entirely: ChatClient renders the
- * named tool's output straight from `endpoint` (or, for the mood scale,
- * with no fetch at all — it has nothing to fetch, see tools.ts's
- * request_mood_rating) as a synthetic tool part, instead of sending
- * `message` through the model and waiting for it to reach for the matching
- * tool itself. Only meaningful where a thread already exists (ChatClient's
- * composer row) — the homepage composer has no live thread yet, so it
- * always falls back to `message`. */
+/** A quick action that skips the model entirely: `POST /api/chat/actions`
+ * answers it from the database, records it in the main thread, and
+ * ChatClient renders the result as this tool's own card — instead of
+ * sending `message` through the model and waiting for it to reach for the
+ * matching tool itself.
+ *
+ * The tool type is the whole action now; the per-action `endpoint` it used
+ * to carry is gone, since one route resolves all of them (and a card is no
+ * longer allowed to name the URL its own data comes from). */
 export type DirectQuickAction =
 	| { toolType: "tool-request_mood_rating" }
-	| { toolType: "tool-goals_list"; endpoint: string }
-	| { toolType: "tool-insights_get"; endpoint: string }
-	| { toolType: "tool-sessions_history"; endpoint: string };
+	| { toolType: "tool-goals_list" }
+	| { toolType: "tool-insights_get" }
+	| { toolType: "tool-sessions_history" };
 
 /** The quick-start feature cards row, shown on the signed-in home screen.
  * For a signed-in visitor each one sends its message so the model reaches for the
@@ -38,7 +39,7 @@ export const QUICK_ACTIONS: {
 		description: "See patterns and themes from your check-ins and sessions",
 		message: "Show me my insights",
 		icon: Sparkles,
-		direct: { toolType: "tool-insights_get", endpoint: "/api/chat/quick-actions/insights" },
+		direct: { toolType: "tool-insights_get" },
 	},
 
 	{
@@ -46,7 +47,7 @@ export const QUICK_ACTIONS: {
 		description: "Review the goals you're working on",
 		message: "Show my goals",
 		icon: Target,
-		direct: { toolType: "tool-goals_list", endpoint: "/api/chat/quick-actions/goals" },
+		direct: { toolType: "tool-goals_list" },
 	},
 ];
 

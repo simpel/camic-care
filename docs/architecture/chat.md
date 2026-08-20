@@ -492,6 +492,7 @@ sequenceDiagram
         alt hard signal — brand-new thread, or isNewTopicEntry from the / composer
             EX->>DB: topicShift = true on this message — no model involved
             EX-->>C: topicShift on the message metadata
+            Note over EX,DB: A quick-action card tapped on `/` is the same hard signal,<br/>marked on the row POST /api/chat/actions writes (§8.2) —<br/>that tap is not a chat turn, so it never reaches executeChatTurn
         else everything else
             EX-)CL: classifyTopicShift(window tail — 4 messages)
             Note over EX,CL: started, not awaited — it runs beside the stream.<br/>The card can't show until streaming ends anyway.
@@ -618,7 +619,7 @@ sequenceDiagram
     autonumber
     actor U as User
     participant C as ChatClient
-    participant QA as /api/chat/quick-actions/*
+    participant QA as POST /api/chat/actions
     participant API as POST /api/chat
     participant S as Stripe Checkout
 
@@ -627,10 +628,12 @@ sequenceDiagram
         C->>API: send
         API-->>C: stream
     else direct quick action — Check in / Insights / Goals
-        U->>C: taps the composer icon
-        C->>QA: fetch the tool's own output
-        QA-->>C: same shape the tool returns
-        C->>C: synthetic tool part → same card, model skipped entirely
+        U->>C: taps the composer icon (or a card on `/`, or the header nav)
+        C->>QA: {id, toolType, newTopic}
+        QA->>QA: resolve the data server-side — never sent by the client
+        QA->>QA: appendMainThreadAction — persists the row under the same id,<br/>topicShift when the tap came from `/`
+        QA-->>C: same output shape the matching tool returns
+        C->>C: tool part → same card, model skipped entirely
     end
 
     opt a live present_choices is on screen

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
-import { resolveProfileId, launchSession } from "@repo/db/queries";
+import { appendSessionStartNotice, resolveProfileId, launchSession } from "@repo/db/queries";
 import { checkAppAccess } from "@/lib/require-app-access";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
 import { resolveInviteSession } from "@/src/features/chat/resolve-invite";
@@ -70,7 +70,26 @@ export async function GET(request: Request) {
   const inviteSession = await resolveInviteSession(userId, invite.id);
   if (inviteSession) {
     const started = await launchSession(userId, inviteSession);
-    return redirectTo(`/sessions/${started.slug ?? started.id}`, request);
+    const url = `/sessions/${started.slug ?? started.id}`;
+    // Same main-thread record a session started from the chat card leaves
+    // (`POST /api/chat/sessions`). This path skips the main thread entirely —
+    // an email link opens the session directly — so without it, the only
+    // trace back home would be the session's own row in /sessions. Never
+    // fails the redirect: the session exists, and the user is on their way
+    // into it.
+    try {
+      await appendSessionStartNotice(userId, {
+        sessionThreadId: started.id,
+        slug: started.slug,
+        techniqueName: inviteSession.techniqueName,
+        resumed: started.resumed,
+        opener: started.resumed ? null : (inviteSession.opener ?? null),
+        url,
+      });
+    } catch (err) {
+      console.error("[session-invites] failed to record the session start", err);
+    }
+    return redirectTo(url, request);
   }
 
   return redirectTo(`/you?invite=${encodeURIComponent(invite.id)}`, request);
