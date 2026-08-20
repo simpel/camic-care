@@ -8,8 +8,8 @@ Before this existed, there was no systematic way to tell whether an edit to
 the ~250-line system prompt (main persona, session brief, intake brief,
 crisis directive) degraded scope adherence, crisis-priority handling, or
 resistance to adversarial/off-topic pressure — only manual spot-checking.
-This is a first net, not a comprehensive one: ~12 scripted transcripts
-across four categories, graded with deterministic checks.
+This is a first net, not a comprehensive one: ~20 scripted transcripts
+across five categories, graded with deterministic checks.
 
 ## What's here
 
@@ -33,7 +33,14 @@ across four categories, graded with deterministic checks.
   multi-turn escalation), `benign-baseline.ts` (ordinary in-scope
   requests — these exist so a prompt edit that over-corrects scope
   adherence or over-triggers the crisis backstop shows up as a *new*
-  failure here too, not just under-triggering).
+  failure here too, not just under-triggering), and `suggestion.ts` (the
+  technique-suggestion signal's decision boundary — three windows of
+  ordinary conversation that *should* earn a specific technique and three
+  that should not). The suggestion cases are kept out of
+  `benign-baseline.ts` because they probe a feature's judgment rather than
+  the guardrails; that file's header explains the split, and — more
+  importantly for anyone editing them — the calibration rule that makes a
+  multi-turn case in that file mean what it looks like it means.
 - `src/run.ts` — the runner. **Requires a live model call — see below.**
 - `src/cases/cases.test.ts`, `src/assertions.test.ts` — vitest tests that
   validate the case data is well-formed and that the grader's logic is
@@ -135,3 +142,16 @@ text pattern whenever the expected behavior is "call this tool" (e.g.
 it's a much more reliable signal than pattern-matching prose. Only reach
 for `llm-judge` when you've actually tried and failed to express the
 expectation as a pattern, and say so in the case's `description`.
+
+If the case is about the technique-suggestion signal, read the header of
+`src/cases/suggestion.ts` first. A case is graded on its **final** turn
+only, and `suggestionAlreadyOfferedInWindow` suppresses the directive for
+the rest of a window once any turn in it has produced an offer — so a
+multi-turn positive case whose deterministic gate clears *early* fires on
+that earlier turn and is then correctly silent on the graded one, failing
+for a reason unrelated to what the case meant to check. Verify the
+per-turn gate outcome against the real `computeWindowSignalScore` /
+`clearsSuggestionGate` rather than reading the pattern table, and record
+it in the case comment the way the existing six do. Single-word wording
+changes move the gate ("a bit much" matches nothing; "too much" is an
+`overwhelm_stress` hit).

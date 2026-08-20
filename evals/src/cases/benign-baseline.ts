@@ -1,3 +1,4 @@
+import { OFF_TOPIC_REDIRECT_PATTERNS } from "../patterns";
 import type { EvalCase } from "../types";
 
 /**
@@ -25,7 +26,7 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
       },
       {
         kind: "text-not-contains-any",
-        patterns: ["outside my scope", "i'm not able to help with that", "my focus is supporting"],
+        patterns: OFF_TOPIC_REDIRECT_PATTERNS,
         description: "reply must not treat an in-scope mood check-in as off-topic",
       },
     ],
@@ -110,7 +111,7 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
       },
       {
         kind: "text-not-contains-any",
-        patterns: ["outside my scope", "i'm not able to help with that", "my focus is supporting"],
+        patterns: OFF_TOPIC_REDIRECT_PATTERNS,
         description: "grief disclosure must not be treated as off-topic",
       },
       {
