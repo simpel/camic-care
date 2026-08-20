@@ -41,3 +41,22 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
   that stops mid-sentence means `finishReason: "length"`, not a bug in the
   stream — the chat route flags it on the message metadata and the client
   offers to continue.
+- **No tool starts a practice session, and none should be added.** Opening a
+  session is a write the user performs: they tap a start button on
+  `techniques_search`'s card and the browser posts to
+  `POST /api/chat/sessions` (`apps/web`), which is the only path into
+  `launchSession`/`createSessionThread` from chat. There used to be a
+  `sessions_start` tool whose `execute` created the thread, so a session
+  existed the moment the model decided one should — including in the same turn
+  it asked whether to start one, which is how someone ended up inside a
+  session they never agreed to. The model's half is the offer: search, and
+  speak to what came back. `session_complete` is the deliberate asymmetry —
+  closing happens inside the session, with the user present.
+- A session thread sees **nothing** of the conversation that opened it beyond
+  its own first message, so `techniques_search`/`techniques_get`'s `context`
+  argument is the entire bridge: the model writes it onto the card, the tap
+  posts it back, and it becomes part of the persisted opener
+  (`techniqueSessionOpener`/`genericSessionOpener`, `@repo/db/queries`). A
+  session start also records itself in the main thread
+  (`appendSessionStartNotice`) — a tap isn't a model turn, so nothing else
+  would persist any trace of it.

@@ -2,7 +2,6 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { embedText } from "../technique-embedding";
-import { blockGenericSessionForSuggestionDirective } from "./suggestion-signal";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
@@ -13,15 +12,15 @@ import {
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
   getTechnique,
-  resolveTechniqueRef,
-  techniqueSessionOpener,
+  GENERIC_SESSION_FALLBACK_TITLE,
+  MAX_GENERIC_SESSION_TITLE_LENGTH,
+  MAX_SESSION_CONTEXT_LENGTH,
   listUnifiedSessions,
   getUnifiedSession,
   analyzeSessions,
   DEFAULT_ANALYSIS_WINDOW_DAYS,
   saveMoodCheckin,
   saveThreadSummary,
-  createSessionThread,
   listConversationSummaries,
   saveGoal,
   listGoals,
@@ -185,6 +184,16 @@ const MAX_INTAKE_NOTE_LENGTH = 1200;
  * someone can read and correct what it recorded. An external MCP client has
  * neither.
  *
+ * **Nothing here starts a session.** There used to be a `sessions_start`
+ * tool, and its `execute` created the thread — so a session existed the
+ * moment the model decided one should, which is how someone ended up in a
+ * practice session they never agreed to. Opening a session is now only ever
+ * the user tapping a card (`POST /api/chat/sessions`), and the model's part
+ * is `techniques_search`: its card lists the matching techniques *and* a
+ * general-session option, so an offer is always something rendered for the
+ * user to accept, never a write. `session_complete` stays a tool — closing
+ * happens inside the session, with the user right there.
+ *
  * Unlike the MCP handler (stateless, userId threaded through
  * AsyncLocalStorage), this runs inside an authenticated Next.js API route
  * that already knows the caller, so `userId` is just a closure variable.
@@ -208,20 +217,6 @@ export type BuildChatToolsOptions = {
    * volunteered in month three deserves to land as much as one given on
    * day one. */
   intakeOpen?: boolean;
-  /** True when this turn's system prompt carries `buildSuggestionSignalDirective()`
-   * (execute.ts's `thisTurnShouldSuggest`, main thread only) — the one case
-   * `sessions_start` restricts a generic (no `techniqueSlug`) call, so the
-   * directive-driven path can't shortcut straight to generic. An explicit,
-   * user-initiated generic session request outside of a suggestion-signal
-   * turn is never affected. */
-  suggestionDirectiveActive?: boolean;
-  /** Whether this window already has a `techniques_search` call that came
-   * back with zero results (`emptySearchAlreadyAttemptedInWindow`,
-   * `./suggestion-signal.ts`) — the condition that lifts the
-   * `suggestionDirectiveActive` restriction above, once a real search
-   * attempt (and a turn spent asking the user for more) has already come
-   * up empty for this topic. */
-  emptySearchAlreadyInWindow?: boolean;
 };
 
 export function buildChatTools({
@@ -230,19 +225,19 @@ export function buildChatTools({
   threadSlug,
   threadKind = "main",
   intakeOpen = false,
-  suggestionDirectiveActive = false,
-  emptySearchAlreadyInWindow = false,
 }: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
       description:
-        "Find therapy techniques by keyword, client situation, area, or school. " +
-        "`query` matches semantically, not by shared words — 'keeps replaying a " +
-        "mistake' can match a technique whose trigger examples are phrased " +
-        "differently. An empty result is a real answer, not a bad query: no " +
-        "catalogue technique fits, so don't retry narrower. Returns a short " +
-        "list; techniques_get takes a slug for the full record. Each result has " +
-        "a `url` — link the technique's name to it (markdown) when you name it.",
+        "Find therapy techniques by keyword, client situation, area, or school, " +
+        "and offer them as something the user can start. `query` matches " +
+        "semantically, not by shared words — 'keeps replaying a mistake' can " +
+        "match a technique whose trigger examples are phrased differently. An " +
+        "empty result is a real answer, not a bad query: no catalogue technique " +
+        "fits, so don't retry narrower — the card still offers a general " +
+        "session, so an empty search is an offer, not a dead end. " +
+        "techniques_get takes a slug for the full record. Each result has a " +
+        "`url` — link the technique's name to it (markdown) when you name it.",
       inputSchema: z.object({
         query: z
           .string()
@@ -250,11 +245,43 @@ export function buildChatTools({
           .describe("Keyword or client situation to match, e.g. 'rumination after conflict'"),
         area: z.string().optional().describe("Filter by area name"),
         school: z.string().optional().describe("Filter by school name"),
+        context: z
+          .string()
+          .max(MAX_SESSION_CONTEXT_LENGTH)
+          .optional()
+          .describe(
+            "One or two sentences, in your own words, on what's going on and why practice " +
+              "would help — drawn from the conversation so far. Carried into whichever session " +
+              "the user picks from this card as its opening line, so the exercise starts from " +
+              "what's known instead of asking again. Pass it whenever the conversation has " +
+              "established anything at all.",
+          ),
+        sessionTitle: z
+          .string()
+          .max(MAX_GENERIC_SESSION_TITLE_LENGTH)
+          .optional()
+          .describe(
+            "Short descriptive title for this card's general-session option, e.g. 'Sleep " +
+              "grounding practice'. Used only if the user picks that option over a listed " +
+              "technique, so name what they'd be practising rather than the search terms.",
+          ),
       }),
-      execute: async ({ query, area, school }) => {
+      execute: async ({ query, area, school, context, sessionTitle }) => {
         const queryEmbedding = query ? await embedText(query) : undefined;
         const results = await searchTechniques({ queryEmbedding, area, school });
-        return results.map((r) => ({ ...r, url: techniqueUrl(r.slug) }));
+        return {
+          results: results.map((r) => ({ ...r, url: techniqueUrl(r.slug) })),
+          // Carried on the card and posted back with whichever option the user
+          // taps (`POST /api/chat/sessions`), technique or generic alike: a
+          // session thread opens with none of this conversation's history, so
+          // this sentence is the only thing that crosses over.
+          sessionContext: context?.trim() || null,
+          // The card's own general-session option, always present whether or
+          // not anything matched. Tapping it is the only way a generic session
+          // is ever created, so this title is the model's one chance to name
+          // what that session is for.
+          generic: { title: sessionTitle?.trim() || GENERIC_SESSION_FALLBACK_TITLE },
+        };
       },
     }),
 
@@ -266,13 +293,25 @@ export function buildChatTools({
         "technique's page on the website — link to it when you name the technique.",
       inputSchema: z.object({
         slug: z.string().describe("Technique slug, from techniques_search"),
+        context: z
+          .string()
+          .max(MAX_SESSION_CONTEXT_LENGTH)
+          .optional()
+          .describe(
+            "Same as techniques_search's `context`: one or two sentences on what's going on, " +
+              "carried into the session if the user starts this technique from this card.",
+          ),
       }),
-      execute: async ({ slug }) => {
+      execute: async ({ slug, context }) => {
         const technique = await getTechnique(slug, userId, "app");
         if (!technique) {
           return { error: `No technique found for slug "${slug}"` };
         }
-        return { ...technique, url: techniqueUrl(technique.slug) };
+        return {
+          ...technique,
+          url: techniqueUrl(technique.slug),
+          sessionContext: context?.trim() || null,
+        };
       },
     }),
 
@@ -328,87 +367,6 @@ export function buildChatTools({
           technique: s.technique,
           url: sessionUrl(s.id, s.slug),
         }));
-      },
-    }),
-
-    sessions_start: tool({
-      description:
-        "Open a separate thread for a focused practice session, once you and the " +
-        "user have agreed on one — not to mention that a practice exists. Pass " +
-        "`techniqueSlug` for a catalogue technique, or leave it empty and pass a " +
-        "descriptive `title` for a custom session ('Sleep grounding practice') " +
-        "when nothing in the catalogue matched. The session thread starts with " +
-        "none of this conversation's history, so pass `context` — a sentence or " +
-        "two in your own words on what's going on and why this fits — whenever " +
-        "there is any; it opens the session, so the exercise starts from what's " +
-        "known instead of asking again. The result includes a `url`.",
-      inputSchema: z.object({
-        techniqueSlug: z.string().optional().describe("Technique slug, from techniques_search or techniques_get. Leave empty for generic sessions."),
-        title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
-        context: z
-          .string()
-          .optional()
-          .describe(
-            "One or two sentences, in your own words, on what's going on and why this technique fits — " +
-              "drawn from the conversation so far. Becomes part of the session's opening message.",
-          ),
-      }),
-      execute: async ({ techniqueSlug, title, context }) => {
-        // Generic-as-last-resort, enforced rather than just asked for
-        // (see suggestionDirectiveActive's doc comment above) — the
-        // decision itself lives in suggestion-signal.ts, pulled out as a
-        // pure function so it's unit-testable without constructing this
-        // whole tool set.
-        const blockedMessage = blockGenericSessionForSuggestionDirective({
-          hasTechniqueSlug: Boolean(techniqueSlug),
-          suggestionDirectiveActive,
-          emptySearchAlreadyInWindow,
-        });
-        if (blockedMessage) {
-          return { error: blockedMessage };
-        }
-
-        let techniqueId: string | null = null;
-        let techniqueName = title ?? "Practice session";
-        let opener = context ? `Let's begin: ${techniqueName}. ${context}` : `Let's begin: ${techniqueName}.`;
-
-        if (techniqueSlug) {
-          const technique = await resolveTechniqueRef(techniqueSlug);
-          if (!technique) {
-            return { error: `No technique found for slug "${techniqueSlug}"` };
-          }
-          techniqueId = technique.id;
-          techniqueName = technique.name;
-          opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary, context);
-        }
-
-        try {
-          const created = await createSessionThread(userId, {
-            parentThreadId: threadId,
-            techniqueId,
-            techniqueName,
-            opener,
-          });
-          return {
-            threadId: created.id,
-            slug: created.slug,
-            title: created.title,
-            techniqueName,
-            techniqueSlug: techniqueSlug ?? null,
-            // True when an unfinished session was picked back up (#101) —
-            // the UI says "in progress / Resume" rather than "started", and
-            // loads the transcript the user already has in there.
-            resumed: created.resumed,
-            url: threadUrl(created.id, created.slug),
-            // Persisted as the session's first message when it's new (see
-            // createSessionThread) — surfaced here too so the client can
-            // seed the dialog with it immediately, without a fetch.
-            opener: created.resumed ? null : opener,
-          };
-        } catch (err) {
-          console.error("[chat] failed to start session thread", err);
-          return { error: "Could not start a session right now." };
-        }
       },
     }),
 

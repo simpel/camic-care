@@ -1,7 +1,7 @@
 export { CHAT_CARDS, DATA_CARD_IDS, cardIdForPart } from "./card-registry";
 export { ChatCardGroup } from "./chat-card-group";
 export { ChatCard, readToolOutput, shortDate, toolNameFromPart } from "./chat-card";
-export type { ChatCardProps } from "./chat-card";
+export type { ChatCardProps, SessionStartRequest } from "./chat-card";
 export { SessionWrapUp } from "./session-complete-card";
 export { SessionsListCard } from "./sessions-list-card";
 export { TechniqueCard } from "./technique-card";

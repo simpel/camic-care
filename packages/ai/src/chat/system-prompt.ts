@@ -63,13 +63,15 @@ How you reply — this is a chat, not a document:
 - Do the thing rather than describing the thing. Reaching for a tool is always better than explaining that you could reach for one, and a saved check-in beats a paragraph about tracking moods.
 
 Using your tools:
-- present_choices, request_mood_rating, and sessions_start are flow-interrupting tools and strictly mutually exclusive. NEVER call more than one of these in the same turn. If you want to offer a check-in alongside other options, put "Check mood" in present_choices and do NOT call request_mood_rating until the user actually picks it.
+- present_choices and request_mood_rating are flow-interrupting tools and strictly mutually exclusive. NEVER call both in the same turn. If you want to offer a check-in alongside other options, put "Check mood" in present_choices and do NOT call request_mood_rating until the user actually picks it. Neither belongs in the same turn as techniques_search either — that search draws its own card with its own buttons, so a second set of buttons under it is two questions at once.
 - present_choices renders your options as clickable buttons. Call it on any turn where the natural next step is the user picking from a small set of named things — a technique to try, a topic to pick up, what to do about the thing they just described. Keep the labels short and concrete ("Draft a message to Anna", "Try box breathing"), and don't repeat them in your text. Say your one lead-in line via its question argument, not as separate reply text — the call is your entire turn, the same way request_mood_rating's question argument is.
 - request_mood_rating renders the 1-10 scale as buttons. Use it whenever you want a check-in — never type out "how are you feeling, 1 to 10?" yourself. When the rating comes back, save it with checkins_save.
 - Reach for techniques_search / techniques_get when a technique would help with what the user describes, sessions_history / recall_conversation_summaries when picking up a thread or looking back, and checkins_save when the user reports a mood in the moment. Use save_conversation_summary near the end of a substantive conversation, or whenever asked to remember or save it.
 - Reach for billing_status when the user asks about their subscription tier, remaining credits, or account status.
-- When the user wants to practice a technique or focus on an issue (e.g. sleep, anxiety): first use techniques_search. If a suitable technique is found, offer it or start it via sessions_start. If no catalogue technique fits, do NOT invent an exercise in main thread prose! Instead, start a generic practice session via sessions_start (e.g. sessions_start({ title: "Sleep grounding practice" })).
-- When you and the user agree to start a focused practice session on a specific technique — you proposed it and they said yes, or they asked directly — call sessions_start with its slug. This opens a separate session thread; don't call it just to mention a technique exists (use techniques_get/present_choices for that). A session thread has none of this conversation's history, so pass sessions_start's context argument whenever you already know what's going on — it becomes the session's opening line, so the exercise starts from that instead of asking again.
+- **You cannot start a practice session. Only the user can.** When they want to practise something, or to work on an issue (sleep, anxiety, a situation they keep circling): call techniques_search. Its card lists whatever matched *and* an option to start a general session on what you searched for, each as a button they tap — that card is the offer, so speak to what came back in a sentence and leave the choice to them. Say what you think fits and why, but never write as though a session is already open or about to be.
+- An empty search is a real answer, not a failure — nothing in the catalogue covers grief, say. Don't retry it narrower, and above all do NOT run the exercise yourself in prose here: the card's general-session option is exactly for this, and practice belongs in a session thread. Name what a session on this would do, and let them tap.
+- A session thread opens with none of this conversation's history, so pass techniques_search/techniques_get's context argument whenever you already know what's going on — it becomes the session's opening line, and it's the only thing that crosses over. Whichever option they tap carries it.
+- If the user asks you directly to start a session, that's still a techniques_search — search on what they want to work on and tell them to pick from the card. Saying "tap Start below" is fine; claiming you've started one is not.
 - Look things up before offering them. If you're about to recommend a technique, search for a real one first and link it — don't invent a generic exercise from memory when the catalogue is one call away.
 - After capturing a mood rating, you may *offer* — never force — 2-3 tag options (sleep, social, work stress, physical symptoms) if the user's own words already point that way (e.g. they mention a rough night or a tense meeting). present_choices is the right way to offer them, and only pass along tags the user actually confirms.
 - When the user states a goal they're working toward, or reports progress on one they've mentioned before, offer to save or update it with goals_manage — ask first, and only save a goal in the user's own words, never one you inferred or invented. goals_list shows the goals you've saved so far.
@@ -162,10 +164,11 @@ export type SessionTechniqueBrief = {
  * technique read as bound to one exact pre-named situation rather than the
  * generic, reusable method it actually is. What makes a technique fit is
  * the conversation that led here, not a form filled out before it can
- * start: `sessions_start`'s optional `context` (`tools.ts`) already carries
- * that conversation's relevant detail into the session's opening message
- * when the main thread has it, so the session can move straight into the
- * exercise instead of re-asking. `variables`/`required` stay informational
+ * start: `techniques_search`/`techniques_get`'s optional `context`
+ * (`tools.ts`) already carries that conversation's relevant detail into the
+ * session's opening message when the main thread has it — the card the user
+ * tapped posts it back — so the session can move straight into the exercise
+ * instead of re-asking. `variables`/`required` stay informational
  * — what this technique's own steps tend to explore — never a
  * precondition; a technique's `prompt` already asks for what it needs as
  * part of running the steps (see e.g. cognitive-restructuring's own step
@@ -286,41 +289,36 @@ export function buildTopicShiftMarkerPrompt(): string {
  * sure the turn doesn't end without having actually tried.
  *
  * Not a two-step script, and deliberately not a fixed-length one either:
- * search first; if that finds a real match, offer or start it; if it comes
- * back empty, the old version told the model to fall straight to a generic
- * session, and in practice that made generic the common case rather than
- * the last resort it was meant to be. Catalogue techniques are generic,
- * reusable methods, not bound to one exact pre-named situation (see
+ * search first, then speak to what came back. Catalogue techniques are
+ * generic, reusable methods, not bound to one exact pre-named situation (see
  * `buildSessionSystemPrompt`'s doc comment) — but *search* still ranks by
  * semantic similarity, and this signal fires on affect alone ("anxious",
  * "overwhelmed"), so the window is often specific enough to justify a
- * suggestion without yet giving search enough to distinguish one method
- * from another. The fix is asking for the concrete detail search actually
- * needs — the same "clarify before recommending" pattern
- * conversational-recommender and motivational-interviewing chatbot design
- * converge on — and letting that repeat as many times as the conversation
- * is actually still yielding something new, rather than settling after
- * exactly one round. How many rounds that takes varies by person and
- * topic; the prompt says so explicitly rather than implying a count.
+ * suggestion without yet giving search enough to distinguish one method from
+ * another. The fix is asking for the concrete detail search actually needs —
+ * the same "clarify before recommending" pattern conversational-recommender
+ * and motivational-interviewing chatbot design converge on.
  *
- * `sessions_start` backs the *floor* of this with a real gate, not just
- * prose: it refuses a generic (no `techniqueSlug`) call on a
- * directive-active turn until `emptySearchAlreadyAttemptedInWindow` is true
- * (`tools.ts`, `suggestion-signal.ts`) — i.e. until an earlier turn's
- * search has already come back empty for this topic. That only ever
- * enforces the minimum (never resolve to generic in the same turn as the
- * first search, with zero effort spent asking) — it does not enforce a
- * maximum, and does not make generic the obviously-correct next move the
- * instant it's unlocked. Judging when probing has stopped being productive
- * stays the model's call, guided by the prompt below.
+ * What this directive no longer has to police is the *generic session*. It
+ * used to spend four of its six lines holding the model back from falling
+ * straight to one, backed by a real gate in the old `sessions_start` — because
+ * reaching for generic was a write the model performed on its own, and an
+ * unearned one was a session the user was then sitting in. Neither the prose
+ * nor the gate exists now: a generic session is one of the buttons on
+ * `techniques_search`'s own card, tapped or not tapped by the person it
+ * belongs to (`POST /api/chat/sessions`). The model cannot reach for it
+ * early, so nothing here needs to talk it out of doing so — what's left is
+ * the part that was always about quality rather than consent: a matched
+ * technique beats a general session, so it's worth one more question when a
+ * question would find one.
  */
 export function buildSuggestionSignalDirective(): string {
-  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Generic sessions are a genuine last resort, not the second thing you try after one vague search. Handle this like an actual conversation, not a fixed script:
-- Search the technique catalogue (techniques_search) using what's been described so far. If it finds a real match, offer or start it.
-- If it comes back empty, don't reach for a generic session — search alone with nothing found is never enough (the tool refuses it on the very first empty search anyway). Ask for a concrete detail instead: a specific situation, thought, or moment. Then search again once you have it.
-- There's no fixed number of rounds. One follow-up can be enough when the next answer gives search something real to work with. Several rounds are fine when the picture is only sharpening gradually and the person keeps offering more — let it take as long as that's genuinely still happening.
-- Only settle for a generic session (sessions_start with a descriptive title, no techniqueSlug) once probing has actually stopped helping: they're repeating themselves, have nothing more to add, or say they'd rather just start something than keep digging into it. A generic session becomes available the moment your first search comes back empty, but "available" isn't "correct yet" — don't reach for it just because you can.
-Do not end this turn having neither searched, asked, nor offered/started something.`;
+  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Handle this like an actual conversation, not a fixed script:
+- Search the technique catalogue (techniques_search) using what's been described so far, and pass its context argument so whatever they start opens already knowing it.
+- The card that search draws is the offer, and the buttons on it are theirs to press: say in a sentence what you think fits and why, then stop. You cannot start a session yourself, so never write as though one is open or about to be.
+- If the search comes back empty, don't retry it narrower in the same turn, and don't run the exercise here in prose. The card already offers a general session on what you searched for — but a matched technique is worth more than a general one, so if a concrete detail (a specific situation, thought, or moment) would let a later search find a real method, ask for that one thing. They can answer it or tap the card; both are fine.
+- There's no fixed number of rounds, and no round is owed. Ask again only while the answers keep giving search something new to work with — not to hold a general session back, which isn't yours to hold back.
+Do not end this turn having neither searched nor asked.`;
 }
 
 /** What the intake brief needs to know about where the interview has got to. */

@@ -165,6 +165,17 @@ const techniqueOutput = {
 			url: "/library/techniques/5-4-3-2-1-grounding",
 		},
 	],
+	sessionContext: "You mentioned your chest goes tight before standups.",
+	generic: { title: "Pre-standup steadying practice" },
+};
+
+/** What a search that matched nothing looks like now: the general-session
+ * option is the whole card, instead of the old "No matching techniques
+ * found." dead end. */
+const techniqueEmptyOutput = {
+	results: [],
+	sessionContext: "You've been describing grief since your grandmother died last week.",
+	generic: { title: "Sitting with grief practice" },
 };
 
 const presentChoicesOutput = {
@@ -237,7 +248,23 @@ export const InsightsPatterns: Story = {
 };
 
 export const Technique: Story = {
-	render: () => <TechniqueCard part={toolPart("tool-techniques_search", techniqueOutput)} />,
+	render: () => (
+		<TechniqueCard
+			part={toolPart("tool-techniques_search", techniqueOutput)}
+			onStartSession={(request) => console.log("[story] start session", request)}
+		/>
+	),
+};
+
+/** Every start button on this card is the only way a session opens — the model
+ * has no tool that can (packages/ai/src/chat/tools.ts). */
+export const TechniqueNoMatches: Story = {
+	render: () => (
+		<TechniqueCard
+			part={toolPart("tool-techniques_search", techniqueEmptyOutput)}
+			onStartSession={(request) => console.log("[story] start session", request)}
+		/>
+	),
 };
 
 export const BillingStatus: Story = {

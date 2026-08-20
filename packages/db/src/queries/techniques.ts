@@ -125,16 +125,18 @@ export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | 
 /**
  * The line a session opens on when nobody (human or model) has typed
  * anything into it yet — shared by every entry point that starts a fresh
- * technique session (button clicks via startSessionForTechnique, the
- * model's own sessions_start tool call) so the assistant's first word is
- * the same regardless of who triggered it.
+ * technique session — `startSessionForTechnique` from a technique page, the
+ * chat card's start button via `POST /api/chat/sessions`, a session
+ * invite's click route — so the assistant's first word is the same
+ * regardless of which one opened it.
  *
  * `context` is optional because not every entry point has any: a cold
  * click on a technique's own detail page has no prior conversation to draw
- * from, so `startSessionForTechnique` never passes one. The model's own
- * `sessions_start` tool call does, when the main thread already
- * established what's going on — that's what lets the session open already
- * grounded in it instead of re-asking. It's appended as its own sentence
+ * from, so `startSessionForTechnique` never passes one. A start from the chat
+ * card does: the model wrote that sentence onto the card as
+ * `techniques_search`'s `context`, and the tap posts it back — which is what
+ * lets a session open already grounded in the conversation instead of
+ * re-asking. It's appended as its own sentence
  * rather than woven into the lead-in, since it's the caller's own
  * free-written text, not a fixed phrase this function controls the
  * grammar of.

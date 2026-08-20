@@ -44,13 +44,13 @@ import {
 	pickedChoicesIn,
 	sessionCompleteFrom,
 	sessionStartFrom,
-	sessionStartIdsIn,
 	upgradeRequiredFrom,
 	ThinkingIndicator,
 	TruncatedNotice,
 	type SessionOutcome,
 	type SessionStart,
 } from "./message-row";
+import type { SessionStartRequest } from "@repo/ui/chat-cards";
 import { AppName } from "@/src/components/app-name";
 
 type ChatErrorInfo =
@@ -99,6 +99,10 @@ const DEFAULT_PLACEHOLDER = INPUT_PLACEHOLDERS[0];
 /** Stable id (apps/web/AGENTS.md save-state rule 3) for the toast fired when
  * a session wraps up and hands back to the main thread. */
 const SESSION_COMPLETE_TOAST = "session-complete";
+
+/** Its counterpart at the other end: one id for the start flow, so tapping
+ * two start buttons in a row replaces the toast instead of stacking two. */
+const SESSION_START_TOAST = "session-start";
 
 /**
  * How many further user messages have to go by before a *declined* new-topic
@@ -202,15 +206,20 @@ export function ChatClient({
 		loadMore: loadHistory,
 	} = useThreadHistory(threadId, history, transcriptRef, bottomRef);
 
-	// A session's sheet must not open on arrival — it's a reaction to a turn
-	// that just landed, and a thread resumed at one shouldn't greet you with a
-	// modal. Plus manualSessionStart for reopening an older sessions_start row
-	// explicitly (see SessionStartRow) — that one's allowed to bypass the
-	// auto-open gating entirely, since a deliberate click is never a surprise.
-	const [handledSessionStartIds, setHandledSessionStartIds] = useState<string[]>(() =>
-		sessionStartIdsIn(initialMessages)
-	);
-	const [manualSessionStart, setManualSessionStart] = useState<SessionStart | null>(null);
+	// The session sheet only ever opens from something the user just did: the
+	// technique card's own start button (`startSession` below), or "Open
+	// session" on a past start row (`SessionStartRow`). Both land here.
+	//
+	// There used to be a third way in, and it was the problem: a
+	// `sessions_start` tool call in the newest assistant turn opened this
+	// sheet by itself once the stream finished. Since the model made that call
+	// on its own, the first a user knew of a session could be the modal for
+	// one — so the auto-open is gone along with the tool. Opening is a
+	// consequence of tapping now, never of a turn landing.
+	const [sessionToShow, setSessionToShow] = useState<SessionStart | null>(null);
+	/** True while a start button's POST is in flight, so a second tap can't
+	 * open a second session. */
+	const [sessionStartPending, setSessionStartPending] = useState(false);
 
 	const [topicProposed, setTopicProposed] = useState(false);
 	// The last assistant message id whose topic metadata has been applied, so
@@ -679,10 +688,65 @@ export function ChatClient({
 		selectOption("I'd like to end this session now.");
 	}
 
-	function markSessionStartHandled(toolCallId: string) {
-		setHandledSessionStartIds((handled) =>
-			handled.includes(toolCallId) ? handled : [...handled, toolCallId]
-		);
+	/**
+	 * Opens a practice session, from a technique card's "Start session" or its
+	 * general-session option. The one path in the chat UI that creates one:
+	 * `POST /api/chat/sessions` does the write (and records it in the main
+	 * thread), and only then does the sheet open.
+	 *
+	 * Deliberately not a message sent back through the model, which is what
+	 * the card's button used to do ("Let's practice X") — a tap that has to be
+	 * interpreted can produce a different tool call, a follow-up question, or
+	 * nothing, and the user has no way to tell which. The response's
+	 * `toolCallId` matches the row the route persisted, so the part appended
+	 * here is the same message a reload loads rather than a second copy of it.
+	 */
+	async function startSession(request: SessionStartRequest) {
+		// `isBusy` too: appending this session's record into `messages` while a
+		// reply is still streaming risks the stream's own update overwriting it,
+		// and a sheet opening over a half-written reply reads as an
+		// interruption. The buttons say so — they're inactive mid-turn.
+		if (sessionStartPending || isBusy) return;
+		setSessionStartPending(true);
+		toast.loading("Starting a session…", { id: SESSION_START_TOAST });
+		try {
+			const res = await fetch("/api/chat/sessions", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(request),
+			});
+			if (!res.ok) throw new Error(`/api/chat/sessions responded ${res.status}`);
+			const session = (await res.json()) as SessionStart;
+			toast.success(session.resumed ? "Picking up where you left off" : "Session started", {
+				id: SESSION_START_TOAST,
+			});
+			setMessages((current) =>
+				current.some((message) => sessionStartFrom(message)?.toolCallId === session.toolCallId)
+					? current
+					: [
+							...current,
+							{
+								id: `session-start-${session.threadId}`,
+								role: "assistant",
+								parts: [
+									{
+										type: "tool-sessions_start",
+										toolCallId: session.toolCallId,
+										state: "output-available",
+										input: {},
+										output: session,
+									},
+								],
+							} as UIMessage,
+						]
+			);
+			setSessionToShow(session);
+		} catch (err) {
+			console.error("[chat] failed to start session", err);
+			toast.error("Couldn't start a session", { id: SESSION_START_TOAST });
+		} finally {
+			setSessionStartPending(false);
+		}
 	}
 
 	// usage_limit errors never reach here — the effect above intercepts them
@@ -717,17 +781,6 @@ export function ChatClient({
 	const blockingChoice = blockingChoiceIn(messages);
 	const awaitingChoice = blockingChoice !== null && !isBusy;
 
-	// A session the model just started opens its sheet once that turn has
-	// finished streaming (mid-stream the model may still be writing, and a
-	// dialog opening over a half-written reply reads as an interruption), plus
-	// manualSessionStart, set when the user taps "Open session" on an older
-	// SessionStartRow (that always wins, regardless of isBusy/handled).
-	const newestSessionStart = sessionStartFrom(lastMessage);
-	const activeSessionStart =
-		!isBusy && newestSessionStart && !handledSessionStartIds.includes(newestSessionStart.toolCallId)
-			? newestSessionStart
-			: null;
-	const sessionStartToShow = manualSessionStart ?? activeSessionStart;
 
 	// The main thread's own completion handling (#123/#124): the model's
 	// session_complete wrap-up — shown inline in the session dialog itself —
@@ -742,12 +795,8 @@ export function ChatClient({
 	// to react to, the session just stays open for later (#123: leaving a
 	// session isn't the same as ending it).
 	function dismissSessionSheet(outcome?: SessionOutcome) {
-		const session = manualSessionStart ?? activeSessionStart;
-		if (manualSessionStart) {
-			setManualSessionStart(null);
-		} else if (activeSessionStart) {
-			markSessionStartHandled(activeSessionStart.toolCallId);
-		}
+		const session = sessionToShow;
+		setSessionToShow(null);
 		if (outcome && session) {
 			toast.success("Session complete", { id: SESSION_COMPLETE_TOAST });
 			const referenceId = `session-ref-${outcome.toolCallId}`;
@@ -806,7 +855,7 @@ export function ChatClient({
 								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
-								onOpenSession={setManualSessionStart}
+								onOpenSession={setSessionToShow}
 							/>
 						</div>
 					))}
@@ -820,7 +869,16 @@ export function ChatClient({
 								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
-								onOpenSession={setManualSessionStart}
+								onOpenSession={setSessionToShow}
+								// Only this list, not `older` above: starting a session
+								// is a real write now, and it carries the context the
+								// card was written with — so a card paged in from days
+								// ago would open a session grounded in a conversation
+								// that has since moved on. Reopening a session that
+								// already exists stays available up there
+								// (`onOpenSession`), since that's a link, not a write.
+								onStartSession={startSession}
+								sessionStartPending={sessionStartPending || isBusy}
 							/>
 						</div>
 					))}
@@ -836,8 +894,8 @@ export function ChatClient({
 				<ConversationScrollButton />
 			</Conversation>
 
-			{sessionStartToShow && (
-				<SessionSheet session={sessionStartToShow} onDismiss={dismissSessionSheet} />
+			{sessionToShow && (
+				<SessionSheet session={sessionToShow} onDismiss={dismissSessionSheet} />
 			)}
 
 			<div className="mx-auto w-full container-narrow px-4">

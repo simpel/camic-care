@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { resolveTechniqueRef, launchTechniqueSession, techniqueSessionOpener } from "@repo/db/queries";
+import { resolveTechniqueRef, launchSession, techniqueSessionOpener } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import type { SessionStart } from "@/src/features/chat/message-row";
 
@@ -12,10 +12,13 @@ export type StartTechniqueSessionResult =
 /**
  * The page-agnostic "start a session on this technique" entry point —
  * today only TechniqueCta calls it, but any page can (#121 follow-up):
- * resolves the technique, then defers to launchTechniqueSession for the
- * actual create-or-resume decision (#101), same as the model's own
- * sessions_start tool call. The result is shaped exactly like that tool's
- * output so it can be handed straight to SessionSheet.
+ * resolves the technique, then defers to launchSession for the
+ * actual create-or-resume decision (#101), same as the chat card's own start
+ * button (`POST /api/chat/sessions`). The result is shaped like that route's
+ * response so it can be handed straight to SessionSheet.
+ *
+ * Deliberately leaves `context` empty, unlike the chat route: a cold click
+ * on a technique's detail page has no conversation behind it to bridge from.
  */
 export async function startSessionForTechnique(
 	techniqueSlug: string,
@@ -32,7 +35,7 @@ export async function startSessionForTechnique(
 
 	const opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
 
-	const started = await launchTechniqueSession(session.user.id, {
+	const started = await launchSession(session.user.id, {
 		techniqueId: technique.id,
 		techniqueName: technique.name,
 		opener,
