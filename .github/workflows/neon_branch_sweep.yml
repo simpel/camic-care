@@ -1,0 +1,173 @@
+name: Sweep orphaned Neon preview branches
+
+# neon_workflow.yml deletes a PR's Neon branches the moment the PR closes,
+# but that's a race it can't reliably win: PRs here routinely close within
+# seconds to a couple minutes of the last push, while Vercel's own Neon
+# integration only creates its branch (preview/<head-ref>, no "pr-<n>-"
+# prefix) once its preview build actually runs — which is often slower than
+# that. When the close-time delete runs first, the Vercel branch doesn't
+# exist yet, the delete step 404s, continue-on-error swallows it, and Vercel
+# creates the branch minutes later with nothing left to clean it up.
+#
+# This sweep reconciles on a schedule instead, so cleanup no longer depends
+# on winning that race.
+#
+# The reconciliation key is *the git branch on the remote*, not the set of
+# open PRs. Vercel creates a Neon branch for every pushed branch, PR or not,
+# so keying on open PRs would delete the database out from under an active
+# preview deploy for any branch pushed before its PR exists — which is the
+# normal loop here (see AGENTS.md on verifying via preview). A Neon
+# preview/<ref> branch is orphaned when <ref> is gone from the remote, and
+# neon_workflow.yml's delete_pr_branch job is what makes that signal arrive
+# promptly on close.
+
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly, offset from :00 per GitHub's scheduling guidance
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List what would be deleted without deleting it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  sweep:
+    name: Sweep orphaned Neon branches
+    runs-on: ubuntu-latest
+    env:
+      # Long-lived branches that must never be swept regardless of naming.
+      PROTECTED_NEON_BRANCHES: "production preview development vercel-dev main"
+      # A sweep that wants to delete more than this has almost certainly
+      # misread the keep-set rather than found a real backlog.
+      MAX_DELETIONS: "10"
+    steps:
+      - name: Build keep-set from remote branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Every branch that still exists on the remote...
+          gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' > keep.txt
+          # ...plus every open PR's head ref. Redundant while GitHub closes a
+          # PR whose branch is deleted, but it costs one call and it is the
+          # difference between "redundant" and "silently wrong" if that ever
+          # stops holding.
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json headRefName --jq '.[].headRefName' >> keep.txt
+          sort -u -o keep.txt keep.txt
+
+          # An empty keep-set means the listing failed, not that every branch
+          # is orphaned. Without this guard that reads as "delete everything".
+          if [[ ! -s keep.txt ]]; then
+            echo "::error::Remote branch listing came back empty — refusing to sweep."
+            exit 1
+          fi
+
+          echo "Keep-set ($(wc -l < keep.txt) refs):"
+          sed 's/^/  /' keep.txt
+
+      - name: Select orphaned Neon branches
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+
+          curl -sS --fail-with-body -H "Authorization: Bearer $NEON_API_KEY" \
+            "https://console.neon.tech/api/v2/projects/$PROJECT_ID/branches" \
+            | jq -c '.branches[]' > branches.jsonl
+
+          # Anything younger than an hour is left alone: a branch can exist in
+          # Neon before its git branch has been pushed, and a preview deploy
+          # being set up right now must not be swept out from under itself.
+          cutoff=$(( $(date -u +%s) - 3600 ))
+
+          : > candidates.tsv
+          while IFS= read -r b; do
+            name=$(jq -r '.name' <<<"$b")
+            id=$(jq -r '.id' <<<"$b")
+            protected=$(jq -r '.protected // false' <<<"$b")
+            is_default=$(jq -r '.default // false' <<<"$b")
+            created_epoch=$(date -u -d "$(jq -r '.created_at' <<<"$b")" +%s)
+
+            for p in $PROTECTED_NEON_BRANCHES; do
+              if [[ "$name" == "$p" ]]; then
+                echo "protected: $name"
+                continue 2
+              fi
+            done
+            if [[ "$name" != preview/* ]]; then
+              echo "not a preview branch, ignoring: $name"
+              continue
+            fi
+            if [[ "$protected" == "true" || "$is_default" == "true" ]]; then
+              echo "protected/default in Neon: $name"
+              continue
+            fi
+            if (( created_epoch > cutoff )); then
+              echo "too young, skipping: $name"
+              continue
+            fi
+
+            # preview/pr-213-claude/foo -> claude/foo   (this workflow's naming)
+            # preview/claude/foo        -> claude/foo   (Vercel's naming)
+            # Both reduce to the git head ref, so one lookup covers both.
+            ref="${name#preview/}"
+            ref="$(sed -E 's|^pr-[0-9]+-||' <<<"$ref")"
+
+            if grep -Fxq "$ref" keep.txt; then
+              echo "keep: $name (branch '$ref' still on remote)"
+            else
+              echo "ORPHAN: $name (branch '$ref' gone from remote)"
+              printf '%s\t%s\t%s\n' "$name" "$id" "$ref" >> candidates.tsv
+            fi
+          done < branches.jsonl
+
+          echo "orphans=$(wc -l < candidates.tsv)" >> "$GITHUB_ENV"
+
+      - name: Delete orphaned Neon branches
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          if (( orphans == 0 )); then
+            echo "Nothing to sweep."
+            exit 0
+          fi
+          if (( orphans > MAX_DELETIONS )); then
+            echo "::error::$orphans orphans exceeds the cap of $MAX_DELETIONS — refusing to sweep."
+            cat candidates.tsv
+            exit 1
+          fi
+
+          failed=0
+          while IFS=$'\t' read -r name id ref; do
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "[dry-run] would delete $name ($id)"
+              continue
+            fi
+            echo "Deleting $name ($id) — branch '$ref' no longer on remote"
+            # --fail-with-body, so a rejected delete is a visible failure
+            # rather than a silently-swallowed one. Keep going through the
+            # rest of the list, then fail the job at the end.
+            if ! curl -sS --fail-with-body -X DELETE \
+              -H "Authorization: Bearer $NEON_API_KEY" \
+              "https://console.neon.tech/api/v2/projects/$PROJECT_ID/branches/$id"; then
+              echo "::warning::Failed to delete $name ($id)"
+              failed=$((failed + 1))
+            fi
+          done < candidates.tsv
+
+          if (( failed > 0 )); then
+            echo "::error::$failed branch deletion(s) failed."
+            exit 1
+          fi

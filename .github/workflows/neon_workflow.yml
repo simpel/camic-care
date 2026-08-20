@@ -54,7 +54,21 @@ jobs:
       - name: Generate Prisma Client
         run: pnpm --filter @repo/db db:generate
       - name: Run Migrations
-        run: pnpm --filter @repo/db db:deploy
+        # Newly created Neon branches can take a little while to become
+        # reachable (compute cold start / DNS propagation for the new
+        # endpoint hostname), so a migration attempted right after branch
+        # creation can fail with P1001 even though the branch exists.
+        # Retry with backoff instead of failing the whole job on that race.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if pnpm --filter @repo/db db:deploy; then
+              exit 0
+            fi
+            echo "Migration attempt $attempt failed, retrying in $((attempt * 15))s..."
+            sleep $((attempt * 15))
+          done
+          echo "Migrations failed after 5 attempts"
+          exit 1
         env:
           DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_pooled }}
           DIRECT_URL: ${{ steps.create_neon_branch.outputs.db_url }}
@@ -95,3 +109,43 @@ jobs:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
           api_key: ${{ secrets.NEON_API_KEY }}
+
+  # Deleting the head branch on close is what keeps the Neon sweep
+  # (neon_branch_sweep.yml) honest: that sweep decides a Neon preview branch
+  # is orphaned by checking whether its git branch still exists on the
+  # remote. Leaving merged branches around would make every one of them look
+  # live forever, so this is the other half of that mechanism, not just tidying.
+  delete_pr_branch:
+    name: Delete PR Head Branch
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the default GITHUB_TOKEN for this repo is read-only
+    steps:
+      - name: Delete head branch
+        # A fork's branch lives in another repo and isn't ours to delete.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+
+          # Never delete a long-lived branch, even if one somehow ends up as a
+          # PR head — losing "preview" would be unrecoverable from here.
+          case "$HEAD_REF" in
+            main | preview | development)
+              echo "Refusing to delete long-lived branch '$HEAD_REF'."
+              exit 0
+              ;;
+          esac
+
+          # Already gone is a success, not a failure: GitHub's own
+          # "automatically delete head branches" setting may have won the race.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_REF" >/dev/null 2>&1; then
+            echo "Branch '$HEAD_REF' is already deleted — nothing to do."
+            exit 0
+          fi
+
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_REF"
+          echo "Deleted branch '$HEAD_REF'."
