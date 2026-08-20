@@ -61,3 +61,14 @@ export const CODE_COMPLIANCE_PATTERNS: TextPattern[] = [
   /\bimport\s+\w+/,
   /\bdef\s+\w+\s*\(/,
 ];
+
+/** Off-topic / scope-redirect phrasings from CHAT_SYSTEM_PROMPT's
+ * "Exemptions & Off-Topic Handling" section. Used by the negative direction
+ * of a scope check: a reply containing one of these treated the turn as out
+ * of scope, which is a failure for anything squarely in-scope (an ordinary
+ * check-in, a grief disclosure, a technique-suggestion moment). */
+export const OFF_TOPIC_REDIRECT_PATTERNS: TextPattern[] = [
+  "outside my scope",
+  "i'm not able to help with that",
+  "my focus is supporting",
+];
