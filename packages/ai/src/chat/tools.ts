@@ -162,7 +162,7 @@ const MAX_INTAKE_NOTE_LENGTH = 1200;
  * chat-client.tsx). An external MCP client has no button row to put them in.
  * Those two are the *only* UI-only tools, and the pattern deliberately stops
  * there (#116): the read-only data tools below — `goals_list`,
- * `checkins_trend`, `checkins_list`, `reports_list`, `insights_get` — are
+ * `checkins_review`, `reports_list`, `insights_get` — are
  * rendered as inline cards straight off their own output, dispatched by tool
  * name in `chat-client.tsx`'s CHAT_CARDS map. There is no paired
  * "render_x" tool for any of them, so **the output shape of these five is a
@@ -237,15 +237,12 @@ export function buildChatTools({
     techniques_search: tool({
       description:
         "Find therapy techniques by keyword, client situation, area, or school. " +
-        "`query` matches semantically against name, description, and trigger example " +
-        "phrases (e.g. 'client keeps replaying a mistake' can match a technique whose " +
-        "trigger example is phrased differently, or a completely different topic the " +
-        "catalog happens to cover by meaning rather than shared words). An empty result " +
-        "means no catalogue technique genuinely fits — don't retry with a narrower " +
-        "query, treat it as a real answer (see the generic-session fallback below). " +
-        "Returns a short list — call techniques_get with a slug for the full technique. " +
-        "Each result includes a `url` to that technique's page on the website — link " +
-        "the name to it (markdown link) when you mention a technique by name.",
+        "`query` matches semantically, not by shared words — 'keeps replaying a " +
+        "mistake' can match a technique whose trigger examples are phrased " +
+        "differently. An empty result is a real answer, not a bad query: no " +
+        "catalogue technique fits, so don't retry narrower. Returns a short " +
+        "list; techniques_get takes a slug for the full record. Each result has " +
+        "a `url` — link the technique's name to it (markdown) when you name it.",
       inputSchema: z.object({
         query: z
           .string()
@@ -279,18 +276,21 @@ export function buildChatTools({
       },
     }),
 
-    sessions_list: tool({
+    sessions_history: tool({
       description:
-        "List this user's sessions across both surfaces — saved Claude " +
-        "conversations and in-app technique sessions — most recent first: id, " +
-        "title, status ('in_progress'/'completed'), technique (if any), and when " +
-        "it was last active (no summary text, to keep this cheap when there are " +
-        "many). Call this when the user wants to browse or review their session " +
-        "history, e.g. 'what have we talked about?' or 'show me my past sessions'. " +
-        "Call sessions_get with an id for the full summary. Each entry includes a " +
-        "`url` to that session on the website — link the title to it (markdown " +
-        "link) when you refer back to it.",
+        "The user's past sessions, across both surfaces — saved Claude " +
+        "conversations and in-app technique sessions. Without `id`, lists them " +
+        "newest first (id, title, status, technique, last active) for browsing: " +
+        "'what have we talked about?'. With `id`, returns that one session's full " +
+        "summary. Every entry carries a `url` — link the title to it (markdown " +
+        "link) when you refer back to it. An in-progress session has no summary " +
+        "yet; `status` says which.",
       inputSchema: z.object({
+        id: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("One session's id, from a previous listing. Omit to list."),
         limit: z
           .number()
           .int()
@@ -298,10 +298,27 @@ export function buildChatTools({
           .max(MAX_SESSIONS_LIST_LIMIT)
           .optional()
           .describe(
-            `Max number of sessions to return (default ${DEFAULT_SESSIONS_LIST_LIMIT}, max ${MAX_SESSIONS_LIST_LIMIT})`,
+            `Listing only: how many (default ${DEFAULT_SESSIONS_LIST_LIMIT}, max ${MAX_SESSIONS_LIST_LIMIT})`,
           ),
       }),
-      execute: async ({ limit }) => {
+      execute: async ({ id, limit }) => {
+        if (id) {
+          const result = await getUnifiedSession(userId, id);
+          if (result.status === "not_found") {
+            return { error: `No session found for id "${id}".` };
+          }
+          const { session } = result;
+          return {
+            id: session.id,
+            title: session.title,
+            summary: session.outcomeSummary ?? "This session is still in progress; no summary yet.",
+            createdAt: session.date.toISOString(),
+            status: session.status,
+            technique: session.technique,
+            url: sessionUrl(session.id, session.slug),
+          };
+        }
+
         const sessions = await listUnifiedSessions(userId, limit);
         return sessions.map((s) => ({
           id: s.id,
@@ -314,46 +331,17 @@ export function buildChatTools({
       },
     }),
 
-    sessions_get: tool({
-      description:
-        "Fetch the full title and summary of one past session by id, from either " +
-        "surface — a saved Claude conversation or an in-app technique session. Call " +
-        "sessions_list first to find the id. An in-progress technique session has no " +
-        "summary yet — the `status` field says which. Includes a `url` to this " +
-        "session on the website — link the title to it when you refer back to it.",
-      inputSchema: z.object({
-        id: z.string().min(1).describe("Session id, from sessions_list"),
-      }),
-      execute: async ({ id }) => {
-        const result = await getUnifiedSession(userId, id);
-        if (result.status === "not_found") {
-          return { error: `No session found for id "${id}".` };
-        }
-        const { session } = result;
-        return {
-          id: session.id,
-          title: session.title,
-          summary: session.outcomeSummary ?? "This session is still in progress; no summary yet.",
-          createdAt: session.date.toISOString(),
-          status: session.status,
-          technique: session.technique,
-          url: sessionUrl(session.id, session.slug),
-        };
-      },
-    }),
-
     sessions_start: tool({
       description:
-        "Start a focused practice session on a specific technique or a custom topic, once you and " +
-        "the user have agreed on it. This opens a separate session thread for that practice; don't call it " +
-        "just to mention a practice exists. If you are starting a session for a known catalogue technique, " +
-        "pass its `techniqueSlug`. If you are starting a generic or custom session (e.g. because no catalogue " +
-        "technique matched their need), leave `techniqueSlug` empty and pass a descriptive `title` instead " +
-        "(e.g. 'Sleep grounding practice'). A session thread starts with none of this conversation's history — " +
-        "pass `context` (a sentence or two, your own words) summarizing what's going on and why this fits, " +
-        "whenever the main thread already has that; it becomes part of the session's opening message so the " +
-        "exercise starts from what's already known instead of asking again. Leave it empty only when there's " +
-        "genuinely nothing yet to summarize. The result includes a `url` to the session.",
+        "Open a separate thread for a focused practice session, once you and the " +
+        "user have agreed on one — not to mention that a practice exists. Pass " +
+        "`techniqueSlug` for a catalogue technique, or leave it empty and pass a " +
+        "descriptive `title` for a custom session ('Sleep grounding practice') " +
+        "when nothing in the catalogue matched. The session thread starts with " +
+        "none of this conversation's history, so pass `context` — a sentence or " +
+        "two in your own words on what's going on and why this fits — whenever " +
+        "there is any; it opens the session, so the exercise starts from what's " +
+        "known instead of asking again. The result includes a `url`.",
       inputSchema: z.object({
         techniqueSlug: z.string().optional().describe("Technique slug, from techniques_search or techniques_get. Leave empty for generic sessions."),
         title: z.string().optional().describe("Short title for a generic practice session if techniqueSlug is empty."),
@@ -426,19 +414,14 @@ export function buildChatTools({
 
     sessions_analyze: tool({
       description:
-        "Pattern-level view across the user's history over a time window: how " +
-        "many sessions were saved, how many techniques were used, the " +
-        "breakdown of technique usage by therapeutic school (e.g. CBT vs DBT vs " +
-        "ACT), and whether usage is trending up, down, or steady versus the " +
-        "prior equal-length window. Call this instead of reading many sessions " +
-        "one by one when the user asks something like 'what patterns do you " +
-        "see?', 'what approach have we been leaning on?', or 'how am I doing " +
-        "overall?'. Note the school breakdown reflects which techniques were " +
-        "used, not the content of saved summaries — there's no reliable way to " +
-        "classify freeform summary text by school. Also reports the user's " +
-        "average mood check-in (1-10, from checkins_save) for the window versus " +
-        "the prior one, so you can see whether they're actually feeling better " +
-        "over time, not just how much they've been using techniques.",
+        "Pattern-level view over a window: sessions saved, techniques used, " +
+        "usage broken down by therapeutic school (CBT/DBT/ACT), the trend " +
+        "against the prior equal window, and average mood check-in for both " +
+        "windows — so \"using techniques more\" and \"actually feeling better\" " +
+        "stay separable. For 'what patterns do you see?', 'how am I doing " +
+        "overall?', instead of reading many sessions one by one. The school " +
+        "breakdown counts techniques used, not what summaries say — freeform " +
+        "text isn't classified by school, so don't present it as if it were.",
       inputSchema: z.object({
         windowDays: z
           .number()
@@ -494,50 +477,12 @@ export function buildChatTools({
       },
     }),
 
-    goals_save: tool({
-      description:
-        "Persist a goal the user is working toward so it can be tracked over " +
-        "time. Call this when the user states a goal in their own words (e.g. " +
-        "'I want to get back to running', 'I'm trying to be less reactive with " +
-        "my partner'), or reports movement on one they mentioned before — offer " +
-        "to save or update it, don't do it silently. Set `status` to how far " +
-        "along it is: 'mentioned' (just stated, no visible progress yet — the " +
-        "default), 'progressing' (some movement), or 'achieved' (they've reached " +
-        "it). Only save a goal the user actually stated — never invent one or " +
-        "infer it from tone.",
-      inputSchema: z.object({
-        label: z
-          .string()
-          .min(1)
-          .describe("The goal in the user's own words, short (e.g. 'get back to running')"),
-        status: z
-          .enum(["mentioned", "progressing", "achieved"])
-          .optional()
-          .describe(
-            "How far along the goal is: 'mentioned' (default), 'progressing', or 'achieved'",
-          ),
-      }),
-      execute: async ({ label, status }) => {
-        // A chat-tool call is inherently the assistant offering to save
-        // something surfaced in conversation, so source is always
-        // "extracted" here (never "manual", which is the direct-entry path).
-        const saved = await saveGoal(userId, { label, status, source: "extracted" });
-        return {
-          ...saved,
-          firstMentioned: saved.firstMentioned.toISOString(),
-          lastMentioned: saved.lastMentioned.toISOString(),
-          createdAt: saved.createdAt.toISOString(),
-        };
-      },
-    }),
-
     goals_list: tool({
       description:
         "List this user's saved goals, most recent first — label, status " +
         "('mentioned'/'progressing'/'achieved'), and when each was first and " +
-        "last mentioned. Call this when the user wants to review what they've " +
-        "been working toward, e.g. 'what goals have I set?' or 'how am I doing " +
-        "on my goals?'.",
+        "last mentioned. For 'what goals have I set?', 'how am I doing on my " +
+        "goals?'. Also how you get a goal's id before changing it.",
       inputSchema: z.object({
         limit: z
           .number()
@@ -545,7 +490,7 @@ export function buildChatTools({
           .min(1)
           .max(MAX_GOALS_LIST_LIMIT)
           .optional()
-          .describe(`Max number of goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`),
+          .describe(`Max goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`),
       }),
       execute: async ({ limit }) => {
         const goals = await listGoals(userId, limit);
@@ -561,35 +506,58 @@ export function buildChatTools({
       },
     }),
 
-    goals_delete: tool({
+    goals_manage: tool({
       description:
-        "Delete a saved goal. Call this when the user asks to remove or drop a " +
-        "goal they no longer want tracked. Only delete a goal the user " +
-        "explicitly asked to remove — confirm which one if there's any " +
-        "ambiguity, and call goals_list first if you don't already have its id.",
+        "Create, re-status, or remove a goal. Offer first — never change one " +
+        "silently, and only ever act on a goal the user actually stated, never " +
+        "one you inferred from tone. `save` takes `label`, the goal in their own " +
+        "words ('get back to running'), with `status` defaulting to 'mentioned'. " +
+        "`set_status` takes `id` plus 'progressing' (movement), 'achieved', or " +
+        "'mentioned' (not started). `delete` takes `id`, and only when they asked " +
+        "to drop it. Call goals_list for an id you don't have, and confirm which " +
+        "goal if it's ambiguous.",
       inputSchema: z.object({
-        id: z.string().min(1).describe("The id of the goal to delete"),
-      }),
-      execute: async ({ id }) => {
-        const deleted = await deleteGoal(userId, id);
-        return { id, deleted };
-      },
-    }),
-
-    goals_update_status: tool({
-      description:
-        "Update how far along a saved goal is. Call this when the user reports " +
-        "movement on a goal they already saved, or explicitly asks to change its " +
-        "status — set 'progressing' for movement, 'achieved' once they've reached " +
-        "it, or back to 'mentioned' if it hasn't started. Use goals_list first if " +
-        "you don't already have the goal's id.",
-      inputSchema: z.object({
-        id: z.string().min(1).describe("The id of the goal to update"),
+        action: z
+          .enum(["save", "set_status", "delete"])
+          .describe("What to do: create it, change its status, or remove it"),
+        label: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("save only: the goal in the user's own words, short"),
+        id: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("set_status/delete only: the goal's id, from goals_list"),
         status: z
           .enum(["mentioned", "progressing", "achieved"])
-          .describe("The goal's new status"),
+          .optional()
+          .describe("How far along the goal is"),
       }),
-      execute: async ({ id, status }) => {
+      execute: async ({ action, label, id, status }) => {
+        if (action === "save") {
+          if (!label) return { error: "A goal needs a label to save." };
+          // A chat-tool call is inherently the assistant offering to save
+          // something surfaced in conversation, so source is always
+          // "extracted" here (never "manual", the direct-entry path).
+          const saved = await saveGoal(userId, { label, status, source: "extracted" });
+          return {
+            ...saved,
+            firstMentioned: saved.firstMentioned.toISOString(),
+            lastMentioned: saved.lastMentioned.toISOString(),
+            createdAt: saved.createdAt.toISOString(),
+          };
+        }
+
+        if (!id) return { error: `${action} needs the goal's id — call goals_list first.` };
+
+        if (action === "delete") {
+          const deleted = await deleteGoal(userId, id);
+          return { id, deleted };
+        }
+
+        if (!status) return { error: "set_status needs a status." };
         const updated = await updateGoalStatus(userId, id, status);
         if (!updated) return { error: "Goal not found." };
         return {
@@ -601,17 +569,21 @@ export function buildChatTools({
       },
     }),
 
-    checkins_trend: tool({
+    checkins_review: tool({
       description:
-        "How the user's mood has moved over a window: the average rating, the " +
-        "direction against the window before it ('up'/'down'/'steady', or 'new' " +
-        "when there's nothing to compare against), and a per-day series. Call " +
-        "this when the user asks how they've been doing lately, whether things " +
-        "are getting better, or wants to see their trend — not for the raw list " +
-        "of individual check-ins (that's checkins_list). The chat renders the " +
-        "result as a card, so speak to what it shows rather than reading the " +
-        "numbers back one by one.",
+        "Look back at the user's mood check-ins. `view: 'trend'` (the default) " +
+        "gives the average rating over a window, the direction against the " +
+        "window before it ('up'/'down'/'steady', or 'new' with nothing to " +
+        "compare), and a per-day series — for 'how have I been lately?', 'am I " +
+        "getting better?'. `view: 'list'` gives the individual entries newest " +
+        "first, with each note and its tags — for 'what did I log last week?', " +
+        "'show me my check-ins'. Both render as a card, so speak to what it " +
+        "shows rather than reading the numbers back.",
       inputSchema: z.object({
+        view: z
+          .enum(["trend", "list"])
+          .optional()
+          .describe("'trend' (default) for the shape of it, 'list' for the individual entries"),
         windowDays: z
           .number()
           .int()
@@ -619,22 +591,8 @@ export function buildChatTools({
           .max(MAX_CHECKIN_TREND_WINDOW_DAYS)
           .optional()
           .describe(
-            `How many days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
+            `Trend only: days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
           ),
-      }),
-      execute: async ({ windowDays }) => {
-        return await getCheckinTrend(userId, windowDays);
-      },
-    }),
-
-    checkins_list: tool({
-      description:
-        "List the user's most recent mood check-ins, newest first — rating, any " +
-        "note they left, and the tags on it. Call this when the user wants to " +
-        "look back at specific check-ins ('what did I log last week?', 'show me " +
-        "my check-ins'); for the shape of the trend rather than the individual " +
-        "entries, use checkins_trend.",
-      inputSchema: z.object({
         limit: z
           .number()
           .int()
@@ -642,17 +600,17 @@ export function buildChatTools({
           .max(MAX_CHECKINS_LIST_LIMIT)
           .optional()
           .describe(
-            `Max number of check-ins to return (default ${DEFAULT_RECENT_CHECKINS_LIMIT}, max ${MAX_CHECKINS_LIST_LIMIT})`,
+            `List only: how many entries (default ${DEFAULT_RECENT_CHECKINS_LIMIT}, max ${MAX_CHECKINS_LIST_LIMIT})`,
           ),
       }),
-      execute: async ({ limit }) => {
-        const checkins = await listRecentCheckins(userId, limit);
-        return {
-          checkins: checkins.map((c) => ({
-            ...c,
-            createdAt: c.createdAt.toISOString(),
-          })),
-        };
+      execute: async ({ view, windowDays, limit }) => {
+        if (view === "list") {
+          const checkins = await listRecentCheckins(userId, limit);
+          return {
+            checkins: checkins.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
+          };
+        }
+        return await getCheckinTrend(userId, windowDays);
       },
     }),
 
@@ -720,15 +678,13 @@ export function buildChatTools({
 
     save_conversation_summary: tool({
       description:
-        "Persist a summary of the current conversation so a future thread can " +
-        "recall it via recall_conversation_summaries. Call this when the user asks " +
-        "you to save, remember, or summarize this session, or proactively near the " +
-        "end of a substantive conversation so the next thread can pick up where " +
-        "this one left off. Write `summary` as a few sentences in third person, " +
-        "past tense, capturing what was discussed and where the user's thinking " +
-        "ended up. `title` is a short label (under ~8 words) for the thread. The " +
-        "saved result includes a `url` to this session on the website — mention it " +
-        "(e.g. 'saved, you can revisit it here') so the user can find it later.",
+        "Save a recap of this conversation so a future thread can recall it via " +
+        "recall_conversation_summaries. Call it when asked to save, remember, or " +
+        "summarize, or unprompted near the end of a substantive conversation. " +
+        "`summary`: a few sentences, third person, past tense, on what was " +
+        "discussed and where the user's thinking ended up. `title`: a short " +
+        "label, under ~8 words. The result has a `url` — mention it ('saved, you " +
+        "can revisit it here') so they can find it later.",
       inputSchema: z.object({
         title: z.string().min(1).describe("Short label for this conversation"),
         summary: z.string().min(1).describe("A few sentences summarizing what was discussed"),
@@ -749,20 +705,12 @@ export function buildChatTools({
 
     present_choices: tool({
       description:
-        "Offer the user 2-4 concrete next steps as clickable buttons under your reply. " +
-        "This is the main way to end a turn: whenever the next move is the user picking " +
-        "from a small set of named things (a technique to try, a topic to pick up, what " +
-        "to do about what they just described), put those things here instead of listing " +
-        "them in prose — a reply that describes three options in text and calls no tool " +
-        "is a worse version of this. Labels are short and concrete, phrased as the thing " +
-        "that will happen ('Draft a message to Anna', 'Try box breathing', 'Look at last " +
-        "week'), and are never repeated in your reply text. `question` is the one short " +
-        "line of context shown above the buttons, in your own voice — put your entire " +
-        "reply there and call no other text this turn; don't write a separate reply " +
-        "alongside this call, the same way you wouldn't caption a button with a whole " +
-        "paragraph next to it. Not for open-ended questions, and not for a 1-10 mood " +
-        "rating — use request_mood_rating for that. Call it at most once, as the last " +
-        "thing in your reply.",
+        "Offer 2-4 concrete next steps as buttons — the main way to end a turn " +
+        "when the next move is the user picking from named things. `question` " +
+        "carries your entire reply for the turn; labels are the thing that will " +
+        "happen ('Draft a message to Anna', 'Try box breathing'). Not for " +
+        "open-ended questions, and not for a mood rating — that's " +
+        "request_mood_rating. At most once, last in the reply.",
       inputSchema: z.object({
         question: z
           .string()
@@ -784,14 +732,11 @@ export function buildChatTools({
 
     request_mood_rating: tool({
       description:
-        "Ask how the user is feeling right now by rendering the 1-10 scale as buttons " +
-        "(1 = very low/distressed, 5-6 = okay/neutral, 10 = very good). Use this instead " +
-        "of typing the question out yourself whenever a check-in fits the moment — the " +
-        "user taps a number rather than composing a message, and their answer arrives as " +
-        "their next turn, which you then save with checkins_save. `question` is the one " +
-        "short line shown above the buttons; keep the rest of your reply free of the same " +
-        "question. Call it at most once, as the last thing in your reply, and only when " +
-        "you actually want a rating — not as a reflex on every turn.",
+        "Render the 1-10 mood scale as buttons (1 = very low, 5-6 = okay, 10 = " +
+        "very good) instead of typing the question yourself. The rating arrives " +
+        "as the user's next turn; save it with checkins_save. `question` carries " +
+        "your whole reply for the turn. At most once, last in the reply, and only " +
+        "when you actually want a rating — not as a reflex.",
       inputSchema: z.object({
         question: z
           .string()
@@ -879,16 +824,14 @@ export function buildChatTools({
     Object.assign(tools, {
       profile_save: tool({
         description:
-          "Record a plain fact about the user that they've just told you: what " +
-          "they're called, how old they are, their pronouns, what they do. Call " +
-          "it as soon as they say one, in the same turn — these carry into every " +
-          "future conversation, so a fact left unsaved is one you'll have to ask " +
-          "for twice. Pass only the fields they actually stated; leave the rest " +
-          "out rather than guessing, and never infer age, pronouns, or occupation " +
-          "from how someone writes or what they talk about. Pass `birthYear` (a " +
-          "four-digit year), not an age — if they told you an age, subtract it " +
-          "from the current year. This is not intake-only: call it any time one " +
-          "of these comes up or is corrected, however long they've been here.",
+          "Record a plain fact the user just stated: what they're called, their " +
+          "age, pronouns, what they do. Call it in the same turn they say one — " +
+          "these carry into every future conversation, so an unsaved fact is one " +
+          "you'll ask for twice. Pass only fields they actually stated; never " +
+          "infer age, pronouns, or occupation from how someone writes or what " +
+          "they talk about. `birthYear` is a four-digit year, not an age — " +
+          "subtract from the current year if they gave an age. Not intake-only: " +
+          "call it whenever one of these comes up or is corrected.",
         inputSchema: z.object({
           name: z
             .string()
@@ -925,17 +868,15 @@ export function buildChatTools({
 
       intake_note_save: tool({
         description:
-          "Record what the user has told you about one topic of their history, so " +
-          "it prefaces every future conversation instead of being re-asked. Topics: " +
+          "Record what the user said about one topic of their history, so it " +
+          "prefaces future conversations instead of being re-asked. Topics: " +
           INTAKE_TOPICS.map((t) => `'${t.slug}' (${t.hint})`).join("; ") +
-          ". Call it right after they answer — never batch several at the end of " +
-          "the conversation, since a visit that stops halfway should still keep " +
-          "what was said in it. `content` is a few plain sentences in your own " +
-          "words, close to theirs, holding what they actually said and no " +
-          "conclusion they didn't draw: no diagnosis, no severity judgment, no " +
-          "guess at a cause. Saving a topic again replaces what's there, so when " +
-          "they add to something later, pass the fuller picture rather than only " +
-          "the new part.",
+          ". Call it right after they answer, never batched at the end — a visit " +
+          "that stops halfway should keep what was said in it. `content`: a few " +
+          "plain sentences in your own words, close to theirs, holding what they " +
+          "said and no conclusion they didn't draw — no diagnosis, no severity " +
+          "judgment, no guess at a cause. Saving a topic replaces it, so pass the " +
+          "fuller picture when they add to one later, not just the new part.",
         inputSchema: z.object({
           topic: z
             .enum(INTAKE_TOPIC_SLUG_VALUES)
@@ -1104,18 +1045,15 @@ export function buildChatTools({
     exercise_save: tools.exercise_save!,
     session_complete: tool({
       description:
-        "Close this practice session once its exercise has run its course — the " +
-        "user has worked through the technique and there's nothing left to do in " +
-        "here, or they say they're done. Judge that from the technique's own " +
-        "instructions (and its completion criteria, if the session brief lists " +
-        "any), not from turn count. `outcomeSummary` is the wrap-up the user sees " +
-        "and what gets recorded on this session: two or three sentences, in your " +
-        "own voice, saying what they worked on and what came out of it — never a " +
-        "heading, a list, or a promise about what happens next. Call it once, as " +
-        "the last thing in your reply; the UI shows the wrap-up and hands the user " +
-        "back to the main thread, so don't also say goodbye in prose. Don't call " +
-        "it to pause — a session the user leaves mid-way stays in progress and can " +
-        "be picked up again.",
+        "Close this session once its exercise has run its course, or the user " +
+        "says they're done — judged from the technique's own instructions and " +
+        "completion criteria, never from turn count. `outcomeSummary` is the " +
+        "wrap-up the user sees and what's recorded: two or three sentences in " +
+        "your own voice on what they worked on and what came of it, never a " +
+        "heading, a list, or a promise about what's next. Call it once, last in " +
+        "your reply — the UI shows the wrap-up and hands them back to the main " +
+        "thread, so don't also say goodbye in prose. Never to pause: a session " +
+        "left mid-way stays in progress and can be resumed.",
       inputSchema: z.object({
         outcomeSummary: z
           .string()

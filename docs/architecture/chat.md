@@ -30,19 +30,22 @@ sequenceDiagram
     participant DB as Prisma<br/>@repo/db
 
     U->>C: type, or tap a card button
-    C->>API: {threadId, message} — newest message only
-    Note over C,API: history is never resent — the server<br/>reloads it from Postgres every turn
-    API->>EX: executeChatTurn({userId, threadId, message, defer: after})
-    EX->>DB: thread + messages + technique, ownership-checked
+    C->>API: {threadId, message} — newest message only, with its own id
+    Note over C,API: history is never resent — the server reloads a<br/>bounded window from Postgres every turn
+    API->>EX: executeChatTurn({userId, threadId, message, turnId, defer: after})
+    EX->>DB: thread + newest page of messages + technique,<br/>ownership-checked
     EX->>B: getEntitlements → canUseLlm
-    EX->>RUN: runStreamText(system, messages, tools, stopWhen)
-    RUN->>B: reserveCredits(estimate)
+    EX->>DB: appendUserTurn — the user's message, keyed on its<br/>client id, before anything expensive can fail
+    Note over EX,DB: an id that already exists is a duplicate submit:<br/>409, no model call, no second copy
+    EX->>EX: trimMessagesToBudget → what actually goes to the model
+    EX->>RUN: runStreamText(system, messages, tools, stopWhen,<br/>estimatedInputTokens)
+    RUN->>B: reserveCredits(estimate — prompt included)
     RUN->>GW: provider/model call
     GW-->>RUN: token + tool-call stream
     RUN-->>API: stream result
-    API-->>C: UI message stream<br/>+ x-thread-id / x-topic-shift headers
+    API-->>C: UI message stream<br/>+ thread id / topic signals on message metadata
     C-->>U: streamed text and tool cards
-    Note over RUN,DB: after the response is sent —<br/>persist parts, LlmUsage row, settleHold
+    Note over RUN,DB: after the response is sent — persist the assistant<br/>reply, LlmUsage row (turnId), settleHold
 ```
 
 ### 1.2 MCP — same data tools, someone else's model
@@ -81,9 +84,15 @@ sequenceDiagram
 
 - `run-llm.ts` is a hard boundary: nothing else in the repo may import `streamText` /
   `generateText` / `generateObject` from `ai`.
-- No `abortSignal` is passed anywhere in the chat path. The route drains with
+- No `abortSignal` is passed anywhere in the *chat* path. The route drains with
   `result.consumeStream()` instead, so `onFinish` — and therefore credit settlement — always
-  fires even if the browser walks away.
+  fires even if the browser walks away. The two classifiers are the exception and take a
+  `timeoutMs`: they're not streamed, so an abort there simply throws and
+  `withCreditReservation` releases the hold on the way out.
+- The user's message is persisted **before** the model call, under the id the browser
+  generated. That is what makes a turn survivable (a stream that dies no longer takes the
+  question down with the reply) and idempotent (a resend collides on the primary key
+  instead of appending a second copy).
 - Reply-shape rules (short replies, buttons) are deliberately *not* mirrored into the MCP
   instructions; an external client has no buttons. `PERSONA_GROUND_RULES` and the crisis
   posture are shared.
@@ -106,20 +115,20 @@ sequenceDiagram
     U->>C: types / taps a choice button
     C->>API: {threadId, message} — newest only
     API->>API: checkAppAccess → 401 if not signed in
-    API->>EX: executeChatTurn({userId, threadId, message, defer: after})
+    API->>EX: executeChatTurn({userId, threadId, message, turnId, defer: after})
 
-    EX->>DB: resolveProfileId + thread w/ messages + technique
+    EX->>DB: Promise.all — resolveProfileId + thread w/ newest page<br/>of messages + technique
     Note over EX: ownership check — a foreign thread reads as not_found
 
     rect rgb(238,244,255)
-        Note over EX,M: Pre-flight signals — main thread only, all fail-closed
+        Note over EX,M: Free pre-flight — main thread only, deterministic, no model
         EX->>DB: getCurrentTopicBoundary → topic window
-        EX->>M: classifyTopicShift (window tail, cheap)
+        EX->>EX: hard topic signal? (new thread, or entry from /)
         EX->>EX: computeWindowSignalScore → clearsSuggestionGate
-        EX->>M: classifySuggestionRelevance (only if the gate clears)
     end
 
     EX->>B: getEntitlements → canUseLlm?
+    Note over EX,B: ahead of every paid call, so a user who can't be<br/>served this turn never pays for a classifier
     alt out of credits
         EX->>DB: persist tool-upgrade_required part
         EX-->>API: usage_limit
@@ -127,28 +136,42 @@ sequenceDiagram
         C->>C: synthetic upgrade card + stashPendingRetry
     else allowed
         EX->>DB: create ChatThread if none, set Profile.mainThreadId
-        EX->>DB: getIntakeState → formulation + covered topics
+        EX->>DB: appendUserTurn(id from the client) — before any spend
+        alt that id already exists
+            EX-->>API: duplicate
+            API-->>C: 409 — the turn it duplicates is already on the thread
+        end
+
+        rect rgb(244,240,255)
+            Note over EX,M: The paid pre-flight — only what the prompt needs
+            EX->>M: classifySuggestionRelevance (awaited: it goes in<br/>the system prompt) — only if the gate cleared
+            EX-)M: classifyTopicShift (NOT awaited — runs beside the<br/>stream, read at the finish part)
+        end
+
         EX->>EX: buildChatTools(threadKind, intakeOpen, suggestion flags)
         EX->>EX: detectCrisisSignalAcrossRecentTurns — last 5 user turns
-        EX->>EX: compose system prompt (see §3)
-        EX->>EX: safeValidateUIMessages → convertToModelMessages
+        EX->>EX: safeValidateUIMessages → trimMessagesToBudget
+        EX->>DB: getThreadCompaction — only if the trim dropped messages
+        EX->>EX: compose system prompt (see §3) → convertToModelMessages
 
-        EX->>B: reserveCredits(estimate) — the enforcement short-circuit
-        EX->>M: runStreamText(stopWhen: stepCountIs(8), tools)
-        loop tool loop, max 8 steps
+        EX->>B: reserveCredits(estimate, prompt included) — the<br/>enforcement short-circuit
+        EX->>M: runStreamText(stopWhen: [stepCountIs(8), withinDeadline])
+        loop tool loop, max 8 steps or 90s
             M-->>EX: tool-call
             EX->>DB: tool execute() — reads/writes
             EX-->>M: tool-result
         end
-        M-->>C: UI message stream + x-thread-id / x-topic-shift headers
+        M-->>C: UI message stream; topic signals + truncation ride<br/>the finish part's message metadata
 
-        Note over EX: onFinish, after the response is sent
+        Note over EX: onFinish — fires before the response finishes
         EX->>EX: buildAssistantParts(event.content)
-        EX->>EX: patchAssistantPartsForCrisisCompliance (if flagged)
-        EX->>DB: persist user + assistant ChatMessage, touch thread
-        EX->>DB: SuggestionSignalEvent / CrisisSignalEvent
+        EX->>EX: patchAssistantPartsForCrisisCompliance (if flagged)<br/>→ records whether it had to append
+        EX->>B: recordUsage → LlmUsage row (turnId) → settleHold
+
+        Note over EX,DB: deferred past the response — after()
+        EX->>DB: persist the assistant ChatMessage, touch thread
+        EX->>DB: SuggestionSignalEvent / CrisisSignalEvent (turnId)
         EX->>EX: refreshFormulationIfStale · generateSessionTitle
-        EX->>B: recordUsage → LlmUsage row → settleHold
     end
 ```
 
@@ -184,6 +207,11 @@ sequenceDiagram
     else main thread with intake still open
         EX->>SP: buildIntakeSystemPrompt(covered, name)
         SP-->>OUT: intake brief
+    end
+
+    opt history was trimmed this turn
+        EX->>SP: buildCompactedHistoryPrompt(ThreadCompaction.summary)
+        SP-->>OUT: what the dropped messages said
     end
 
     opt crisisSignal
@@ -249,22 +277,28 @@ sequenceDiagram
     M-->>EX: finish
     EX->>EX: buildAssistantParts(event.content)<br/>interleave text + call/result/error into UIMessage parts
     EX->>DB: ChatMessage.parts (Json)
-    Note over DB,C: a reload draws the same cards the live stream drew —<br/>message-row.tsx CHAT_CARDS keys off part.type + state
+    Note over DB,C: a reload draws the same cards the live stream drew —<br/>cardIdForPart(part) → CHAT_CARDS, see §4.4
 ```
 
 ### 4.2 Tool inventory
 
-Main-thread tools (`buildChatTools`, `threadKind !== "session"`):
+Main-thread tools (`buildChatTools`, `threadKind !== "session"`) — **22**, down from 26.
+Near-duplicates that differed only in the shape they returned, or the verb they applied,
+are one tool with a discriminated parameter now: fewer, clearly distinct tools are easier
+for the model to pick between than many similar ones. The card layer follows via a card id
+rather than the tool name (see §4.4).
 
 | Tool | Kind | Underlying method |
 | --- | --- | --- |
 | `techniques_search` | read | `embedText` → `searchTechniques` (semantic) |
 | `techniques_get` | read | `getTechnique(slug, userId, "app")` |
 | `sessions_start` | write | `resolveTechniqueRef` → `createSessionThread` (resumes an existing `in_progress` one) |
-| `sessions_list` / `sessions_get` | read | `listUnifiedSessions` / `getUnifiedSession` |
+| `sessions_history` | read | `listUnifiedSessions`, or `getUnifiedSession` when given an `id` |
 | `sessions_analyze` | read | `analyzeSessions(userId, windowDays)` |
-| `checkins_save` / `checkins_list` / `checkins_trend` | write/read | `saveMoodCheckin`, `listRecentCheckins`, trend query |
-| `goals_save` / `goals_list` / `goals_delete` / `goals_update_status` | write/read | `@repo/db/queries` goal helpers |
+| `checkins_save` | write | `saveMoodCheckin` |
+| `checkins_review` | read | trend query, or `listRecentCheckins` when `view: "list"` |
+| `goals_list` | read | `listGoals` |
+| `goals_manage` | write | `saveGoal` / `updateGoalStatus` / `deleteGoal`, by `action` |
 | `insights_get` | read | `getCachedInsightWithMeta` — cache-only |
 | `reports_list` | read | `listNarrativeReports` |
 | `recall_conversation_summaries` | read | `listConversationSummaries` |
@@ -288,7 +322,7 @@ stays single-focused.
 sequenceDiagram
     autonumber
     actor U as User
-    participant MT as Main thread<br/>~22 tools
+    participant MT as Main thread<br/>22 tools
     participant DB as Prisma
     participant SH as SessionSheet<br/>nested ChatClient
     participant ST as Session thread<br/>present_choices · exercise_present<br/>exercise_save · session_complete
@@ -322,6 +356,46 @@ sequenceDiagram
         SH->>MT: tool-session_reference card, locally echoed
     end
 ```
+
+---
+
+### 4.4 How a tool result becomes a card
+
+A card is chosen by **what the data is**, not by which tool produced it. That indirection
+is what lets the tool surface merge: `checkins_review` returns a trend or a flat list, and
+those are different cards, which a map keyed on the tool name could not express.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as Model
+    participant EX as executeChatTurn
+    participant C as ChatClient<br/>message-row.tsx
+    participant R as cardIdForPart<br/>card-registry.ts
+    participant K as CHAT_CARDS
+
+    M-->>EX: tool-call — checkins_review({view: "list"})
+    EX-->>C: tool part, state: input-streaming
+    Note over C,R: dispatch happens *before* any output exists,<br/>so the card can draw its own skeleton
+    C->>R: cardIdForPart(part)
+    R->>R: single-view tool? CARD_BY_TOOL[part.type]
+    R->>R: multi-view? read the discriminator off part.input
+    R-->>C: "checkins-list"
+    C->>K: CHAT_CARDS["checkins-list"]
+    K-->>C: CheckinsListCard
+    C-->>C: skeleton now, data when output lands
+
+    Note over C,K: DATA_CARD_IDS decides the fold — several data cards in<br/>one turn become one tabbed panel, not a stack of panels
+```
+
+**Why the discriminator lives on the input, never the output.** The card mounts as soon as
+the tool call appears, which is well before a result exists — keying on output would mean
+no skeleton and a card that pops in late. A view that hasn't finished streaming yet falls
+back to the tool's default.
+
+`message-row.tsx` layers two app-local card ids on top of the shared map — `upgrade-required`
+and `session-reference` — because both reach for app-only routes that `@repo/ui` has no
+business knowing about.
 
 ---
 
@@ -359,6 +433,10 @@ sequenceDiagram
         EX->>V: 3. persist — patchAssistantPartsForCrisisCompliance
         Note over EX,V: re-runs the same check on what is about to be stored,<br/>rather than trusting that the transform ran
         EX->>DB: compliant parts
+        opt the patch had to append
+            EX->>DB: CrisisSignalEvent.complianceFailed = true
+            Note over EX,DB: the append always happened; nobody used to learn<br/>the directive had been ignored. Counted in the<br/>admin digest as a prompt-health signal.
+        end
     end
 ```
 
@@ -411,12 +489,13 @@ sequenceDiagram
         Note over EX,C: Topic boundaries are only ever user-created
         alt hard signal — brand-new thread, or isNewTopicEntry from the / composer
             EX->>DB: topicShift = true on this message — no model involved
-            EX-->>C: x-topic-shift: 1
+            EX-->>C: topicShift on the message metadata
         else everything else
-            EX->>CL: classifyTopicShift(window tail — 4 messages)
-            CL-->>EX: verdict
+            EX-)CL: classifyTopicShift(window tail — 4 messages)
+            Note over EX,CL: started, not awaited — it runs beside the stream.<br/>The card can't show until streaming ends anyway.
+            CL-->>EX: verdict, read at the finish part
             opt verdict = true
-                EX-->>C: x-topic-shift-proposed: 1
+                EX-->>C: topicShiftProposed on the message metadata
                 C-->>U: NewTopicPrompt — "start a new topic?"
                 alt confirm
                     U->>C: yes
@@ -464,8 +543,8 @@ sequenceDiagram
 
     R->>MOD: resolve once — {presetId, modelId, marginPercent}
     Note over R,MOD: resolved a single time so reserve and settle<br/>can never disagree if an admin edits the preset mid-call
-    R->>B: reserveCredits(profileId, feature, estimateMilliCreditsForResolution)
-    Note over B: short-circuit — a balance that can't cover the estimate<br/>never reaches the provider
+    R->>B: reserveCredits(profileId, feature,<br/>estimateMilliCreditsForResolution)
+    Note over B: short-circuit — a balance that can't cover the estimate<br/>never reaches the provider. The estimate prices the<br/>prompt too, not just the reply: on a long thread the<br/>input side is most of the bill, and a hold that only<br/>covered output left the difference uncollectable.
     B-->>R: holdId
     R->>P: streamText / generateText / generateObject<br/>maxOutputTokens = MAX_OUTPUT_TOKENS[feature]<br/>providerOptions = getProviderOptions(modelId)
 
@@ -619,6 +698,9 @@ sequenceDiagram
 | Intake formulation | `packages/ai/src/intake/` |
 | HTTP entry | `apps/web/app/api/chat/**`, `apps/web/app/api/[transport]/route.ts` |
 | Chat UI | `apps/web/src/features/chat/` |
+| Card dispatch | `packages/ui/src/chat-cards/card-registry.ts` (`cardIdForPart`) |
 | Card renderers | `packages/ui/src/chat-cards/` |
+| History bounding | `packages/ai/src/chat/history-budget.ts` |
+| History compaction | `apps/web/app/api/cron/thread-compaction/`, `ThreadCompaction` |
 | MCP tools | `packages/mcp/src/` |
 | Credits | `packages/billing/` |

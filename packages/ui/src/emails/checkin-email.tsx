@@ -8,8 +8,8 @@ export type CheckinEmailProps = {
   periodLabel: string;
   /** One absolute, single-use URL per score 1-10 — clicking it logs the
    * recipient in, records that score, and lands back on the main thread,
-   * where the score is available via the checkins_list/checkins_trend chat
-   * tools rather than a dedicated confirm page. Built by the cron route
+   * where the score is available via the `checkins_review` chat tool rather
+   * than a dedicated confirm page. Built by the cron route
    * (apps/web/app/api/cron/checkin-prompts/route.tsx) from a Better Auth
    * magic-link token plus a signed callback (apps/web/lib/checkin-prompt.ts). */
   scoreUrls: Record<number, string>;

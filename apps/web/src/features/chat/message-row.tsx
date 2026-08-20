@@ -10,7 +10,8 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
 import {
 	CHAT_CARDS as SHARED_CHAT_CARDS,
 	ChatCardGroup,
-	DATA_CARD_TOOL_TYPES,
+	DATA_CARD_IDS,
+	cardIdForPart,
 	PresentChoicesCard,
 	CHOICE_OPT_OUT_LABEL,
 	ToolActivity,
@@ -19,26 +20,39 @@ import {
 import { UpgradeRequiredCard } from "./upgrade-required-card";
 import { SessionReferenceCard } from "./session-reference-card";
 
-// Same one-tool-one-card map as `@repo/ui`'s `CHAT_CARDS`, with two synthetic,
-// app-local additions: `tool-upgrade_required` (its CTA is a dialog backed by
-// app-only `/api/billing/*` routes, see `upgrade-required-card.tsx`) and
-// `tool-session_reference` (#124 — the pointer left in the main thread when a
+// Same card-id → component map as `@repo/ui`'s `CHAT_CARDS`, with two
+// synthetic, app-local additions: `upgrade-required` (its CTA is a dialog
+// backed by app-only `/api/billing/*` routes, see `upgrade-required-card.tsx`)
+// and `session-reference` (#124 — the pointer left in the main thread when a
 // session elsewhere completes; app-local because its link target is a page
 // route, `@repo/ui` has no business knowing this app's URL shape).
 const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	...SHARED_CHAT_CARDS,
-	"tool-upgrade_required": UpgradeRequiredCard,
-	"tool-session_reference": SessionReferenceCard,
+	"upgrade-required": UpgradeRequiredCard,
+	"session-reference": SessionReferenceCard,
 };
+
+/** The two app-local parts above carry no view discrimination, so they map
+ * straight from part type the way `cardIdForPart` does for single-view tools. */
+const APP_CARD_BY_TOOL: Record<string, string> = {
+	"tool-upgrade_required": "upgrade-required",
+	"tool-session_reference": "session-reference",
+};
+
+/** Card id for a part, across both the shared registry and the two app-local
+ * additions. The one place this app decides which card draws a tool part. */
+function appCardIdForPart(part: UIMessage["parts"][number]): string | null {
+	return APP_CARD_BY_TOOL[part.type] ?? cardIdForPart(part);
+}
 
 // System-level notices, not assistant speech: a paywall stop and a session's
 // end-of-line receipt (in its own thread, or — tool-session_reference — a
 // pointer to one elsewhere). Centered in the thread instead of sitting on
 // the assistant's left edge like the rest of its turn.
-const CENTERED_CARD_TOOL_TYPES = new Set<string>([
-	"tool-upgrade_required",
-	"tool-session_complete",
-	"tool-session_reference",
+const CENTERED_CARD_IDS = new Set<string>([
+	"upgrade-required",
+	"session-complete",
+	"session-reference",
 ]);
 
 // True for an actual tool-call part (built-in `tool-<name>` or MCP-style
@@ -539,9 +553,10 @@ export function ChatMessageRow({
 		// these are folded into one "card-group", which draws as a single
 		// standalone panel for one call or a tabbed mini-dashboard for several
 		// (#122's dispatch-by-call-count rule) — session_complete is excluded
-		// from that fold (see DATA_CARD_TOOL_TYPES) and always keeps its own
+		// from that fold (see DATA_CARD_IDS) and always keeps its own
 		// "card" group instead, since it ends a session on its own turn.
-		if (DATA_CARD_TOOL_TYPES.has(part.type)) {
+		const cardId = appCardIdForPart(part);
+		if (cardId && DATA_CARD_IDS.has(cardId)) {
 			const last = groups.at(-1);
 			if (last?.type === "card-group") {
 				last.parts.push(part);
@@ -550,7 +565,7 @@ export function ChatMessageRow({
 			}
 			continue;
 		}
-		if (CHAT_CARDS[part.type]) {
+		if (cardId && CHAT_CARDS[cardId]) {
 			groups.push({ type: "card", part });
 			continue;
 		}
@@ -593,9 +608,10 @@ export function ChatMessageRow({
 						</div>
 					);
 				if (group.type === "card") {
-					const Card = CHAT_CARDS[group.part.type];
-					if (!Card) return null;
-					const centered = CENTERED_CARD_TOOL_TYPES.has(group.part.type);
+					const groupCardId = appCardIdForPart(group.part);
+					const Card = groupCardId ? CHAT_CARDS[groupCardId] : undefined;
+					if (!Card || !groupCardId) return null;
+					const centered = CENTERED_CARD_IDS.has(groupCardId);
 					return (
 						<div key={i} className={cn("min-w-0 max-w-prose", centered && "mx-auto w-full")}>
 							<Card part={group.part} onAction={onSelectOption} onDirectMessage={onDirectMessage} />

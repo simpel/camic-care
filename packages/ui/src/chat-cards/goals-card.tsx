@@ -69,7 +69,7 @@ const STATUS_ORDER: GoalStatus[] = ["mentioned", "progressing", "achieved"];
 /** Renders `goals_list` — features StatTiles per goal status (Achieved, In progress, Mentioned),
  * plus "Add goal" and a per-row delete action. Delete goes through `onAction` (a synthetic chat
  * message, same as `TechniqueCard`'s "Start session") so the model can resolve the request
- * against `goals_delete` itself. "Add goal" goes through `onDirectMessage` instead — it needs
+ * against `goals_manage({action: "delete"})` itself. "Add goal" goes through `onDirectMessage` instead — it needs
  * open-ended input the model can't resolve from a canned phrase, so rather than faking a user
  * turn ("I'd like to set a new goal.") and waiting on the model to ask the obvious follow-up, it
  * drops the assistant's question straight into the thread. The status ToggleGroup is different

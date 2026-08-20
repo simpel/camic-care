@@ -76,10 +76,10 @@ the balance can't cover it.
   embedding`), but that call is a bounded, ungated content-retrieval lookup
   outside `run-llm.ts` — same as technique-catalog embedding generation
   itself — never metered against a user's credits.
-- `save_conversation_summary` / `checkins_save` / `goals_save` — Persist a
+- `save_conversation_summary` / `checkins_save` / `goals_manage` — Persist a
   session summary, a 1–10 mood check-in with an optional note and tags, or
   an explicitly stated goal. Pure DB writes, no LLM call, no credits spent.
-- `recall_conversation_summaries` / `sessions_list` / `sessions_get` /
+- `recall_conversation_summaries` / `sessions_history` /
   `goals_list` — Read back saved summaries, sessions, and goals. Pure SQL,
   no LLM call, no credits spent. (Their response payloads still carry a
   `paid: true` field for backward compatibility with the frozen output
@@ -117,7 +117,7 @@ inline cards (`packages/ui/src/chat-cards/`), not dedicated pages.
 - **Check-in email score buttons** — land the recipient back on `/`
   (via a magic-link sign-in), never on a dedicated confirm page: the score
   is logged and the recipient sees it surfaced through the chat
-  (`checkins_list`/`checkins_trend`) rather than a separate page. See
+  (`checkins_review`) rather than a separate page. See
   `docs/decisions/checkin-vs-session.md` for why a check-in never becomes a
   session.
 - **`/profile/settings`** / **`/profile/billing`** — The two remaining
@@ -216,7 +216,7 @@ models in use.
   content-free audit entry is logged; your message text is never stored for
   this check. **Via MCP**, the same detector runs against the tool-argument
   fields that carry your own words — `checkins_save`'s note,
-  `save_conversation_summary`'s title/summary, `goals_save`'s label,
+  `save_conversation_summary`'s title/summary, `goals_manage`'s label,
   `intake_note_save`'s content — and on a hit appends the same forced crisis
   directive to that tool's result plus logs the same content-free audit
   entry. It can't be a full per-message backstop the way the in-app chat's

@@ -55,16 +55,14 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
 const TOOL_STATUS_LABELS: Record<string, string> = {
 	techniques_search: "Looked through techniques",
 	techniques_get: "Checked a technique",
-	sessions_list: "Checked your sessions",
-	sessions_get: "Checked a past session",
+	sessions_history: "Checked your sessions",
 	sessions_analyze: "Looked for patterns across your sessions",
 	recall_conversation_summaries: "Recalled past conversations",
 	checkins_save: "Saved a mood check-in",
+	checkins_review: "Checked your mood history",
 	save_conversation_summary: "Saved a summary of this conversation",
-	goals_save: "Saved a goal",
 	goals_list: "Checked your goals",
-	goals_delete: "Removed a goal",
-	goals_update_status: "Updated a goal",
+	goals_manage: "Updated your goals",
 	billing_status: "Checked billing status",
 	profile_save: "Updated your profile details",
 	intake_note_save: "Saved to your profile",
@@ -81,16 +79,14 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 const TOOL_SHORT_LABELS: Record<string, string> = {
 	techniques_search: "Searching techniques",
 	techniques_get: "Looking up a technique",
-	sessions_list: "Checking your sessions",
-	sessions_get: "Looking up a session",
+	sessions_history: "Checking your sessions",
 	sessions_analyze: "Checking for patterns",
 	recall_conversation_summaries: "Recalling past conversations",
 	checkins_save: "Saving a mood check-in",
+	checkins_review: "Checking your mood history",
 	save_conversation_summary: "Saving a summary",
-	goals_save: "Saving a goal",
 	goals_list: "Checking your goals",
-	goals_delete: "Removing a goal",
-	goals_update_status: "Updating a goal",
+	goals_manage: "Updating a goal",
 	billing_status: "Checking billing",
 	profile_save: "Saving profile details",
 	intake_note_save: "Saving a profile note",
@@ -103,16 +99,14 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 const TOOL_ICONS: Record<string, LucideIcon> = {
 	techniques_search: Search,
 	techniques_get: BookOpen,
-	sessions_list: History,
-	sessions_get: History,
+	sessions_history: History,
 	sessions_analyze: TrendingUp,
 	recall_conversation_summaries: Brain,
 	checkins_save: ClipboardCheck,
+	checkins_review: TrendingUp,
 	save_conversation_summary: NotebookPen,
-	goals_save: Target,
 	goals_list: Target,
-	goals_delete: Target,
-	goals_update_status: Target,
+	goals_manage: Target,
 	billing_status: CreditCard,
 	profile_save: UserRound,
 	intake_note_save: NotebookPen,
@@ -265,27 +259,30 @@ function toolDetail(info: ToolCallInfo): ToolDetail | null {
 			const chips = tags.filter((tag): tag is string => typeof tag === "string");
 			return { lines, chips: chips.length > 0 ? chips : undefined };
 		}
-		case "goals_save": {
+		case "goals_manage": {
+			// One tool, three actions — the detail line follows `input.action`,
+			// since that's what the user actually asked for and it's present even
+			// on a failed call where there's no output to read.
+			if (input.action === "delete") {
+				// The output carries only `{ id, deleted }` — there's no label left
+				// to name once the row is gone, so this says what happened, no more.
+				lines.push(
+					output.deleted === false ? "That goal was already gone." : "The goal is no longer tracked."
+				);
+				break;
+			}
 			const label = str(output.label) ?? str(input.label);
 			if (label) lines.push(`Goal — “${clamp(label, 80)}”`);
 			const status = str(output.status) ?? str(input.status);
-			if (status) lines.push(`Status — ${GOAL_STATUS_LABELS[status] ?? status}`);
+			if (status) {
+				const rendered = GOAL_STATUS_LABELS[status] ?? status;
+				lines.push(input.action === "set_status" ? `Now — ${rendered}` : `Status — ${rendered}`);
+			}
 			break;
 		}
-		case "goals_update_status": {
-			const label = str(output.label);
-			if (label) lines.push(`Goal — “${clamp(label, 80)}”`);
-			const status = str(output.status) ?? str(input.status);
-			if (status) lines.push(`Now — ${GOAL_STATUS_LABELS[status] ?? status}`);
-			break;
-		}
-		case "goals_delete": {
-			// The output carries only `{ id, deleted }` — there's no label left to
-			// name once the row is gone, so this says what happened and no more.
-			lines.push(output.deleted === false ? "That goal was already gone." : "The goal is no longer tracked.");
-			break;
-		}
-		case "sessions_get": {
+		case "sessions_history": {
+			// Only the by-id form reaches here with something to say; the listing
+			// form is intercepted by the sessions card.
 			const title = str(output.title);
 			if (title) lines.push(`Session — ${title}`);
 			const summary = str(output.summary);

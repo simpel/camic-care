@@ -10,7 +10,7 @@ import type { DirectQuickAction } from "@/src/features/chat/quick-action-cards";
  * (pending-direct-action.ts).
  */
 export const NAV_DIRECT_ACTIONS: Record<string, DirectQuickAction> = {
-	sessions: { toolType: "tool-sessions_list", endpoint: "/api/chat/quick-actions/sessions" },
+	sessions: { toolType: "tool-sessions_history", endpoint: "/api/chat/quick-actions/sessions" },
 	insights: { toolType: "tool-insights_get", endpoint: "/api/chat/quick-actions/insights" },
 };
 

@@ -19,7 +19,7 @@ function redirectTo(path: string, request: Request): NextResponse {
  * Logs the score and stops there — see docs/decisions/checkin-vs-session.md:
  * a check-in must never silently become a session, so this path never
  * creates a ChatThread and never spends an LLM call. Every tier lands back
- * on the main thread, where checkins_list/checkins_trend surface the score
+ * on the main thread, where checkins_review surfaces the score
  * through the chat rather than a dedicated confirm page.
  *
  * Every failure mode redirects to / rather than rendering an error

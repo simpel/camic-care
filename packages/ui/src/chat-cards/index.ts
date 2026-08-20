@@ -1,4 +1,4 @@
-export { CHAT_CARDS, DATA_CARD_TOOL_TYPES } from "./card-registry";
+export { CHAT_CARDS, DATA_CARD_IDS, cardIdForPart } from "./card-registry";
 export { ChatCardGroup } from "./chat-card-group";
 export { ChatCard, readToolOutput, shortDate, toolNameFromPart } from "./chat-card";
 export type { ChatCardProps } from "./chat-card";
