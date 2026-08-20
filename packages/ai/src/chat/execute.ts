@@ -31,6 +31,7 @@ import {
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import {
+  appendUserTurn,
   getCurrentTopicBoundary,
   getIntakeState,
   refineSessionThreadTitle,
@@ -238,6 +239,11 @@ export type ExecuteChatTurnResult =
       periodEnd: string | null;
       currentPlanCredits: number | null;
     }
+  /** This exact message is already on the thread — the client's id collided
+   * with a row `appendUserTurn` had already written. Nothing further runs: no
+   * model call, no second copy of the turn. The caller answers 409, and the
+   * client is expected to already be showing the turn it duplicated. */
+  | { type: "duplicate"; threadId: string; threadSlug: string | null }
   | {
       type: "success";
       threadId: string;
@@ -343,9 +349,19 @@ export async function executeChatTurn({
   // comment on emptySearchAlreadyAttemptedInWindow. Only meaningful when
   // thisTurnShouldSuggest ends up true; stays false otherwise.
   let emptySearchAlreadyInWindow = false;
+  /** True when the user created this boundary themselves, so no classifier is
+   * asked whether the subject moved — they already said so. */
+  let hardSignal = false;
+  /** The current topic window, redacted-transcript shaped, shared by both
+   * classifiers below. Computed here with the rest of the free pre-flight
+   * arithmetic; consumed after the entitlement check. */
+  let windowAsTranscript: { role: string; parts: unknown }[] = [];
+  /** Whether the suggestion cascade's two deterministic layers cleared, i.e.
+   * whether the one paid relevance call is warranted at all. */
+  let suggestionGateCleared = false;
 
   if (isMainThread && message.role === "user") {
-    const hardSignal =
+    hardSignal =
       !thread ||
       (message.metadata as { isNewTopicEntry?: boolean } | undefined)?.isNewTopicEntry === true;
 
@@ -376,54 +392,20 @@ export async function executeChatTurn({
         console.error("[chat] failed to load current topic boundary", err);
       }
     }
-    const windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
+    windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
 
-    // Every main-thread user turn is classified now, not just one following a
-    // long pause: a topic turns over when the *writing* moves on, and the
-    // clock has nothing to say about that. What a true verdict buys is a
-    // question, not a boundary — `topicShiftProposed` rides back to the
-    // client, which offers "start a new topic?" and only then persists the
-    // flag (POST /api/chat/topic-shift). The user is the one who decides a
-    // topic has changed; this only notices and asks.
-    //
-    // The whole window goes in but only its tail is sent to the model —
-    // `classifyTopicShift` trims to TOPIC_SHIFT_CONTEXT_MESSAGES, so a call
-    // on every turn doesn't get dearer as the topic gets longer. The window
-    // is still computed in full above because the suggestion-signal cascade
-    // below reads all of it.
-    if (thread && !hardSignal) {
-      try {
-        topicShiftProposed = await classifyTopicShift({
-          userId,
-          windowMessages: windowAsTranscript,
-          newMessage: { role: message.role, parts: message.parts },
-          defer,
-        });
-      } catch (err) {
-        console.error("[chat] topic-shift classification failed", err);
-        topicShiftProposed = false;
-      }
-    }
-
+    // Layers 1-2 of the suggestion cascade — regex affect signal, then the
+    // persistence/diversity gate over the window's user turns. Both are pure
+    // and free, so they belong here with the rest of the pre-flight
+    // arithmetic; the one model call they gate runs further down, once this
+    // turn is known to be servable.
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
       emptySearchAlreadyInWindow = emptySearchAlreadyAttemptedInWindow(windowAsTranscript);
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
         textFromParts(message),
       ];
-      const score = computeWindowSignalScore(userTurnTexts);
-      if (clearsSuggestionGate(score)) {
-        try {
-          thisTurnShouldSuggest = await classifySuggestionRelevance({
-            userId,
-            windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
-            defer,
-          });
-        } catch (err) {
-          console.error("[chat] suggestion-relevance classification failed", err);
-          thisTurnShouldSuggest = false;
-        }
-      }
+      suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
     }
   }
 
@@ -486,6 +468,84 @@ export async function executeChatTurn({
       }),
     ]);
     activeThread = updatedThread;
+  }
+
+  // The user's own message goes in *now*, before anything that can fail
+  // expensively. It used to be written in `onFinish` alongside the assistant
+  // reply, which meant a stream that died — a provider error, or the route's
+  // maxDuration cut — took the user's message down with the reply that never
+  // came: they'd watch text appear, reload, and find nothing. Writing it up
+  // front also makes the turn idempotent, since the row is keyed on the id
+  // the browser generated (see `appendUserTurn`): the retry after a lost
+  // response, the double-tap, and the second tab all collide here instead of
+  // running a second model call and appending a second copy.
+  if (message.role === "user") {
+    const appended = await appendUserTurn(userId, {
+      threadId: activeThread.id,
+      id: message.id,
+      parts: message.parts as unknown as Prisma.InputJsonValue,
+      topicShift: thisTurnIsTopicShift,
+    });
+    if (appended && !appended.created) {
+      return {
+        type: "duplicate",
+        threadId: activeThread.id,
+        threadSlug: activeThread.slug,
+      };
+    }
+    // `null` means the id was unusable or the thread wasn't the caller's —
+    // the latter can't happen (ownership was checked above, and a thread we
+    // just created is ours), so this is a malformed client id. Fall through
+    // rather than fail the turn: the reply is worth more to the user than
+    // the row, and `onFinish` still records the assistant side.
+    if (!appended) {
+      console.error("[chat] user turn not persisted — unusable client message id");
+    }
+  }
+
+  // The two classifiers, deliberately downstream of both the entitlement
+  // check and the write above. They're the only part of pre-flight that
+  // costs credits, so a user who can't be served this turn no longer pays
+  // for them, and a duplicate submit has already returned by here. Both
+  // still fail open — an error means this turn simply isn't flagged.
+  if (isMainThread && message.role === "user") {
+    // Every main-thread user turn is classified, not just one following a
+    // long pause: a topic turns over when the *writing* moves on, and the
+    // clock has nothing to say about that. What a true verdict buys is a
+    // question, not a boundary — `topicShiftProposed` rides back to the
+    // client, which offers "start a new topic?" and only then persists the
+    // flag (POST /api/chat/topic-shift). The user is the one who decides a
+    // topic has changed; this only notices and asks.
+    //
+    // The whole window goes in but only its tail reaches the model —
+    // `classifyTopicShift` trims to TOPIC_SHIFT_CONTEXT_MESSAGES, so a call
+    // on every turn doesn't get dearer as the topic gets longer.
+    if (thread && !hardSignal) {
+      try {
+        topicShiftProposed = await classifyTopicShift({
+          userId,
+          windowMessages: windowAsTranscript,
+          newMessage: { role: message.role, parts: message.parts },
+          defer,
+        });
+      } catch (err) {
+        console.error("[chat] topic-shift classification failed", err);
+        topicShiftProposed = false;
+      }
+    }
+
+    if (suggestionGateCleared) {
+      try {
+        thisTurnShouldSuggest = await classifySuggestionRelevance({
+          userId,
+          windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
+          defer,
+        });
+      } catch (err) {
+        console.error("[chat] suggestion-relevance classification failed", err);
+        thisTurnShouldSuggest = false;
+      }
+    }
   }
 
   const sessionTechnique =
@@ -630,21 +690,13 @@ export async function executeChatTurn({
         });
       }
 
+      // Only the assistant side is written here now — the user's message went
+      // in before the model call (see `appendUserTurn` above), so a turn that
+      // fails between the two leaves the question on the thread rather than
+      // erasing both halves.
       defer(async () => {
         try {
           await prisma.$transaction([
-            ...(message.role === "user"
-              ? [
-                  prisma.chatMessage.create({
-                    data: {
-                      threadId: activeThread.id,
-                      role: "user",
-                      parts: message.parts as unknown as Prisma.InputJsonValue,
-                      topicShift: thisTurnIsTopicShift,
-                    },
-                  }),
-                ]
-              : []),
             prisma.chatMessage.create({
               data: {
                 threadId: activeThread.id,
@@ -658,7 +710,7 @@ export async function executeChatTurn({
             }),
           ]);
         } catch (err) {
-          console.error("[chat] failed to persist messages", err);
+          console.error("[chat] failed to persist the assistant reply", err);
         }
       });
 

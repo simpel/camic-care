@@ -12,8 +12,21 @@ export async function POST(req: Request) {
   }
   const userId = access.session.user.id;
 
-  const body: { threadId?: string; message: UIMessage } = await req.json();
+  let body: { threadId?: string; message?: UIMessage };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
   const { message, threadId } = body;
+
+  // `message.id` is load-bearing now, not decoration: `executeChatTurn`
+  // persists the user turn under it, which is what makes a resend idempotent.
+  // A body without one can't be served safely, so reject it here rather than
+  // silently falling back to a fresh id and re-answering the same message.
+  if (!message || typeof message.id !== "string" || !message.id || !Array.isArray(message.parts)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
 
   let turnResult;
   try {
@@ -30,6 +43,16 @@ export async function POST(req: Request) {
 
   if (turnResult.type === "not_found") {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
+  // The same message arrived twice — a double-tap, a second tab, or a retry
+  // of a request whose response was lost. The turn it duplicates is already
+  // on the thread, so there's nothing to stream back.
+  if (turnResult.type === "duplicate") {
+    return NextResponse.json(
+      { error: "duplicate", threadId: turnResult.threadId, slug: turnResult.threadSlug },
+      { status: 409 },
+    );
   }
 
   if (turnResult.type === "usage_limit") {

@@ -11,11 +11,12 @@ import { checkAppAccess } from "@/lib/require-app-access";
  * persisted until someone taps through to here. Elapsed time never creates a
  * boundary at all any more.
  *
- * Takes no message id on purpose — `markTopicBoundary` marks the thread's
- * newest user message, since the row the browser is talking about was
- * assigned its own cuid server-side and the client has no way to name it. The
- * card is dismissed as soon as another message is sent, so the newest user
- * message is always the turn the card was raised on.
+ * Takes an optional `messageId`. It can now: `appendUserTurn` persists the
+ * user row under the id the browser generated, so the client *can* name the
+ * exact message the card was raised on, and a confirm that lands while
+ * another turn is in flight no longer risks marking the wrong row. Omitting
+ * it falls back to the thread's newest user message, which is what the card's
+ * dismiss-on-send behaviour made a safe default before ids lined up.
  *
  * Ownership-scoped inside `markTopicBoundary`, which treats a thread that
  * isn't the caller's as having nothing to mark — the same shape of IDOR guard
@@ -28,8 +29,9 @@ export async function POST(req: Request) {
   }
 
   let threadId: unknown;
+  let messageId: unknown;
   try {
-    ({ threadId } = (await req.json()) as { threadId?: unknown });
+    ({ threadId, messageId } = (await req.json()) as { threadId?: unknown; messageId?: unknown });
   } catch {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
@@ -37,7 +39,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const marked = await markTopicBoundary(access.session.user.id, threadId);
+  const marked = await markTopicBoundary(
+    access.session.user.id,
+    threadId,
+    typeof messageId === "string" && messageId.length > 0 ? messageId : undefined,
+  );
   if (!marked) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }

@@ -455,17 +455,88 @@ export async function getCurrentTopicBoundary(
   return row ?? null;
 }
 
+/** Ceiling on a client-supplied message id, so a hostile client can't push an
+ * unbounded string into the primary key. Comfortably above a cuid/uuid. */
+const MAX_CLIENT_MESSAGE_ID_LENGTH = 64;
+
+export type AppendUserTurnInput = {
+  threadId: string;
+  /** The id the browser already holds for this message. Reusing it as the
+   * row's primary key is what makes the write idempotent: a double-submit,
+   * a two-tab race, or a retry of a request whose response was lost all
+   * carry the same id and so collide on insert instead of appending a
+   * second copy of the same turn. */
+  id: string;
+  parts: Prisma.InputJsonValue;
+  topicShift: boolean;
+};
+
+/**
+ * Persists a user turn *before* its model call runs, rather than alongside
+ * the assistant reply once the turn finishes.
+ *
+ * Two things follow from writing it up front. A turn that dies mid-stream —
+ * a provider error, or the route's `maxDuration` cut — no longer loses the
+ * user's own message along with the reply that never arrived; the thread
+ * reads back as a question still waiting for an answer, which is what
+ * actually happened. And because the row is keyed on the id the client
+ * generated, a duplicate submit is a unique-constraint collision rather
+ * than a second turn: `created: false` tells the caller this exact message
+ * is already in flight or already answered, and it should stop instead of
+ * running a second model call over the same input.
+ *
+ * Ownership-scoped like the rest of the thread writes here: a thread that
+ * isn't the caller's reads as missing rather than 403-ing.
+ */
+export async function appendUserTurn(
+  userId: string,
+  { threadId, id, parts, topicShift }: AppendUserTurnInput,
+): Promise<{ created: boolean; id: string } | null> {
+  if (!id || id.length > MAX_CLIENT_MESSAGE_ID_LENGTH) return null;
+
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
+  });
+  if (!thread) return null;
+
+  try {
+    const row = await prisma.chatMessage.create({
+      data: { id, threadId, role: "user", parts, topicShift },
+      select: { id: true },
+    });
+    return { created: true, id: row.id };
+  } catch (err) {
+    // P2002 — this id is already a row on this thread, i.e. the same turn
+    // arrived twice. Deliberately not an error: the caller's job is to stop,
+    // not to recover.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { created: false, id };
+    }
+    throw err;
+  }
+}
+
 /**
  * Marks the thread's newest user message as opening a new topic — the write
  * behind the "start a new topic?" card (`POST /api/chat/topic-shift`).
  *
  * A topic boundary is only ever created deliberately now: the classifier in
  * `packages/ai/src/chat/execute.ts` proposes, and this is what running it
- * through the card actually commits. Targets the newest user message rather
- * than an id from the client because the persisted row gets its own cuid —
- * the id the browser holds for a just-sent message is not this row's. The
- * card is cleared the moment another message goes out (see chat-client.tsx),
- * so "newest" is always the turn the user was answering about.
+ * through the card actually commits.
+ *
+ * Prefers an explicit `messageId` when the caller has one. It can now: since
+ * `appendUserTurn` persists the user row under the id the browser generated,
+ * the client's id *is* this row's id, so the card can name the exact message
+ * it was asking about. That closes a race the newest-message fallback below
+ * can't — a confirm landing while another turn is mid-flight would otherwise
+ * mark whichever user row happened to be newest by then.
+ *
+ * The fallback stays for a client that doesn't send one: the newest user
+ * message on the thread. The card is cleared the moment another message goes
+ * out (see chat-client.tsx), so "newest" is normally the turn the user was
+ * answering about.
  *
  * Ownership-scoped the same way the reads here are: a thread that isn't the
  * caller's simply has nothing to mark.
@@ -473,6 +544,7 @@ export async function getCurrentTopicBoundary(
 export async function markTopicBoundary(
   userId: string,
   threadId: string,
+  messageId?: string,
 ): Promise<{ id: string } | null> {
   const profileId = await resolveProfileId(userId);
   const thread = await prisma.chatThread.findFirst({
@@ -481,11 +553,19 @@ export async function markTopicBoundary(
   });
   if (!thread) return null;
 
-  const newest = await prisma.chatMessage.findFirst({
-    where: { threadId, role: "user" },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, topicShift: true },
-  });
+  const newest = messageId
+    ? await prisma.chatMessage.findFirst({
+        // `threadId` is redundant against a primary-key lookup, but it keeps
+        // the ownership check above load-bearing: an id from another user's
+        // thread must not resolve here.
+        where: { id: messageId, threadId, role: "user" },
+        select: { id: true, topicShift: true },
+      })
+    : await prisma.chatMessage.findFirst({
+        where: { threadId, role: "user" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, topicShift: true },
+      });
   if (!newest || newest.topicShift) return newest ? { id: newest.id } : null;
 
   await prisma.chatMessage.update({

@@ -259,6 +259,12 @@ export function ChatClient({
 		messages: initialMessages,
 	});
 
+	const isBusy = status === "submitted" || status === "streaming";
+	// "submitted" covers the gap between sending and the first streamed
+	// chunk arriving — there's no message content to render yet, so show a
+	// dedicated thinking indicator instead of an empty stretch of silence.
+	const isThinking = status === "submitted";
+
 	// Applies the soft (LLM-classified) topic-shift signal once the header
 	// above has arrived — patches the *user* message this turn just sent
 	// (not the assistant reply) since that's what's persisted server-side
@@ -313,11 +319,16 @@ export function ChatClient({
 	async function confirmNewTopic(): Promise<boolean> {
 		const activeThreadId = currentThreadId.current;
 		if (!activeThreadId) return false;
+		// The card belongs to the newest user message, and that message's id is
+		// now also its persisted row's id (`appendUserTurn`) — so name it
+		// rather than leaving the server to re-derive "newest", which another
+		// in-flight turn could have moved on by the time this lands.
+		const targetMessageId = messages.filter((m) => m.role === "user").at(-1)?.id;
 		try {
 			const res = await fetch("/api/chat/topic-shift", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ threadId: activeThreadId }),
+				body: JSON.stringify({ threadId: activeThreadId, messageId: targetMessageId }),
 			});
 			if (!res.ok) return false;
 		} catch {
@@ -429,18 +440,12 @@ export function ChatClient({
 			})
 		);
 		const pendingText = consumePendingRetry(pathname);
-		if (pendingText) {
+		if (pendingText && !isBusy) {
 			commitVisit();
 			sendMessage({ text: pendingText });
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [searchParams, messages, pathname, setMessages, sendMessage]);
-
-	const isBusy = status === "submitted" || status === "streaming";
-	// "submitted" covers the gap between sending and the first streamed
-	// chunk arriving — there's no message content to render yet, so show a
-	// dedicated thinking indicator instead of an empty stretch of silence.
-	const isThinking = status === "submitted";
 
 	// Once the server assigns a thread id (a brand-new chat's first
 	// response), track it locally so the transport's `body()` sends it on
@@ -480,7 +485,7 @@ export function ChatClient({
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
 		const pending = consumePendingMessage();
-		if (pending) {
+		if (pending && !isBusy) {
 			commitVisit();
 			sendMessage({
 				text: pending.text,
@@ -498,7 +503,7 @@ export function ChatClient({
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
 		const direct = consumePendingDirectAction();
-		if (direct) runDirectAction(direct);
+		if (direct && !isBusy) runDirectAction(direct);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage]);
 
@@ -526,7 +531,7 @@ export function ChatClient({
 	// to ensure it strictly fires once, even under StrictMode double-invoke.
 	const initialInputSent = useRef(false);
 	useEffect(() => {
-		if (!autoSendInitialInput || !initialInput || initialInputSent.current) return;
+		if (!autoSendInitialInput || !initialInput || initialInputSent.current || isBusy) return;
 		initialInputSent.current = true;
 		commitVisit();
 		sendMessage({ text: initialInput });
