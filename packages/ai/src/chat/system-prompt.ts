@@ -253,6 +253,26 @@ How this session ends:
  * whole thread is deliberately untouched — this is a scoping instruction,
  * not a data-fetch change, same shape as CRISIS_SYSTEM_DIRECTIVE.
  */
+/**
+ * Stands in for the part of a long thread that no longer fits in the prompt.
+ *
+ * A turn sends a bounded window of recent messages (see `MODEL_HISTORY_MESSAGES`
+ * / `MAX_HISTORY_INPUT_TOKENS` in execute.ts). Without this, everything older
+ * than that window would just be gone, and a long-running main thread would
+ * quietly start forgetting its own past — the worst possible failure for a
+ * therapy-support conversation, where "we talked about this before" is the
+ * whole point. The recap comes from the thread-compaction cron
+ * (`apps/web/app/api/cron/thread-compaction`), not from the model choosing to
+ * call a tool, so it's there whether or not any given turn thought to ask.
+ *
+ * Framed explicitly as *your own* earlier notes rather than as conversation:
+ * the model must not read a recap sentence as something the user just said,
+ * and must not quote it back as though it were a verbatim memory.
+ */
+export function buildCompactedHistoryPrompt(summary: string): string {
+  return `Earlier in this conversation — your own notes on the part of this thread that no longer fits above. This is a summary you wrote, not something the user said just now: treat it as background you remember, refer to it naturally if it's relevant ("you mentioned before that..."), and never quote it back as their words or present it as a verbatim record. The messages above are the live conversation; this is what came before them.\n\n${summary}`;
+}
+
 export function buildTopicShiftMarkerPrompt(): string {
   return `Topic boundary: the message you're replying to marks the start of a new topic in this conversation, distinct from whatever came before it. Treat everything earlier in the thread as background only — don't lean on it, reference it, or steer this reply back toward it unless the user brings it up again themselves. Respond to what they just said, on its own terms.`;
 }

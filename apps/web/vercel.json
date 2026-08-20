@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/credit-hold-sweep",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/thread-compaction",
+      "schedule": "30 3 * * *"
     }
   ]
 }

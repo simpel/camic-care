@@ -1037,6 +1037,145 @@ export async function getUnifiedSession(
   };
 }
 
+/** How many messages have to sit past the current compaction watermark
+ * before it's worth spending a model call to fold them in. Below this the
+ * live window still covers them, so there is nothing a recap would add. */
+export const COMPACTION_TRIGGER_MESSAGES = 40;
+
+/** How much of the uncompacted tail one pass folds in. A cap on the prompt,
+ * not on eventual coverage — the watermark advances by this much per run and
+ * the next run picks up where it left off. */
+export const COMPACTION_BATCH_MESSAGES = 120;
+
+/** A thread with enough new history to be worth recapping, plus the material
+ * to do it with. */
+export type ThreadNeedingCompaction = {
+  id: string;
+  profileId: string;
+  /** The recap this run is extending, or null on a thread's first pass. Fed
+   * back into the prompt so the result is one continuous recap rather than a
+   * pile of disjoint ones. */
+  previousSummary: string | null;
+  /** Uncompacted messages, oldest first, capped at `COMPACTION_BATCH_MESSAGES`. */
+  messages: { id: string; role: string; parts: unknown }[];
+};
+
+/**
+ * Threads whose history has outgrown the window a chat turn actually sends,
+ * and so needs folding into their rolling recap.
+ *
+ * "Outgrown" is measured from the compaction watermark
+ * (`ThreadCompaction.throughMessageId`), not from the start of the thread:
+ * once a thread is compacted, only what has happened since counts. The
+ * `settledBefore` filter keeps a live conversation out of the batch, the same
+ * way `listThreadsNeedingSummary` does — a thread mid-turn would only need
+ * redoing on its next message.
+ *
+ * Ordered oldest-touched first so the backlog drains fairly rather than
+ * starving a quiet thread behind a busy one.
+ */
+export async function listThreadsNeedingCompaction(
+  limit: number,
+  settledBefore: Date,
+): Promise<ThreadNeedingCompaction[]> {
+  const candidates = await prisma.chatThread.findMany({
+    where: { updatedAt: { lt: settledBefore }, messages: { some: {} } },
+    orderBy: { updatedAt: "asc" },
+    // Over-fetch: the count that actually decides eligibility is per-thread
+    // and relative to each one's own watermark, so it can't be expressed in
+    // this `where`. Threads that turn out to have too little new material are
+    // dropped below rather than filling the batch.
+    take: limit * 5,
+    select: {
+      id: true,
+      profileId: true,
+      compaction: { select: { summary: true, throughMessageId: true } },
+    },
+  });
+
+  const due: ThreadNeedingCompaction[] = [];
+  for (const thread of candidates) {
+    if (due.length >= limit) break;
+
+    // Everything after the watermark, oldest first. A watermark pointing at a
+    // deleted row would silently match nothing, so resolve it to a timestamp
+    // and fall back to the whole thread if it has gone.
+    const boundary = thread.compaction
+      ? await prisma.chatMessage.findUnique({
+          where: { id: thread.compaction.throughMessageId },
+          select: { createdAt: true },
+        })
+      : null;
+
+    const pending = await prisma.chatMessage.findMany({
+      where: {
+        threadId: thread.id,
+        ...(boundary ? { createdAt: { gt: boundary.createdAt } } : {}),
+      },
+      orderBy: { createdAt: "asc" },
+      take: COMPACTION_BATCH_MESSAGES,
+      select: { id: true, role: true, parts: true },
+    });
+
+    if (pending.length < COMPACTION_TRIGGER_MESSAGES) continue;
+
+    due.push({
+      id: thread.id,
+      profileId: thread.profileId,
+      previousSummary: thread.compaction?.summary ?? null,
+      messages: pending,
+    });
+  }
+
+  return due;
+}
+
+/**
+ * Writes (or advances) a thread's rolling recap.
+ *
+ * Upsert rather than create: there is one row per thread and it moves forward,
+ * so a second pass extends the recap and re-points the watermark instead of
+ * leaving a trail of partial ones. `messageCount` accumulates across passes,
+ * so it reads as "how much history this recap stands in for".
+ */
+export async function saveThreadCompaction(input: {
+  threadId: string;
+  summary: string;
+  throughMessageId: string;
+  messageCount: number;
+}): Promise<void> {
+  await prisma.threadCompaction.upsert({
+    where: { threadId: input.threadId },
+    create: {
+      threadId: input.threadId,
+      summary: input.summary,
+      throughMessageId: input.throughMessageId,
+      messageCount: input.messageCount,
+    },
+    update: {
+      summary: input.summary,
+      throughMessageId: input.throughMessageId,
+      messageCount: { increment: input.messageCount },
+    },
+  });
+}
+
+/**
+ * A thread's rolling recap, for the prompt. Ownership-scoped: a thread that
+ * isn't the caller's reads as having none.
+ */
+export async function getThreadCompaction(
+  userId: string,
+  threadId: string,
+): Promise<{ summary: string; messageCount: number } | null> {
+  const profileId = await resolveProfileId(userId);
+  const row = await prisma.threadCompaction.findFirst({
+    where: { threadId, thread: { profileId } },
+    select: { summary: true, messageCount: true },
+  });
+  return row ?? null;
+}
+
 /** How much of a thread the summarizer reads — its newest page, not all of
  * it. A recap is a few hundred words either way; feeding it ten thousand
  * messages only makes it cost more to produce. */

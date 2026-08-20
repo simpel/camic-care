@@ -11,6 +11,7 @@ import {
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
+  buildCompactedHistoryPrompt,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
 import {
@@ -35,6 +36,7 @@ import {
   appendUserTurn,
   getCurrentTopicBoundary,
   getIntakeState,
+  getThreadCompaction,
   refineSessionThreadTitle,
   resolveProfileId,
 } from "@repo/db/queries";
@@ -637,6 +639,47 @@ export async function executeChatTurn({
     });
   }
 
+  const validation = await safeValidateUIMessages<UIMessage>({
+    messages: [...previousMessages, message],
+    tools: tools as unknown as { [name: string]: import("ai").Tool<unknown, unknown> | undefined },
+  });
+  let validatedMessages: UIMessage[];
+  if (validation.success) {
+    validatedMessages = validation.data;
+  } else {
+    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
+    validatedMessages = [message];
+  }
+
+  // Second, tighter bound on top of the row cap on the read: 60 short turns
+  // and 60 turns thick with tool results are wildly different prompts, and
+  // only the token count knows the difference. Trimming after validation
+  // rather than before means we only ever drop messages the model could
+  // actually have been sent.
+  const budgeted = trimMessagesToBudget(validatedMessages, MAX_HISTORY_INPUT_TOKENS);
+  if (budgeted.droppedCount > 0) {
+    console.log(
+      `[chat] trimmed ${budgeted.droppedCount} message(s) from thread ${activeThread.id} to fit the input budget`,
+    );
+  }
+
+
+  // Only worth a lookup when history was actually dropped: an untrimmed
+  // thread has nothing missing for a recap to stand in for, and injecting
+  // one anyway would tell the model there's an earlier conversation it
+  // can't see when the whole thing is right there above.
+  let compactedHistory: string | null = null;
+  if (budgeted.droppedCount > 0) {
+    try {
+      const compaction = await getThreadCompaction(userId, activeThread.id);
+      compactedHistory = compaction?.summary ?? null;
+    } catch (err) {
+      // Fail open, like every other optional brief: a turn without the
+      // recap is a turn with a shorter memory, not a broken one.
+      console.error("[chat] failed to load thread compaction", err);
+    }
+  }
+
   const system = [
     CHAT_SYSTEM_PROMPT,
     ...(intake.formulation
@@ -665,34 +708,14 @@ export async function executeChatTurn({
           }),
         ]
       : []),
+    // Background, so it sits with the other context briefs and below the
+    // persona — but above the directives, which are instructions for this
+    // turn specifically and have to stay closest to the model's attention.
+    ...(compactedHistory ? [buildCompactedHistoryPrompt(compactedHistory)] : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
     ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
     ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
   ].join("\n\n");
-
-  const validation = await safeValidateUIMessages<UIMessage>({
-    messages: [...previousMessages, message],
-    tools: tools as unknown as { [name: string]: import("ai").Tool<unknown, unknown> | undefined },
-  });
-  let validatedMessages: UIMessage[];
-  if (validation.success) {
-    validatedMessages = validation.data;
-  } else {
-    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
-    validatedMessages = [message];
-  }
-
-  // Second, tighter bound on top of the row cap on the read: 60 short turns
-  // and 60 turns thick with tool results are wildly different prompts, and
-  // only the token count knows the difference. Trimming after validation
-  // rather than before means we only ever drop messages the model could
-  // actually have been sent.
-  const budgeted = trimMessagesToBudget(validatedMessages, MAX_HISTORY_INPUT_TOKENS);
-  if (budgeted.droppedCount > 0) {
-    console.log(
-      `[chat] trimmed ${budgeted.droppedCount} message(s) from thread ${activeThread.id} to fit the input budget`,
-    );
-  }
 
   const result = await runStreamText({
     userId,

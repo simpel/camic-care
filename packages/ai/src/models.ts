@@ -69,7 +69,12 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   insight_effectiveness: 2048,
   insight_patterns: 4096,
   report: 4096,
-  summary: 512,
+  // Covers two callers at different scales: `generateThreadSummary`'s
+  // few-sentence recap, and `generateThreadCompaction`'s rolling account of a
+  // long thread, which is a few paragraphs and would truncate under the 512
+  // this used to be. A ceiling, not a target — the shorter caller is
+  // unaffected by the headroom.
+  summary: 1024,
   session_invite: 512,
   session_title: 64,
   checkin_tags: 256,
