@@ -54,7 +54,21 @@ jobs:
       - name: Generate Prisma Client
         run: pnpm --filter @repo/db db:generate
       - name: Run Migrations
-        run: pnpm --filter @repo/db db:deploy
+        # Newly created Neon branches can take a little while to become
+        # reachable (compute cold start / DNS propagation for the new
+        # endpoint hostname), so a migration attempted right after branch
+        # creation can fail with P1001 even though the branch exists.
+        # Retry with backoff instead of failing the whole job on that race.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if pnpm --filter @repo/db db:deploy; then
+              exit 0
+            fi
+            echo "Migration attempt $attempt failed, retrying in $((attempt * 15))s..."
+            sleep $((attempt * 15))
+          done
+          echo "Migrations failed after 5 attempts"
+          exit 1
         env:
           DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_pooled }}
           DIRECT_URL: ${{ steps.create_neon_branch.outputs.db_url }}
