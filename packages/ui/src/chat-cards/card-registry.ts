@@ -112,9 +112,16 @@ export function cardIdForPart(part: UIMessage["parts"][number]): string | null {
 		return view === "list" ? "checkins-list" : "checkins-trend";
 	}
 
-	// `sessions_history` lists sessions, or fetches one by id. Only the list
-	// has a card; a single session's detail is prose the model speaks to.
+	// `sessions_history` lists sessions, or fetches one by id. Only the list has
+	// a card; a single session's detail is prose the model speaks to.
+	//
+	// Unlike `checkins_review`, guessing wrong here doesn't pick the wrong card,
+	// it picks *a* card where there should be none — which would draw a skeleton
+	// and then tear it down once the `id` arrived. So this one waits for the
+	// input rather than defaulting: a card that appears a beat late is better
+	// than one that appears and vanishes.
 	if (part.type === "tool-sessions_history") {
+		if (part.state === "input-streaming") return null;
 		const id = (part as { input?: { id?: unknown } }).input?.id;
 		return typeof id === "string" && id.length > 0 ? null : "sessions";
 	}
