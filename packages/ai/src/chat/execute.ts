@@ -255,8 +255,14 @@ function buildAssistantParts(
  * deterministic fallback onto the last text part, or adds a new one if the
  * turn had no text at all (e.g. it ended on a tool call). A no-op when the
  * reply is already compliant.
+ *
+ * Returns whether it had to append — i.e. whether the model ignored
+ * CRISIS_SYSTEM_DIRECTIVE. That's recorded on the turn's `CrisisSignalEvent`:
+ * the append has always happened silently, so nobody ever learned the
+ * directive wasn't being followed, and the backstop firing often is exactly
+ * the signal worth acting on.
  */
-function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, unknown>[]): void {
+function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, unknown>[]): boolean {
   const isTextPart = (part: Record<string, unknown>): part is { type: "text"; text: string } =>
     part.type === "text" && typeof part.text === "string";
 
@@ -266,18 +272,19 @@ function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, u
     .join("");
 
   const { compliant, text } = verifyCrisisReply(combinedText);
-  if (compliant) return;
+  if (compliant) return false;
 
   const appended = text.slice(combinedText.length);
   const lastTextIndex = assistantParts.map(isTextPart).lastIndexOf(true);
 
   if (lastTextIndex === -1) {
     assistantParts.push({ type: "text", text: appended });
-    return;
+    return true;
   }
 
   const lastTextPart = assistantParts[lastTextIndex] as { type: "text"; text: string };
   lastTextPart.text = `${lastTextPart.text}${appended}`;
+  return true;
 }
 
 export type ExecuteChatTurnArgs = {
@@ -285,6 +292,11 @@ export type ExecuteChatTurnArgs = {
   threadId?: string;
   message: UIMessage;
   defer: Defer;
+  /** Correlation id for everything this turn spends and logs — the reply, the
+   * classifiers running beside it, and the signal events. Optional so the
+   * eval harness can leave it off; a turn without one is simply untraceable,
+   * not broken. See `LlmUsage.turnId`. */
+  turnId?: string;
   /** Which `Feature` resolves the model for the *main conversational* call
    * only — the topic-shift/suggestion-signal classifiers and crisis
    * detection are unaffected, since what's being compared across models is
@@ -347,6 +359,7 @@ export async function executeChatTurn({
   threadId,
   message,
   defer,
+  turnId,
   feature = "chat",
 }: ExecuteChatTurnArgs): Promise<ExecuteChatTurnResult> {
   // Independent reads, so they go together rather than one after the other —
@@ -635,6 +648,7 @@ export async function executeChatTurn({
       void classifyTopicShift({
         userId,
         profileId,
+        turnId,
         windowMessages: windowAsTranscript,
         newMessage: { role: message.role, parts: message.parts },
         defer,
@@ -652,6 +666,7 @@ export async function executeChatTurn({
         thisTurnShouldSuggest = await classifySuggestionRelevance({
           userId,
           profileId,
+          turnId,
           windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
           defer,
         });
@@ -698,10 +713,20 @@ export async function executeChatTurn({
 
   const crisisSignal = detectCrisisSignalAcrossRecentTurns(recentUserTexts);
 
+  // Filled in by `onFinish` below, read by the deferred write here. Safe in
+  // that order without coordination: `onFinish` fires when the model stream
+  // completes, which is before the HTTP response finishes, and `defer` is
+  // Next's `after()` — it runs once the response is done. So the flag is
+  // always settled by the time this reads it. Recorded as one write rather
+  // than a create-then-update so the row is never briefly wrong.
+  const crisisCompliance = { failed: false };
+
   if (crisisSignal) {
     defer(async () => {
       try {
-        await prisma.crisisSignalEvent.create({ data: { profileId } });
+        await prisma.crisisSignalEvent.create({
+          data: { profileId, turnId, complianceFailed: crisisCompliance.failed },
+        });
       } catch (err) {
         console.error("[chat] failed to log crisis signal event", err);
       }
@@ -802,6 +827,7 @@ export async function executeChatTurn({
     estimatedInputTokens:
       budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
     expectedSteps: CHAT_EXPECTED_STEPS,
+    turnId,
     defer,
     // Output-side half of the crisis-safety backstop: on a crisis-flagged
     // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
@@ -825,7 +851,16 @@ export async function executeChatTurn({
       // today). Cheap and idempotent — a reply the transform already
       // patched is already compliant, so this is a no-op for it.
       if (crisisSignal) {
-        patchAssistantPartsForCrisisCompliance(assistantParts);
+        crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
+        if (crisisCompliance.failed) {
+          // Loud on purpose. The reply the user got is compliant either way —
+          // the transform and this patch both saw to that — but a model
+          // ignoring the crisis directive is a prompt/model problem someone
+          // needs to look at, and it used to leave no trace at all.
+          console.error(
+            `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
+          );
+        }
       }
 
       // Belt-and-suspenders for the suggestion signal, same posture as the
@@ -840,7 +875,7 @@ export async function executeChatTurn({
         defer(async () => {
           try {
             await prisma.suggestionSignalEvent.create({
-              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch },
+              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch, turnId },
             });
           } catch (err) {
             console.error("[chat] failed to log suggestion signal event", err);

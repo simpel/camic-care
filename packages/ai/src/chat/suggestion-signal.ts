@@ -236,6 +236,8 @@ export async function classifySuggestionRelevance(opts: {
   /** Passed straight to `run-llm` so it doesn't re-resolve a profile the
    * caller already has. */
   profileId?: string;
+  /** Correlation id for the chat turn this classifier is running for. */
+  turnId?: string;
   windowMessages: TranscriptMessage[];
   defer?: Defer;
 }): Promise<boolean> {
@@ -255,6 +257,7 @@ export async function classifySuggestionRelevance(opts: {
   const { shouldSuggest } = await runGenerateObject({
     userId: opts.userId,
     profileId: opts.profileId,
+    turnId: opts.turnId,
     feature: "technique_suggestion",
     schema: SuggestionRelevanceSchema,
     system: SYSTEM_PROMPT,

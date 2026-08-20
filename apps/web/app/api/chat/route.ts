@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { type UIMessage } from "ai";
 import { executeChatTurn } from "@repo/ai/chat";
@@ -34,6 +35,11 @@ export async function POST(req: Request) {
       userId,
       threadId,
       message,
+      // One id for everything this turn spends and logs — the reply, the
+      // classifiers running beside it, and the signal events. Minted here
+      // rather than inside `executeChatTurn` so it stays a property of the
+      // request, and so a log line can be traced back to a single POST.
+      turnId: randomUUID(),
       defer: (task) => after(task),
     });
   } catch (err) {

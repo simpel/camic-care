@@ -90,6 +90,8 @@ export async function classifyTopicShift(opts: {
   /** Passed straight to `run-llm` so it doesn't re-resolve a profile the
    * caller already has. */
   profileId?: string;
+  /** Correlation id for the chat turn this classifier is running for. */
+  turnId?: string;
   windowMessages: TranscriptMessage[];
   newMessage: TranscriptMessage;
   defer?: Defer;
@@ -104,6 +106,7 @@ export async function classifyTopicShift(opts: {
   const { topicShift } = await runGenerateObject({
     userId: opts.userId,
     profileId: opts.profileId,
+    turnId: opts.turnId,
     feature: "topic_shift",
     schema: TopicShiftSchema,
     system: SYSTEM_PROMPT,

@@ -61,6 +61,9 @@ export type RunOpts = {
    * `onFinish` and therefore skips settlement entirely.
    */
   timeoutMs?: number;
+  /** Correlation id for the chat turn this call belongs to, recorded on the
+   * `LlmUsage` row. See `LlmUsage.turnId`. */
+  turnId?: string;
 };
 
 /**
@@ -93,6 +96,7 @@ async function recordUsage(args: {
   marginPercent: number;
   usage: LanguageModelUsage | undefined;
   holdId: string;
+  turnId?: string;
   defer?: Defer;
 }): Promise<void> {
   try {
@@ -149,6 +153,10 @@ async function recordUsage(args: {
         // that preset, so a past call always reads what it really charged.
         modelPresetId: args.presetId,
         marginPercentAtCall: args.marginPercent,
+        // Which chat turn this call belongs to, so a turn's reply and the
+        // classifiers that ran beside it read as one thing instead of three
+        // unrelated rows. Undefined outside a chat turn.
+        turnId: args.turnId,
       },
     });
 
@@ -202,7 +210,7 @@ function extractUsageFromError(error: unknown): LanguageModelUsage | undefined {
  */
 async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   call: () => Promise<R>,
-  ctx: { userId: string; feature: Feature; model: string; presetId: string; marginPercent: number; holdId: string; defer?: Defer },
+  ctx: { userId: string; feature: Feature; model: string; presetId: string; marginPercent: number; holdId: string; turnId?: string; defer?: Defer },
 ): Promise<R> {
   let result: R;
   try {
@@ -218,6 +226,7 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
         marginPercent: ctx.marginPercent,
         usage,
         holdId: ctx.holdId,
+        turnId: ctx.turnId,
         defer: ctx.defer,
       });
     }
@@ -232,6 +241,7 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
     marginPercent: ctx.marginPercent,
     usage: result.usage,
     holdId: ctx.holdId,
+    turnId: ctx.turnId,
     defer: ctx.defer,
   });
   return result;
@@ -258,7 +268,7 @@ export async function runGenerateText(
           providerOptions: getProviderOptions(model),
           ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
-      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );
     return result.text;
   });
@@ -286,7 +296,7 @@ export async function runGenerateObject<T>(
           providerOptions: getProviderOptions(model),
           ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
-      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );
     return result.object;
   });
@@ -402,6 +412,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
           marginPercent,
           usage: event.usage,
           holdId,
+          turnId: opts.turnId,
           defer: opts.defer,
         });
         throw err;
@@ -414,6 +425,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
         marginPercent,
         usage: event.usage,
         holdId,
+        turnId: opts.turnId,
         defer: opts.defer,
       });
     },

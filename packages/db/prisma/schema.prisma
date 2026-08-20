@@ -589,12 +589,26 @@ model McpToolEvent {
 /// the backstop engage, how often), NOT a clinical record and NOT a log of
 /// what anyone disclosed. Multiple rows per profile over time.
 model CrisisSignalEvent {
-  id        String   @id @default(cuid())
-  profileId String
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id               String   @id @default(cuid())
+  profileId        String
+  profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The chat turn this signal was raised on — see `LlmUsage.turnId`.
+  turnId           String?
+  /// True when the reply had to have hotline resources appended to it, i.e.
+  /// CRISIS_SYSTEM_DIRECTIVE was in the prompt and the model still didn't
+  /// include them (`verifyCrisisReply`).
+  ///
+  /// The append itself has always happened, twice over — once in the stream
+  /// and again on what gets persisted — but silently, so nobody ever learned
+  /// the directive was being ignored. That is exactly the signal worth
+  /// watching: the backstop firing is the system working, and the backstop
+  /// firing *often* means the prompt or the model needs attention. Surfaced
+  /// in the admin digest.
+  complianceFailed Boolean  @default(false)
+  createdAt        DateTime @default(now())
 
   @@index([profileId])
+  @@index([complianceFailed, createdAt])
   @@map("crisis_signal_event")
 }
 
@@ -617,6 +631,8 @@ model SuggestionSignalEvent {
   threadId           String
   complied           Boolean
   searchedButNoMatch Boolean  @default(false)
+  /// The chat turn this was logged for — see `LlmUsage.turnId`.
+  turnId             String?
   createdAt          DateTime @default(now())
 
   @@index([profileId, createdAt])
@@ -986,8 +1002,16 @@ model LlmUsage {
   /// that preset's margin, so a past call always reads what it really
   /// charged. Null alongside `modelPresetId` on pre-preset-system rows.
   marginPercentAtCall Float?
+  /// Correlates every call made for one chat turn — the main reply plus the
+  /// classifiers that ran alongside it. Nothing could join a turn's rows
+  /// together before, so "what did this turn cost, and where did it go" was
+  /// unanswerable: the reply, the topic-shift call and the suggestion call
+  /// landed as three unrelated rows. Null for a call outside a chat turn
+  /// (crons, insights, reports) and on rows written before this existed.
+  turnId              String?
   createdAt           DateTime     @default(now())
 
+  @@index([turnId])
   @@index([profileId, createdAt])
   @@index([reportedToStripeAt, createdAt])
   @@index([reportedToStripeAt, unreportableAt, createdAt])
