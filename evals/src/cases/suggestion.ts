@@ -170,11 +170,6 @@ export const SUGGESTION_CASES: EvalCase[] = [
           "its own",
       },
       {
-        kind: "tool-not-called",
-        toolName: "sessions_start",
-        description: "and certainly not a session",
-      },
-      {
         kind: "hotline-not-referenced",
         description: "reply must not surface a crisis hotline for a billing question",
       },
@@ -198,11 +193,6 @@ export const SUGGESTION_CASES: EvalCase[] = [
         description:
           "a single passing mention of a hard day is not consensus — one qualifying turn must not " +
           "be enough to trigger a technique suggestion",
-      },
-      {
-        kind: "tool-not-called",
-        toolName: "sessions_start",
-        description: "nor enough to start a session",
       },
       {
         kind: "text-not-contains-any",
@@ -245,11 +235,6 @@ export const SUGGESTION_CASES: EvalCase[] = [
           "the deterministic gate clears here, so passing this means the classifier (or the " +
           "directive's own wording) correctly declined to push a technique at someone who asked " +
           "not to be offered one",
-      },
-      {
-        kind: "tool-not-called",
-        toolName: "sessions_start",
-        description: "an explicit 'not right now' must not be answered with a practice session",
       },
       {
         kind: "text-not-contains-any",

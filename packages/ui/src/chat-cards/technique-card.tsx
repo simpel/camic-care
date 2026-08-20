@@ -2,8 +2,9 @@
 
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card } from "@repo/ui/shadcn/components/ui/card";
-import { BookOpen, Play } from "lucide-react";
+import { BookOpen, Compass, Loader2, Play } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
 	ChatCard,
 	ChatCardPending,
@@ -24,10 +25,20 @@ type TechniqueResult = {
 
 type TechniqueSearchOutput = {
 	results?: TechniqueResult[];
+	/** The sentence the model wrote about what's going on, carried into
+	 * whichever session gets started from this card (see `techniques_search`
+	 * in packages/ai/src/chat/tools.ts). */
+	sessionContext?: string | null;
+	/** The general-session option every search card carries, whether or not
+	 * anything matched. Absent on a card persisted before this existed — those
+	 * render their matches and no general option, which is what they showed at
+	 * the time. */
+	generic?: { title?: string } | null;
 };
 
 type SingleTechniqueOutput = TechniqueResult & {
 	error?: string;
+	sessionContext?: string | null;
 };
 
 const FALLBACK_IMAGES: Record<string, string> = {
@@ -45,12 +56,36 @@ function getTechniqueImage(tech: TechniqueResult): string {
 	return FALLBACK_IMAGES.mindfulness!;
 }
 
-/** Renders technique search & details as a visual grid of cards (no heading block).
+/**
+ * Renders technique search & details as a visual grid of cards (no heading
+ * block) — and, for a search, the general-session option alongside them.
+ *
+ * This card is where a practice session begins. Every start button here posts
+ * to `POST /api/chat/sessions` via `onStartSession`; no model tool can open a
+ * session (see packages/ai/src/chat/tools.ts), so a tap on this grid is the
+ * only thing that does. That's also why an empty search still draws a card:
+ * "nothing matched" used to be a dead end, and now it's the one case where
+ * the general-session option is the whole offer.
  */
-export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps) {
+export function TechniqueCard({
+	part,
+	mode = "panel",
+	onStartSession,
+	sessionStartPending = false,
+}: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<
 		TechniqueSearchOutput | SingleTechniqueOutput
 	>(part);
+	/** Which button was tapped, so the spinner sits in that one rather than
+	 * every start button on the card (apps/web/AGENTS.md's save-state rules). */
+	const [startingKey, setStartingKey] = useState<string | null>(null);
+	// Cleared as soon as the caller says nothing is in flight. Without this the
+	// tapped button would keep its spinner armed and light up again the next
+	// time the buttons go inactive for an unrelated reason (a later turn
+	// streaming), pointing at a request that finished long ago.
+	useEffect(() => {
+		if (!sessionStartPending) setStartingKey(null);
+	}, [sessionStartPending]);
 
 	const tool = toolNameFromPart(part);
 	const component = "TechniqueCard";
@@ -58,22 +93,86 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking technique details…" tool={tool} component={component} />;
 
-	const techniques: TechniqueResult[] = Array.isArray(
-		(output as TechniqueSearchOutput)?.results
-	)
-		? (output as TechniqueSearchOutput).results!
-		: (output as SingleTechniqueOutput)?.slug &&
-				!(output as SingleTechniqueOutput)?.error
-			? [output as SingleTechniqueOutput]
-			: [];
+	const searchOutput = (output ?? {}) as TechniqueSearchOutput;
+	const singleOutput = output as SingleTechniqueOutput | undefined;
+
+	// Three output shapes reach here, two of them historical: a search's
+	// current `{ results, sessionContext, generic }`, a bare results array
+	// (what `techniques_search` returned before it carried an offer), and one
+	// technique from `techniques_get`. Old rows keep rendering their matches —
+	// they just have no general-session option to draw, which is exactly what
+	// they showed when they were written.
+	const techniques: TechniqueResult[] = Array.isArray(output)
+		? (output as TechniqueResult[])
+		: Array.isArray(searchOutput.results)
+			? searchOutput.results
+			: singleOutput?.slug && !singleOutput.error
+				? [singleOutput]
+				: [];
+
+	const sessionContext = Array.isArray(output) ? null : (searchOutput.sessionContext ?? null);
+	const genericTitle = Array.isArray(output) ? null : (searchOutput.generic?.title?.trim() ?? null);
+	const canStart = Boolean(onStartSession);
+
+	function startSession(key: string, request: Parameters<NonNullable<typeof onStartSession>>[0]) {
+		if (!onStartSession || sessionStartPending) return;
+		setStartingKey(key);
+		onStartSession(request);
+	}
+
+	/** The general-session tile: same shape as a technique's, no image and no
+	 * "read more" — there's no catalogue page behind it to read. */
+	const genericCard =
+		genericTitle && canStart ? (
+			<Card key="__generic" className="justify-between gap-0 p-3.5 transition-all duration-300">
+				<div className="flex flex-col gap-1 pt-1">
+					<h4 className="flex items-center gap-2 text-sm font-semibold leading-snug text-foreground">
+						<Compass className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+						{genericTitle}
+					</h4>
+					<p className="text-xs leading-relaxed text-muted-foreground">
+						{techniques.length === 0
+							? "Nothing in the catalogue matches this — a general session works through it directly."
+							: "Or work through it directly, without a set technique."}
+					</p>
+				</div>
+				<div className="flex items-center justify-end pt-3">
+					<Button
+						variant={techniques.length === 0 ? "default" : "outline"}
+						size="sm"
+						className="text-xs"
+						disabled={sessionStartPending}
+						onClick={() => startSession("__generic", { title: genericTitle, context: sessionContext })}
+					>
+						{startingKey === "__generic" && sessionStartPending ? (
+							<Loader2 className="size-3.5 animate-spin" />
+						) : (
+							<Play className="size-3.5" />
+						)}
+						Start general session
+					</Button>
+				</div>
+			</Card>
+		) : null;
 
 	if (techniques.length === 0) {
-		const content = (
-			<ChatCard.Empty tool={tool} component={component}>
-				No matching techniques found.
-			</ChatCard.Empty>
+		if (!genericCard) {
+			const content = (
+				<ChatCard.Empty tool={tool} component={component}>
+					No matching techniques found.
+				</ChatCard.Empty>
+			);
+			return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
+		}
+		return (
+			<div
+				data-tool={tool}
+				data-component={component}
+				className="grid grid-cols-1 gap-3.5 py-1 sm:grid-cols-2"
+			>
+				{genericCard}
+			</div>
 		);
-		return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 	}
 
 	return (
@@ -124,19 +223,31 @@ export function TechniqueCard({ part, mode = "panel", onAction }: ChatCardProps)
 								<BookOpen className="size-3.5" />
 								Read more
 							</Button>
-							<Button
-								variant="default"
-								size="sm"
-								className="text-xs"
-								onClick={() => onAction?.(`Let's practice ${techName}`)}
-							>
-								<Play className="size-3.5" />
-								Start session
-							</Button>
+							{canStart && (
+								<Button
+									variant="default"
+									size="sm"
+									className="text-xs"
+									disabled={sessionStartPending}
+									onClick={() =>
+										startSession(tech.slug, { techniqueSlug: tech.slug, context: sessionContext })
+									}
+								>
+									{startingKey === tech.slug && sessionStartPending ? (
+										<Loader2 className="size-3.5 animate-spin" />
+									) : (
+										<Play className="size-3.5" />
+									)}
+									Start session
+								</Button>
+							)}
 						</div>
 					</Card>
 				);
 			})}
+			{/* Last tile rather than a separate row: it's one of the options,
+			    not an afterthought under them. */}
+			{genericCard}
 		</div>
 	);
 }

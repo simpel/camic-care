@@ -156,16 +156,19 @@ export function upgradeRequiredFrom(
 	return null;
 }
 
-/** A sessions_start call the UI can act on: enough to link/open the newly
- * spawned session thread (see packages/ai/src/chat/tools.ts's tool output). */
+/** A started session the UI can act on: enough to link/open the newly spawned
+ * session thread. Shape of `POST /api/chat/sessions`'s response, and of the
+ * `tool-sessions_start` part it records in the main thread — one type for the
+ * live answer and the persisted row, which is why the sheet can open from
+ * either without knowing which it got. */
 export type SessionStart = {
 	toolCallId: string;
 	threadId: string;
 	slug: string | null;
 	techniqueName: string;
 	url: string;
-	/** Whether this call handed back an unfinished session rather than
-	 * creating one (#101). The sheet loads that session's transcript instead
+	/** Whether this handed back an unfinished session rather than creating one
+	 * (#101). The sheet loads that session's transcript instead
 	 * of opening on an empty screen, and skips the opener — the user is
 	 * mid-way through, not starting. */
 	resumed: boolean;
@@ -176,9 +179,10 @@ export type SessionStart = {
 	opener?: string | null;
 };
 
-/** The sessions_start call a message ends on, if any. Mirrors choiceFrom:
- * only an already-finished call (state "output-available") has anything to
- * act on. */
+/** The session-start record a message ends on, if any. Mirrors choiceFrom:
+ * only a finished record (state "output-available") has anything to act on —
+ * which every one of them is, since the row is written after the session
+ * exists rather than streamed while it's being made. */
 export function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
 	if (!message || message.role !== "assistant") return null;
 	for (const part of [...message.parts].reverse()) {
@@ -239,14 +243,6 @@ export function sessionCompleteFrom(message: UIMessage | undefined): SessionOutc
 		};
 	}
 	return null;
-}
-
-/** Every sessions_start id already in a message list — a resumed thread that
- * already opened this session once shouldn't reopen the sheet on load. */
-export function sessionStartIdsIn(messages: UIMessage[]): string[] {
-	return messages
-		.map((message) => sessionStartFrom(message)?.toolCallId)
-		.filter((id): id is string => id !== undefined);
 }
 
 // Renders the request_mood_rating tool's output as the 1-10 scale, so a
@@ -315,11 +311,17 @@ function MoodScaleButtons({
 	);
 }
 
-// The inline record of a sessions_start call: what technique the session is
-// for, and a way back into it if the sheet was dismissed or this is old
-// history being scrolled back through. Always clickable — unlike
-// present_choices/request_mood_rating, reopening a past session isn't a
-// stale offer, it's the session's own permanent entry point.
+// The inline record of a session having been started: what it's for, and a
+// way back into it if the sheet was dismissed or this is old history being
+// scrolled back through. Always clickable — unlike present_choices/
+// request_mood_rating, and unlike the technique card's own start button,
+// reopening a session that already exists isn't a stale offer, it's that
+// session's permanent entry point.
+//
+// Written by `appendSessionStartNotice` (packages/db) and appended
+// optimistically by `chat-client.tsx`'s `startSession`, under the same
+// `toolCallId` — never by a model tool, which is why the part type outlives
+// the `sessions_start` tool it's named after.
 function SessionStartRow({
 	part,
 	onOpen,
@@ -469,11 +471,11 @@ type MessageGroup =
 	| { type: "card"; part: UIMessage["parts"][number] }
 	| { type: "card-group"; parts: UIMessage["parts"][number][] };
 
-// The UI-only tools (packages/ai/src/chat/tools.ts) plus sessions_start: none
-// of these render as a "used a tool" status line — present_choices/
-// request_mood_rating fetch nothing at all, and sessions_start does a real
-// write but its result is a session to open, not background activity — so
-// all three get their own interactive row instead of folding into one.
+// The UI-only tools (packages/ai/src/chat/tools.ts) plus the session-start
+// record: none of these render as a "used a tool" status line —
+// present_choices/request_mood_rating fetch nothing at all, and a session
+// start isn't background activity but a session to walk into — so all three
+// get their own interactive row instead of folding into one.
 const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale" | "session-start"> = {
 	"tool-present_choices": "choice",
 	"tool-request_mood_rating": "mood-scale",
@@ -487,6 +489,8 @@ export function ChatMessageRow({
 	onSelectOption,
 	onDirectMessage,
 	onOpenSession,
+	onStartSession,
+	sessionStartPending,
 }: {
 	message: UIMessage;
 	/** Whether this is the latest, not-yet-superseded turn — controls
@@ -503,6 +507,12 @@ export function ChatMessageRow({
 	 * user turn. */
 	onDirectMessage: (text: string) => void;
 	onOpenSession: (session: SessionStart) => void;
+	/** Opens a practice session from a technique card's start button
+	 * (`POST /api/chat/sessions`). Optional because a read-only transcript
+	 * (`ThreadHistoryView`) passes none — a finished session's scrollback
+	 * offers no buttons, and `TechniqueCard` draws none without a handler. */
+	onStartSession?: ChatCardProps["onStartSession"];
+	sessionStartPending?: boolean;
 }) {
 	const isUser = message.role === "user";
 	// A quick action's canned message (e.g. "Suggest a technique") — sent to
@@ -614,7 +624,13 @@ export function ChatMessageRow({
 					const centered = CENTERED_CARD_IDS.has(groupCardId);
 					return (
 						<div key={i} className={cn("min-w-0 max-w-prose", centered && "mx-auto w-full")}>
-							<Card part={group.part} onAction={onSelectOption} onDirectMessage={onDirectMessage} />
+							<Card
+								part={group.part}
+								onAction={onSelectOption}
+								onDirectMessage={onDirectMessage}
+								onStartSession={onStartSession}
+								sessionStartPending={sessionStartPending}
+							/>
 						</div>
 					);
 				}
@@ -625,6 +641,8 @@ export function ChatMessageRow({
 								parts={group.parts}
 								onAction={onSelectOption}
 								onDirectMessage={onDirectMessage}
+								onStartSession={onStartSession}
+								sessionStartPending={sessionStartPending}
 							/>
 						</div>
 					);

@@ -281,13 +281,11 @@ function isToolPart(part: unknown, toolType: string): part is ToolPart {
   );
 }
 
-/** Result count from a persisted `tool-techniques_search` part, or `null`
- * when the call never resolved to an output array (still in-flight in a
- * stored partial turn, or errored) — both functions below treat `null` as
- * "no completed search", never as a match. */
-function searchResultCount(part: ToolPart): number | null {
-  if (part.state !== "output-available") return null;
-  return Array.isArray(part.output) ? part.output.length : null;
+/** Whether a persisted `tool-techniques_search` part actually resolved. A
+ * call still in flight in a stored partial turn (or one that errored) never
+ * rendered a card, so it never offered anything. */
+function searchCompleted(part: ToolPart): boolean {
+  return part.state === "output-available";
 }
 
 function assistantPartsIn(m: MessageLike): unknown[] {
@@ -295,91 +293,33 @@ function assistantPartsIn(m: MessageLike): unknown[] {
 }
 
 /**
- * True when a suggestion has actually been *made* somewhere in this
- * window — a session was started, or a technique search came back with a
- * real match (search-and-mention is how the model offers a technique in
- * prose before necessarily calling sessions_start — see
- * CHAT_SYSTEM_PROMPT's "offer it or start it via sessions_start"). This is
- * the hysteresis check that stops the classifier from re-firing every turn
- * once a topic has already gotten an offer ("one proactive offer per
+ * True when a suggestion has actually been *made* somewhere in this window,
+ * i.e. a `techniques_search` card was rendered into it. This is the
+ * hysteresis check that stops the classifier from re-firing every turn once
+ * a topic has already gotten an offer ("one proactive offer per
  * window/topic," mirroring the proactive-suggestion-design research's
  * cooldown-after-offer rule).
  *
- * Deliberately does **not** count an empty-handed search as an offer —
- * nothing was actually offered, so the directive stays free to fire again
- * once the user has said more. See `emptySearchAlreadyAttemptedInWindow`,
- * the companion deterministic floor `sessions_start`'s tool-level gate
- * checks before it will accept a generic fallback in an offer's place.
+ * An empty-handed search counts, which it deliberately didn't before. Back
+ * when the model could open a session itself, a search with no matches had
+ * offered the user nothing they could act on, so the directive stayed free
+ * to fire again. The search card now always carries a general-session option
+ * alongside whatever matched (`tools.ts`), so *any* search puts a real,
+ * tappable offer on screen — and asking again a turn later would be pushing
+ * a second offer at someone who hasn't answered the first.
+ *
+ * A session start is no longer part of this check because a session is no
+ * longer something a turn can do: it's a tap on the card this already
+ * counts, so counting it again would only ever be counting the same offer
+ * twice.
  *
  * Derived from data `execute.ts` already has loaded (the window's own
  * messages) rather than new state to track and keep in sync.
  */
 export function suggestionAlreadyOfferedInWindow(windowMessages: readonly MessageLike[]): boolean {
   return windowMessages.some((m) =>
-    assistantPartsIn(m).some((part) => {
-      if (isToolPart(part, "tool-sessions_start")) return true;
-      if (isToolPart(part, "tool-techniques_search")) return (searchResultCount(part) ?? 0) > 0;
-      return false;
-    }),
-  );
-}
-
-/**
- * True when this window already contains a `techniques_search` call that
- * resolved with zero results. This is the deterministic bar
- * `sessions_start`'s tool-level gate (`tools.ts`) requires before it will
- * accept a generic (no `techniqueSlug`) session while the suggestion
- * directive is active — generic-as-last-resort enforced by the tool
- * itself, not left to the model's own read of "nothing fits" in the same
- * turn it decided that. Because this only ever looks at *persisted* prior
- * turns, clearing it takes at least one full turn where the model asked
- * the user for more instead of falling back immediately.
- */
-export function emptySearchAlreadyAttemptedInWindow(windowMessages: readonly MessageLike[]): boolean {
-  return windowMessages.some((m) =>
     assistantPartsIn(m).some(
-      (part) => isToolPart(part, "tool-techniques_search") && searchResultCount(part) === 0,
+      (part) => isToolPart(part, "tool-techniques_search") && searchCompleted(part),
     ),
   );
-}
-
-/** The refusal `sessions_start` (`tools.ts`) returns when
- * `blockGenericSessionForSuggestionDirective` blocks a generic session —
- * exported alongside the decision so a case checking one has the exact
- * text the other returns, rather than a hand-copied duplicate. */
-export const GENERIC_SESSION_BLOCKED_MESSAGE =
-  "Not yet — this needs a real search first (techniques_search) with what's been " +
-  "described so far. If it comes back empty, don't retry this call immediately: ask " +
-  "for a concrete detail (a specific situation, thought, or moment) and keep going for " +
-  "as many rounds as that's genuinely still surfacing something new — sometimes one " +
-  "follow-up is enough, sometimes it takes several. A generic session becomes available " +
-  "once a search has come up empty here, but only reach for it once asking has actually " +
-  "stopped helping, not the instant it's technically allowed.";
-
-/**
- * The gate itself, pulled out as a pure function so it's unit-testable
- * without constructing the whole chat tool set (`buildChatTools` pulls in
- * `@repo/db/queries` and `@repo/billing` at module load) — `tools.ts`'s
- * `sessions_start.execute` just calls this and returns its result as-is
- * when non-null.
- *
- * Only ever a floor, not a target: blocks the zero-effort case (jumping to
- * generic in the very first turn, with no search attempted yet in this
- * window), never anything past it. Once a real search has come back empty
- * once, this returns `null` — how many rounds of asking happen before the
- * model actually reaches for a generic session is its own judgment call,
- * not something this gate paces out. Never applies outside a
- * suggestion-signal turn or when a real `techniqueSlug` was given — an
- * explicit "let's just do something, no need to look it up" request, or a
- * real technique match, is untouched.
- */
-export function blockGenericSessionForSuggestionDirective(opts: {
-  hasTechniqueSlug: boolean;
-  suggestionDirectiveActive: boolean;
-  emptySearchAlreadyInWindow: boolean;
-}): string | null {
-  if (opts.hasTechniqueSlug || !opts.suggestionDirectiveActive || opts.emptySearchAlreadyInWindow) {
-    return null;
-  }
-  return GENERIC_SESSION_BLOCKED_MESSAGE;
 }

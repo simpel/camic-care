@@ -129,18 +129,45 @@ export default async function YouPage({
 		// the thread being empty rather than on an idle timer: a greeting that
 		// appeared or vanished with the clock is exactly the time-dependent
 		// rendering the window above deliberately drops.
-		// A resumable unfinished session (if any) rides along as a
-		// present_choices option — picking it is a normal chat turn, which
-		// gives the model the chance to resume it via the sessions_start tool
-		// exactly as if the visitor had asked in their own words.
 		const greeting = greetingForHour(new Date().getHours());
 		const opening = await getOpening(userId);
-		const resumeOption = opening.resume?.techniqueName
-			? [`Resume ${opening.resume.techniqueName}`]
-			: [];
-		initialMessages = [
-			choicesMessage("opening", `${greeting}, ${firstName}. ${opening.sentence}`, resumeOption),
-		];
+		initialMessages = [choicesMessage("opening", `${greeting}, ${firstName}. ${opening.sentence}`, [])];
+
+		// A resumable unfinished session (if any) follows the greeting as the
+		// same "Session in progress / Resume session" row the thread shows
+		// after a session is started (`SessionStartRow`) — tapping it opens
+		// that session's sheet directly.
+		//
+		// It used to be a present_choices option instead ("Resume Box
+		// Breathing"), which sent a chat turn and left the model to resume the
+		// session via its own tool. There is no such tool now — starting or
+		// reopening a session is only ever a tap (see
+		// `POST /api/chat/sessions`) — so routing this through the model would
+		// have meant a search, a card, and a second tap to get back into a
+		// session the user is already mid-way through.
+		if (opening.resume) {
+			const { id, slug, techniqueName, title } = opening.resume;
+			initialMessages.push({
+				id: "opening-resume",
+				role: "assistant",
+				parts: [
+					{
+						type: "tool-sessions_start",
+						toolCallId: `session-start-${id}`,
+						state: "output-available",
+						input: {},
+						output: {
+							threadId: id,
+							slug,
+							techniqueName: techniqueName ?? title ?? "Practice session",
+							url: `/sessions/${slug ?? id}`,
+							resumed: true,
+							opener: null,
+						},
+					},
+				],
+			} as UIMessage);
+		}
 	}
 
 	return (

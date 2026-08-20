@@ -34,7 +34,6 @@ export {
   clearsSuggestionGate,
   classifySuggestionRelevance,
   suggestionAlreadyOfferedInWindow,
-  emptySearchAlreadyAttemptedInWindow,
   type AffectCategory,
   type WindowSignalScore,
 } from "./suggestion-signal";

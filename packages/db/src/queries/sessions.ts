@@ -237,6 +237,38 @@ export async function refineSessionThreadTitle(
   return { id: threadId, title, slug };
 }
 
+/**
+ * Cap on the sentence or two of main-thread context a session opens with
+ * (`techniques_search`/`techniques_get`'s `context` argument, posted back by
+ * whichever start button the user taps). A session thread carries none of
+ * the parent conversation's history, so this is the only thing that crosses
+ * over — and the limit is what keeps it a bridging sentence rather than the
+ * whole transcript pasted into a message the session then opens on.
+ */
+export const MAX_SESSION_CONTEXT_LENGTH = 400;
+
+/** Cap on a generic session's title. A short label ("Sleep grounding
+ * practice"), which `truncateThreadTitle` would cut down anyway. */
+export const MAX_GENERIC_SESSION_TITLE_LENGTH = 80;
+
+/** What a generic session is called when whoever offered it didn't name it.
+ * Deliberately plain: a wrong-but-specific title is worse than a vague one
+ * on a thread the user has to recognize later in their session list. */
+export const GENERIC_SESSION_FALLBACK_TITLE = "Practice session";
+
+/**
+ * The generic counterpart to `techniqueSessionOpener` (`./techniques.ts`):
+ * the line a title-only session opens on, with no catalogue technique
+ * behind it. Same contract — every entry point goes through one of these
+ * two so a session's first message is always the assistant's, never a fake
+ * auto-sent user turn.
+ */
+export function genericSessionOpener(title: string, context?: string | null): string {
+  const intro = `Let's begin: ${title}.`;
+  const bridge = context?.trim();
+  return bridge ? `${intro} ${bridge}` : intro;
+}
+
 export type CreateSessionThreadInput = {
   parentThreadId: string;
   techniqueId?: string | null;
@@ -294,17 +326,41 @@ export async function createSessionThread(
     throw new Error("createSessionThread: sessions can only be started from the main thread");
   }
 
+  const title = truncateThreadTitle(`${techniqueName} session`);
+
   // Scoped to the profile rather than to `parentThreadId`: the session is the
   // user's, and one main thread per profile makes the parent the same row in
   // practice anyway — matching on the profile just means a session opened
+  //
+  // A *generic* session has no `techniqueId` to match on, so `techniqueId:
+  // null` alone would collapse every title-only session into one row: "Sleep
+  // grounding practice" would resume as whatever unfinished generic thread
+  // happened to exist, opener and transcript describing something else
+  // entirely. Those match on their title instead, which is the only identity
+  // they have.
+  //
+  // Title identity is deliberately imperfect: `refineSessionTitle` rewrites a
+  // session's title from its own transcript after a few messages, so a
+  // generic session stops being findable this way once it's underway, and
+  // starting the same generic offer again then opens a second thread. That's
+  // the better failure of the two — a duplicate the user can tell apart
+  // beats resuming a thread that's about something else — and the
+  // "Session in progress / Resume" row in the main thread stays the durable
+  // way back into an older one. Technique sessions are unaffected: they match
+  // on the technique, so "start box breathing" a week later reopens the same
+  // thread however its title was since refined.
   const open = await prisma.chatThread.findFirst({
-    where: { profileId, kind: "session", techniqueId: techniqueId ?? null, status: "in_progress" },
+    where: {
+      profileId,
+      kind: "session",
+      techniqueId: techniqueId ?? null,
+      status: "in_progress",
+      ...(techniqueId ? {} : { title }),
+    },
     orderBy: { updatedAt: "desc" },
     select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true, _count: { select: { messages: true } } },
   });
   if (open) return { ...open, resumed: open._count.messages > 0 };
-
-  const title = truncateThreadTitle(`${techniqueName} session`);
   const created = await prisma.chatThread.create({
     data: {
       profileId,
@@ -369,8 +425,10 @@ async function ensureMainThreadId(userId: string): Promise<string> {
   return threadId;
 }
 
-export type LaunchTechniqueSessionInput = {
-  techniqueId: string;
+export type LaunchSessionInput = {
+  /** Null for a generic (title-only) session — one nothing in the catalogue
+   * matched, named by whoever offered it. */
+  techniqueId: string | null;
   techniqueName: string;
   opener?: string;
 };
@@ -384,15 +442,22 @@ export type LaunchedSessionResult = {
 };
 
 /**
- * Starts (or resumes, #101) a technique session directly. Ensures a main
- * thread exists to spawn it from, then defers to createSessionThread for
- * the actual resume-or-create decision (which also handles persisting
- * `opener` as the first message, skipped for a resumed session that already
- * has messages).
+ * Starts (or resumes, #101) a session directly, technique-scoped or generic.
+ * Ensures a main thread exists to spawn it from, then defers to
+ * createSessionThread for the actual resume-or-create decision (which also
+ * handles persisting `opener` as the first message, skipped for a resumed
+ * session that already has messages).
+ *
+ * Every session in the app is created through here or through
+ * `createSessionThread` directly, and both are only ever reached from
+ * something the user tapped: the chat card's start buttons
+ * (`POST /api/chat/sessions`), a technique page's CTA
+ * (`startSessionForTechnique`), or a session invite's link. No model tool
+ * opens a session — see `packages/ai/src/chat/tools.ts`.
  */
-export async function launchTechniqueSession(
+export async function launchSession(
   userId: string,
-  { techniqueId, techniqueName, opener }: LaunchTechniqueSessionInput,
+  { techniqueId, techniqueName, opener }: LaunchSessionInput,
 ): Promise<LaunchedSessionResult> {
   const parentThreadId = await ensureMainThreadId(userId);
   const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName, opener });
@@ -842,6 +907,92 @@ export async function appendSessionCompletionNotice(
         },
       ] as unknown as Prisma.InputJsonValue,
     },
+  });
+}
+
+/** The stable tool-call id a session's main-thread start record carries.
+ * Derived from the session's own thread id rather than random, so the client
+ * can append the same part optimistically and a reload lands on one row, not
+ * two (see `chat-client.tsx`'s `startSession`). */
+export function sessionStartPartId(sessionThreadId: string): string {
+  return `session-start-${sessionThreadId}`;
+}
+
+export type SessionStartNoticeInput = {
+  sessionThreadId: string;
+  slug: string | null;
+  techniqueName: string;
+  resumed: boolean;
+  opener: string | null;
+  /** Pre-built link into the session, same convention (and same reason) as
+   * `SessionCompletionNoticeInput.url`: the caller owns URLs, not this
+   * layer. */
+  url: string;
+};
+
+/**
+ * Records in the main thread that a session was started — the counterpart to
+ * `appendSessionCompletionNotice`, and the reason the transcript can still
+ * answer "what did I actually do here" after a reload.
+ *
+ * This used to happen for free: starting a session *was* a model tool call,
+ * so the call itself persisted with the assistant's turn. Sessions are now
+ * only ever started by the user tapping a card (`POST /api/chat/sessions`),
+ * which is not a model turn and persists nothing on its own — so without
+ * this write, a session start would leave no trace in the main thread at all.
+ *
+ * The part deliberately keeps the old `tool-sessions_start` type even though
+ * no tool by that name exists any more: it's what `sessionStartFrom` and
+ * `SessionStartRow` (apps/web's message-row.tsx) already read, so every
+ * session-start row ever written — before and after the tool was removed —
+ * renders through the same path. The AI SDK skips validating a `tool-*` part
+ * whose tool is absent as long as it carries a terminal state, which is why
+ * `state` here must stay `"output-available"`.
+ *
+ * Idempotent per session thread: a second start for the same session (a
+ * resume, or a double tap) updates that row's own record rather than
+ * stacking another one.
+ */
+export async function appendSessionStartNotice(
+  userId: string,
+  { sessionThreadId, slug, techniqueName, resumed, opener, url }: SessionStartNoticeInput,
+): Promise<void> {
+  const mainThread = await getMainThread(userId);
+  if (!mainThread || mainThread.id === sessionThreadId) return;
+
+  const toolCallId = sessionStartPartId(sessionThreadId);
+  const parts = [
+    {
+      type: "tool-sessions_start",
+      toolCallId,
+      state: "output-available",
+      input: {},
+      output: {
+        threadId: sessionThreadId,
+        slug,
+        techniqueName,
+        url,
+        resumed,
+        opener,
+      },
+    },
+  ] as unknown as Prisma.InputJsonValue;
+
+  const existing = await prisma.chatMessage.findFirst({
+    where: {
+      threadId: mainThread.id,
+      role: "assistant",
+      parts: { array_contains: [{ toolCallId }] },
+    },
+    select: { id: true },
+  });
+  if (existing) {
+    await prisma.chatMessage.update({ where: { id: existing.id }, data: { parts } });
+    return;
+  }
+
+  await prisma.chatMessage.create({
+    data: { threadId: mainThread.id, role: "assistant", parts },
   });
 }
 

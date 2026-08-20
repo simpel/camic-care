@@ -35,7 +35,6 @@ import {
   clearsSuggestionGate,
   classifySuggestionRelevance,
   suggestionAlreadyOfferedInWindow,
-  emptySearchAlreadyAttemptedInWindow,
 } from "./suggestion-signal";
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
@@ -154,29 +153,40 @@ function textFromMessageParts(parts: unknown): string {
 /**
  * Structural compliance signal for a suggestion-flagged turn (the
  * belt-and-suspenders half of `SuggestionSignalEvent` — see its doc
- * comment in schema.prisma): did the persisted assistant reply actually
- * attempt the directive's two-step chain (search, and if nothing fits,
- * fall back to a generic session)? `complied` is true the moment either
- * tool was called at all — this checks structure, not prose quality, the
- * same "verify what actually happened" posture as the crisis-compliance
- * check above. `searchedButNoMatch` isolates the specific failure this
- * feature was built to catch: a catalog miss with no generic-session
- * fallback, i.e. the directive fired and the turn still did nothing.
+ * comment in schema.prisma): did the persisted assistant reply actually do
+ * what the directive asked, i.e. search the catalogue? This checks
+ * structure, not prose quality — the same "verify what actually happened"
+ * posture as the crisis-compliance check above.
+ *
+ * `complied` used to also count a `sessions_start` call, since the directive
+ * described a two-step chain ending in the model opening a generic session
+ * itself. It can't any more: a session only opens when the user taps the
+ * card the search draws (`POST /api/chat/sessions`), so a search *is* the
+ * whole of what a turn can be asked to do, and whether an offer was accepted
+ * is a separate question from whether one was made.
+ *
+ * `searchedButNoMatch` is kept, but it no longer marks a failure — a search
+ * that matched nothing still renders a general-session option, so the turn
+ * did offer something. It stays recorded because it's the honest measure of
+ * catalogue coverage: a run of these is the catalogue missing a topic people
+ * keep bringing, which is worth knowing even now that it isn't a dead end.
  */
 function suggestionComplianceFromParts(assistantParts: Record<string, unknown>[]): {
   complied: boolean;
   searchedButNoMatch: boolean;
 } {
   const searchPart = assistantParts.find((part) => part.type === "tool-techniques_search");
-  const startedSession = assistantParts.some((part) => part.type === "tool-sessions_start");
+  if (!searchPart) return { complied: false, searchedButNoMatch: false };
 
-  if (startedSession) return { complied: true, searchedButNoMatch: false };
-  if (searchPart) {
-    const output = (searchPart as { output?: unknown }).output;
-    const foundNothing = Array.isArray(output) && output.length === 0;
-    return { complied: false, searchedButNoMatch: foundNothing };
-  }
-  return { complied: false, searchedButNoMatch: false };
+  // `{ results }` today; a bare array in rows written before the search
+  // carried its own offer (`tools.ts`), which this still has to read
+  // correctly — it's summed across turns, so a shape it can't parse would
+  // quietly read as "matched something".
+  const output = (searchPart as { output?: unknown }).output;
+  const results = Array.isArray(output)
+    ? output
+    : (output as { results?: unknown } | undefined)?.results;
+  return { complied: true, searchedButNoMatch: Array.isArray(results) && results.length === 0 };
 }
 
 /**
@@ -447,12 +457,6 @@ export async function executeChatTurn({
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
   let thisTurnShouldSuggest = false;
-  // Deterministic floor `sessions_start`'s tool-level gate checks before
-  // accepting a generic (no techniqueSlug) session while the suggestion
-  // directive is active this turn — see suggestion-signal.ts's doc
-  // comment on emptySearchAlreadyAttemptedInWindow. Only meaningful when
-  // thisTurnShouldSuggest ends up true; stays false otherwise.
-  let emptySearchAlreadyInWindow = false;
   /** True when the user created this boundary themselves, so no classifier is
    * asked whether the subject moved — they already said so. */
   let hardSignal = false;
@@ -504,7 +508,6 @@ export async function executeChatTurn({
     // arithmetic; the one model call they gate runs further down, once this
     // turn is known to be servable.
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
-      emptySearchAlreadyInWindow = emptySearchAlreadyAttemptedInWindow(windowAsTranscript);
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
         textFromParts(message),
@@ -677,8 +680,16 @@ export async function executeChatTurn({
     }
   }
 
-  const sessionTechnique =
-    thread?.kind === "session" && thread.technique ? thread.technique : null;
+  // Every session thread, technique-scoped or generic. The intake brief is
+  // suppressed for all of them (below), which is why this keys on the
+  // thread's *kind* rather than on whether a technique is attached: keying on
+  // the technique meant a generic session — `technique: null` by definition —
+  // read as "not a session", so an open intake dropped the interview
+  // directive into a practice session, telling the model to run an intake in
+  // the one place its own brief says to stay strictly on the exercise, and
+  // without the tools to save a note anyway (`buildChatTools` builds those
+  // for the main thread only).
+  const isSessionThread = thread?.kind === "session";
 
   const intakeResult = await intakePromise;
   if ("error" in intakeResult) throw intakeResult.error;
@@ -691,8 +702,6 @@ export async function executeChatTurn({
     threadSlug: activeThread.slug,
     threadKind: thread?.kind === "session" ? "session" : "main",
     intakeOpen,
-    suggestionDirectiveActive: thisTurnShouldSuggest && thread?.kind !== "session",
-    emptySearchAlreadyInWindow,
   });
 
   // Recent user turns (oldest first), current message last, capped to the
@@ -794,7 +803,7 @@ export async function executeChatTurn({
             : buildGenericSessionSystemPrompt(thread.title ?? "Practice Session"),
         ]
       : []),
-    ...(intakeOpen && !sessionTechnique
+    ...(intakeOpen && !isSessionThread
       ? [
           buildIntakeSystemPrompt({
             covered: intake.notes.map((note) => note.topic),

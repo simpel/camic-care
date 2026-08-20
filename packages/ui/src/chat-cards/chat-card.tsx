@@ -22,7 +22,7 @@ type DataTraceProps = { tool?: string; component?: string };
 /** The tool name a card's `data-tool` traces back to — strips the `tool-`
  * prefix AI SDK puts on a static tool part's `type` (e.g. `"tool-goals_list"`
  * → `"goals_list"`). Not for `"dynamic-tool"` parts (message-row.tsx's
- * present_choices/request_mood_rating/sessions_start rows), which carry no
+ * present_choices/request_mood_rating/session-start rows), which carry no
  * such prefix to strip and hardcode their own tool name instead. */
 export function toolNameFromPart(part: UIMessage["parts"][number]): string {
 	return part.type.replace(/^tool-/, "");
@@ -154,6 +154,17 @@ ChatCard.Footer = ChatCardFooter;
  * `ChatCard` with a footer CTA — the single-call case. `"content"` draws just
  * the header/body, no wrapper or footer, for embedding as one tab inside
  * `ChatCardGroup`'s tabbed dashboard — the multi-call case. */
+/** What a card's start button asks for: a catalogue technique by slug, or a
+ * generic session by title when nothing matched. `context` is the sentence
+ * the model wrote onto this card — it rides along so the session opens
+ * knowing what the conversation was about (see `techniques_search`'s
+ * `sessionContext`). */
+export type SessionStartRequest = {
+	techniqueSlug?: string;
+	title?: string;
+	context?: string | null;
+};
+
 export type ChatCardProps = {
 	part: UIMessage["parts"][number];
 	mode?: "panel" | "content";
@@ -162,6 +173,17 @@ export type ChatCardProps = {
 	 * action that needs to prompt the user for more input without faking a
 	 * user turn (see `GoalsCard`'s "Add goal"). */
 	onDirectMessage?: (text: string) => void;
+	/** Opens a practice session (`POST /api/chat/sessions`, wired in
+	 * `chat-client.tsx`). Deliberately *not* an `onAction` message: a session
+	 * used to start by sending "Let's practice X" back through the model and
+	 * hoping it called the session tool, which meant one tap could produce a
+	 * different tool call, a clarifying question, or nothing at all. This is
+	 * the whole point of the card — tapping it is what starts a session, and
+	 * nothing else does. */
+	onStartSession?: (start: SessionStartRequest) => void;
+	/** Whether a start button is still live. False for a card whose fetch is
+	 * already in flight, so a double tap can't open two sessions. */
+	sessionStartPending?: boolean;
 };
 
 /**

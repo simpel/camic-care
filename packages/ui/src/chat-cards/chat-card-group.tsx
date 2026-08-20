@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Card as UiCard } from "../shadcn/components/ui/card";
 import { CHAT_CARDS, cardIdForPart } from "./card-registry";
+import type { ChatCardProps } from "./chat-card";
 
 /**
  * Per-card tab label and icon for the tabbed dashboard (#122). Keyed on card
@@ -45,10 +46,14 @@ export function ChatCardGroup({
 	parts,
 	onAction,
 	onDirectMessage,
+	onStartSession,
+	sessionStartPending,
 }: {
 	parts: UIMessage["parts"][number][];
 	onAction?: (action: string) => void;
 	onDirectMessage?: (text: string) => void;
+	onStartSession?: ChatCardProps["onStartSession"];
+	sessionStartPending?: boolean;
 }) {
 	const [active, setActive] = useState(0);
 
@@ -57,7 +62,15 @@ export function ChatCardGroup({
 		const part = parts[0]!;
 		const id = cardIdForPart(part);
 		const Card = id ? CHAT_CARDS[id] : undefined;
-		return Card ? <Card part={part} onAction={onAction} onDirectMessage={onDirectMessage} /> : null;
+		return Card ? (
+			<Card
+				part={part}
+				onAction={onAction}
+				onDirectMessage={onDirectMessage}
+				onStartSession={onStartSession}
+				sessionStartPending={sessionStartPending}
+			/>
+		) : null;
 	}
 
 	const activePart = parts[active] ?? parts[0]!;
@@ -99,6 +112,8 @@ export function ChatCardGroup({
 						mode="content"
 						onAction={onAction}
 						onDirectMessage={onDirectMessage}
+						onStartSession={onStartSession}
+						sessionStartPending={sessionStartPending}
 					/>
 				) : null}
 			</div>

@@ -618,9 +618,12 @@ model CrisisSignalEvent {
 /// crisis-compliance's "verify the model actually did what it was told,
 /// don't just trust the instruction" pattern. Logged once per turn the
 /// suggestion directive fired: `complied` is true when the persisted
-/// assistant reply actually called `techniques_search` or `sessions_start`;
-/// `searchedButNoMatch` distinguishes "searched, found nothing, and didn't
-/// fall back to a generic session" from a turn that didn't even try. This
+/// assistant reply actually called `techniques_search` — the whole of what a
+/// turn can do, now that opening a session is a tap on that search's card
+/// rather than a tool the model can call. `searchedButNoMatch` records a
+/// catalogue miss: no longer a failure (an empty search still offers a
+/// general session) but the honest measure of what the catalogue doesn't
+/// cover yet. This
 /// is what turns "the directive fired and the model still didn't act" —
 /// the exact production bug this feature exists to close — into reviewable
 /// data instead of something only found by reading a user's thread by hand.

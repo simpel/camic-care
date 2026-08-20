@@ -282,7 +282,7 @@ sequenceDiagram
 
 ### 4.2 Tool inventory
 
-Main-thread tools (`buildChatTools`, `threadKind !== "session"`) — **22**, down from 26.
+Main-thread tools (`buildChatTools`, `threadKind !== "session"`) — **21**, down from 26.
 Near-duplicates that differed only in the shape they returned, or the verb they applied,
 are one tool with a discriminated parameter now: fewer, clearly distinct tools are easier
 for the model to pick between than many similar ones. The card layer follows via a card id
@@ -290,9 +290,8 @@ rather than the tool name (see §4.4).
 
 | Tool | Kind | Underlying method |
 | --- | --- | --- |
-| `techniques_search` | read | `embedText` → `searchTechniques` (semantic) |
+| `techniques_search` | read | `embedText` → `searchTechniques` (semantic), plus the general-session option its card always carries |
 | `techniques_get` | read | `getTechnique(slug, userId, "app")` |
-| `sessions_start` | write | `resolveTechniqueRef` → `createSessionThread` (resumes an existing `in_progress` one) |
 | `sessions_history` | read | `listUnifiedSessions`, or `getUnifiedSession` when given an `id` |
 | `sessions_analyze` | read | `analyzeSessions(userId, windowDays)` |
 | `checkins_save` | write | `saveMoodCheckin` |
@@ -322,17 +321,20 @@ stays single-focused.
 sequenceDiagram
     autonumber
     actor U as User
-    participant MT as Main thread<br/>22 tools
+    participant MT as Main thread<br/>21 tools
     participant DB as Prisma
     participant SH as SessionSheet<br/>nested ChatClient
     participant ST as Session thread<br/>present_choices · exercise_present<br/>exercise_save · session_complete
 
     U->>MT: "I keep replaying that conversation"
-    MT->>MT: techniques_search → techniques_get
-    MT->>DB: sessions_start(techniqueSlug)
+    MT->>MT: techniques_search(query, context, sessionTitle)
+    MT-->>U: technique card: every match + a general-session option,<br/>each one a Start button. No session exists yet.
+    U->>MT: taps Start
+    MT->>DB: POST /api/chat/sessions {techniqueSlug \| title, context}
     DB->>DB: createSessionThread — returns the existing<br/>in_progress session for that technique if there is one
+    DB->>DB: appendSessionStartNotice — records the start<br/>in the main thread (tool-sessions_start part)
     DB-->>MT: {threadId, slug, opener, resumed}
-    MT-->>SH: tool-sessions_start part<br/>sheet opens once the turn finishes streaming
+    MT-->>SH: sheet opens on the tap that made it
     SH-->>U: technique brief + persisted opener
 
     loop practice
@@ -519,7 +521,7 @@ sequenceDiagram
             opt gate clears
                 EX->>SG: classifySuggestionRelevance — the one LLM call
                 SG-->>EX: thisTurnShouldSuggest
-                EX->>EX: buildSuggestionSignalDirective in the prompt<br/>+ sessions_start blocks a generic session until a search came up empty
+                EX->>EX: buildSuggestionSignalDirective in the prompt<br/>the turn can search and offer; only a tap can start
                 EX->>SG: onFinish — suggestionComplianceFromParts
                 EX->>DB: SuggestionSignalEvent {complied, searchedButNoMatch}
                 Note over EX,DB: logs only, never patches — inventing a technique<br/>would violate "look it up before offering it"
@@ -662,10 +664,11 @@ sequenceDiagram
     participant RO as ThreadHistoryView<br/>read-only
     participant EM as Email CTA
 
-    alt the model proposes one
-        Y->>SH: sessions_start → sheet opens after the turn finishes streaming
-    else deliberate click
-        U->>SH: a technique page's "Start session", or an older<br/>sessions_start card's "Open session"
+    alt the model offers one
+        Y-->>U: techniques_search card — matches + a general-session option
+        U->>SH: taps Start → POST /api/chat/sessions → sheet opens
+    else deliberate click elsewhere
+        U->>SH: a technique page's "Start session", the greeting's resume row,<br/>or a past start record's "Open session"
     else pattern-triggered invite
         EM->>SH: /api/session-invites/click — matched technique<br/>opens straight into a session
         EM->>Y: unmatched invite falls back to /?invite=…

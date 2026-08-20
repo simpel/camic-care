@@ -4,8 +4,6 @@ import {
   computeWindowSignalScore,
   detectAffectSignal,
   suggestionAlreadyOfferedInWindow,
-  emptySearchAlreadyAttemptedInWindow,
-  blockGenericSessionForSuggestionDirective,
 } from "./suggestion-signal";
 
 describe("detectAffectSignal", () => {
@@ -145,27 +143,34 @@ describe("suggestionAlreadyOfferedInWindow", () => {
     ).toBe(true);
   });
 
-  it("returns false for an empty-handed techniques_search — nothing was actually offered", () => {
+  it("returns true for an empty-handed techniques_search — its card still offers a general session", () => {
     expect(
       suggestionAlreadyOfferedInWindow([
         { role: "user", parts: [{ type: "text", text: "hi" }] },
         {
           role: "assistant",
-          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "output-available", output: [] }],
+          parts: [
+            {
+              type: "tool-techniques_search",
+              toolCallId: "1",
+              state: "output-available",
+              output: { results: [], sessionContext: null, generic: { title: "Practice session" } },
+            },
+          ],
         },
       ]),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("returns true once sessions_start was called by the assistant", () => {
+  it("returns false for a search that never resolved — no card was ever rendered", () => {
     expect(
       suggestionAlreadyOfferedInWindow([
         {
           role: "assistant",
-          parts: [{ type: "tool-sessions_start", toolCallId: "1", state: "output-available", output: {} }],
+          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "input-available" }],
         },
       ]),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("ignores a tool call on a user-role message (malformed input, defensive)", () => {
@@ -180,98 +185,5 @@ describe("suggestionAlreadyOfferedInWindow", () => {
     expect(suggestionAlreadyOfferedInWindow([{ role: "assistant", parts: "not-an-array" }])).toBe(
       false,
     );
-  });
-});
-
-describe("emptySearchAlreadyAttemptedInWindow", () => {
-  it("returns false when no search has happened yet", () => {
-    expect(
-      emptySearchAlreadyAttemptedInWindow([
-        { role: "user", parts: [{ type: "text", text: "hi" }] },
-        { role: "assistant", parts: [{ type: "text", text: "hello" }] },
-      ]),
-    ).toBe(false);
-  });
-
-  it("returns true once a techniques_search call resolved with zero results", () => {
-    expect(
-      emptySearchAlreadyAttemptedInWindow([
-        {
-          role: "assistant",
-          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "output-available", output: [] }],
-        },
-      ]),
-    ).toBe(true);
-  });
-
-  it("returns false when the search found a real match — nothing empty-handed to fall back from", () => {
-    expect(
-      emptySearchAlreadyAttemptedInWindow([
-        {
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-techniques_search",
-              toolCallId: "1",
-              state: "output-available",
-              output: [{ slug: "cognitive-restructuring" }],
-            },
-          ],
-        },
-      ]),
-    ).toBe(false);
-  });
-
-  it("returns false for a call that hasn't resolved to an output yet", () => {
-    expect(
-      emptySearchAlreadyAttemptedInWindow([
-        {
-          role: "assistant",
-          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "input-available" }],
-        },
-      ]),
-    ).toBe(false);
-  });
-});
-
-describe("blockGenericSessionForSuggestionDirective", () => {
-  it("blocks a generic session on a directive-active turn with no prior empty search", () => {
-    const message = blockGenericSessionForSuggestionDirective({
-      hasTechniqueSlug: false,
-      suggestionDirectiveActive: true,
-      emptySearchAlreadyInWindow: false,
-    });
-    expect(message).not.toBeNull();
-    expect(typeof message).toBe("string");
-  });
-
-  it("allows a generic session once an earlier turn's search has already come up empty", () => {
-    expect(
-      blockGenericSessionForSuggestionDirective({
-        hasTechniqueSlug: false,
-        suggestionDirectiveActive: true,
-        emptySearchAlreadyInWindow: true,
-      }),
-    ).toBeNull();
-  });
-
-  it("never blocks a real technique start, regardless of the other flags", () => {
-    expect(
-      blockGenericSessionForSuggestionDirective({
-        hasTechniqueSlug: true,
-        suggestionDirectiveActive: true,
-        emptySearchAlreadyInWindow: false,
-      }),
-    ).toBeNull();
-  });
-
-  it("never blocks an explicit generic-session request outside a suggestion-directive turn", () => {
-    expect(
-      blockGenericSessionForSuggestionDirective({
-        hasTechniqueSlug: false,
-        suggestionDirectiveActive: false,
-        emptySearchAlreadyInWindow: false,
-      }),
-    ).toBeNull();
   });
 });

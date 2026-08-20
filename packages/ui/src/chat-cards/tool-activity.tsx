@@ -42,7 +42,7 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
  *
  * Only tools with no richer renderer of their own reach this component. A tool
  * with a card (`./card-registry`) draws its own output, and the interactive
- * rows (present_choices, the mood scale, sessions_start) are handled in
+ * rows (present_choices, the mood scale, a session-start record) are handled in
  * `apps/web/src/features/chat/message-row.tsx` — see its `UI_TOOL_GROUPS`.
  */
 
