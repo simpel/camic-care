@@ -144,13 +144,35 @@ export function getProviderOptions(modelId: string): Record<string, Record<strin
  * resolved model's known rate via the existing `usageCost`/`model-pricing.ts`
  * chain (`ModelRate` -> `MODEL_PRICES` seed -> `FALLBACK_PRICE`, untouched by
  * this system), then applies the margin via `chargeableMicroUsd`.
+ *
+ * **`inputTokens` matters, and used to be hardcoded to zero.** This estimate
+ * is the enforcement short-circuit — a balance that can't cover it never
+ * reaches the provider — so pricing only the output side meant the gate was
+ * blind to the half of the bill that actually dominates a chat turn: the
+ * prompt. On a long thread the real cost came out a multiple of what was
+ * held, and `settleHold` can only collect what the balance still has,
+ * writing the rest off as an uncollectable shortfall. Callers that know the
+ * prompt they're about to send (`runStreamText` from `executeChatTurn`,
+ * which has just trimmed the history to a budget) pass it.
+ *
+ * `steps` covers a tool loop: every step re-sends the whole prompt and can
+ * produce its own output, so an n-step turn costs roughly n times a
+ * single-shot one. This is deliberately the *expected* step count, not
+ * `stopWhen`'s ceiling — reserving for the worst case would refuse turns a
+ * user could comfortably afford, and the hold is refunded on settle anyway.
+ * Being in the right order of magnitude is the whole win here.
  */
 export function estimateMilliCreditsForResolution(
   feature: Feature,
   modelId: string,
   marginPercent: number,
+  { inputTokens = 0, steps = 1 }: { inputTokens?: number; steps?: number } = {},
 ): number {
-  const cost = usageCost(modelId, { inputTokens: 0, outputTokens: MAX_OUTPUT_TOKENS[feature] });
+  const effectiveSteps = Math.max(1, Math.ceil(steps));
+  const cost = usageCost(modelId, {
+    inputTokens: Math.max(0, Math.round(inputTokens)) * effectiveSteps,
+    outputTokens: MAX_OUTPUT_TOKENS[feature] * effectiveSteps,
+  });
   return milliCreditsForCostMicroUsd(chargeableMicroUsd(cost.microUsd, marginPercent));
 }
 

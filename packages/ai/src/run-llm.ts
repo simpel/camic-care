@@ -38,6 +38,11 @@ export type RunOpts = {
   feature: Feature;
   system?: string;
   defer?: Defer;
+  /** The caller's already-resolved `Profile.id`, when it has one. Purely to
+   * skip a redundant `resolveProfileId` — `executeChatTurn` resolves it at
+   * the top of every turn, and this wrapper was looking the same row up
+   * again on the way to `reserveCredits`. */
+  profileId?: string;
 };
 
 /**
@@ -221,7 +226,7 @@ export async function runGenerateText(
   // settle both price off this exact triple (issue #162), so an admin
   // editing the preset mid-call can never make the two disagree.
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
   const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
   return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
@@ -244,7 +249,7 @@ export async function runGenerateObject<T>(
   opts: RunOpts & { schema: z.ZodType<T>; prompt: string },
 ): Promise<T> {
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
   const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
   return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
@@ -302,6 +307,14 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
    * it's a generic passthrough rather than a crisis-specific parameter.
    */
   experimentalTransform?: StreamTextTransform<TOOLS>;
+  /** Estimated input tokens for `messages` + `system`, so the credit
+   * reservation prices the prompt rather than assuming it free. See
+   * `estimateMilliCreditsForResolution`. Omitted means zero, which is what
+   * every caller effectively asked for before this existed. */
+  estimatedInputTokens?: number;
+  /** Expected number of tool-loop steps, for the same estimate — each step
+   * re-sends the prompt. Defaults to 1 (a single-shot call). */
+  expectedSteps?: number;
 };
 
 /**
@@ -328,8 +341,11 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   opts: RunStreamTextOpts<TOOLS>,
 ): Promise<ReturnType<typeof streamText<TOOLS>>> {
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
-  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
+  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent, {
+    inputTokens: opts.estimatedInputTokens,
+    steps: opts.expectedSteps,
+  });
   const holdId = await reserveCredits(profileId, opts.feature, estimate);
 
   return streamText<TOOLS>({

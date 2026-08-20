@@ -20,7 +20,7 @@ import {
   verifyCrisisReply,
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
-import { trimMessagesToBudget } from "./history-budget";
+import { estimateTokens, trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
 import {
   computeWindowSignalScore,
@@ -66,6 +66,17 @@ const MODEL_HISTORY_MESSAGES = 60;
  * estimate this is measured against is deliberately pessimistic — see
  * `history-budget.ts`. */
 const MAX_HISTORY_INPUT_TOKENS = 24_000;
+
+/** Hard ceiling on the tool loop — `stopWhen`'s step count. */
+const CHAT_MAX_STEPS = 8;
+
+/** What the credit reservation prices for, which is deliberately *not*
+ * `CHAT_MAX_STEPS`. Most turns are a single step; a turn that reaches for a
+ * tool is two or three. Reserving for eight would refuse turns a user could
+ * comfortably afford, and the hold is refunded at settle either way — so the
+ * estimate aims at the common case's order of magnitude rather than the
+ * worst case's. See `estimateMilliCreditsForResolution`. */
+const CHAT_EXPECTED_STEPS = 2;
 
 /** Once a session thread has this many stored messages, its placeholder
  * "{technique} session" title is regenerated from the transcript so far
@@ -685,11 +696,20 @@ export async function executeChatTurn({
 
   const result = await runStreamText({
     userId,
+    profileId,
     feature,
     system,
     messages: await convertToModelMessages(budgeted.messages),
     tools,
-    stopWhen: stepCountIs(8),
+    stopWhen: stepCountIs(CHAT_MAX_STEPS),
+    // What the reservation is priced against. The prompt is most of a chat
+    // turn's bill and used to be estimated at zero, so the gate that is meant
+    // to stop an unaffordable call was only ever looking at the reply.
+    // `system` and the tool schemas ride along in the same request as the
+    // messages, so they're counted too.
+    estimatedInputTokens:
+      budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
+    expectedSteps: CHAT_EXPECTED_STEPS,
     defer,
     // Output-side half of the crisis-safety backstop: on a crisis-flagged
     // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
