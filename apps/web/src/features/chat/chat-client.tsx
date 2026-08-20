@@ -513,8 +513,8 @@ export function ChatClient({
 	// stash on first read, same StrictMode-safety as consumePendingMessage.
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
-		const direct = consumePendingDirectAction();
-		if (direct && !isBusy) runDirectAction(direct);
+		const pending = consumePendingDirectAction();
+		if (pending && !isBusy) runDirectAction(pending.action, pending.newTopic);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage]);
 
@@ -613,56 +613,73 @@ export function ChatClient({
 	// synthetic card landing, without touching useChat's own status.
 	const [directActionPending, setDirectActionPending] = useState(false);
 
-	// Appends (or, once a fetch resolves, patches) a synthetic assistant
-	// message carrying one tool part — same shape a real model-driven tool
-	// call would leave in `messages`, so the existing CHAT_CARDS renderer
-	// (message-row.tsx) draws it identically either way. Mirrors the
-	// tool-upgrade_required synthetic message above.
+	// Appends (or, once the fetch resolves, patches) an assistant message
+	// carrying one tool part — same shape a real model-driven tool call would
+	// leave in `messages`, so the existing CHAT_CARDS renderer
+	// (message-row.tsx) draws it identically either way.
+	//
+	// No longer only local: `/api/chat/actions` persists the same row under
+	// this same id, so what's on screen now and what a reload loads are one
+	// message. `newTopic` rides along as `isNewTopicEntry` metadata purely so
+	// the "New topic" divider appears on this render — the persisted row
+	// carries the boundary itself (`ChatMessage.topicShift`), which is what
+	// survives.
 	function upsertDirectToolMessage(
 		id: string,
 		type: DirectQuickAction["toolType"],
 		state: "input-streaming" | "output-available" | "output-error",
-		output?: unknown
+		output?: unknown,
+		newTopic = false
 	) {
 		setMessages((current) => {
 			const existing = current.find((message) => message.id === id);
 			const part = { type, toolCallId: id, state, input: {}, output };
+			const metadata = newTopic ? ({ isNewTopicEntry: true } as UIMessage["metadata"]) : undefined;
 			if (existing) {
 				return current.map((message) =>
 					message.id === id ? ({ ...message, parts: [part] } as UIMessage) : message
 				);
 			}
-			return [...current, { id, role: "assistant", parts: [part] } as UIMessage];
+			return [...current, { id, role: "assistant", parts: [part], metadata } as UIMessage];
 		});
 	}
 
-	// Renders a `direct` action's tool output straight from the API,
-	// skipping the model turn entirely (see quick-action-cards.tsx's
-	// DirectQuickAction doc comment). Shared by the composer's quick-action
-	// row and the mount effect that picks up a direct action stashed by the
-	// `/` landing composer's cards (pending-direct-action.ts) — that surface
-	// has no live thread to render into yet, so it stashes and navigates
-	// here instead of calling this directly.
-	async function runDirectAction(direct: DirectQuickAction) {
+	/**
+	 * Runs a `direct` quick action: `POST /api/chat/actions` answers it from
+	 * the database and records it in the main thread, and its own card renders
+	 * the result — no model turn (see quick-action-cards.tsx's
+	 * DirectQuickAction doc comment). Shared by the composer's quick-action
+	 * row, the header nav, and the mount effect that picks up an action
+	 * stashed by the `/` landing composer's cards.
+	 *
+	 * Every action goes through the route, including the mood scale, which
+	 * fetches nothing. It used to short-circuit here for exactly that reason,
+	 * and the cost was that being asked for a rating left no trace: the row
+	 * the route writes is the trace, and "how did I end up rating my mood" is
+	 * as much a part of the transcript as the rating itself.
+	 *
+	 * `newTopic` is true only for an action stashed by `/` — a deliberate
+	 * fresh start, unlike the same card tapped mid-conversation
+	 * (pending-direct-action.ts).
+	 */
+	async function runDirectAction(direct: DirectQuickAction, newTopic = false) {
 		if (isBusy || directActionPending) return;
 		commitVisit();
 		const id = `direct-${direct.toolType}-${Date.now()}`;
-		if (direct.toolType === "tool-request_mood_rating") {
-			// Nothing to fetch — request_mood_rating fetches nothing server-side
-			// either (see tools.ts), it just hands the UI something to render.
-			upsertDirectToolMessage(id, direct.toolType, "output-available", { question: null });
-			return;
-		}
 		setDirectActionPending(true);
-		upsertDirectToolMessage(id, direct.toolType, "input-streaming");
+		upsertDirectToolMessage(id, direct.toolType, "input-streaming", undefined, newTopic);
 		try {
-			const res = await fetch(direct.endpoint);
-			if (!res.ok) throw new Error(`${direct.endpoint} responded ${res.status}`);
-			const output = await res.json();
-			upsertDirectToolMessage(id, direct.toolType, "output-available", output);
+			const res = await fetch("/api/chat/actions", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ id, toolType: direct.toolType, newTopic }),
+			});
+			if (!res.ok) throw new Error(`/api/chat/actions responded ${res.status}`);
+			const { output } = (await res.json()) as { output: unknown };
+			upsertDirectToolMessage(id, direct.toolType, "output-available", output, newTopic);
 		} catch (err) {
 			console.error("[chat] quick action failed", err);
-			upsertDirectToolMessage(id, direct.toolType, "output-error");
+			upsertDirectToolMessage(id, direct.toolType, "output-error", undefined, newTopic);
 		} finally {
 			setDirectActionPending(false);
 		}

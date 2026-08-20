@@ -126,7 +126,11 @@ export function HomepageComposer({
 			sendText(action.message, true);
 			return;
 		}
-		stashPendingDirectAction(action.direct);
+		// `newTopic`: arriving from `/` is always a fresh start, the same hard
+		// signal `sendText`'s stashed message carries as `isNewTopicEntry`. The
+		// tap is the first thing in the new topic, so the row `/api/chat/actions`
+		// writes for it is what the boundary gets marked on.
+		stashPendingDirectAction(action.direct, { newTopic: true });
 		router.push("/you");
 	}
 

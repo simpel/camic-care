@@ -996,6 +996,90 @@ export async function appendSessionStartNotice(
   });
 }
 
+export type MainThreadActionInput = {
+  /** The id the browser already rendered this row under, so the optimistic
+   * card and the persisted row are one message rather than two after a
+   * reload. Mirrors `appendUserTurn`, which persists a user turn under the
+   * id the client generated for the same reason. A collision (a replayed
+   * id) updates that row instead of stacking a duplicate. */
+  id: string;
+  /** The `tool-*` part type the card dispatches on (`cardIdForPart`,
+   * @repo/ui) — validated against an allowlist by the caller, never free
+   * text off the wire. */
+  toolType: string;
+  /** The tool's own output, resolved server-side. Never accepted from the
+   * client: it's what the card renders and what later turns read back. */
+  output: unknown;
+  /** True when this action is the first thing in a new topic — a quick
+   * action tapped on `/`, which is a deliberate fresh start (see
+   * `getCurrentTopicBoundary` and apps/web's homepage composer). */
+  topicShift?: boolean;
+};
+
+/**
+ * Records a main-thread action that skipped the model entirely — the
+ * "Check in" / "Gain insights" / "Goals" cards on `/` and in the composer
+ * row, which fetch their own data and render it as a tool card without a
+ * chat turn (`chat-client.tsx`'s `runDirectAction`).
+ *
+ * Those cards used to be client-only: appended to React state, never
+ * written, and gone on the next reload. So the main thread's own transcript
+ * couldn't answer what someone had actually done in it — and, because a
+ * boundary has to be marked on a real row, a quick action tapped from `/`
+ * had nothing to carry the new topic either. Both problems are the same
+ * missing row.
+ *
+ * Written as an `assistant` message, matching how the same part arrives when
+ * a model turn produces it: the card is the app answering, and a fake user
+ * turn ("Show my goals") would put words in the user's mouth that they never
+ * typed.
+ *
+ * Creates the main thread if the profile hasn't got one yet — a quick action
+ * can legitimately be the first thing a new account ever does, the same case
+ * `ensureMainThreadId` already covers for session invites.
+ */
+export async function appendMainThreadAction(
+  userId: string,
+  { id, toolType, output, topicShift = false }: MainThreadActionInput,
+): Promise<{ id: string; threadId: string }> {
+  const threadId = await ensureMainThreadId(userId);
+  const parts = [
+    {
+      type: toolType,
+      toolCallId: id,
+      state: "output-available",
+      input: {},
+      output,
+    },
+  ] as unknown as Prisma.InputJsonValue;
+
+  // Scoped by `threadId` as well as `id`, not a plain upsert on the id: the
+  // id comes off the wire, and an upsert would let a caller overwrite any
+  // message row in the database by guessing one — including another
+  // profile's. Updating nothing is the safe outcome for an id that isn't
+  // ours; the create below then either takes it (new id) or loses the race
+  // to whoever owns it (unique violation) and writes under a fresh one.
+  const updated = await prisma.chatMessage.updateMany({
+    where: { id, threadId },
+    data: { parts, topicShift },
+  });
+  if (updated.count > 0) return { id, threadId };
+
+  try {
+    const created = await prisma.chatMessage.create({
+      data: { id, threadId, role: "assistant", parts, topicShift },
+      select: { id: true },
+    });
+    return { id: created.id, threadId };
+  } catch {
+    const created = await prisma.chatMessage.create({
+      data: { threadId, role: "assistant", parts, topicShift },
+      select: { id: true },
+    });
+    return { id: created.id, threadId };
+  }
+}
+
 const UNTITLED_CHAT_TITLE = "Untitled conversation";
 
 /**

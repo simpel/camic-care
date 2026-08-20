@@ -1,7 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
-import { resolveTechniqueRef, launchSession, techniqueSessionOpener } from "@repo/db/queries";
+import {
+	appendSessionStartNotice,
+	resolveTechniqueRef,
+	launchSession,
+	sessionStartPartId,
+	techniqueSessionOpener,
+} from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import type { SessionStart } from "@/src/features/chat/message-row";
 
@@ -41,14 +47,33 @@ export async function startSessionForTechnique(
 		opener,
 	});
 
+	const url = `/sessions/${started.slug ?? started.id}`;
+
+	// The same main-thread record the chat card's start button leaves
+	// (`POST /api/chat/sessions`), so a session started from a technique page
+	// is in the transcript too rather than only in /sessions. Never fails the
+	// start: the session is open either way.
+	try {
+		await appendSessionStartNotice(session.user.id, {
+			sessionThreadId: started.id,
+			slug: started.slug,
+			techniqueName: technique.name,
+			resumed: started.resumed,
+			opener: started.resumed ? null : opener,
+			url,
+		});
+	} catch (err) {
+		console.error("[techniques] failed to record the session start", err);
+	}
+
 	return {
 		ok: true,
 		session: {
-			toolCallId: `manual:${started.id}`,
+			toolCallId: sessionStartPartId(started.id),
 			threadId: started.id,
 			slug: started.slug,
 			techniqueName: technique.name,
-			url: `/sessions/${started.slug ?? started.id}`,
+			url,
 			resumed: started.resumed,
 			opener: started.resumed ? null : opener,
 		},

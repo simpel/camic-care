@@ -10,8 +10,8 @@ import type { DirectQuickAction } from "@/src/features/chat/quick-action-cards";
  * (pending-direct-action.ts).
  */
 export const NAV_DIRECT_ACTIONS: Record<string, DirectQuickAction> = {
-	sessions: { toolType: "tool-sessions_history", endpoint: "/api/chat/quick-actions/sessions" },
-	insights: { toolType: "tool-insights_get", endpoint: "/api/chat/quick-actions/insights" },
+	sessions: { toolType: "tool-sessions_history" },
+	insights: { toolType: "tool-insights_get" },
 };
 
 export function triggerMainNavAction(router: { push: (href: string) => void }, key: string): void {
@@ -22,6 +22,8 @@ export function triggerMainNavAction(router: { push: (href: string) => void }, k
 	// elsewhere (the stash is what `/you`'s mount effect picks up; nothing
 	// is listening for the event yet).
 	dispatchMainNavAction(action);
+	// No `newTopic`, unlike the `/` landing cards: a nav click is a lookup
+	// inside the conversation already in progress, not a fresh start.
 	stashPendingDirectAction(action);
 	router.push("/you");
 }
