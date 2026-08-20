@@ -6,7 +6,6 @@ import { BillingStatusCard } from "./billing-status-card";
 import { ChatCard } from "./chat-card";
 import { ChatCardGroup } from "./chat-card-group";
 import { CheckinsListCard } from "./checkins-list-card";
-import { CheckinsTrendCard } from "./checkins-trend-card";
 import { GoalsCard } from "./goals-card";
 import { InsightsCard } from "./insights-card";
 import { CHOICE_OPT_OUT_LABEL, PresentChoicesCard } from "./present-choices-card";
@@ -20,8 +19,13 @@ type ToolPart = UIMessage["parts"][number];
 /** Builds a mock tool-call part in the shape `readToolOutput` (./chat-card.tsx)
  * expects — `state`/`output` are all it reads off a part, so this is enough
  * to drive every card without a real `useChat` stream behind it. */
-function toolPart(type: string, output: unknown, state: "output-available" | "output-error" | "input-streaming" = "output-available"): ToolPart {
-	return { type, state, output } as unknown as ToolPart;
+function toolPart(
+	type: string,
+	output: unknown,
+	state: "output-available" | "output-error" | "input-streaming" = "output-available",
+	input?: unknown
+): ToolPart {
+	return { type, state, output, input } as unknown as ToolPart;
 }
 
 /** Same idea for `ToolActivity`, which needs more of the part than the cards
@@ -201,11 +205,11 @@ export const GoalsEmpty: Story = {
 };
 
 export const CheckinsList: Story = {
-	render: () => <CheckinsListCard part={toolPart("tool-checkins_list", checkinsListOutput)} />,
+	render: () => <CheckinsListCard part={toolPart("tool-checkins_review", checkinsListOutput, "output-available", { view: "list" })} />,
 };
 
 export const CheckinsTrend: Story = {
-	render: () => <CheckinsTrendCard part={toolPart("tool-checkins_trend", checkinsTrendOutput)} />,
+	render: () => <CheckinsListCard part={toolPart("tool-checkins_review", checkinsTrendOutput, "output-available", { view: "trend" })} />,
 };
 
 export const ReportsList: Story = {
@@ -313,7 +317,7 @@ export const Pending: Story = {
 	render: () => (
 		<div className="flex flex-col gap-4">
 			<GoalsCard part={toolPart("tool-goals_list", undefined, "input-streaming")} />
-			<CheckinsTrendCard part={toolPart("tool-checkins_trend", undefined, "input-streaming")} />
+			<CheckinsListCard part={toolPart("tool-checkins_review", undefined, "input-streaming")} />
 			<PresentChoicesCard
 				part={toolPart("tool-present_choices", undefined, "input-streaming")}
 				interactive
@@ -331,8 +335,8 @@ export const GroupedDashboard: Story = {
 	render: () => (
 		<ChatCardGroup
 			parts={[
-				toolPart("tool-checkins_trend", checkinsTrendOutput),
-				toolPart("tool-checkins_list", checkinsListOutput),
+				toolPart("tool-checkins_review", checkinsTrendOutput, "output-available", { view: "trend" }),
+				toolPart("tool-checkins_review", checkinsListOutput, "output-available", { view: "list" }),
 				toolPart("tool-goals_list", goalsOutput),
 				toolPart("tool-billing_status", billingStatusOutput),
 			]}
@@ -385,8 +389,8 @@ export const ActivityRun: Story = {
 						input: { topic: "risk", content: "No thoughts of self-harm, now or before." },
 						output: { saved: "risk", remaining: [], readyToComplete: true },
 					}),
-					activityPart("tool-goals_save", {
-						input: { label: "Sleep before midnight", status: "mentioned" },
+					activityPart("tool-goals_manage", {
+						input: { action: "save", label: "Sleep before midnight", status: "mentioned" },
 						output: { id: "g9", label: "Sleep before midnight", status: "mentioned" },
 					}),
 				]}
@@ -419,8 +423,11 @@ export const ActivityFailed: Story = {
 			<ToolActivity
 				parts={[
 					activityPart(
-						"tool-goals_save",
-						{ input: { label: "Run twice a week" }, errorText: "Could not save that just now." },
+						"tool-goals_manage",
+						{
+							input: { action: "save", label: "Run twice a week" },
+							errorText: "Could not save that just now.",
+						},
 						"output-error"
 					),
 				]}
@@ -475,18 +482,23 @@ export const ActivityEveryTool: Story = {
 				/>
 				<ToolActivity
 					parts={[
-						activityPart("tool-goals_update_status", {
-							input: { id: "g1", status: "progressing" },
+						activityPart("tool-goals_manage", {
+							input: { action: "set_status", id: "g1", status: "progressing" },
 							output: { id: "g1", label: "Sleep 7+ hours on weeknights", status: "progressing" },
 						}),
 					]}
 				/>
 				<ToolActivity
-					parts={[activityPart("tool-goals_delete", { input: { id: "g3" }, output: { id: "g3", deleted: true } })]}
+					parts={[
+						activityPart("tool-goals_manage", {
+							input: { action: "delete", id: "g3" },
+							output: { id: "g3", deleted: true },
+						}),
+					]}
 				/>
 				<ToolActivity
 					parts={[
-						activityPart("tool-sessions_get", {
+						activityPart("tool-sessions_history", {
 							input: { id: "s1" },
 							output: {
 								id: "s1",

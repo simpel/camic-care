@@ -38,6 +38,32 @@ export type RunOpts = {
   feature: Feature;
   system?: string;
   defer?: Defer;
+  /** The caller's already-resolved `Profile.id`, when it has one. Purely to
+   * skip a redundant `resolveProfileId` — `executeChatTurn` resolves it at
+   * the top of every turn, and this wrapper was looking the same row up
+   * again on the way to `reserveCredits`. */
+  profileId?: string;
+  /**
+   * Wall-clock ceiling on the provider call, for a caller that sits on
+   * something latency-critical.
+   *
+   * There was no timeout of any kind here, which mattered most for the two
+   * chat classifiers: they run inline on a user's turn, and a provider that
+   * hung took the whole turn down with it — up to the route's `maxDuration`,
+   * with the user watching an empty thread the entire time. A classifier
+   * whose answer arrives too late to use is the same as no answer, and both
+   * of them already fail open.
+   *
+   * Safe on these two wrappers specifically because an abort surfaces as a
+   * throw, and `withCreditReservation`'s `finally` releases the hold on the
+   * way out. **`runStreamText` deliberately has no equivalent** — see the
+   * `abortSignal` note on `RunStreamTextOpts`, where an abort skips
+   * `onFinish` and therefore skips settlement entirely.
+   */
+  timeoutMs?: number;
+  /** Correlation id for the chat turn this call belongs to, recorded on the
+   * `LlmUsage` row. See `LlmUsage.turnId`. */
+  turnId?: string;
 };
 
 /**
@@ -70,6 +96,7 @@ async function recordUsage(args: {
   marginPercent: number;
   usage: LanguageModelUsage | undefined;
   holdId: string;
+  turnId?: string;
   defer?: Defer;
 }): Promise<void> {
   try {
@@ -126,6 +153,10 @@ async function recordUsage(args: {
         // that preset, so a past call always reads what it really charged.
         modelPresetId: args.presetId,
         marginPercentAtCall: args.marginPercent,
+        // Which chat turn this call belongs to, so a turn's reply and the
+        // classifiers that ran beside it read as one thing instead of three
+        // unrelated rows. Undefined outside a chat turn.
+        turnId: args.turnId,
       },
     });
 
@@ -179,7 +210,7 @@ function extractUsageFromError(error: unknown): LanguageModelUsage | undefined {
  */
 async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   call: () => Promise<R>,
-  ctx: { userId: string; feature: Feature; model: string; presetId: string; marginPercent: number; holdId: string; defer?: Defer },
+  ctx: { userId: string; feature: Feature; model: string; presetId: string; marginPercent: number; holdId: string; turnId?: string; defer?: Defer },
 ): Promise<R> {
   let result: R;
   try {
@@ -195,6 +226,7 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
         marginPercent: ctx.marginPercent,
         usage,
         holdId: ctx.holdId,
+        turnId: ctx.turnId,
         defer: ctx.defer,
       });
     }
@@ -209,6 +241,7 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
     marginPercent: ctx.marginPercent,
     usage: result.usage,
     holdId: ctx.holdId,
+    turnId: ctx.turnId,
     defer: ctx.defer,
   });
   return result;
@@ -221,7 +254,7 @@ export async function runGenerateText(
   // settle both price off this exact triple (issue #162), so an admin
   // editing the preset mid-call can never make the two disagree.
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
   const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
   return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
@@ -233,8 +266,9 @@ export async function runGenerateText(
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
+          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
-      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );
     return result.text;
   });
@@ -244,7 +278,7 @@ export async function runGenerateObject<T>(
   opts: RunOpts & { schema: z.ZodType<T>; prompt: string },
 ): Promise<T> {
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
   const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
 
   return withCreditReservation(profileId, opts.feature, estimate, async (holdId) => {
@@ -260,8 +294,9 @@ export async function runGenerateObject<T>(
           schema: opts.schema,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
+          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
-      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
+      { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );
     return result.object;
   });
@@ -302,6 +337,14 @@ export type RunStreamTextOpts<TOOLS extends ToolSet = ToolSet> = RunOpts & {
    * it's a generic passthrough rather than a crisis-specific parameter.
    */
   experimentalTransform?: StreamTextTransform<TOOLS>;
+  /** Estimated input tokens for `messages` + `system`, so the credit
+   * reservation prices the prompt rather than assuming it free. See
+   * `estimateMilliCreditsForResolution`. Omitted means zero, which is what
+   * every caller effectively asked for before this existed. */
+  estimatedInputTokens?: number;
+  /** Expected number of tool-loop steps, for the same estimate — each step
+   * re-sends the prompt. Defaults to 1 (a single-shot call). */
+  expectedSteps?: number;
 };
 
 /**
@@ -328,8 +371,11 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   opts: RunStreamTextOpts<TOOLS>,
 ): Promise<ReturnType<typeof streamText<TOOLS>>> {
   const { presetId, modelId: model, marginPercent } = await getModel(opts.feature);
-  const profileId = await resolveProfileId(opts.userId);
-  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent);
+  const profileId = opts.profileId ?? (await resolveProfileId(opts.userId));
+  const estimate = estimateMilliCreditsForResolution(opts.feature, model, marginPercent, {
+    inputTokens: opts.estimatedInputTokens,
+    steps: opts.expectedSteps,
+  });
   const holdId = await reserveCredits(profileId, opts.feature, estimate);
 
   return streamText<TOOLS>({
@@ -366,6 +412,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
           marginPercent,
           usage: event.usage,
           holdId,
+          turnId: opts.turnId,
           defer: opts.defer,
         });
         throw err;
@@ -378,6 +425,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
         marginPercent,
         usage: event.usage,
         holdId,
+        turnId: opts.turnId,
         defer: opts.defer,
       });
     },

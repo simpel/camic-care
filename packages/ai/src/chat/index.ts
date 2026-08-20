@@ -12,6 +12,7 @@ export {
   buildGenericSessionSystemPrompt,
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
+  buildCompactedHistoryPrompt,
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
   type SessionTechniqueBrief,

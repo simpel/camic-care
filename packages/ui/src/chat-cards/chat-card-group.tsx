@@ -13,23 +13,23 @@ import {
 	TrendingUp,
 } from "lucide-react";
 import { Card as UiCard } from "../shadcn/components/ui/card";
-import { CHAT_CARDS } from "./card-registry";
+import { CHAT_CARDS, cardIdForPart } from "./card-registry";
 
 /**
- * Per-tool tab label and icon for the tabbed dashboard (#122). Deliberately separate
- * from each card's own `ChatCard.Header` title (which carries dynamic
- * counts/meta) — a tab label has to stay short and static regardless of the
- * result.
+ * Per-card tab label and icon for the tabbed dashboard (#122). Keyed on card
+ * id, like `CHAT_CARDS` itself. Deliberately separate from each card's own
+ * `ChatCard.Header` title (which carries dynamic counts/meta) — a tab label
+ * has to stay short and static regardless of the result.
  */
 const CARD_META: Record<string, { tabLabel: string; icon: React.ReactNode }> = {
-	"tool-checkins_trend": { tabLabel: "Mood", icon: <TrendingUp className="size-3.5" /> },
-	"tool-checkins_list": { tabLabel: "Check-ins", icon: <Calendar className="size-3.5" /> },
-	"tool-reports_list": { tabLabel: "Reports", icon: <FileText className="size-3.5" /> },
-	"tool-insights_get": { tabLabel: "Insights", icon: <Sparkles className="size-3.5" /> },
-	"tool-goals_list": { tabLabel: "Goals", icon: <Target className="size-3.5" /> },
-	"tool-techniques_search": { tabLabel: "Techniques", icon: <BookOpen className="size-3.5" /> },
-	"tool-techniques_get": { tabLabel: "Technique", icon: <BookOpen className="size-3.5" /> },
-	"tool-billing_status": { tabLabel: "Billing", icon: <CreditCard className="size-3.5" /> },
+	"checkins-trend": { tabLabel: "Mood", icon: <TrendingUp className="size-3.5" /> },
+	"checkins-list": { tabLabel: "Check-ins", icon: <Calendar className="size-3.5" /> },
+	reports: { tabLabel: "Reports", icon: <FileText className="size-3.5" /> },
+	insights: { tabLabel: "Insights", icon: <Sparkles className="size-3.5" /> },
+	goals: { tabLabel: "Goals", icon: <Target className="size-3.5" /> },
+	technique: { tabLabel: "Techniques", icon: <BookOpen className="size-3.5" /> },
+	billing: { tabLabel: "Billing", icon: <CreditCard className="size-3.5" /> },
+	sessions: { tabLabel: "Sessions", icon: <Activity className="size-3.5" /> },
 };
 
 /**
@@ -55,12 +55,14 @@ export function ChatCardGroup({
 	if (parts.length === 0) return null;
 	if (parts.length === 1) {
 		const part = parts[0]!;
-		const Card = CHAT_CARDS[part.type];
+		const id = cardIdForPart(part);
+		const Card = id ? CHAT_CARDS[id] : undefined;
 		return Card ? <Card part={part} onAction={onAction} onDirectMessage={onDirectMessage} /> : null;
 	}
 
 	const activePart = parts[active] ?? parts[0]!;
-	const ActiveCard = CHAT_CARDS[activePart.type];
+	const activeId = cardIdForPart(activePart);
+	const ActiveCard = activeId ? CHAT_CARDS[activeId] : undefined;
 
 	return (
 		<UiCard
@@ -69,7 +71,7 @@ export function ChatCardGroup({
 		>
 			<div className="flex flex-wrap gap-1.5 border-b border-border/50 pb-2.5">
 				{parts.map((part, i) => {
-					const tabMeta = CARD_META[part.type];
+					const tabMeta = CARD_META[cardIdForPart(part) ?? ""];
 					const isActive = i === active;
 
 					return (

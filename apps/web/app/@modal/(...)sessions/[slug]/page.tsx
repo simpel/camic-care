@@ -8,7 +8,7 @@ import type { SessionDetailModalData } from "@/src/features/chat/session-detail-
 
 /**
  * The `(...)` intercepts a client-side navigation to `/sessions/{slug}`
- * from anywhere in the app (technique pages, the sessions_list card, a
+ * from anywhere in the app (technique pages, the sessions card, a
  * "View session" reference card mid-chat) and renders it into the root
  * layout's `@modal` slot instead of replacing the page you were on — so
  * the page underneath (most often `/you`) stays mounted behind the dialog.

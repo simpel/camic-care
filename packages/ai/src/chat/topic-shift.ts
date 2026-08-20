@@ -21,6 +21,15 @@ import { runGenerateObject, type Defer } from "../run-llm";
  */
 const TOPIC_SHIFT_CONTEXT_MESSAGES = 4;
 
+/** Wall-clock ceiling on the classifier call.
+ *
+ * This runs while a user waits on their reply, and the verdict is only ever a
+ * *proposal* the client raises as a card once the turn has finished streaming
+ * — so an answer that arrives late is worth nothing, while a provider that
+ * hangs without one costs the user the whole turn. Generous enough that a
+ * normal call for 32 output tokens never trips it. */
+const TOPIC_SHIFT_TIMEOUT_MS = 4_000;
+
 const TopicShiftSchema = z.object({
   topicShift: z
     .boolean()
@@ -78,6 +87,11 @@ function buildPrompt(priorTranscript: string, newestTranscript: string): string 
  */
 export async function classifyTopicShift(opts: {
   userId: string;
+  /** Passed straight to `run-llm` so it doesn't re-resolve a profile the
+   * caller already has. */
+  profileId?: string;
+  /** Correlation id for the chat turn this classifier is running for. */
+  turnId?: string;
   windowMessages: TranscriptMessage[];
   newMessage: TranscriptMessage;
   defer?: Defer;
@@ -91,11 +105,14 @@ export async function classifyTopicShift(opts: {
 
   const { topicShift } = await runGenerateObject({
     userId: opts.userId,
+    profileId: opts.profileId,
+    turnId: opts.turnId,
     feature: "topic_shift",
     schema: TopicShiftSchema,
     system: SYSTEM_PROMPT,
     prompt: buildPrompt(priorTranscript, newestTranscript),
     defer: opts.defer,
+    timeoutMs: TOPIC_SHIFT_TIMEOUT_MS,
   });
   return topicShift;
 }

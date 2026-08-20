@@ -177,6 +177,19 @@ export function clearsSuggestionGate(score: WindowSignalScore): boolean {
   );
 }
 
+/** How much of the current topic window reaches the relevance classifier.
+ *
+ * The deterministic layers above it read the whole window — persistence and
+ * category diversity are properties of the window as a whole. This layer only
+ * judges whether an offer fits what's being said now, so it gets the tail,
+ * and its cost stops scaling with how long the topic has run. */
+const SUGGESTION_CONTEXT_MESSAGES = 8;
+
+/** Wall-clock ceiling on the one paid layer of the cascade. It runs inline on
+ * a user's turn and fails open, so a hung provider must cost a missed
+ * suggestion rather than the reply itself. */
+const SUGGESTION_TIMEOUT_MS = 4_000;
+
 const SuggestionRelevanceSchema = z.object({
   shouldSuggest: z
     .boolean()
@@ -220,19 +233,37 @@ function buildPrompt(windowTranscript: string): string {
  */
 export async function classifySuggestionRelevance(opts: {
   userId: string;
+  /** Passed straight to `run-llm` so it doesn't re-resolve a profile the
+   * caller already has. */
+  profileId?: string;
+  /** Correlation id for the chat turn this classifier is running for. */
+  turnId?: string;
   windowMessages: TranscriptMessage[];
   defer?: Defer;
 }): Promise<boolean> {
-  const transcript = buildTranscript(opts.windowMessages);
+  // Only the tail of the window is sent, the way `classifyTopicShift` trims
+  // to TOPIC_SHIFT_CONTEXT_MESSAGES. This used to send the whole window, so
+  // the prompt — and the latency it adds to a user's turn — grew with the
+  // length of the topic. The question is whether *this stretch* of the
+  // conversation calls for an offer, and the recent turns are what answer it;
+  // the deterministic layers upstream already read the full window for
+  // persistence and diversity, which is the part that genuinely needs all of
+  // it.
+  const transcript = buildTranscript(
+    opts.windowMessages.slice(-SUGGESTION_CONTEXT_MESSAGES),
+  );
   if (!transcript) return false;
 
   const { shouldSuggest } = await runGenerateObject({
     userId: opts.userId,
+    profileId: opts.profileId,
+    turnId: opts.turnId,
     feature: "technique_suggestion",
     schema: SuggestionRelevanceSchema,
     system: SYSTEM_PROMPT,
     prompt: buildPrompt(transcript),
     defer: opts.defer,
+    timeoutMs: SUGGESTION_TIMEOUT_MS,
   });
   return shouldSuggest;
 }

@@ -62,6 +62,17 @@ export async function GET(request: Request) {
   if (activity.activatedInviteCodes > 0) {
     rows.push({ label: "Invite codes activated", value: `${activity.activatedInviteCodes}` });
   }
+  // The one row here that's a prompt-health signal rather than a growth
+  // number: turns where the model was told to lead with crisis resources and
+  // didn't, so the backstop had to add them. Every affected user still got a
+  // compliant reply — this says the directive needs attention, not that
+  // someone was let down.
+  if (activity.crisisComplianceFailures > 0) {
+    rows.push({
+      label: "Crisis directive not followed",
+      value: `${activity.crisisComplianceFailures}`,
+    });
+  }
 
   // Cumulative totals only get a row when they moved since the last logged
   // run — a digest reports *changes*, not a restatement of yesterday's totals.

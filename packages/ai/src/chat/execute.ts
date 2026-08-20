@@ -1,5 +1,12 @@
 import "server-only";
-import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  safeValidateUIMessages,
+  stepCountIs,
+  type StopCondition,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
 import { runStreamText, type Defer } from "../run-llm";
 import type { Feature } from "../models";
 import {
@@ -11,6 +18,7 @@ import {
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
+  buildCompactedHistoryPrompt,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
 import {
@@ -20,6 +28,7 @@ import {
   verifyCrisisReply,
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
+import { estimateTokens, trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
 import {
   computeWindowSignalScore,
@@ -31,8 +40,10 @@ import {
 import { getEntitlements } from "@repo/billing";
 import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import {
+  appendUserTurn,
   getCurrentTopicBoundary,
   getIntakeState,
+  getThreadCompaction,
   refineSessionThreadTitle,
   resolveProfileId,
 } from "@repo/db/queries";
@@ -43,6 +54,62 @@ import {
  * on its own (issue #183). Concatenating a short trailing window before the
  * pattern pass catches most of that gap without a new classifier. */
 const CRISIS_ROLLING_WINDOW_USER_TURNS = 5;
+
+/** Hard ceiling on how many stored messages are read for a turn at all.
+ *
+ * This read was unbounded until now: every `ChatMessage` row the thread had,
+ * with its full `parts` JSON, on every turn — then re-sent to the provider
+ * once per tool-loop step. A thread that got used got monotonically slower
+ * and dearer, and nothing capped it. This bounds the *read*;
+ * `MAX_HISTORY_INPUT_TOKENS` below bounds what actually goes to the model,
+ * which is the tighter of the two in practice. Older context is carried by
+ * the thread's compaction summary rather than replayed. */
+const MODEL_HISTORY_MESSAGES = 60;
+
+/** Token budget for the messages array of a chat prompt — the thread plus
+ * this turn, but not the system prompt or the tool schemas.
+ * `trimMessagesToBudget` drops whole turns off the front to fit.
+ *
+ * Sized to leave a long thread recognizably itself while keeping the
+ * per-turn cost flat instead of proportional to the thread's age. The
+ * estimate this is measured against is deliberately pessimistic — see
+ * `history-budget.ts`. */
+const MAX_HISTORY_INPUT_TOKENS = 24_000;
+
+/** Hard ceiling on the tool loop — `stopWhen`'s step count. */
+const CHAT_MAX_STEPS = 8;
+
+/** What the credit reservation prices for, which is deliberately *not*
+ * `CHAT_MAX_STEPS`. Most turns are a single step; a turn that reaches for a
+ * tool is two or three. Reserving for eight would refuse turns a user could
+ * comfortably afford, and the hold is refunded at settle either way — so the
+ * estimate aims at the common case's order of magnitude rather than the
+ * worst case's. See `estimateMilliCreditsForResolution`. */
+const CHAT_EXPECTED_STEPS = 2;
+
+/** Wall-clock budget for the whole tool loop, paired with `CHAT_MAX_STEPS`.
+ *
+ * A step count alone says nothing about elapsed time, and the route's
+ * `maxDuration` is 120s — so a slow eight-step turn could be killed
+ * mid-stream by the platform, which loses the assistant reply entirely
+ * (`onFinish` never fires, so nothing is persisted and the hold is left to
+ * the sweeper). Stopping the loop ourselves, with headroom to spare, ends the
+ * turn on a real reply instead: shorter than it might have been, but streamed,
+ * persisted, and settled. */
+const CHAT_STEP_DEADLINE_MS = 90_000;
+
+/**
+ * A `stopWhen` condition that ends the tool loop once `budgetMs` has elapsed.
+ *
+ * The AI SDK evaluates stop conditions between steps, so this can't interrupt
+ * a step already in flight — it stops the loop from starting another one,
+ * which is exactly what's wanted: the step in progress finishes and streams,
+ * rather than being cut off.
+ */
+function withinDeadline(budgetMs: number): StopCondition<ToolSet> {
+  const deadline = Date.now() + budgetMs;
+  return () => Date.now() >= deadline;
+}
 
 /** Once a session thread has this many stored messages, its placeholder
  * "{technique} session" title is regenerated from the transcript so far
@@ -188,8 +255,14 @@ function buildAssistantParts(
  * deterministic fallback onto the last text part, or adds a new one if the
  * turn had no text at all (e.g. it ended on a tool call). A no-op when the
  * reply is already compliant.
+ *
+ * Returns whether it had to append — i.e. whether the model ignored
+ * CRISIS_SYSTEM_DIRECTIVE. That's recorded on the turn's `CrisisSignalEvent`:
+ * the append has always happened silently, so nobody ever learned the
+ * directive wasn't being followed, and the backstop firing often is exactly
+ * the signal worth acting on.
  */
-function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, unknown>[]): void {
+function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, unknown>[]): boolean {
   const isTextPart = (part: Record<string, unknown>): part is { type: "text"; text: string } =>
     part.type === "text" && typeof part.text === "string";
 
@@ -199,18 +272,19 @@ function patchAssistantPartsForCrisisCompliance(assistantParts: Record<string, u
     .join("");
 
   const { compliant, text } = verifyCrisisReply(combinedText);
-  if (compliant) return;
+  if (compliant) return false;
 
   const appended = text.slice(combinedText.length);
   const lastTextIndex = assistantParts.map(isTextPart).lastIndexOf(true);
 
   if (lastTextIndex === -1) {
     assistantParts.push({ type: "text", text: appended });
-    return;
+    return true;
   }
 
   const lastTextPart = assistantParts[lastTextIndex] as { type: "text"; text: string };
   lastTextPart.text = `${lastTextPart.text}${appended}`;
+  return true;
 }
 
 export type ExecuteChatTurnArgs = {
@@ -218,6 +292,11 @@ export type ExecuteChatTurnArgs = {
   threadId?: string;
   message: UIMessage;
   defer: Defer;
+  /** Correlation id for everything this turn spends and logs — the reply, the
+   * classifiers running beside it, and the signal events. Optional so the
+   * eval harness can leave it off; a turn without one is simply untraceable,
+   * not broken. See `LlmUsage.turnId`. */
+  turnId?: string;
   /** Which `Feature` resolves the model for the *main conversational* call
    * only — the topic-shift/suggestion-signal classifiers and crisis
    * detection are unaffected, since what's being compared across models is
@@ -231,6 +310,19 @@ export type ExecuteChatTurnArgs = {
   feature?: Feature;
 };
 
+/**
+ * A box the topic-shift classifier writes into once it settles, since it now
+ * runs alongside the stream rather than ahead of it.
+ *
+ * Mutable and read late on purpose. The verdict's only consumer is the
+ * "start a new topic?" card, which the client can't show until the turn has
+ * finished streaming — so the route reads `proposed` at the stream's finish
+ * event, by which point a 32-output-token classifier has long since answered.
+ * Still `false` if it hasn't (or if it failed, or timed out): the same
+ * fail-open the awaited version had, now costing nothing on the way in.
+ */
+export type TopicShiftVerdict = { proposed: boolean };
+
 export type ExecuteChatTurnResult =
   | { type: "not_found" }
   | {
@@ -238,21 +330,27 @@ export type ExecuteChatTurnResult =
       periodEnd: string | null;
       currentPlanCredits: number | null;
     }
+  /** This exact message is already on the thread — the client's id collided
+   * with a row `appendUserTurn` had already written. Nothing further runs: no
+   * model call, no second copy of the turn. The caller answers 409, and the
+   * client is expected to already be showing the turn it duplicated. */
+  | { type: "duplicate"; threadId: string; threadSlug: string | null }
   | {
       type: "success";
       threadId: string;
       threadSlug: string | null;
       /** Whether this turn's own message was just flagged as opening a new
        * topic — now only ever true for a deliberate hard signal (a brand-new
-       * thread, or a fresh start from `/`). Relayed to the client via
-       * `/api/chat`'s `x-topic-shift` response header so it can patch the
-       * just-sent message's metadata without a reload. */
+       * thread, or a fresh start from `/`). Relayed to the client on the
+       * finished message's metadata so it can patch the just-sent message
+       * without a reload. */
       topicShift: boolean;
-      /** The classifier reckons this message changed the subject, so the
-       * client should offer to start a new topic rather than assume one (see
-       * `x-topic-shift-proposed`). Never true at the same time as
-       * `topicShift` — a boundary that already exists needs no proposal. */
-      topicShiftProposed: boolean;
+      /** Where the classifier's verdict lands. Read at the stream's finish
+       * event rather than up front, because the classifier runs concurrently
+       * with the stream now — see `TopicShiftVerdict`. Never true at the same
+       * time as `topicShift`: a boundary that already exists needs no
+       * proposal, and a hard signal skips the classifier entirely. */
+      topicShiftVerdict: TopicShiftVerdict;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -261,15 +359,25 @@ export async function executeChatTurn({
   threadId,
   message,
   defer,
+  turnId,
   feature = "chat",
 }: ExecuteChatTurnArgs): Promise<ExecuteChatTurnResult> {
-  const profileId = await resolveProfileId(userId);
-
-  const thread = threadId
-    ? await prisma.chatThread.findUnique({
+  // Independent reads, so they go together rather than one after the other —
+  // this pair used to be two serial round-trips at the very top of every turn.
+  const [profileId, thread] = await Promise.all([
+    resolveProfileId(userId),
+    threadId
+      ? prisma.chatThread.findUnique({
         where: { id: threadId },
         include: {
-          messages: { orderBy: { createdAt: "asc" } },
+          // Newest page only, reversed back to chronological below. This read
+          // used to be unbounded — every row the thread had ever accumulated,
+          // `parts` JSON included — which made a long-lived main thread slower
+          // and dearer on every single turn. `MODEL_HISTORY_MESSAGES` is the
+          // outer bound on how much of a thread can reach a model at all; the
+          // token budget below trims further within it, and anything older is
+          // represented by the thread's compaction summary instead.
+          messages: { orderBy: { createdAt: "desc" }, take: MODEL_HISTORY_MESSAGES },
           technique: {
             select: {
               name: true,
@@ -282,9 +390,10 @@ export async function executeChatTurn({
               },
             },
           },
-        },
-      })
-    : null;
+          },
+        })
+      : null,
+  ]);
 
   if (threadId && !thread) {
     return { type: "not_found" };
@@ -293,7 +402,12 @@ export async function executeChatTurn({
     return { type: "not_found" };
   }
 
-  const previousMessages: UIMessage[] = (thread?.messages ?? []).map((m) => ({
+  // The include above reads newest-first so `take` keeps the *recent* page;
+  // everything downstream wants chronological order, so flip it back once here
+  // rather than at each use.
+  const storedMessages = thread ? [...thread.messages].reverse() : [];
+
+  const previousMessages: UIMessage[] = storedMessages.map((m) => ({
     id: m.id,
     role: m.role as UIMessage["role"],
     parts: m.parts as UIMessage["parts"],
@@ -332,10 +446,6 @@ export async function executeChatTurn({
   // means this turn isn't flagged.
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
-  /** The classifier thinks the subject moved on, so the client should ask —
-   * deliberately separate from `thisTurnIsTopicShift`, which is the persisted
-   * fact and is now only ever set by something the user did on purpose. */
-  let topicShiftProposed = false;
   let thisTurnShouldSuggest = false;
   // Deterministic floor `sessions_start`'s tool-level gate checks before
   // accepting a generic (no techniqueSlug) session while the suggestion
@@ -343,9 +453,19 @@ export async function executeChatTurn({
   // comment on emptySearchAlreadyAttemptedInWindow. Only meaningful when
   // thisTurnShouldSuggest ends up true; stays false otherwise.
   let emptySearchAlreadyInWindow = false;
+  /** True when the user created this boundary themselves, so no classifier is
+   * asked whether the subject moved — they already said so. */
+  let hardSignal = false;
+  /** The current topic window, redacted-transcript shaped, shared by both
+   * classifiers below. Computed here with the rest of the free pre-flight
+   * arithmetic; consumed after the entitlement check. */
+  let windowAsTranscript: { role: string; parts: unknown }[] = [];
+  /** Whether the suggestion cascade's two deterministic layers cleared, i.e.
+   * whether the one paid relevance call is warranted at all. */
+  let suggestionGateCleared = false;
 
   if (isMainThread && message.role === "user") {
-    const hardSignal =
+    hardSignal =
       !thread ||
       (message.metadata as { isNewTopicEntry?: boolean } | undefined)?.isNewTopicEntry === true;
 
@@ -363,12 +483,12 @@ export async function executeChatTurn({
     // scoped to an existing thread — its own soft-signal gates (an 8h gap,
     // a session return) are meaningless without one, and its hard signal
     // above already covers a new thread directly.
-    let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = thread?.messages ?? [];
+    let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = storedMessages;
     if (thread) {
       try {
         const boundary = await getCurrentTopicBoundary(thread.id);
         if (boundary) {
-          windowMessages = thread.messages.filter(
+          windowMessages = storedMessages.filter(
             (m) => m.createdAt.getTime() >= boundary.createdAt.getTime(),
           );
         }
@@ -376,56 +496,32 @@ export async function executeChatTurn({
         console.error("[chat] failed to load current topic boundary", err);
       }
     }
-    const windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
+    windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
 
-    // Every main-thread user turn is classified now, not just one following a
-    // long pause: a topic turns over when the *writing* moves on, and the
-    // clock has nothing to say about that. What a true verdict buys is a
-    // question, not a boundary — `topicShiftProposed` rides back to the
-    // client, which offers "start a new topic?" and only then persists the
-    // flag (POST /api/chat/topic-shift). The user is the one who decides a
-    // topic has changed; this only notices and asks.
-    //
-    // The whole window goes in but only its tail is sent to the model —
-    // `classifyTopicShift` trims to TOPIC_SHIFT_CONTEXT_MESSAGES, so a call
-    // on every turn doesn't get dearer as the topic gets longer. The window
-    // is still computed in full above because the suggestion-signal cascade
-    // below reads all of it.
-    if (thread && !hardSignal) {
-      try {
-        topicShiftProposed = await classifyTopicShift({
-          userId,
-          windowMessages: windowAsTranscript,
-          newMessage: { role: message.role, parts: message.parts },
-          defer,
-        });
-      } catch (err) {
-        console.error("[chat] topic-shift classification failed", err);
-        topicShiftProposed = false;
-      }
-    }
-
+    // Layers 1-2 of the suggestion cascade — regex affect signal, then the
+    // persistence/diversity gate over the window's user turns. Both are pure
+    // and free, so they belong here with the rest of the pre-flight
+    // arithmetic; the one model call they gate runs further down, once this
+    // turn is known to be servable.
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
       emptySearchAlreadyInWindow = emptySearchAlreadyAttemptedInWindow(windowAsTranscript);
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
         textFromParts(message),
       ];
-      const score = computeWindowSignalScore(userTurnTexts);
-      if (clearsSuggestionGate(score)) {
-        try {
-          thisTurnShouldSuggest = await classifySuggestionRelevance({
-            userId,
-            windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
-            defer,
-          });
-        } catch (err) {
-          console.error("[chat] suggestion-relevance classification failed", err);
-          thisTurnShouldSuggest = false;
-        }
-      }
+      suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
     }
   }
+
+  // Started here, awaited much further down: the intake state is needed to
+  // build the tools and the system prompt, but nothing between here and there
+  // depends on it, so it overlaps the entitlement check, the user-turn write,
+  // and the suggestion classifier instead of adding a round-trip after them.
+  // The `catch` keeps an early `return` below (402, duplicate) from leaving
+  // this as an unhandled rejection; the awaiting site re-throws it.
+  const intakePromise = getIntakeState(userId).catch((err: unknown) => {
+    return { error: err } as const;
+  });
 
   const entitlements = await getEntitlements(userId);
   if (!entitlements.canUseLlm) {
@@ -488,10 +584,105 @@ export async function executeChatTurn({
     activeThread = updatedThread;
   }
 
+  // The user's own message goes in *now*, before anything that can fail
+  // expensively. It used to be written in `onFinish` alongside the assistant
+  // reply, which meant a stream that died — a provider error, or the route's
+  // maxDuration cut — took the user's message down with the reply that never
+  // came: they'd watch text appear, reload, and find nothing. Writing it up
+  // front also makes the turn idempotent, since the row is keyed on the id
+  // the browser generated (see `appendUserTurn`): the retry after a lost
+  // response, the double-tap, and the second tab all collide here instead of
+  // running a second model call and appending a second copy.
+  if (message.role === "user") {
+    const appended = await appendUserTurn(userId, {
+      threadId: activeThread.id,
+      id: message.id,
+      parts: message.parts as unknown as Prisma.InputJsonValue,
+      topicShift: thisTurnIsTopicShift,
+    });
+    if (appended && !appended.created) {
+      return {
+        type: "duplicate",
+        threadId: activeThread.id,
+        threadSlug: activeThread.slug,
+      };
+    }
+    // `null` means the id was unusable or the thread wasn't the caller's —
+    // the latter can't happen (ownership was checked above, and a thread we
+    // just created is ours), so this is a malformed client id. Fall through
+    // rather than fail the turn: the reply is worth more to the user than
+    // the row, and `onFinish` still records the assistant side.
+    if (!appended) {
+      console.error("[chat] user turn not persisted — unusable client message id");
+    }
+  }
+
+  // The two classifiers, deliberately downstream of both the entitlement
+  // check and the write above. They're the only part of pre-flight that
+  // costs credits, so a user who can't be served this turn no longer pays
+  // for them, and a duplicate submit has already returned by here. Both
+  // fail open — an error, or a timeout, means this turn simply isn't flagged.
+  //
+  // Only one of them blocks. The suggestion directive has to be in the
+  // system prompt, so its verdict is needed before the stream opens. The
+  // topic-shift verdict isn't: all it does is decide whether the client
+  // raises a "start a new topic?" card, and that card only renders once the
+  // turn has finished streaming anyway (`!isBusy`, chat-client.tsx). So it
+  // runs *alongside* the stream and is read at the finish event — a whole
+  // model round-trip that used to sit between the user pressing send and the
+  // first token, buying nothing.
+  //
+  // Every main-thread user turn is still classified, not just one following a
+  // long pause: a topic turns over when the *writing* moves on, and the clock
+  // has nothing to say about that. What a true verdict buys is a question,
+  // not a boundary — the user is the one who decides a topic has changed
+  // (POST /api/chat/topic-shift); this only notices and asks.
+  const topicShiftVerdict: TopicShiftVerdict = { proposed: false };
+  if (isMainThread && message.role === "user") {
+    if (thread && !hardSignal) {
+      // Not awaited. The promise is left to settle on its own and the result
+      // dropped into `topicShiftVerdict`, which the route reads when the
+      // stream finishes. `catch` is attached here rather than left to the
+      // caller precisely because nothing awaits this — an unhandled rejection
+      // would take the process down over a classifier.
+      void classifyTopicShift({
+        userId,
+        profileId,
+        turnId,
+        windowMessages: windowAsTranscript,
+        newMessage: { role: message.role, parts: message.parts },
+        defer,
+      })
+        .then((proposed) => {
+          topicShiftVerdict.proposed = proposed;
+        })
+        .catch((err: unknown) => {
+          console.error("[chat] topic-shift classification failed", err);
+        });
+    }
+
+    if (suggestionGateCleared) {
+      try {
+        thisTurnShouldSuggest = await classifySuggestionRelevance({
+          userId,
+          profileId,
+          turnId,
+          windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
+          defer,
+        });
+      } catch (err) {
+        console.error("[chat] suggestion-relevance classification failed", err);
+        thisTurnShouldSuggest = false;
+      }
+    }
+  }
+
   const sessionTechnique =
     thread?.kind === "session" && thread.technique ? thread.technique : null;
 
-  const intake = await getIntakeState(userId);
+  const intakeResult = await intakePromise;
+  if ("error" in intakeResult) throw intakeResult.error;
+  const intake = intakeResult;
   const intakeOpen = intake.status !== "complete";
 
   const tools = buildChatTools({
@@ -522,14 +713,65 @@ export async function executeChatTurn({
 
   const crisisSignal = detectCrisisSignalAcrossRecentTurns(recentUserTexts);
 
+  // Filled in by `onFinish` below, read by the deferred write here. Safe in
+  // that order without coordination: `onFinish` fires when the model stream
+  // completes, which is before the HTTP response finishes, and `defer` is
+  // Next's `after()` — it runs once the response is done. So the flag is
+  // always settled by the time this reads it. Recorded as one write rather
+  // than a create-then-update so the row is never briefly wrong.
+  const crisisCompliance = { failed: false };
+
   if (crisisSignal) {
     defer(async () => {
       try {
-        await prisma.crisisSignalEvent.create({ data: { profileId } });
+        await prisma.crisisSignalEvent.create({
+          data: { profileId, turnId, complianceFailed: crisisCompliance.failed },
+        });
       } catch (err) {
         console.error("[chat] failed to log crisis signal event", err);
       }
     });
+  }
+
+  const validation = await safeValidateUIMessages<UIMessage>({
+    messages: [...previousMessages, message],
+    tools: tools as unknown as { [name: string]: import("ai").Tool<unknown, unknown> | undefined },
+  });
+  let validatedMessages: UIMessage[];
+  if (validation.success) {
+    validatedMessages = validation.data;
+  } else {
+    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
+    validatedMessages = [message];
+  }
+
+  // Second, tighter bound on top of the row cap on the read: 60 short turns
+  // and 60 turns thick with tool results are wildly different prompts, and
+  // only the token count knows the difference. Trimming after validation
+  // rather than before means we only ever drop messages the model could
+  // actually have been sent.
+  const budgeted = trimMessagesToBudget(validatedMessages, MAX_HISTORY_INPUT_TOKENS);
+  if (budgeted.droppedCount > 0) {
+    console.log(
+      `[chat] trimmed ${budgeted.droppedCount} message(s) from thread ${activeThread.id} to fit the input budget`,
+    );
+  }
+
+
+  // Only worth a lookup when history was actually dropped: an untrimmed
+  // thread has nothing missing for a recap to stand in for, and injecting
+  // one anyway would tell the model there's an earlier conversation it
+  // can't see when the whole thing is right there above.
+  let compactedHistory: string | null = null;
+  if (budgeted.droppedCount > 0) {
+    try {
+      const compaction = await getThreadCompaction(userId, activeThread.id);
+      compactedHistory = compaction?.summary ?? null;
+    } catch (err) {
+      // Fail open, like every other optional brief: a turn without the
+      // recap is a turn with a shorter memory, not a broken one.
+      console.error("[chat] failed to load thread compaction", err);
+    }
   }
 
   const system = [
@@ -560,30 +802,32 @@ export async function executeChatTurn({
           }),
         ]
       : []),
+    // Background, so it sits with the other context briefs and below the
+    // persona — but above the directives, which are instructions for this
+    // turn specifically and have to stay closest to the model's attention.
+    ...(compactedHistory ? [buildCompactedHistoryPrompt(compactedHistory)] : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
     ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
     ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
   ].join("\n\n");
 
-  const validation = await safeValidateUIMessages<UIMessage>({
-    messages: [...previousMessages, message],
-    tools: tools as unknown as { [name: string]: import("ai").Tool<unknown, unknown> | undefined },
-  });
-  let validatedMessages: UIMessage[];
-  if (validation.success) {
-    validatedMessages = validation.data;
-  } else {
-    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
-    validatedMessages = [message];
-  }
-
   const result = await runStreamText({
     userId,
+    profileId,
     feature,
     system,
-    messages: await convertToModelMessages(validatedMessages),
+    messages: await convertToModelMessages(budgeted.messages),
     tools,
-    stopWhen: stepCountIs(8),
+    stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
+    // What the reservation is priced against. The prompt is most of a chat
+    // turn's bill and used to be estimated at zero, so the gate that is meant
+    // to stop an unaffordable call was only ever looking at the reply.
+    // `system` and the tool schemas ride along in the same request as the
+    // messages, so they're counted too.
+    estimatedInputTokens:
+      budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
+    expectedSteps: CHAT_EXPECTED_STEPS,
+    turnId,
     defer,
     // Output-side half of the crisis-safety backstop: on a crisis-flagged
     // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
@@ -607,7 +851,16 @@ export async function executeChatTurn({
       // today). Cheap and idempotent — a reply the transform already
       // patched is already compliant, so this is a no-op for it.
       if (crisisSignal) {
-        patchAssistantPartsForCrisisCompliance(assistantParts);
+        crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
+        if (crisisCompliance.failed) {
+          // Loud on purpose. The reply the user got is compliant either way —
+          // the transform and this patch both saw to that — but a model
+          // ignoring the crisis directive is a prompt/model problem someone
+          // needs to look at, and it used to leave no trace at all.
+          console.error(
+            `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
+          );
+        }
       }
 
       // Belt-and-suspenders for the suggestion signal, same posture as the
@@ -622,7 +875,7 @@ export async function executeChatTurn({
         defer(async () => {
           try {
             await prisma.suggestionSignalEvent.create({
-              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch },
+              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch, turnId },
             });
           } catch (err) {
             console.error("[chat] failed to log suggestion signal event", err);
@@ -630,21 +883,13 @@ export async function executeChatTurn({
         });
       }
 
+      // Only the assistant side is written here now — the user's message went
+      // in before the model call (see `appendUserTurn` above), so a turn that
+      // fails between the two leaves the question on the thread rather than
+      // erasing both halves.
       defer(async () => {
         try {
           await prisma.$transaction([
-            ...(message.role === "user"
-              ? [
-                  prisma.chatMessage.create({
-                    data: {
-                      threadId: activeThread.id,
-                      role: "user",
-                      parts: message.parts as unknown as Prisma.InputJsonValue,
-                      topicShift: thisTurnIsTopicShift,
-                    },
-                  }),
-                ]
-              : []),
             prisma.chatMessage.create({
               data: {
                 threadId: activeThread.id,
@@ -658,7 +903,7 @@ export async function executeChatTurn({
             }),
           ]);
         } catch (err) {
-          console.error("[chat] failed to persist messages", err);
+          console.error("[chat] failed to persist the assistant reply", err);
         }
       });
 
@@ -692,7 +937,7 @@ export async function executeChatTurn({
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     topicShift: thisTurnIsTopicShift,
-    topicShiftProposed,
+    topicShiftVerdict,
     result,
   };
 }

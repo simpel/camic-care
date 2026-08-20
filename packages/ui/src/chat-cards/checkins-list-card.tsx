@@ -163,8 +163,9 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<CheckinsCombinedOutput>(part);
 	const [range, setRange] = useState<TimeRangeOption>("90d");
 	const [selectedCheckin, setSelectedCheckin] = useState<CheckinRow | null>(null);
-	// Doubles as `tool-checkins_trend`'s card (see `./checkins-trend-card.tsx`'s
-	// alias) — `data-tool` reflects whichever call actually rendered this.
+	// Both this and the trend card render `checkins_review`; `cardIdForPart`
+	// picks between them off `input.view`. `data-tool` therefore always reads
+	// `checkins_review` — the view is what differs, not the tool.
 	const tool = toolNameFromPart(part);
 	const component = "CheckinsListCard";
 
@@ -357,5 +358,3 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 }
 
-/** Export CheckinsTrendCard pointing to the exact same unified card component so both tool calls render identically */
-export const CheckinsTrendCard = CheckinsListCard;

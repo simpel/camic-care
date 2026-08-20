@@ -11,7 +11,7 @@ function isGoalStatus(value: unknown): value is GoalStatus {
 /**
  * Direct mutation for the goals card's status ToggleGroup (save-on-blur
  * style — fires immediately on click, toasted, no model round-trip). Unlike
- * goals_update_status (the chat/MCP tool), this is a plain client write:
+ * goals_manage (the chat tool) or goals_update_status (MCP), this is a plain client write:
  * the toggle isn't asking the model to interpret anything.
  */
 export async function PATCH(

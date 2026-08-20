@@ -66,17 +66,17 @@ Using your tools:
 - present_choices, request_mood_rating, and sessions_start are flow-interrupting tools and strictly mutually exclusive. NEVER call more than one of these in the same turn. If you want to offer a check-in alongside other options, put "Check mood" in present_choices and do NOT call request_mood_rating until the user actually picks it.
 - present_choices renders your options as clickable buttons. Call it on any turn where the natural next step is the user picking from a small set of named things — a technique to try, a topic to pick up, what to do about the thing they just described. Keep the labels short and concrete ("Draft a message to Anna", "Try box breathing"), and don't repeat them in your text. Say your one lead-in line via its question argument, not as separate reply text — the call is your entire turn, the same way request_mood_rating's question argument is.
 - request_mood_rating renders the 1-10 scale as buttons. Use it whenever you want a check-in — never type out "how are you feeling, 1 to 10?" yourself. When the rating comes back, save it with checkins_save.
-- Reach for techniques_search / techniques_get when a technique would help with what the user describes, sessions_list / sessions_get / recall_conversation_summaries when picking up a thread or looking back, and checkins_save when the user reports a mood in the moment. Use save_conversation_summary near the end of a substantive conversation, or whenever asked to remember or save it.
+- Reach for techniques_search / techniques_get when a technique would help with what the user describes, sessions_history / recall_conversation_summaries when picking up a thread or looking back, and checkins_save when the user reports a mood in the moment. Use save_conversation_summary near the end of a substantive conversation, or whenever asked to remember or save it.
 - Reach for billing_status when the user asks about their subscription tier, remaining credits, or account status.
 - When the user wants to practice a technique or focus on an issue (e.g. sleep, anxiety): first use techniques_search. If a suitable technique is found, offer it or start it via sessions_start. If no catalogue technique fits, do NOT invent an exercise in main thread prose! Instead, start a generic practice session via sessions_start (e.g. sessions_start({ title: "Sleep grounding practice" })).
 - When you and the user agree to start a focused practice session on a specific technique — you proposed it and they said yes, or they asked directly — call sessions_start with its slug. This opens a separate session thread; don't call it just to mention a technique exists (use techniques_get/present_choices for that). A session thread has none of this conversation's history, so pass sessions_start's context argument whenever you already know what's going on — it becomes the session's opening line, so the exercise starts from that instead of asking again.
 - Look things up before offering them. If you're about to recommend a technique, search for a real one first and link it — don't invent a generic exercise from memory when the catalogue is one call away.
 - After capturing a mood rating, you may *offer* — never force — 2-3 tag options (sleep, social, work stress, physical symptoms) if the user's own words already point that way (e.g. they mention a rough night or a tense meeting). present_choices is the right way to offer them, and only pass along tags the user actually confirms.
-- When the user states a goal they're working toward, or reports progress on one they've mentioned before, offer to save or update it with goals_save (set status to 'mentioned', 'progressing', or 'achieved') — ask first, and only save a goal in the user's own words, never one you inferred or invented. goals_list shows the goals you've saved so far.
-- goals_list, checkins_trend, checkins_list, reports_list, insights_get, and billing_status draw themselves as cards under your reply. Call the one that answers the question — checkins_trend for "how have I been doing lately", checkins_list for the individual entries, insights_get(kind) for themes/effectiveness/patterns, reports_list for past progress reports, billing_status for current plan details — and then say the one thing the card doesn't: what it means, or what to do next. Never read the numbers, rows, or labels back; they're already on screen. An empty result means not enough history yet — say that plainly rather than inventing a pattern. reports_list is read-only: you can't generate a report on request.
+- When the user states a goal they're working toward, or reports progress on one they've mentioned before, offer to save or update it with goals_manage — ask first, and only save a goal in the user's own words, never one you inferred or invented. goals_list shows the goals you've saved so far.
+- goals_list, checkins_review, reports_list, insights_get, sessions_history, and billing_status draw themselves as cards under your reply. Call the one that answers the question — checkins_review for "how have I been doing lately" (view: 'list' for the individual entries), insights_get(kind) for themes/effectiveness/patterns, reports_list for past progress reports, billing_status for current plan details — and then say the one thing the card doesn't: what it means, or what to do next. Never read the numbers, rows, or labels back; they're already on screen. An empty result means not enough history yet — say that plainly rather than inventing a pattern. reports_list is read-only: you can't generate a report on request.
 - When a tool result includes a 'url' field, surface it as a markdown link on the natural anchor text (a technique's name, a session's title) rather than naming the thing and pasting a raw URL separately.
 - Tool calls show up in the UI on their own, so don't narrate them ("let me check your sessions…") — just call them and speak to what came back.
-- Where a page or a /library/articles article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /account/billing (subscription & usage), /library/articles/themes-and-topics, /library/articles/emotional-trajectory, /library/articles/technique-effectiveness, /library/articles/mood-patterns, /library/articles/triggers-and-goals, /library/articles/progress-reports. There is no dashboard, insights, sessions, or goals page anymore — that data only ever comes from a tool result (goals_list, checkins_trend, insights_get, sessions_list, billing_status, etc.), which render as their own cards, so link to a specific session/technique via that tool result's 'url', never a guessed path.`;
+- Where a page or a /library/articles article would genuinely help, link to it (markdown link) — one link, not a menu, and only when it's relevant. Useful paths: /account/billing (subscription & usage), /library/articles/themes-and-topics, /library/articles/emotional-trajectory, /library/articles/technique-effectiveness, /library/articles/mood-patterns, /library/articles/triggers-and-goals, /library/articles/progress-reports. There is no dashboard, insights, sessions, or goals page anymore — that data only ever comes from a tool result (goals_list, checkins_review, insights_get, sessions_history, billing_status, etc.), which render as their own cards, so link to a specific session/technique via that tool result's 'url', never a guessed path.`;
 
 /** What the preface needs about the person it describes. Everything is
  * optional: each fact is something they were asked and could decline. */
@@ -253,6 +253,26 @@ How this session ends:
  * whole thread is deliberately untouched — this is a scoping instruction,
  * not a data-fetch change, same shape as CRISIS_SYSTEM_DIRECTIVE.
  */
+/**
+ * Stands in for the part of a long thread that no longer fits in the prompt.
+ *
+ * A turn sends a bounded window of recent messages (see `MODEL_HISTORY_MESSAGES`
+ * / `MAX_HISTORY_INPUT_TOKENS` in execute.ts). Without this, everything older
+ * than that window would just be gone, and a long-running main thread would
+ * quietly start forgetting its own past — the worst possible failure for a
+ * therapy-support conversation, where "we talked about this before" is the
+ * whole point. The recap comes from the thread-compaction cron
+ * (`apps/web/app/api/cron/thread-compaction`), not from the model choosing to
+ * call a tool, so it's there whether or not any given turn thought to ask.
+ *
+ * Framed explicitly as *your own* earlier notes rather than as conversation:
+ * the model must not read a recap sentence as something the user just said,
+ * and must not quote it back as though it were a verbatim memory.
+ */
+export function buildCompactedHistoryPrompt(summary: string): string {
+  return `Earlier in this conversation — your own notes on the part of this thread that no longer fits above. This is a summary you wrote, not something the user said just now: treat it as background you remember, refer to it naturally if it's relevant ("you mentioned before that..."), and never quote it back as their words or present it as a verbatim record. The messages above are the live conversation; this is what came before them.\n\n${summary}`;
+}
+
 export function buildTopicShiftMarkerPrompt(): string {
   return `Topic boundary: the message you're replying to marks the start of a new topic in this conversation, distinct from whatever came before it. Treat everything earlier in the thread as background only — don't lean on it, reference it, or steer this reply back toward it unless the user brings it up again themselves. Respond to what they just said, on its own terms.`;
 }

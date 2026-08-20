@@ -62,11 +62,11 @@ model Profile {
 
   users User[]
 
-  techniqueUsages       TechniqueUsage[]
-  conversationSummaries ConversationSummary[]
-  mcpToolEvents         McpToolEvent[]
-  moodCheckins          MoodCheckin[]
-  crisisSignalEvents    CrisisSignalEvent[]
+  techniqueUsages        TechniqueUsage[]
+  conversationSummaries  ConversationSummary[]
+  mcpToolEvents          McpToolEvent[]
+  moodCheckins           MoodCheckin[]
+  crisisSignalEvents     CrisisSignalEvent[]
   suggestionSignalEvents SuggestionSignalEvent[]
 
   billingAccount      BillingAccount?
@@ -326,32 +326,32 @@ model Area {
 }
 
 model Technique {
-  id                 String              @id @default(cuid())
-  name               String              @unique
-  slug               String              @unique
-  description        String
-  prompt             String              @db.Text
-  evidenceSource     String?             @db.Text
-  indications        String?             @db.Text
-  contraindications  String?             @db.Text
+  id                  String                       @id @default(cuid())
+  name                String                       @unique
+  slug                String                       @unique
+  description         String
+  prompt              String                       @db.Text
+  evidenceSource      String?                      @db.Text
+  indications         String?                      @db.Text
+  contraindications   String?                      @db.Text
   /// Optional author-written description of what "done" looks like for this
   /// technique's exercise (#117). When set, the session system prompt quotes
   /// it so the model's session_complete judgment is precise and repeatable;
   /// when null, the model judges from `prompt` + `description` alone.
-  completionCriteria String?             @db.Text
-  triggerExamples    String[]            @default([])
-  tagline            String?
-  benefitSummary     String?             @db.Text
-  bestForSummary     String?             @db.Text
-  safetyNote         String?             @db.Text
+  completionCriteria  String?                      @db.Text
+  triggerExamples     String[]                     @default([])
+  tagline             String?
+  benefitSummary      String?                      @db.Text
+  bestForSummary      String?                      @db.Text
+  safetyNote          String?                      @db.Text
   /// Admin-authored brief describing what the invented product photo for
   /// this technique should depict (the "what") — fed into
   /// `@repo/ai/admin-image`'s shared design-language template (the "how").
   /// One image per technique, used everywhere it appears — no per-viewport
   /// or per-mode variants.
-  imagePrompt        String?             @db.Text
-  icon               String?
-  usageCount         Int                 @default(0)
+  imagePrompt         String?                      @db.Text
+  icon                String?
+  usageCount          Int                          @default(0)
   /// Semantic-search vector over name + description + triggerExamples (see
   /// `@repo/ai`'s technique-embedding module), replacing pg_trgm's purely
   /// lexical similarity — trigram matching cannot bridge paraphrase (e.g. a
@@ -363,28 +363,28 @@ model Technique {
   /// trigram search already used. No index: at catalog sizes far larger than
   /// today's, a plain sequential exact-KNN scan outperforms any approximate
   /// index (HNSW/IVFFlat exist for corpora orders of magnitude bigger).
-  embedding          Unsupported("vector(1536)")?
+  embedding           Unsupported("vector(1536)")?
   /// Which embedding model produced `embedding` — mirrors the admin-editable
   /// model-choice pattern elsewhere in the repo (ModelPreset/GatewayModel),
   /// so a future model swap is auditable per row rather than assumed.
-  embeddingModel     String?
-  embeddingUpdatedAt DateTime?
+  embeddingModel      String?
+  embeddingUpdatedAt  DateTime?
   /// Fingerprint of the fields embedding was computed from (name +
   /// description + triggerExamples), same convention as
   /// Insight.fingerprint/Profile.formulationStale — lets an admin save only
   /// recompute the embedding when the source text actually changed.
   embeddingSourceHash String?
-  schoolId           String
-  school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  areaId             String
-  area               Area                @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  variables          TechniqueVariable[]
-  usages             TechniqueUsage[]
-  chatThreads        ChatThread[]
-  sessionInvites     SessionInvite[]
-  exercises          TechniqueExercise[]
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  schoolId            String
+  school              School                       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  areaId              String
+  area                Area                         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  variables           TechniqueVariable[]
+  usages              TechniqueUsage[]
+  chatThreads         ChatThread[]
+  sessionInvites      SessionInvite[]
+  exercises           TechniqueExercise[]
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
 
   @@index([schoolId])
   @@index([areaId])
@@ -589,12 +589,26 @@ model McpToolEvent {
 /// the backstop engage, how often), NOT a clinical record and NOT a log of
 /// what anyone disclosed. Multiple rows per profile over time.
 model CrisisSignalEvent {
-  id        String   @id @default(cuid())
-  profileId String
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id               String   @id @default(cuid())
+  profileId        String
+  profile          Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The chat turn this signal was raised on — see `LlmUsage.turnId`.
+  turnId           String?
+  /// True when the reply had to have hotline resources appended to it, i.e.
+  /// CRISIS_SYSTEM_DIRECTIVE was in the prompt and the model still didn't
+  /// include them (`verifyCrisisReply`).
+  ///
+  /// The append itself has always happened, twice over — once in the stream
+  /// and again on what gets persisted — but silently, so nobody ever learned
+  /// the directive was being ignored. That is exactly the signal worth
+  /// watching: the backstop firing is the system working, and the backstop
+  /// firing *often* means the prompt or the model needs attention. Surfaced
+  /// in the admin digest.
+  complianceFailed Boolean  @default(false)
+  createdAt        DateTime @default(now())
 
   @@index([profileId])
+  @@index([complianceFailed, createdAt])
   @@map("crisis_signal_event")
 }
 
@@ -617,6 +631,8 @@ model SuggestionSignalEvent {
   threadId           String
   complied           Boolean
   searchedButNoMatch Boolean  @default(false)
+  /// The chat turn this was logged for — see `LlmUsage.turnId`.
+  turnId             String?
   createdAt          DateTime @default(now())
 
   @@index([profileId, createdAt])
@@ -937,57 +953,65 @@ model StripeWebhookEvent {
 }
 
 model LlmUsage {
-  id                 String    @id @default(cuid())
-  profileId          String?
-  profile            Profile?  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  feature            String
-  model              String
-  inputTokens        Int
-  outputTokens       Int
-  totalTokens        Int
+  id                  String       @id @default(cuid())
+  profileId           String?
+  profile             Profile?     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  feature             String
+  model               String
+  inputTokens         Int
+  outputTokens        Int
+  totalTokens         Int
   /// Subset of `inputTokens` the provider served from its prompt cache, billed
   /// at a fraction of the input rate. Zero when the provider reports none.
-  cachedInputTokens  Int       @default(0)
+  cachedInputTokens   Int          @default(0)
   /// Reasoning tokens, already counted inside `outputTokens` (providers bill
   /// them as output). Stored separately so a model burning its output budget
   /// on reasoning is diagnosable rather than just expensive.
-  reasoningTokens    Int       @default(0)
+  reasoningTokens     Int          @default(0)
   /// Modeled cost of this call in micro-USD, from the per-model rates in
   /// @repo/ai's MODEL_PRICES, frozen at write time — so re-pricing a model
   /// later never rewrites what history cost. This is what the plan's
   /// allowance is denominated in (see @repo/billing's plans.ts) and what the
   /// Stripe meter counts. Null only on rows written before cost accounting
   /// existed.
-  costMicroUsd       Int?
+  costMicroUsd        Int?
   /// True when the model had no entry in MODEL_PRICES and the cost above came
   /// from the pessimistic FALLBACK_PRICE — an upper bound, not the real cost.
   /// Charging too much (visibly) beats charging nothing, which is what a null
   /// cost would mean now that the allowance is cost-denominated.
-  costEstimated      Boolean   @default(false)
-  reportedToStripeAt DateTime?
+  costEstimated       Boolean      @default(false)
+  reportedToStripeAt  DateTime?
   /// Set when a row can never be reported to Stripe (e.g. it aged past the
   /// meter's 35-day backdating window). Terminal: the sweep skips these
   /// instead of retrying them forever. Without it, one permanently-failing
   /// row at the head of the queue blocks every row behind it.
-  unreportableAt     DateTime?
+  unreportableAt      DateTime?
   /// Why the last report attempt failed, for diagnosing a stuck row.
-  reportError        String?
+  reportError         String?
   /// Failed report attempts so far. Rows that exhaust the retry budget are
   /// marked `unreportableAt` rather than retried indefinitely.
-  reportAttempts     Int       @default(0)
+  reportAttempts      Int          @default(0)
   /// Which `ModelPreset` was resolved for this call, for audit traceability.
   /// `onDelete: SetNull` — deleting a preset later must never break a
   /// historical row. Null on rows written before the preset system existed,
   /// or if the preset serving this call has since been deleted.
-  modelPresetId      String?
-  modelPreset        ModelPreset? @relation(fields: [modelPresetId], references: [id], onDelete: SetNull)
+  modelPresetId       String?
+  modelPreset         ModelPreset? @relation(fields: [modelPresetId], references: [id], onDelete: SetNull)
   /// The margin percent actually applied to this call, snapshotted
   /// independently of the `modelPresetId` FK — immune to a later edit to
   /// that preset's margin, so a past call always reads what it really
   /// charged. Null alongside `modelPresetId` on pre-preset-system rows.
   marginPercentAtCall Float?
-  createdAt          DateTime  @default(now())
+  /// Correlates every call made for one chat turn — the main reply plus the
+  /// classifiers that ran alongside it. Nothing could join a turn's rows
+  /// together before, so "what did this turn cost, and where did it go" was
+  /// unanswerable: the reply, the topic-shift call and the suggestion call
+  /// landed as three unrelated rows. Null for a call outside a chat turn
+  /// (crons, insights, reports) and on rows written before this existed.
+  turnId              String?
+  createdAt           DateTime     @default(now())
 
+  @@index([turnId])
   @@index([profileId, createdAt])
   @@index([reportedToStripeAt, createdAt])
   @@index([reportedToStripeAt, unreportableAt, createdAt])
@@ -1147,7 +1171,7 @@ model GatewayModel {
   /// have dropped out of the catalog — surfaced as a warning badge, not a
   /// hard block, since a sync *failure* also ages this without the model
   /// actually being gone.
-  lastSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1311,6 +1335,7 @@ model ChatThread {
   updatedAt           DateTime             @updatedAt
   messages            ChatMessage[]
   summary             ConversationSummary?
+  compaction          ThreadCompaction?
   mainOfProfile       Profile?             @relation("ProfileMainThread")
 
   @@index([profileId, updatedAt])
@@ -1471,19 +1496,19 @@ model SessionInvitePreference {
 }
 
 model ChatMessage {
-  id        String     @id @default(cuid())
-  threadId  String
-  thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  role      String
-  parts     Json
+  id         String     @id @default(cuid())
+  threadId   String
+  thread     ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role       String
+  parts      Json
   /// True on the one message that opens a new topic in this thread (topic-
   /// shift detection, see packages/ai/src/chat/topic-shift.ts) — the current
   /// topic's window is "everything since the latest row with this true",
   /// found via the composite index below rather than a separate stored
   /// boundary timestamp, since a boundary has to name *which message*
   /// started the topic.
-  topicShift Boolean   @default(false)
-  createdAt DateTime   @default(now())
+  topicShift Boolean    @default(false)
+  createdAt  DateTime   @default(now())
 
   @@index([threadId, createdAt])
   /// Backs `getCurrentTopicBoundary`'s `findFirst({ topicShift: true },
@@ -1492,6 +1517,41 @@ model ChatMessage {
   /// thousands of rows with only a handful ever marked true.
   @@index([threadId, topicShift, createdAt])
   @@map("chat_message")
+}
+
+/// A thread's older history, folded into one rolling recap so it doesn't have
+/// to be replayed to the model turn after turn.
+///
+/// A chat turn only sends a bounded window of recent messages (see
+/// `MODEL_HISTORY_MESSAGES`/`MAX_HISTORY_INPUT_TOKENS` in
+/// packages/ai/src/chat/execute.ts). Everything older than that window would
+/// otherwise simply be forgotten. This is what the model is told instead —
+/// generated by the thread-compaction cron, not by the model deciding to call
+/// a tool, which is why it can be relied on at all.
+///
+/// Deliberately not `ConversationSummary`: that row is the user-facing
+/// artifact behind the sessions list, one per thread, written once. This is
+/// an internal, moving watermark rewritten as the thread grows, and the two
+/// would fight over the same unique column.
+model ThreadCompaction {
+  id               String     @id @default(cuid())
+  threadId         String     @unique
+  thread           ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// The recap itself, in the same non-clinical, third-person register the
+  /// summaries cron produces. Written from redacted transcript text only.
+  summary          String     @db.Text
+  /// The newest message this recap covers. Everything after it is still live
+  /// history; the next run picks up from here, so a thread is never
+  /// re-summarized from scratch and a turn can tell whether the recap is
+  /// still behind.
+  throughMessageId String
+  /// How many messages went into it, for the cron's own "is there enough new
+  /// material to bother" check and for diagnosing a recap that looks thin.
+  messageCount     Int
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@map("thread_compaction")
 }
 
 /// A pre-launch signup for the invite-gated product. Deliberately not tied to

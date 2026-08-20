@@ -12,6 +12,13 @@ export type AdminDigestWindowMetrics = {
   logins: number;
   sessionsStarted: number;
   activatedInviteCodes: number;
+  /** Turns where the crisis backstop had to append hotline resources because
+   * the model ignored CRISIS_SYSTEM_DIRECTIVE (`CrisisSignalEvent`
+   * `complianceFailed`). The user's reply was correct either way — both the
+   * stream transform and the persistence-side patch see to that — so this
+   * isn't an incident. It's the one number that says whether the prompt is
+   * still doing its job, and it used to be recorded nowhere. */
+  crisisComplianceFailures: number;
 };
 
 export type AdminDigestSnapshot = {
@@ -35,18 +42,34 @@ export async function getAdminDigestWindowMetrics(
 ): Promise<AdminDigestWindowMetrics> {
   const createdInWindow = { gte: windowStart, lt: windowEnd };
 
-  const [newSignups, waitlistSignups, logins, sessionsStarted, activatedInviteCodes] =
-    await Promise.all([
-      prisma.user.count({ where: { createdAt: createdInWindow } }),
-      prisma.waitlistEntry.count({ where: { createdAt: createdInWindow } }),
-      prisma.session.count({ where: { createdAt: createdInWindow } }),
-      prisma.chatThread.count({ where: { createdAt: createdInWindow } }),
-      prisma.inviteCode.count({
-        where: { consumedAt: createdInWindow },
-      }),
-    ]);
+  const [
+    newSignups,
+    waitlistSignups,
+    logins,
+    sessionsStarted,
+    activatedInviteCodes,
+    crisisComplianceFailures,
+  ] = await Promise.all([
+    prisma.user.count({ where: { createdAt: createdInWindow } }),
+    prisma.waitlistEntry.count({ where: { createdAt: createdInWindow } }),
+    prisma.session.count({ where: { createdAt: createdInWindow } }),
+    prisma.chatThread.count({ where: { createdAt: createdInWindow } }),
+    prisma.inviteCode.count({
+      where: { consumedAt: createdInWindow },
+    }),
+    prisma.crisisSignalEvent.count({
+      where: { createdAt: createdInWindow, complianceFailed: true },
+    }),
+  ]);
 
-  return { newSignups, waitlistSignups, logins, sessionsStarted, activatedInviteCodes };
+  return {
+    newSignups,
+    waitlistSignups,
+    logins,
+    sessionsStarted,
+    activatedInviteCodes,
+    crisisComplianceFailures,
+  };
 }
 
 /** Point-in-time totals — the "where things stand" half of the digest,

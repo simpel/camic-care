@@ -212,19 +212,11 @@ export function ChatClient({
 	);
 	const [manualSessionStart, setManualSessionStart] = useState<SessionStart | null>(null);
 
-	// Captured by the transport's `fetch` override below, read by the effect
-	// just after it — there's no `onResponse` hook on this AI SDK version's
-	// `useChat`, so a response header (`x-topic-shift`, set by `/api/chat`
-	// alongside the existing `x-thread-id`) has to be intercepted here
-	// instead. `null` means "nothing pending"; the effect resets it back to
-	// null the moment it's applied, so a later render doesn't reapply it.
-	const pendingTopicShiftRef = useRef<boolean | null>(null);
-	// Same interception, for the proposal half of the signal
-	// (`x-topic-shift-proposed`). Read straight into state by the effect below
-	// rather than patching a message: a proposal isn't a fact about the
-	// transcript, it's a question sitting under it until answered.
-	const pendingTopicProposalRef = useRef<boolean | null>(null);
 	const [topicProposed, setTopicProposed] = useState(false);
+	// The last assistant message id whose topic metadata has been applied, so
+	// the effects below act once per turn rather than on every render that
+	// touches `messages`.
+	const appliedTopicMetaRef = useRef<string | null>(null);
 	// The user-turn count at which a proposal was last declined, so the next
 	// few turns don't re-ask (see TOPIC_PROPOSAL_COOLDOWN_TURNS). A ref, and
 	// so per-mount: the proposal it suppresses is itself ephemeral, and a
@@ -244,13 +236,6 @@ export function ChatClient({
 				prepareSendMessagesRequest: ({ messages }) => ({
 					body: { threadId: currentThreadId.current, message: messages.at(-1) },
 				}),
-				fetch: async (input, init) => {
-					const res = await fetch(input, init);
-					pendingTopicShiftRef.current = res.headers.get("x-topic-shift") === "1";
-					pendingTopicProposalRef.current =
-						res.headers.get("x-topic-shift-proposed") === "1";
-					return res;
-				},
 			})
 	);
 
@@ -259,44 +244,67 @@ export function ChatClient({
 		messages: initialMessages,
 	});
 
-	// Applies the soft (LLM-classified) topic-shift signal once the header
-	// above has arrived — patches the *user* message this turn just sent
-	// (not the assistant reply) since that's what's persisted server-side
-	// (ChatMessage.topicShift) and what topicShiftIdsIn checks. The hard
-	// (client-known) signal below doesn't need this: it sets
-	// `isNewTopicEntry` on the message directly at send time.
-	useEffect(() => {
-		if (pendingTopicShiftRef.current === null) return;
-		const topicShift = pendingTopicShiftRef.current;
-		pendingTopicShiftRef.current = null;
-		setMessages((current) => {
-			const lastUserIndex = current.map((m) => m.role).lastIndexOf("user");
-			if (lastUserIndex === -1) return current;
-			const target = current[lastUserIndex]!;
-			if ((target.metadata as { topicShift?: boolean } | undefined)?.topicShift === topicShift) {
-				return current;
-			}
-			return current.map((m, i) =>
-				i === lastUserIndex ? ({ ...m, metadata: { ...(m.metadata ?? {}), topicShift } } as UIMessage) : m
-			);
-		});
-	}, [messages, setMessages]);
+	const isBusy = status === "submitted" || status === "streaming";
+	// "submitted" covers the gap between sending and the first streamed
+	// chunk arriving — there's no message content to render yet, so show a
+	// dedicated thinking indicator instead of an empty stretch of silence.
+	const isThinking = status === "submitted";
 
-	// The proposal half: raise the card once the header lands. Any *new* turn
-	// clears it first (see the send helpers), so the card on screen always
-	// belongs to the newest user message — which is the row
-	// `markTopicBoundary` will mark if it's confirmed.
 	const userTurnCount = messages.reduce((n, m) => (m.role === "user" ? n + 1 : n), 0);
 
+	// Both topic signals arrive on the finished assistant message's metadata,
+	// set by `/api/chat`'s `messageMetadata` at the stream's finish part. They
+	// used to come back as response headers intercepted in a `fetch` override,
+	// which forced the server to decide the classified half before the body
+	// could start streaming — a whole model round-trip in front of the first
+	// token, for a card that can't be shown until streaming ends anyway.
+	//
+	// Keyed on the assistant message's id so this applies once per turn rather
+	// than on every render that touches `messages`.
 	useEffect(() => {
-		if (pendingTopicProposalRef.current === null) return;
-		const proposed = pendingTopicProposalRef.current;
-		pendingTopicProposalRef.current = null;
-		const declinedAt = declinedAtUserTurnRef.current;
-		const withinCooldown =
-			declinedAt !== null && userTurnCount - declinedAt < TOPIC_PROPOSAL_COOLDOWN_TURNS;
-		setTopicProposed(proposed && !withinCooldown);
-	}, [messages, userTurnCount]);
+		const last = messages.at(-1);
+		if (!last || last.role !== "assistant") return;
+		const meta = last.metadata as
+			| { topicShift?: boolean; topicShiftProposed?: boolean }
+			| undefined;
+		// No topic keys means the finish part hasn't landed yet — mid-stream
+		// metadata carries only the thread id.
+		if (meta?.topicShift === undefined && meta?.topicShiftProposed === undefined) return;
+		if (appliedTopicMetaRef.current === last.id) return;
+		appliedTopicMetaRef.current = last.id;
+
+		// The confirmed half patches the *user* message this turn sent, not the
+		// assistant reply: that's the row persisted server-side
+		// (ChatMessage.topicShift) and what topicShiftIdsIn checks. The hard
+		// (client-known) signal doesn't need this — it sets `isNewTopicEntry`
+		// on the message directly at send time.
+		if (meta.topicShift !== undefined) {
+			const topicShift = meta.topicShift;
+			setMessages((current) => {
+				const lastUserIndex = current.map((m) => m.role).lastIndexOf("user");
+				if (lastUserIndex === -1) return current;
+				const target = current[lastUserIndex]!;
+				if ((target.metadata as { topicShift?: boolean } | undefined)?.topicShift === topicShift) {
+					return current;
+				}
+				return current.map((m, i) =>
+					i === lastUserIndex
+						? ({ ...m, metadata: { ...(m.metadata ?? {}), topicShift } } as UIMessage)
+						: m
+				);
+			});
+		}
+
+		// The proposal half raises the card. Any *new* turn clears it first
+		// (see the send helpers), so the card on screen always belongs to the
+		// newest user message — the row `markTopicBoundary` marks if confirmed.
+		if (meta.topicShiftProposed !== undefined) {
+			const declinedAt = declinedAtUserTurnRef.current;
+			const withinCooldown =
+				declinedAt !== null && userTurnCount - declinedAt < TOPIC_PROPOSAL_COOLDOWN_TURNS;
+			setTopicProposed(meta.topicShiftProposed && !withinCooldown);
+		}
+	}, [messages, setMessages, userTurnCount]);
 
 	// Retract the card the moment anything new goes out, whichever path sent
 	// it (composer, a choice button, a quick action, a direct action). Keying
@@ -313,11 +321,16 @@ export function ChatClient({
 	async function confirmNewTopic(): Promise<boolean> {
 		const activeThreadId = currentThreadId.current;
 		if (!activeThreadId) return false;
+		// The card belongs to the newest user message, and that message's id is
+		// now also its persisted row's id (`appendUserTurn`) — so name it
+		// rather than leaving the server to re-derive "newest", which another
+		// in-flight turn could have moved on by the time this lands.
+		const targetMessageId = messages.filter((m) => m.role === "user").at(-1)?.id;
 		try {
 			const res = await fetch("/api/chat/topic-shift", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ threadId: activeThreadId }),
+				body: JSON.stringify({ threadId: activeThreadId, messageId: targetMessageId }),
 			});
 			if (!res.ok) return false;
 		} catch {
@@ -429,18 +442,12 @@ export function ChatClient({
 			})
 		);
 		const pendingText = consumePendingRetry(pathname);
-		if (pendingText) {
+		if (pendingText && !isBusy) {
 			commitVisit();
 			sendMessage({ text: pendingText });
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [searchParams, messages, pathname, setMessages, sendMessage]);
-
-	const isBusy = status === "submitted" || status === "streaming";
-	// "submitted" covers the gap between sending and the first streamed
-	// chunk arriving — there's no message content to render yet, so show a
-	// dedicated thinking indicator instead of an empty stretch of silence.
-	const isThinking = status === "submitted";
 
 	// Once the server assigns a thread id (a brand-new chat's first
 	// response), track it locally so the transport's `body()` sends it on
@@ -480,7 +487,7 @@ export function ChatClient({
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
 		const pending = consumePendingMessage();
-		if (pending) {
+		if (pending && !isBusy) {
 			commitVisit();
 			sendMessage({
 				text: pending.text,
@@ -498,7 +505,7 @@ export function ChatClient({
 	useEffect(() => {
 		if (!autoSendPendingMessage) return;
 		const direct = consumePendingDirectAction();
-		if (direct) runDirectAction(direct);
+		if (direct && !isBusy) runDirectAction(direct);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendPendingMessage]);
 
@@ -526,7 +533,7 @@ export function ChatClient({
 	// to ensure it strictly fires once, even under StrictMode double-invoke.
 	const initialInputSent = useRef(false);
 	useEffect(() => {
-		if (!autoSendInitialInput || !initialInput || initialInputSent.current) return;
+		if (!autoSendInitialInput || !initialInput || initialInputSent.current || isBusy) return;
 		initialInputSent.current = true;
 		commitVisit();
 		sendMessage({ text: initialInput });

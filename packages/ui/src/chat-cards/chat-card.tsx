@@ -38,9 +38,11 @@ export function toolNameFromPart(part: UIMessage["parts"][number]): string {
  * own tab shell + single CTA own that chrome instead.
  *
  * Cards render straight off a data tool's own output — there is no paired
- * "render this" UI tool — so one component owns one tool name and reads that
- * tool's result shape directly. See `./index.ts` for the name → component
- * dispatch map, and `packages/ai/src/chat/tools.ts` for the output contract.
+ * "render this" UI tool. A card is chosen by what the data *is* rather than by
+ * which tool produced it, so one component owns one **card id** and reads that
+ * shape directly; a multi-view tool maps to several ids. See
+ * `./card-registry.ts` for the id → component map and `cardIdForPart`, and
+ * `packages/ai/src/chat/tools.ts` for the output contract.
  */
 export function ChatCard({
 	children,

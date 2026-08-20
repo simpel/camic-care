@@ -14,7 +14,7 @@ export type DirectQuickAction =
 	| { toolType: "tool-request_mood_rating" }
 	| { toolType: "tool-goals_list"; endpoint: string }
 	| { toolType: "tool-insights_get"; endpoint: string }
-	| { toolType: "tool-sessions_list"; endpoint: string };
+	| { toolType: "tool-sessions_history"; endpoint: string };
 
 /** The quick-start feature cards row, shown on the signed-in home screen.
  * For a signed-in visitor each one sends its message so the model reaches for the
