@@ -1037,6 +1037,11 @@ export async function getUnifiedSession(
   };
 }
 
+/** How much of a thread the summarizer reads — its newest page, not all of
+ * it. A recap is a few hundred words either way; feeding it ten thousand
+ * messages only makes it cost more to produce. */
+export const SUMMARY_TRANSCRIPT_MESSAGES = 200;
+
 /** One in-app chat thread awaiting a summary, with its transcript. */
 export type ThreadNeedingSummary = {
   id: string;
@@ -1051,6 +1056,12 @@ export type ThreadNeedingSummary = {
  * mid-stream). Ordered oldest-first so the drain clears the backlog fairly.
  * Empty/abandoned threads are excluded by the `messages: { some }` filter,
  * so they don't get re-scanned every run.
+ *
+ * Each thread's transcript is capped at `SUMMARY_TRANSCRIPT_MESSAGES` (its
+ * newest page, returned chronologically). This read was unbounded, which on a
+ * long-lived main thread meant pulling every message row — times `limit`
+ * threads in one pass — into memory to produce a few hundred words. A recap
+ * doesn't get better for having the whole thread; it gets more expensive.
  */
 export async function listThreadsNeedingSummary(
   limit: number,
@@ -1069,12 +1080,15 @@ export async function listThreadsNeedingSummary(
       id: true,
       profileId: true,
       messages: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
+        take: SUMMARY_TRANSCRIPT_MESSAGES,
         select: { role: true, parts: true },
       },
     },
   });
-  return rows;
+  // `desc` above is what makes `take` keep the *newest* page; the summarizer
+  // wants it chronological.
+  return rows.map((row) => ({ ...row, messages: [...row.messages].reverse() }));
 }
 
 export const DEFAULT_ANALYSIS_WINDOW_DAYS = 90;

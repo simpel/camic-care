@@ -20,6 +20,7 @@ import {
   verifyCrisisReply,
 } from "../safety";
 import { generateSessionTitle } from "./session-title";
+import { trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
 import {
   computeWindowSignalScore,
@@ -44,6 +45,27 @@ import {
  * on its own (issue #183). Concatenating a short trailing window before the
  * pattern pass catches most of that gap without a new classifier. */
 const CRISIS_ROLLING_WINDOW_USER_TURNS = 5;
+
+/** Hard ceiling on how many stored messages are read for a turn at all.
+ *
+ * This read was unbounded until now: every `ChatMessage` row the thread had,
+ * with its full `parts` JSON, on every turn — then re-sent to the provider
+ * once per tool-loop step. A thread that got used got monotonically slower
+ * and dearer, and nothing capped it. This bounds the *read*;
+ * `MAX_HISTORY_INPUT_TOKENS` below bounds what actually goes to the model,
+ * which is the tighter of the two in practice. Older context is carried by
+ * the thread's compaction summary rather than replayed. */
+const MODEL_HISTORY_MESSAGES = 60;
+
+/** Token budget for the messages array of a chat prompt — the thread plus
+ * this turn, but not the system prompt or the tool schemas.
+ * `trimMessagesToBudget` drops whole turns off the front to fit.
+ *
+ * Sized to leave a long thread recognizably itself while keeping the
+ * per-turn cost flat instead of proportional to the thread's age. The
+ * estimate this is measured against is deliberately pessimistic — see
+ * `history-budget.ts`. */
+const MAX_HISTORY_INPUT_TOKENS = 24_000;
 
 /** Once a session thread has this many stored messages, its placeholder
  * "{technique} session" title is regenerated from the transcript so far
@@ -275,7 +297,14 @@ export async function executeChatTurn({
     ? await prisma.chatThread.findUnique({
         where: { id: threadId },
         include: {
-          messages: { orderBy: { createdAt: "asc" } },
+          // Newest page only, reversed back to chronological below. This read
+          // used to be unbounded — every row the thread had ever accumulated,
+          // `parts` JSON included — which made a long-lived main thread slower
+          // and dearer on every single turn. `MODEL_HISTORY_MESSAGES` is the
+          // outer bound on how much of a thread can reach a model at all; the
+          // token budget below trims further within it, and anything older is
+          // represented by the thread's compaction summary instead.
+          messages: { orderBy: { createdAt: "desc" }, take: MODEL_HISTORY_MESSAGES },
           technique: {
             select: {
               name: true,
@@ -299,7 +328,12 @@ export async function executeChatTurn({
     return { type: "not_found" };
   }
 
-  const previousMessages: UIMessage[] = (thread?.messages ?? []).map((m) => ({
+  // The include above reads newest-first so `take` keeps the *recent* page;
+  // everything downstream wants chronological order, so flip it back once here
+  // rather than at each use.
+  const storedMessages = thread ? [...thread.messages].reverse() : [];
+
+  const previousMessages: UIMessage[] = storedMessages.map((m) => ({
     id: m.id,
     role: m.role as UIMessage["role"],
     parts: m.parts as UIMessage["parts"],
@@ -379,12 +413,12 @@ export async function executeChatTurn({
     // scoped to an existing thread — its own soft-signal gates (an 8h gap,
     // a session return) are meaningless without one, and its hard signal
     // above already covers a new thread directly.
-    let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = thread?.messages ?? [];
+    let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = storedMessages;
     if (thread) {
       try {
         const boundary = await getCurrentTopicBoundary(thread.id);
         if (boundary) {
-          windowMessages = thread.messages.filter(
+          windowMessages = storedMessages.filter(
             (m) => m.createdAt.getTime() >= boundary.createdAt.getTime(),
           );
         }
@@ -637,11 +671,23 @@ export async function executeChatTurn({
     validatedMessages = [message];
   }
 
+  // Second, tighter bound on top of the row cap on the read: 60 short turns
+  // and 60 turns thick with tool results are wildly different prompts, and
+  // only the token count knows the difference. Trimming after validation
+  // rather than before means we only ever drop messages the model could
+  // actually have been sent.
+  const budgeted = trimMessagesToBudget(validatedMessages, MAX_HISTORY_INPUT_TOKENS);
+  if (budgeted.droppedCount > 0) {
+    console.log(
+      `[chat] trimmed ${budgeted.droppedCount} message(s) from thread ${activeThread.id} to fit the input budget`,
+    );
+  }
+
   const result = await runStreamText({
     userId,
     feature,
     system,
-    messages: await convertToModelMessages(validatedMessages),
+    messages: await convertToModelMessages(budgeted.messages),
     tools,
     stopWhen: stepCountIs(8),
     defer,
