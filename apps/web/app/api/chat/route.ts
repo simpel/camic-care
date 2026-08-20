@@ -67,24 +67,32 @@ export async function POST(req: Request) {
     threadId: activeThreadId,
     threadSlug: activeThreadSlug,
     topicShift,
-    topicShiftProposed,
+    topicShiftVerdict,
     result,
   } = turnResult;
 
   result.consumeStream();
 
+  // Both topic signals ride on the message metadata rather than response
+  // headers, which is what lets the classifier behind `topicShiftVerdict` run
+  // concurrently with the stream: a header has to be decided before the body
+  // starts, so putting it there forced a whole model round-trip in front of
+  // the first token — for a card the client only shows once streaming has
+  // finished anyway. Read at the finish part, the classifier has had the
+  // entire reply's duration to answer, and `false` if it still hasn't.
   return result.toUIMessageStreamResponse({
-    headers: {
-      "x-thread-id": activeThreadId,
-      "x-topic-shift": topicShift ? "1" : "0",
-      // Not a boundary — an offer to make one. The client turns this into the
-      // "start a new topic?" card; only confirming it writes anything.
-      "x-topic-shift-proposed": topicShiftProposed ? "1" : "0",
-    },
     messageMetadata: ({ part }) => ({
       threadId: activeThreadId,
       slug: activeThreadSlug,
-      ...(part.type === "finish" && part.finishReason === "length" ? { truncated: true } : {}),
+      ...(part.type === "finish"
+        ? {
+            topicShift,
+            // Not a boundary — an offer to make one. Only confirming it
+            // through the card writes anything.
+            topicShiftProposed: topicShiftVerdict.proposed,
+            ...(part.finishReason === "length" ? { truncated: true } : {}),
+          }
+        : {}),
     }),
   });
 }

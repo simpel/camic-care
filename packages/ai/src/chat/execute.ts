@@ -1,5 +1,12 @@
 import "server-only";
-import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  safeValidateUIMessages,
+  stepCountIs,
+  type StopCondition,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
 import { runStreamText, type Defer } from "../run-llm";
 import type { Feature } from "../models";
 import {
@@ -79,6 +86,30 @@ const CHAT_MAX_STEPS = 8;
  * estimate aims at the common case's order of magnitude rather than the
  * worst case's. See `estimateMilliCreditsForResolution`. */
 const CHAT_EXPECTED_STEPS = 2;
+
+/** Wall-clock budget for the whole tool loop, paired with `CHAT_MAX_STEPS`.
+ *
+ * A step count alone says nothing about elapsed time, and the route's
+ * `maxDuration` is 120s — so a slow eight-step turn could be killed
+ * mid-stream by the platform, which loses the assistant reply entirely
+ * (`onFinish` never fires, so nothing is persisted and the hold is left to
+ * the sweeper). Stopping the loop ourselves, with headroom to spare, ends the
+ * turn on a real reply instead: shorter than it might have been, but streamed,
+ * persisted, and settled. */
+const CHAT_STEP_DEADLINE_MS = 90_000;
+
+/**
+ * A `stopWhen` condition that ends the tool loop once `budgetMs` has elapsed.
+ *
+ * The AI SDK evaluates stop conditions between steps, so this can't interrupt
+ * a step already in flight — it stops the loop from starting another one,
+ * which is exactly what's wanted: the step in progress finishes and streams,
+ * rather than being cut off.
+ */
+function withinDeadline(budgetMs: number): StopCondition<ToolSet> {
+  const deadline = Date.now() + budgetMs;
+  return () => Date.now() >= deadline;
+}
 
 /** Once a session thread has this many stored messages, its placeholder
  * "{technique} session" title is regenerated from the transcript so far
@@ -267,6 +298,19 @@ export type ExecuteChatTurnArgs = {
   feature?: Feature;
 };
 
+/**
+ * A box the topic-shift classifier writes into once it settles, since it now
+ * runs alongside the stream rather than ahead of it.
+ *
+ * Mutable and read late on purpose. The verdict's only consumer is the
+ * "start a new topic?" card, which the client can't show until the turn has
+ * finished streaming — so the route reads `proposed` at the stream's finish
+ * event, by which point a 32-output-token classifier has long since answered.
+ * Still `false` if it hasn't (or if it failed, or timed out): the same
+ * fail-open the awaited version had, now costing nothing on the way in.
+ */
+export type TopicShiftVerdict = { proposed: boolean };
+
 export type ExecuteChatTurnResult =
   | { type: "not_found" }
   | {
@@ -285,15 +329,16 @@ export type ExecuteChatTurnResult =
       threadSlug: string | null;
       /** Whether this turn's own message was just flagged as opening a new
        * topic — now only ever true for a deliberate hard signal (a brand-new
-       * thread, or a fresh start from `/`). Relayed to the client via
-       * `/api/chat`'s `x-topic-shift` response header so it can patch the
-       * just-sent message's metadata without a reload. */
+       * thread, or a fresh start from `/`). Relayed to the client on the
+       * finished message's metadata so it can patch the just-sent message
+       * without a reload. */
       topicShift: boolean;
-      /** The classifier reckons this message changed the subject, so the
-       * client should offer to start a new topic rather than assume one (see
-       * `x-topic-shift-proposed`). Never true at the same time as
-       * `topicShift` — a boundary that already exists needs no proposal. */
-      topicShiftProposed: boolean;
+      /** Where the classifier's verdict lands. Read at the stream's finish
+       * event rather than up front, because the classifier runs concurrently
+       * with the stream now — see `TopicShiftVerdict`. Never true at the same
+       * time as `topicShift`: a boundary that already exists needs no
+       * proposal, and a hard signal skips the classifier entirely. */
+      topicShiftVerdict: TopicShiftVerdict;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -304,10 +349,12 @@ export async function executeChatTurn({
   defer,
   feature = "chat",
 }: ExecuteChatTurnArgs): Promise<ExecuteChatTurnResult> {
-  const profileId = await resolveProfileId(userId);
-
-  const thread = threadId
-    ? await prisma.chatThread.findUnique({
+  // Independent reads, so they go together rather than one after the other —
+  // this pair used to be two serial round-trips at the very top of every turn.
+  const [profileId, thread] = await Promise.all([
+    resolveProfileId(userId),
+    threadId
+      ? prisma.chatThread.findUnique({
         where: { id: threadId },
         include: {
           // Newest page only, reversed back to chronological below. This read
@@ -330,9 +377,10 @@ export async function executeChatTurn({
               },
             },
           },
-        },
-      })
-    : null;
+          },
+        })
+      : null,
+  ]);
 
   if (threadId && !thread) {
     return { type: "not_found" };
@@ -385,10 +433,6 @@ export async function executeChatTurn({
   // means this turn isn't flagged.
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
-  /** The classifier thinks the subject moved on, so the client should ask —
-   * deliberately separate from `thisTurnIsTopicShift`, which is the persisted
-   * fact and is now only ever set by something the user did on purpose. */
-  let topicShiftProposed = false;
   let thisTurnShouldSuggest = false;
   // Deterministic floor `sessions_start`'s tool-level gate checks before
   // accepting a generic (no techniqueSlug) session while the suggestion
@@ -455,6 +499,16 @@ export async function executeChatTurn({
       suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
     }
   }
+
+  // Started here, awaited much further down: the intake state is needed to
+  // build the tools and the system prompt, but nothing between here and there
+  // depends on it, so it overlaps the entitlement check, the user-turn write,
+  // and the suggestion classifier instead of adding a round-trip after them.
+  // The `catch` keeps an early `return` below (402, duplicate) from leaving
+  // this as an unhandled rejection; the awaiting site re-throws it.
+  const intakePromise = getIntakeState(userId).catch((err: unknown) => {
+    return { error: err } as const;
+  });
 
   const entitlements = await getEntitlements(userId);
   if (!entitlements.canUseLlm) {
@@ -554,37 +608,50 @@ export async function executeChatTurn({
   // check and the write above. They're the only part of pre-flight that
   // costs credits, so a user who can't be served this turn no longer pays
   // for them, and a duplicate submit has already returned by here. Both
-  // still fail open — an error means this turn simply isn't flagged.
+  // fail open — an error, or a timeout, means this turn simply isn't flagged.
+  //
+  // Only one of them blocks. The suggestion directive has to be in the
+  // system prompt, so its verdict is needed before the stream opens. The
+  // topic-shift verdict isn't: all it does is decide whether the client
+  // raises a "start a new topic?" card, and that card only renders once the
+  // turn has finished streaming anyway (`!isBusy`, chat-client.tsx). So it
+  // runs *alongside* the stream and is read at the finish event — a whole
+  // model round-trip that used to sit between the user pressing send and the
+  // first token, buying nothing.
+  //
+  // Every main-thread user turn is still classified, not just one following a
+  // long pause: a topic turns over when the *writing* moves on, and the clock
+  // has nothing to say about that. What a true verdict buys is a question,
+  // not a boundary — the user is the one who decides a topic has changed
+  // (POST /api/chat/topic-shift); this only notices and asks.
+  const topicShiftVerdict: TopicShiftVerdict = { proposed: false };
   if (isMainThread && message.role === "user") {
-    // Every main-thread user turn is classified, not just one following a
-    // long pause: a topic turns over when the *writing* moves on, and the
-    // clock has nothing to say about that. What a true verdict buys is a
-    // question, not a boundary — `topicShiftProposed` rides back to the
-    // client, which offers "start a new topic?" and only then persists the
-    // flag (POST /api/chat/topic-shift). The user is the one who decides a
-    // topic has changed; this only notices and asks.
-    //
-    // The whole window goes in but only its tail reaches the model —
-    // `classifyTopicShift` trims to TOPIC_SHIFT_CONTEXT_MESSAGES, so a call
-    // on every turn doesn't get dearer as the topic gets longer.
     if (thread && !hardSignal) {
-      try {
-        topicShiftProposed = await classifyTopicShift({
-          userId,
-          windowMessages: windowAsTranscript,
-          newMessage: { role: message.role, parts: message.parts },
-          defer,
+      // Not awaited. The promise is left to settle on its own and the result
+      // dropped into `topicShiftVerdict`, which the route reads when the
+      // stream finishes. `catch` is attached here rather than left to the
+      // caller precisely because nothing awaits this — an unhandled rejection
+      // would take the process down over a classifier.
+      void classifyTopicShift({
+        userId,
+        profileId,
+        windowMessages: windowAsTranscript,
+        newMessage: { role: message.role, parts: message.parts },
+        defer,
+      })
+        .then((proposed) => {
+          topicShiftVerdict.proposed = proposed;
+        })
+        .catch((err: unknown) => {
+          console.error("[chat] topic-shift classification failed", err);
         });
-      } catch (err) {
-        console.error("[chat] topic-shift classification failed", err);
-        topicShiftProposed = false;
-      }
     }
 
     if (suggestionGateCleared) {
       try {
         thisTurnShouldSuggest = await classifySuggestionRelevance({
           userId,
+          profileId,
           windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
           defer,
         });
@@ -598,7 +665,9 @@ export async function executeChatTurn({
   const sessionTechnique =
     thread?.kind === "session" && thread.technique ? thread.technique : null;
 
-  const intake = await getIntakeState(userId);
+  const intakeResult = await intakePromise;
+  if ("error" in intakeResult) throw intakeResult.error;
+  const intake = intakeResult;
   const intakeOpen = intake.status !== "complete";
 
   const tools = buildChatTools({
@@ -724,7 +793,7 @@ export async function executeChatTurn({
     system,
     messages: await convertToModelMessages(budgeted.messages),
     tools,
-    stopWhen: stepCountIs(CHAT_MAX_STEPS),
+    stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
     // What the reservation is priced against. The prompt is most of a chat
     // turn's bill and used to be estimated at zero, so the gate that is meant
     // to stop an unaffordable call was only ever looking at the reply.
@@ -833,7 +902,7 @@ export async function executeChatTurn({
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     topicShift: thisTurnIsTopicShift,
-    topicShiftProposed,
+    topicShiftVerdict,
     result,
   };
 }

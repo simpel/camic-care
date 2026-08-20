@@ -43,6 +43,24 @@ export type RunOpts = {
    * the top of every turn, and this wrapper was looking the same row up
    * again on the way to `reserveCredits`. */
   profileId?: string;
+  /**
+   * Wall-clock ceiling on the provider call, for a caller that sits on
+   * something latency-critical.
+   *
+   * There was no timeout of any kind here, which mattered most for the two
+   * chat classifiers: they run inline on a user's turn, and a provider that
+   * hung took the whole turn down with it — up to the route's `maxDuration`,
+   * with the user watching an empty thread the entire time. A classifier
+   * whose answer arrives too late to use is the same as no answer, and both
+   * of them already fail open.
+   *
+   * Safe on these two wrappers specifically because an abort surfaces as a
+   * throw, and `withCreditReservation`'s `finally` releases the hold on the
+   * way out. **`runStreamText` deliberately has no equivalent** — see the
+   * `abortSignal` note on `RunStreamTextOpts`, where an abort skips
+   * `onFinish` and therefore skips settlement entirely.
+   */
+  timeoutMs?: number;
 };
 
 /**
@@ -238,6 +256,7 @@ export async function runGenerateText(
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
+          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
       { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
     );
@@ -265,6 +284,7 @@ export async function runGenerateObject<T>(
           schema: opts.schema,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
+          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
         }),
       { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, defer: opts.defer },
     );
