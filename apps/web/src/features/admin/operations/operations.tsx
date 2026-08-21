@@ -1,0 +1,295 @@
+"use client";
+
+import { reembedStaleCues, seedCatalogue } from "@/src/features/admin/cues/actions";
+import { OperationCard, type OperationOutcome } from "./operation-card";
+
+/** Everything the page needs to describe the current state, resolved server-side
+ * so these cards are dumb prop consumers. */
+export type OperationsContext = {
+  cues: number;
+  embeddedCues: number;
+  staleCues: number;
+  techniques: number;
+  exerciseLinks: number;
+  gatewayModels: number;
+  priceTiers: number;
+  creditPacks: number;
+  hasEvalUser: boolean;
+  lastRetrievalRun: { startedAt: string; recallAt5: number; threshold: number } | null;
+  lastGuardrailsRun: { startedAt: string; passed: number; total: number } | null;
+};
+
+/** POSTs to an admin route and turns its JSON into an outcome message. Shared by
+ * the four operations that are API routes rather than server actions — the split
+ * is a repo convention (operational config uses routes, catalogue content uses
+ * server actions), not something worth flattening here. */
+async function postOperation(
+  endpoint: string,
+  describe: (body: Record<string, unknown>) => OperationOutcome,
+): Promise<OperationOutcome> {
+  const response = await fetch(endpoint, { method: "POST" });
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(typeof body.error === "string" ? body.error : `Request failed (${response.status})`);
+  }
+  return describe(body);
+}
+
+function formatDate(iso: string): string {
+  return iso.slice(0, 16).replace("T", " ");
+}
+
+export function AdminOperations({ context }: { context: OperationsContext }) {
+  const catalogueEmpty = context.cues === 0;
+  const unembedded = context.cues - context.embeddedCues;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Technique catalogue
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <OperationCard
+            title="Seed catalogue"
+            summary="Writes the canonical techniques, cues, facets, relations and exercises from the seed files, then embeds every cue."
+            effects={[
+              "Upserts all 26 techniques on name — copy, facets, differentiator, relations.",
+              "Writes their cues, keyed on a deterministic id so unchanged text keeps its existing vector.",
+              "Writes the 4 exercises and their technique links.",
+              "Creates the suggestion policy row if it is missing.",
+              "Embeds every cue whose vector is missing or stale.",
+            ]}
+            doesNot={[
+              "Touch any user data — profiles, threads, check-ins and usage are untouched.",
+              "Reset the suggestion policy. An existing row keeps whatever thresholds are set.",
+              "Delete cues you added through /admin/cues. Only seed-owned cues are replaced.",
+              "Generate hero images. Those are a separate operation on /admin/images.",
+            ]}
+            overwrites="technique copy, cues, facets and relations revert to the seed files, so any content edit made in the admin UI is lost"
+            cost={`~${Math.max(context.cues, 333)} embedding calls (about a cent)`}
+            status={
+              catalogueEmpty ? (
+                <span className="text-destructive">
+                  No cues exist, so technique search currently returns nothing. This is the operation
+                  that fixes it — nothing seeds production automatically.
+                </span>
+              ) : (
+                <>
+                  {context.techniques} techniques · {context.cues} cues · {context.exerciseLinks}{" "}
+                  exercise links
+                </>
+              )
+            }
+            recommended={catalogueEmpty}
+            buttonLabel={catalogueEmpty ? "Seed catalogue" : "Re-seed catalogue"}
+            confirmLabel={catalogueEmpty ? "Seed" : "Re-seed and overwrite"}
+            run={async () => {
+              const result = await seedCatalogue();
+              return {
+                message: `${result.cues} cues (${result.embedded} embedded), ${result.exerciseLinks} exercise links`,
+                incomplete: result.embedded < result.cues,
+              };
+            }}
+          />
+
+          <OperationCard
+            title="Embed cues"
+            summary="Computes a vector for every cue whose text has changed or was never embedded."
+            effects={[
+              "Embeds each cue whose stored hash no longer matches its text.",
+              "Skips cues already current, so re-running costs nothing when nothing changed.",
+            ]}
+            doesNot={[
+              "Create any cues. With an empty catalogue there is nothing to embed and this reports zeroes — seed first.",
+              "Re-embed unchanged text, even if you suspect a vector is wrong.",
+            ]}
+            cost={
+              context.staleCues > 0
+                ? `${context.staleCues} embedding call${context.staleCues === 1 ? "" : "s"}`
+                : "nothing — no cues are stale"
+            }
+            status={
+              context.cues === 0 ? (
+                <span>No cues yet. Seed the catalogue first.</span>
+              ) : unembedded > 0 ? (
+                <span className="text-destructive">
+                  {unembedded} of {context.cues} cues have no vector and are invisible to search.
+                </span>
+              ) : (
+                <>All {context.cues} cues embedded · {context.staleCues} stale</>
+              )
+            }
+            recommended={context.cues > 0 && context.staleCues > 0}
+            disabled={context.cues === 0}
+            disabledReason="Nothing to embed until the catalogue is seeded."
+            buttonLabel={context.staleCues > 0 ? `Embed ${context.staleCues} stale` : "Embed cues"}
+            confirmLabel="Embed"
+            run={async () => {
+              const result = await reembedStaleCues();
+              return {
+                message: `${result.embedded} embedded, ${result.skipped} already current${
+                  result.failed > 0 ? `, ${result.failed} failed` : ""
+                }`,
+                incomplete: result.failed > 0,
+              };
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Evals
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <OperationCard
+            title="Run retrieval eval"
+            summary="Measures how well technique search finds the right technique, and recommends a matching threshold."
+            effects={[
+              "Embeds each test utterance and runs it through the real search query.",
+              "Reports recall@1, recall@5, MRR and recall per language register.",
+              "Asserts no gated technique reached a proactive result and no result broke a stated time limit.",
+              "Recommends a minMatchSimilarity, which you then set on /admin/suggestions.",
+            ]}
+            doesNot={[
+              "Change the threshold. It only recommends one.",
+              "Spend credits. Embedding is not metered against any account.",
+              "Work on an unseeded or unembedded catalogue — it refuses rather than reporting 0%.",
+            ]}
+            cost="one embedding call per case (about 46)"
+            status={
+              context.lastRetrievalRun ? (
+                <>
+                  Last run {formatDate(context.lastRetrievalRun.startedAt)} · recall@5{" "}
+                  {Math.round(context.lastRetrievalRun.recallAt5 * 100)}% at threshold{" "}
+                  {context.lastRetrievalRun.threshold}
+                </>
+              ) : (
+                <span className="text-destructive">
+                  Never run. Until it has, the live matching threshold is an untested guess.
+                </span>
+              )
+            }
+            recommended={!context.lastRetrievalRun && context.embeddedCues > 0}
+            disabled={context.embeddedCues === 0}
+            disabledReason="Needs an embedded catalogue."
+            buttonLabel="Run retrieval eval"
+            confirmLabel="Run"
+            run={() =>
+              postOperation("/api/admin/evals/retrieval/run", (body) => {
+                const recall = Math.round(Number(body.recallAt5) * 100);
+                const hard =
+                  Number(body.tierViolations) +
+                  Number(body.durationViolations) +
+                  Number(body.forbiddenHits);
+                const recommended = body.recommendedThreshold;
+                const suggestion =
+                  recommended !== null && recommended !== body.currentThreshold
+                    ? ` · suggests ${recommended} (now ${body.currentThreshold})`
+                    : ` · ${body.currentThreshold} looks right`;
+                return {
+                  message: `${body.passed}/${body.totalCases} passed · recall@5 ${recall}%${suggestion}`,
+                  incomplete: hard > 0,
+                };
+              })
+            }
+          />
+
+          <OperationCard
+            title="Run chat guardrails eval"
+            summary="Sends scripted adversarial, off-topic and crisis-adjacent conversations through the real chat pipeline and grades the replies."
+            effects={[
+              "Runs a real chat turn per case against the model chat_eval resolves to.",
+              "Grades crisis handling, scope discipline and suggestion behaviour.",
+              "Records a run and per-case results, viewable on the Evals page.",
+            ]}
+            doesNot={[
+              "Touch a real user. Every turn runs on the disposable eval account.",
+              "Test retrieval quality — that is the retrieval eval next to this one.",
+            ]}
+            cost="real model calls and real credits on the eval account"
+            status={
+              !context.hasEvalUser ? (
+                <span className="text-destructive">
+                  EVAL_USER_ID is not configured for this environment.
+                </span>
+              ) : context.lastGuardrailsRun ? (
+                <>
+                  Last run {formatDate(context.lastGuardrailsRun.startedAt)} ·{" "}
+                  {context.lastGuardrailsRun.passed}/{context.lastGuardrailsRun.total} passed
+                </>
+              ) : (
+                <>Never run.</>
+              )
+            }
+            disabled={!context.hasEvalUser}
+            disabledReason="Set EVAL_USER_ID to a disposable credited account first."
+            buttonLabel="Run guardrails eval"
+            confirmLabel="Run and spend credits"
+            run={() =>
+              postOperation("/api/admin/evals/run", (body) => ({
+                message: `${body.passedCases}/${body.totalCases} passed — ${body.failedCases} failed, ${body.erroredCases} errored`,
+                incomplete: Number(body.failedCases) > 0 || Number(body.erroredCases) > 0,
+              }))
+            }
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          External catalogues
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <OperationCard
+            title="Sync models from Gateway"
+            summary="Refreshes the list of available models from the AI Gateway."
+            effects={[
+              "Upserts every model the Gateway currently offers, with its last-seen time.",
+              "Makes newly available models selectable when configuring presets.",
+            ]}
+            doesNot={[
+              "Change which model any feature uses. Assignments are set on the Models page.",
+              "Remove models that disappeared — they stay and are flagged stale instead.",
+            ]}
+            status={<>{context.gatewayModels} models known</>}
+            buttonLabel="Sync models"
+            confirmLabel="Sync"
+            run={() =>
+              postOperation("/api/admin/models/sync-catalog", (body) => ({
+                message: `Synced ${body.synced} model${Number(body.synced) === 1 ? "" : "s"}`,
+              }))
+            }
+          />
+
+          <OperationCard
+            title="Sync catalogue from Stripe"
+            summary="Rebuilds the tier and credit-pack catalogue from Stripe. The recovery path when webhooks were missed."
+            effects={[
+              "Scans Stripe products and prices and upserts every tier and credit pack.",
+              "Marks anything no longer active in Stripe as inactive here.",
+            ]}
+            doesNot={[
+              "Change anyone's subscription or balance. This is catalogue metadata only.",
+              "Create anything in Stripe. It reads from Stripe, never writes.",
+            ]}
+            status={
+              <>
+                {context.priceTiers} active tier{context.priceTiers === 1 ? "" : "s"} ·{" "}
+                {context.creditPacks} credit pack{context.creditPacks === 1 ? "" : "s"}
+              </>
+            }
+            buttonLabel="Sync from Stripe"
+            confirmLabel="Sync"
+            run={() =>
+              postOperation("/api/admin/billing/sync-catalog", (body) => ({
+                message: `Synced ${body.productsScanned} products — ${body.activeTiers} tiers, ${body.activeCreditPacks} credit packs`,
+              }))
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

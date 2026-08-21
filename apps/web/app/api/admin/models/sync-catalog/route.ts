@@ -2,7 +2,7 @@ import { syncGatewayModelCatalog } from "@repo/ai";
 import { requireAdmin } from "@/lib/require-admin";
 
 /** Manual recovery/first-run path for `GatewayModel` — invokes the same sync
- * function as the nightly cron. See `SyncModelsButton` and
+ * function as the nightly cron. See the "Sync models from Gateway" operation on /admin/operations and
  * `packages/ai/src/gateway-catalog-sync.ts`. */
 export async function POST() {
   try {

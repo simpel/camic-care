@@ -15,7 +15,6 @@ import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { LlmCostPanel } from "@/src/features/admin/billing/llm-cost-panel";
 import { MarginPanel } from "@/src/features/admin/billing/margin-panel";
-import { SyncCatalogButton } from "@/src/features/admin/billing/sync-catalog-button";
 import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import {
 	getStatsPeriodRange,
@@ -72,7 +71,6 @@ export default async function AdminBillingPage() {
 					<div className="flex w-full flex-wrap items-center justify-between gap-4">
 						<PageIntro.Title>Billing</PageIntro.Title>
 						<PageIntro.Actions>
-							<SyncCatalogButton />
 						</PageIntro.Actions>
 					</div>
 					<PageIntro.Description>

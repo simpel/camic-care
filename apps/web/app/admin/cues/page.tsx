@@ -17,8 +17,6 @@ import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { CueReviewQueue } from "@/src/features/admin/cues/review-queue";
 import { CuePerformanceTable } from "@/src/features/admin/cues/cue-performance-table";
-import { ReembedCuesButton } from "@/src/features/admin/cues/reembed-button";
-import { SeedCatalogueButton } from "@/src/features/admin/cues/seed-catalogue-button";
 import type {
   CuePerformanceViewRow,
   CueReviewRow,
@@ -121,10 +119,6 @@ export default async function AdminCuesPage() {
         <PageIntro.Main>
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>Cues</PageIntro.Title>
-          <PageIntro.Actions>
-            <SeedCatalogueButton cueCount={performanceRows.length} />
-            <ReembedCuesButton staleCount={staleCount} />
-          </PageIntro.Actions>
           <PageIntro.Description>
             What someone might write, or the state they might describe, that should surface a
             technique. Each cue is embedded and matched on its own, so a technique is found by its
@@ -140,10 +134,12 @@ export default async function AdminCuesPage() {
               <p className="text-sm text-foreground">
                 <strong>This catalogue has no cues, so technique search returns nothing.</strong>{" "}
                 Nothing seeds production automatically — the preview seed step is preview-only and
-                the full dev seed refuses to run in production by design. Use{" "}
-                <strong>Seed catalogue</strong> above. &ldquo;Embed stale&rdquo; won&rsquo;t help
-                here: with no cues there is nothing for it to embed, which is why it reports
-                &ldquo;0 embedded, 0 already current&rdquo;.
+                the full dev seed refuses to run in production by design. Fix it with{" "}
+                <Link href="/admin/operations" className="underline">
+                  Seed catalogue
+                </Link>{" "}
+                on Operations. Embedding won&rsquo;t help here: with no cues there is nothing to
+                embed, which is why it reports &ldquo;0 embedded, 0 already current&rdquo;.
               </p>
             </Section.Content>
           </Section>
@@ -185,7 +181,20 @@ export default async function AdminCuesPage() {
         <Section>
           <Section.Heading>Performance</Section.Heading>
           <Section.Intro>
-            Matches and starts over the last {STATS_PERIOD_LABELS[period]}. A cue matched often and
+            Matches and starts over the last {STATS_PERIOD_LABELS[period]}.{" "}
+            {staleCount > 0 ? (
+              <>
+                <strong>
+                  {staleCount} cue{staleCount === 1 ? "" : "s"} need embedding
+                </strong>{" "}
+                before they can match at all —{" "}
+                <Link href="/admin/operations" className="underline">
+                  Embed cues
+                </Link>{" "}
+                on Operations.{" "}
+              </>
+            ) : null}
+            A cue matched often and
             started never is pulling the wrong traffic toward its technique — that&rsquo;s the case
             for deleting it on evidence rather than on taste. A cue with no matches is untested, not
             failing, which is why its rate reads &ldquo;—&rdquo; rather than 0%.
