@@ -1022,6 +1022,82 @@ model EvalRun {
 /// than inventing a parallel one. `assertions` is that case's full graded
 /// list (`{kind, description, passed, detail}[]`) so a failure is
 /// reviewable from the admin UI alone, without re-running.
+/**
+ * A run of the **retrieval** eval — deliberately its own model rather than a
+ * `kind` on `EvalRun`.
+ * That suite grades chat *behaviour* through `executeChatTurn`: its unit of work
+ * is a metered model turn, its grading surface is `{ text, toolNames }`, and its
+ * assertions are boolean per turn. This one grades *retrieval* by calling
+ * `embedQuery` + `searchTechniques` directly — no user, no thread, no credits —
+ * and its results are a ranked list scored by metrics that only mean anything
+ * aggregated across cases. `EvalCaseResult.replyText`/`toolNames`/`passed` can
+ * hold none of that, so overloading it would have meant four nullable columns
+ * and a discriminator on every query.
+ */
+model RetrievalEvalRun {
+  id                 String @id @default(cuid())
+  /// The embedding model the run used. A recall number is only comparable
+  /// against another run on the same model — a model swap moves every vector.
+  embeddingModel     String
+  /// `SuggestionPolicy.minMatchSimilarity` in force, and the policy version it
+  /// came from. This is the value the run exists to calibrate, so a result
+  /// without it recorded can't be acted on.
+  minMatchSimilarity Float
+  policyVersion      Int
+
+  totalCases   Int
+  /// Fraction of cases whose top result was acceptable.
+  recallAt1    Float
+  /// Fraction with an acceptable technique anywhere in the top 5.
+  recallAt5    Float
+  /// Mean reciprocal rank of the first acceptable result. Rewards being close
+  /// when not exactly right, which recall@1 alone can't see.
+  mrr          Float
+  meanTopScore Float?
+
+  /// The two assertions that matter more than the metrics. A tier violation
+  /// means an `on_request_only` technique reached a proactive result, which is
+  /// the specific harm `Technique.proactiveTier` exists to prevent; a duration
+  /// violation means a stated time constraint was ignored. Either being
+  /// non-zero is a failure regardless of how good recall looks.
+  tierViolations     Int
+  durationViolations Int
+
+  startedAt  DateTime              @default(now())
+  finishedAt DateTime?
+  results    RetrievalCaseResult[]
+
+  @@index([startedAt])
+  @@map("retrieval_eval_run")
+}
+
+/// One utterance's result. `utterance` is stored in full, which is safe here and
+/// deliberate: these are hand-written synthetic test strings in a checked-in
+/// file, not anyone's words — the same reasoning that lets `EvalCaseResult`
+/// store `replyText`.
+model RetrievalCaseResult {
+  id                  String           @id @default(cuid())
+  runId               String
+  run                 RetrievalEvalRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  caseId              String
+  register            String
+  utterance           String           @db.Text
+  /// Slugs that would have counted as correct, and what came back in order.
+  acceptable          String[]
+  returnedSlugs       String[]
+  /// 1-indexed position of the first acceptable slug; null when none appeared.
+  firstAcceptableRank Int?
+  topScore            Float?
+  tierViolation       Boolean          @default(false)
+  durationViolation   Boolean          @default(false)
+  passed              Boolean
+  createdAt           DateTime         @default(now())
+
+  @@index([runId])
+  @@index([caseId])
+  @@map("retrieval_case_result")
+}
+
 model EvalCaseResult {
   id         String   @id @default(cuid())
   runId      String
@@ -1667,15 +1743,15 @@ enum SessionContextOrigin {
 }
 
 model ChatThread {
-  id                  String               @id @default(cuid())
+  id                  String                @id @default(cuid())
   profileId           String
-  profile             Profile              @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
+  profile             Profile               @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
   kind                ChatThreadKind
   parentId            String?
-  parent              ChatThread?          @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  children            ChatThread[]         @relation("ChatThreadHierarchy")
+  parent              ChatThread?           @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children            ChatThread[]          @relation("ChatThreadHierarchy")
   techniqueId         String?
-  technique           Technique?           @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
+  technique           Technique?            @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
   /// Session-only lifecycle state; always null for kind: main threads, no
   /// separate "abandoned" state — an incomplete session just stays
   /// in_progress until resumed or explicitly completed.
@@ -1685,18 +1761,18 @@ model ChatThread {
   /// the user ended the session manually with nothing to record. Deliberately
   /// *not* a ConversationSummary: that stays a separate, thread-agnostic
   /// recall mechanism, unrelated to a session's outcome record.
-  outcomeSummary      String?              @db.Text
+  outcomeSummary      String?               @db.Text
   title               String?
   /// True once `title` has been overwritten with a topic-derived one
   /// generated from the transcript (session threads only, after a few
   /// messages — see refineSessionThreadTitle) instead of the placeholder
   /// "{technique} session" label set at creation. Gates that regeneration
   /// to run at most once per thread.
-  titleRefined        Boolean              @default(false)
+  titleRefined        Boolean               @default(false)
   /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
   /// a suffix from this row's own id. Null until the thread has a first
   /// message (same lifecycle as `title`) — set together with it.
-  slug                String?              @unique
+  slug                String?               @unique
   /// Session-only. What the main thread was about when this session opened,
   /// written once at creation and never refreshed — a snapshot, not a live
   /// view. A session thread carries none of its parent conversation and has
@@ -1715,7 +1791,7 @@ model ChatThread {
   /// it — this is user-derived free text that gets injected into a system
   /// prompt on every turn of the session, so it goes through the same scrub
   /// and the same "never an instruction" framing the intake formulation does.
-  contextBrief        String?              @db.Text
+  contextBrief        String?               @db.Text
   contextBriefOrigin  SessionContextOrigin?
   /// `createdAt` of the newest main-thread message the brief was built from.
   /// Deliberately the *topic's* age rather than the brief's write time: on an
@@ -1726,12 +1802,12 @@ model ChatThread {
   /// working on.
   contextBriefTopicAt DateTime?
   exerciseSubmissions ExerciseSubmission[]
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
   messages            ChatMessage[]
   summary             ConversationSummary?
   compaction          ThreadCompaction?
-  mainOfProfile       Profile?             @relation("ProfileMainThread")
+  mainOfProfile       Profile?              @relation("ProfileMainThread")
 
   @@index([profileId, updatedAt])
   @@index([parentId])
@@ -1808,11 +1884,11 @@ enum SessionInvitePatternKind {
 /// `clickedAt` is the conversion signal: did the invite actually lead
 /// somewhere, independent of whether a thread was ever created from it.
 model SessionInvite {
-  id            String                   @id @default(cuid())
-  profileId     String
-  profile       Profile                  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  periodStart   DateTime
-  kind          SessionInvitePatternKind
+  id                  String                   @id @default(cuid())
+  profileId           String
+  profile             Profile                  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  periodStart         DateTime
+  kind                SessionInvitePatternKind
   /// The technique the detected pattern was matched against (pure-code
   /// search, see apps/web/app/api/cron/session-invites/route.tsx), so a
   /// clicked invite opens straight into a session for *this* technique
@@ -1821,32 +1897,32 @@ model SessionInvite {
   /// ?invite= main-thread greeting rather than guessing a technique.
   /// onDelete: SetNull so removing a technique from the catalog never
   /// cascades into deleting invite history.
-  techniqueId   String?
-  technique     Technique?               @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+  techniqueId         String?
+  technique           Technique?               @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
   /// The assistant's opening line for the session this invite is
   /// clicked — either the one LLM call's output, or (on an LLM failure that
   /// isn't a token-limit exhaustion) a deterministic per-kind template. See
   /// `llmGenerated`.
-  sessionOpener String                   @db.Text
+  sessionOpener       String                   @db.Text
   /// False when the LLM call failed (and wasn't a TokenLimitError, which
   /// skips the invite entirely rather than sending a degraded one) and the
   /// email/opener fell back to a deterministic template instead. A model
   /// hiccup shouldn't cost the user their nudge, but it's worth knowing how
   /// often the fallback copy actually shipped.
-  llmGenerated  Boolean                  @default(true)
+  llmGenerated        Boolean                  @default(true)
   /// The session context brief for the session this invite opens, composed at
   /// *send* time and copied onto the created ChatThread when the invite is
   /// clicked — the same reason `sessionOpener` is stored here rather than
   /// generated on the click: the click is a redirect, and it should not wait
   /// on a model call. Null when the composition failed or the recipient had
   /// no main-thread topic to summarize; the invite still sends either way.
-  contextBrief        String?   @db.Text
+  contextBrief        String?                  @db.Text
   /// `createdAt` of the newest main-thread message `contextBrief` was built
   /// from — see ChatThread.contextBriefTopicAt, which this is copied into.
   contextBriefTopicAt DateTime?
-  sentAt        DateTime?
-  clickedAt     DateTime?
-  createdAt     DateTime                 @default(now())
+  sentAt              DateTime?
+  clickedAt           DateTime?
+  createdAt           DateTime                 @default(now())
 
   @@unique([profileId, periodStart])
   @@index([profileId, createdAt])
