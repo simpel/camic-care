@@ -128,7 +128,7 @@ export function CuesEditor({
                   min="0.1"
                   max="2"
                   aria-label="Weight"
-                  className="w-20"
+                  className="w-28"
                   defaultValue={String(Number(cue.weight))}
                   disabled={busy}
                   onBlur={(event) => {

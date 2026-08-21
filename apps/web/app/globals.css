@@ -161,6 +161,18 @@
 		@apply h-10 px-5 py-2;
 	}
 
+	/* Numeric fields get the narrower padding. `px-5` is 40px of horizontal
+	   padding, and a number input also gives up ~17px to the browser's own
+	   spinner — so a 112px field has under 55px left for the value, and the
+	   80px one on the cue editor had about 35px. The design system's
+	   "generous padding and air" is about text fields having room to breathe;
+	   on a four-character threshold it was clipping the number instead.
+	   Reducing padding can't overflow a layout the way a min-width could,
+	   which is why it's the padding that moves and not the width. */
+	[data-slot="input"][type="number"] {
+		@apply px-3;
+	}
+
 	[data-slot="select-trigger"][data-size="sm"] {
 		@apply h-8 px-3 py-1;
 	}

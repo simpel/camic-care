@@ -158,7 +158,7 @@ export function SuggestionPolicyEditor({ policy }: { policy: SuggestionPolicy })
             <TableHeader>
               <TableRow>
                 <TableHead className="w-56">Setting</TableHead>
-                <TableHead className="w-28">Value</TableHead>
+                <TableHead className="w-32">Value</TableHead>
                 <TableHead>What it does</TableHead>
               </TableRow>
             </TableHeader>
