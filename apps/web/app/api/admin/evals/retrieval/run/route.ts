@@ -27,6 +27,11 @@ import { requireAdmin } from "@/lib/require-admin";
  * Shares `runRetrievalCases` and the metric functions with the CLI, so the two
  * cannot report different numbers for the same database.
  */
+/** ~46 sequential embedding calls, so tens of seconds rather than minutes —
+ * comfortably inside this. Set explicitly anyway so growing the case set is a
+ * deliberate decision against a stated ceiling rather than a surprise. */
+export const maxDuration = 300;
+
 export async function POST() {
   try {
     await requireAdmin();
