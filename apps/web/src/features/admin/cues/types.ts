@@ -13,11 +13,13 @@ export const CUE_KIND_ORDER = [
   "situation",
   "indication",
   "summary",
+  "differentiator",
 ] as const;
 
-/** The four an admin may author. `indication` and `summary` are regenerated from
- * `indications`/`tagline`/`bestForSummary` by `seedTechniques`, so hand-writing
- * one would be overwritten on the next reseed. */
+/** The four an admin may author. `indication`, `summary` and `differentiator` are
+ * regenerated from `indications`/`tagline`/`bestForSummary`/`differentiator` by
+ * `seedTechniques`, so hand-writing one would be overwritten on the next
+ * reseed — edit the technique's own field instead. */
 export const AUTHORABLE_CUE_KINDS = [
   "utterance",
   "somatic",
@@ -34,6 +36,7 @@ export const CUE_KIND_LABELS: Record<CueKind, string> = {
   situation: "Situation only",
   indication: "From indications",
   summary: "From tagline / best for",
+  differentiator: "From differentiator",
 };
 
 /** One-line guidance per authorable kind, shown next to the add form. These are

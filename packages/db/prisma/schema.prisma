@@ -531,6 +531,14 @@ enum CueKind {
   indication
   /// Projected mechanically from `tagline` / `bestForSummary`
   summary
+  /// Projected mechanically from `differentiator` — the field that says when
+  /// this technique is right *and its near neighbour is wrong*. It was the one
+  /// piece of prose in the record written specifically to separate colliding
+  /// techniques, and it was the only such field not reaching the index: the
+  /// retrieval eval returned a forbidden near-neighbour in 11 of its 19
+  /// boundary cases while TIPP's differentiator contained the phrase "I can't
+  /// think straight" that one of those cases is built on.
+  differentiator
 }
 
 /// Where a cue's wording came from. `projected` cues are regenerated from the

@@ -107,6 +107,24 @@ export function resolveCues(technique: TechniqueSeed, slug: string): ResolvedCue
       kind: "summary",
       source: [technique.tagline, technique.bestForSummary].filter(Boolean).join(" "),
     },
+    // The differentiator is the only prose in the record written to say when a
+    // technique is right *and its near neighbour is wrong*, and it was the last
+    // such field invisible to search. The retrieval eval returned a forbidden
+    // near-neighbour in 11 of 19 boundary cases — every one a colliding pair
+    // failing in both directions, which is the signature of cues that describe
+    // the topic rather than the precondition. The preconditions were already
+    // written down: TIPP's differentiator says the marker is "I can't think
+    // straight", which is verbatim the case it lost.
+    //
+    // Carries a known hazard, deliberately taken and deliberately measurable.
+    // A differentiator names its competitors ("Choose this over STOPP,
+    // Diaphragmatic Breathing or Grounding when…"), so those names now sit in
+    // this technique's vectors and could pull it toward queries meant for them.
+    // `forbiddenHits` on the retrieval eval is exactly the metric that would
+    // rise if that outweighs the gain — compare a run before and after before
+    // trusting this, and revert the entry rather than tuning around it if the
+    // number goes the wrong way.
+    { kind: "differentiator", source: technique.differentiator },
   ];
 
   for (const { kind, source } of projected) {
