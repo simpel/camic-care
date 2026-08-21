@@ -19,6 +19,13 @@ export const metadata: Metadata = {
 	title: "Admin: Evals",
 };
 
+/** How long a browser-triggered run can take before it must have been cut off.
+ * Matches the routes' own `maxDuration` plus a minute of slack for the platform
+ * to actually kill it, so a run past this is definitively dead rather than
+ * merely slow. Nothing writes a "failed" state — the function simply stops — so
+ * this is inferred rather than recorded. */
+const EVAL_RUN_TIMEOUT_MS = (300 + 60) * 1000;
+
 export default async function AdminEvalsPage() {
 	const [runs, retrievalRuns] = await Promise.all([
 		prisma.evalRun.findMany({ orderBy: { startedAt: "desc" }, take: 50 }),
@@ -98,9 +105,14 @@ export default async function AdminEvalsPage() {
 						turn, so it spends no credits and needs no test account. It exists to calibrate{" "}
 						<code className="text-sm">minMatchSimilarity</code>, which shipped at a value chosen
 						for the old single-centroid scoring — max-over-cues scores higher for the same
-						semantic distance. Run it with{" "}
+						semantic distance. Run it from{" "}
+						<Link href="/admin/operations" className="underline">
+							Operations
+						</Link>
+						, which uses this environment&rsquo;s catalogue and Gateway auth — usually the only
+						place both exist at once. The CLI equivalent is{" "}
 						<code className="text-sm">pnpm --filter evals eval:retrieval -- --calibrate --persist</code>
-						.
+						. Either way it spends no credits: one embedding call per case, no model turn.
 					</Section.Intro>
 					<Section.Content>
 						{retrievalRuns.length === 0 ? (
@@ -184,11 +196,20 @@ export default async function AdminEvalsPage() {
 													<Link href={`/admin/evals/${run.id}`} className="hover:underline">
 														{run.startedAt.toLocaleString()}
 													</Link>
-													{!run.finishedAt && (
-														<Badge variant="secondary" className="ml-2">
-															running
-														</Badge>
-													)}
+													{!run.finishedAt &&
+														(Date.now() - run.startedAt.getTime() > EVAL_RUN_TIMEOUT_MS ? (
+															// A run with no finishedAt that started longer ago than the
+															// route can possibly execute for did not finish — it was cut
+															// off mid-suite. Showing it as "running" forever is how one
+															// of these came to look like it was still going hours later.
+															<Badge variant="destructive" className="ml-2">
+																timed out
+															</Badge>
+														) : (
+															<Badge variant="secondary" className="ml-2">
+																running
+															</Badge>
+														))}
 												</TableCell>
 												<TableCell className="font-mono text-sm">{run.modelId}</TableCell>
 												<TableCell>

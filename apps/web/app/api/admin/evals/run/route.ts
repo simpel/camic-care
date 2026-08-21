@@ -23,6 +23,14 @@ import { requireAdmin } from "@/lib/require-admin";
  * comments in schema.prisma for why storing full reply text/tool calls is
  * safe here (synthetic, scripted transcripts, never a real user's data).
  */
+/** The suite is ~22 real chat turns, each a model call with a tool loop, so a
+ * run lands in the low hundreds of seconds — close enough to the platform
+ * ceiling that a slow model can get it cut off mid-suite, leaving an EvalRun
+ * with no `finishedAt` that /admin/evals then shows as "timed out". The CLI
+ * (`pnpm --filter evals eval`) has no such limit and is the fallback when a
+ * browser run keeps dying. */
+export const maxDuration = 300;
+
 export async function POST() {
   try {
     await requireAdmin();
