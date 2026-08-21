@@ -35,8 +35,13 @@ export type AdminUsageMetrics = {
 
 /** Day-bucketed count of `createdAt` timestamps on `table` within the window,
  * zero-filled for days with no rows so charts don't show gaps as missing
- * data points. */
-async function countPerDay(
+ * data points.
+ *
+ * Exported for `admin-retrieval-metrics.ts`, which charts the same shape over
+ * the suggestion-gate and offer tables. The zero-filling is the reason to share
+ * it rather than re-derive it: a chart that silently omits quiet days reads as
+ * missing instrumentation rather than as a quiet day. */
+export async function countPerDay(
   table: Prisma.Sql,
   where: Prisma.Sql,
   from: Date,
