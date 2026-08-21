@@ -69,6 +69,7 @@ export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 			{ key: "usage", href: "/admin/usage", label: "Usage" },
 			{ key: "billing", href: "/admin/billing", label: "Billing" },
 			{ key: "models", href: "/admin/models", label: "Models" },
+			{ key: "suggestions", href: "/admin/suggestions", label: "Suggestions" },
 			{ key: "evals", href: "/admin/evals", label: "Evals" },
 		],
 	},
@@ -76,6 +77,7 @@ export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 		title: "Content",
 		items: [
 			{ key: "content", href: "/admin/content", label: "Content" },
+			{ key: "cues", href: "/admin/cues", label: "Cues" },
 			{ key: "images", href: "/admin/images", label: "Images" },
 		],
 	},
@@ -102,6 +104,9 @@ export const ACCOUNT_NAV_SECTIONS: readonly NavSection[] = [
 ] as const;
 
 /** Operational admin links (backwards compatibility). */
+// NOTE: these two index ADMIN_NAV_SECTIONS *positionally*. Append inside an
+// existing group when adding an admin page; inserting a new group before index 1
+// silently repoints them at the wrong section.
 export const ADMIN_LINKS = ADMIN_NAV_SECTIONS[0]!.items;
 
 /** Content-management admin links (backwards compatibility). */
