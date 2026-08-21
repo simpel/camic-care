@@ -1077,9 +1077,22 @@ model RetrievalEvalRun {
   /// came from. This is the value the run exists to calibrate, so a result
   /// without it recorded can't be acted on.
   minMatchSimilarity Float
+  /// `SuggestionPolicy.minProximity` in force — the *other* bar, the one a turn
+  /// must clear for an offer to be considered at all. Recorded because
+  /// `gateViolations` below is measured against it: without it, a stored
+  /// violation count can't be told apart from the same run under a different
+  /// gate. Null on runs that predate it being recorded.
+  minProximity       Float?
   policyVersion      Int
 
   totalCases   Int
+  /// Cases that passed every assertion, which is a stricter question than
+  /// recall: a case with an acceptable technique at rank 1 still fails if a
+  /// forbidden near-neighbour came back alongside it, or if the gate opened on a
+  /// turn where offering anything is wrong. Null on runs from before it was
+  /// recorded — deliberately not backfilled to 0, which would read as "nothing
+  /// passed".
+  passedCases  Int?
   /// Fraction of cases whose top result was acceptable.
   recallAt1    Float
   /// Fraction with an acceptable technique anywhere in the top 5.
@@ -1096,6 +1109,22 @@ model RetrievalEvalRun {
   /// non-zero is a failure regardless of how good recall looks.
   tierViolations     Int
   durationViolations Int
+  /// The other two assertion failures, which recall structurally cannot see: a
+  /// `forbidden` slug appearing anywhere in the results (the wrong member of a
+  /// colliding cluster, which still counts as recall@5 success when something
+  /// acceptable ranked above it), and an offer-would-be-wrong turn that cleared
+  /// the gate. Both were graded from the first run and neither was stored, so
+  /// `/admin/evals` reported "no hard failures" on runs with seventeen.
+  forbiddenHits      Int?
+  gateViolations     Int?
+
+  /// The two calibration sweeps, stored as the evidence rather than as a
+  /// conclusion: `[{ threshold, kept, lost, correctlyEmpty, wronglyEmpty }]` and
+  /// `[{ bar, wouldFire, missed, falseFires, correctlyQuiet }]`. The
+  /// recommendation is re-derived from these on read, so a change to how a bar
+  /// is chosen applies to every stored run instead of only to the next one.
+  thresholdSweep Json?
+  gateSweep      Json?
 
   startedAt  DateTime              @default(now())
   finishedAt DateTime?
@@ -1130,6 +1159,10 @@ model RetrievalCaseResult {
   bestProximity       Float?
   tierViolation       Boolean          @default(false)
   durationViolation   Boolean          @default(false)
+  /// The first `forbidden` slug that came back, or null. A near-neighbour
+  /// confusion is not a threshold problem and no number fixes it, so which slug
+  /// it was is the whole content of the finding.
+  forbiddenHit        String?
   /// An offer-would-be-wrong case came near enough to clear the live gate bar.
   gateViolation       Boolean          @default(false)
   passed              Boolean

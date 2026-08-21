@@ -13,6 +13,7 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { RetrievalFailureBadges } from "@/src/features/admin/evals/retrieval-failure-badges";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui/shadcn/components/ui/table";
 
 export const metadata: Metadata = {
@@ -126,47 +127,59 @@ export default async function AdminEvalsPage() {
 									<TableHeader>
 										<TableRow>
 											<TableHead>Started</TableHead>
-											<TableHead>Threshold</TableHead>
+											<TableHead>Bars</TableHead>
+											<TableHead className="text-right">Passed</TableHead>
 											<TableHead className="text-right">recall@1</TableHead>
 											<TableHead className="text-right">recall@5</TableHead>
 											<TableHead className="text-right">MRR</TableHead>
-											<TableHead>Hard failures</TableHead>
+											<TableHead>Failed on</TableHead>
 										</TableRow>
 									</TableHeader>
 									<TableBody>
-										{retrievalRuns.map((run) => {
-											const hard = run.tierViolations + run.durationViolations;
-											return (
-												<TableRow key={run.id}>
-													<TableCell className="text-sm">
+										{retrievalRuns.map((run) => (
+											<TableRow key={run.id}>
+												<TableCell className="text-sm">
+													<Link
+														href={`/admin/evals/retrieval/${run.id}`}
+														className="hover:underline"
+													>
 														{run.startedAt.toISOString().slice(0, 16).replace("T", " ")}
-													</TableCell>
-													<TableCell className="text-sm tabular-nums">
-														{run.minMatchSimilarity} <span className="text-muted-foreground">(policy v{run.policyVersion})</span>
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{Math.round(run.recallAt1 * 100)}%
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{Math.round(run.recallAt5 * 100)}%
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{run.mrr.toFixed(3)}
-													</TableCell>
-													<TableCell>
-														{hard === 0 ? (
-															<Badge variant="secondary">none</Badge>
-														) : (
-															// A tier violation means a technique reached someone it
-															// should never have reached. Never a soft number.
-															<Badge variant="destructive">
-																{run.tierViolations} tier · {run.durationViolations} duration
-															</Badge>
-														)}
-													</TableCell>
-												</TableRow>
-											);
-										})}
+													</Link>
+												</TableCell>
+												<TableCell className="text-sm tabular-nums">
+													{run.minMatchSimilarity} match
+													{run.minProximity === null ? null : ` · ${run.minProximity} gate`}{" "}
+													<span className="text-muted-foreground">
+														(policy v{run.policyVersion})
+													</span>
+												</TableCell>
+												{/* Ahead of recall because it is the stricter question. A run
+													  can read 100% recall@5 and still fail a third of its cases:
+													  recall covers only the cases that want a result, and says
+													  nothing about a forbidden near-neighbour returned alongside
+													  a correct answer, or the gate opening on a turn where
+													  offering anything is wrong. */}
+												<TableCell className="text-right text-sm tabular-nums">
+													{run.passedCases === null ? (
+														<span className="text-muted-foreground">—</span>
+													) : (
+														`${run.passedCases}/${run.totalCases}`
+													)}
+												</TableCell>
+												<TableCell className="text-right text-sm tabular-nums">
+													{Math.round(run.recallAt1 * 100)}%
+												</TableCell>
+												<TableCell className="text-right text-sm tabular-nums">
+													{Math.round(run.recallAt5 * 100)}%
+												</TableCell>
+												<TableCell className="text-right text-sm tabular-nums">
+													{run.mrr.toFixed(3)}
+												</TableCell>
+												<TableCell>
+													<RetrievalFailureBadges run={run} />
+												</TableCell>
+											</TableRow>
+										))}
 									</TableBody>
 								</Table>
 							</div>

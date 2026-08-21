@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { reembedStaleCues, seedCatalogue } from "@/src/features/admin/cues/actions";
 import { OperationCard, type OperationOutcome } from "./operation-card";
 
@@ -15,7 +16,15 @@ export type OperationsContext = {
   priceTiers: number;
   creditPacks: number;
   hasEvalUser: boolean;
-  lastRetrievalRun: { startedAt: string; recallAt5: number; threshold: number } | null;
+  lastRetrievalRun: {
+    id: string;
+    startedAt: string;
+    recallAt5: number;
+    threshold: number;
+    /** Null on runs recorded before the pass count was stored. */
+    passed: number | null;
+    total: number;
+  } | null;
   lastGuardrailsRun: { startedAt: string; passed: number; total: number } | null;
 };
 
@@ -161,9 +170,22 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
             status={
               context.lastRetrievalRun ? (
                 <>
-                  Last run {formatDate(context.lastRetrievalRun.startedAt)} · recall@5{" "}
-                  {Math.round(context.lastRetrievalRun.recallAt5 * 100)}% at threshold{" "}
-                  {context.lastRetrievalRun.threshold}
+                  Last run {formatDate(context.lastRetrievalRun.startedAt)} ·{" "}
+                  {/* The pass count sits ahead of recall because it is the
+                      stricter number: recall covers only the cases that want a
+                      result, so a run can read 100% and still have failed a
+                      third of its cases on the assertions recall cannot see. */}
+                  {context.lastRetrievalRun.passed === null
+                    ? null
+                    : `${context.lastRetrievalRun.passed}/${context.lastRetrievalRun.total} passed · `}
+                  recall@5 {Math.round(context.lastRetrievalRun.recallAt5 * 100)}% at threshold{" "}
+                  {context.lastRetrievalRun.threshold} ·{" "}
+                  <Link
+                    href={`/admin/evals/retrieval/${context.lastRetrievalRun.id}`}
+                    className="underline"
+                  >
+                    see which cases
+                  </Link>
                 </>
               ) : (
                 <span className="text-destructive">
@@ -179,11 +201,29 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
             run={() =>
               postOperation("/api/admin/evals/retrieval/run", (body) => {
                 const recall = Math.round(Number(body.recallAt5) * 100);
-                const hard =
-                  Number(body.tierViolations) +
+                // What did the failing, not just how much. A run can pass every
+                // recall check and still fail a third of its cases — recall is
+                // measured only over the cases that want a result, and cannot
+                // see a forbidden near-neighbour arriving alongside a correct
+                // answer or the gate opening where it should have stayed shut.
+                // "36/53 passed · recall@5 100%" with no breakdown reads as a
+                // contradiction rather than as two different questions.
+                const breakdown = (
+                  [
+                    ["forbidden", Number(body.forbiddenHits)],
+                    ["gate", Number(body.gateViolations)],
+                    ["tier", Number(body.tierViolations)],
+                    ["duration", Number(body.durationViolations)],
+                  ] as const
+                )
+                  .filter(([, count]) => count > 0)
+                  .map(([label, count]) => `${count} ${label}`);
+                const hard = Number(body.tierViolations) +
                   Number(body.durationViolations) +
                   Number(body.forbiddenHits) +
                   Number(body.gateViolations);
+                const failed =
+                  breakdown.length > 0 ? ` (${breakdown.join(" · ")})` : "";
                 // The gate bar is the number worth reporting first now. The
                 // match threshold decides which techniques get shown; the gate
                 // bar decides whether anything is offered at all, and that is
@@ -199,7 +239,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                     ? ` · match suggests ${recommended} (now ${body.currentThreshold})`
                     : "";
                 return {
-                  message: `${body.passed}/${body.totalCases} passed · recall@5 ${recall}%${gate}${suggestion}`,
+                  message: `${body.passed}/${body.totalCases} passed${failed} · recall@5 ${recall}%${gate}${suggestion}`,
                   incomplete: hard > 0,
                 };
               })

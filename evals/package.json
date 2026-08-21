@@ -11,6 +11,8 @@
     "./retrieval": "./src/retrieval/cases/index.ts",
     "./retrieval/runner": "./src/retrieval/runner.ts",
     "./retrieval/metrics": "./src/retrieval/metrics.ts",
+    "./retrieval/persist": "./src/retrieval/persist.ts",
+    "./retrieval/describe": "./src/retrieval/describe.ts",
     "./retrieval/types": "./src/retrieval/types.ts"
   },
   "scripts": {

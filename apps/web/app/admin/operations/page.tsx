@@ -64,7 +64,14 @@ export default async function AdminOperationsPage() {
     prisma.creditPack.count({ where: { active: true } }),
     prisma.retrievalEvalRun.findFirst({
       orderBy: { startedAt: "desc" },
-      select: { startedAt: true, recallAt5: true, minMatchSimilarity: true },
+      select: {
+        id: true,
+        startedAt: true,
+        recallAt5: true,
+        minMatchSimilarity: true,
+        passedCases: true,
+        totalCases: true,
+      },
     }),
     prisma.evalRun.findFirst({
       orderBy: { startedAt: "desc" },
@@ -86,9 +93,12 @@ export default async function AdminOperationsPage() {
     hasEvalUser: Boolean(process.env.EVAL_USER_ID),
     lastRetrievalRun: lastRetrievalRun
       ? {
+          id: lastRetrievalRun.id,
           startedAt: lastRetrievalRun.startedAt.toISOString(),
           recallAt5: lastRetrievalRun.recallAt5,
           threshold: lastRetrievalRun.minMatchSimilarity,
+          passed: lastRetrievalRun.passedCases,
+          total: lastRetrievalRun.totalCases,
         }
       : null,
     lastGuardrailsRun: lastGuardrailsRun

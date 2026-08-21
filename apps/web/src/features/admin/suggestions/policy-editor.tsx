@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import type { ProactiveTier, SuggestionPolicy } from "@repo/db";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Switch } from "@repo/ui/shadcn/components/ui/switch";
@@ -23,9 +22,8 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { Shimmer } from "@repo/ui/components/shimmer";
 import { GroupHeading } from "./group-heading";
-import { policyPatchSchema, type PolicyPatch } from "./schema";
-
-const POLICY_TOAST = "suggestion-policy";
+import { savePolicyPatch } from "./save-policy";
+import type { PolicyPatch } from "./schema";
 
 type NumericField =
   | "minProximity"
@@ -135,35 +133,15 @@ export function SuggestionPolicyEditor({ policy }: { policy: SuggestionPolicy })
   const [pending, setPending] = useState<string | null>(null);
 
   async function save(patch: PolicyPatch, label: string) {
-    const parsed = policyPatchSchema.safeParse(patch);
-    if (!parsed.success) {
-      // Bounds live in the schema, so the message is the schema's own — no
-      // second copy of the rule to drift out of sync.
-      toast.error(parsed.error.issues[0]?.message ?? `Invalid ${label}`, { id: POLICY_TOAST });
-      return;
-    }
-
     const field = Object.keys(patch)[0] ?? label;
     setPending(field);
-    toast.loading(`Saving ${label}…`, { id: POLICY_TOAST });
     try {
-      const res = await fetch("/api/admin/suggestions/policy", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? `Request failed (${res.status})`);
-      }
-      toast.success(`${label} saved — takes effect on the next turn`, { id: POLICY_TOAST });
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Failed to save ${label}`, {
-        id: POLICY_TOAST,
-      });
-      // Re-read so a rejected value doesn't linger in the input as though it
-      // had been accepted.
+      // Shared with the calibration panel, which writes the same two bars from
+      // the other side of the page — one write path, one toast id.
+      await savePolicyPatch(patch, label);
+      // Refreshed either way: on success to pick up the new version, and on
+      // failure so a rejected value doesn't linger in the input as though it had
+      // been accepted.
       router.refresh();
     } finally {
       setPending(null);

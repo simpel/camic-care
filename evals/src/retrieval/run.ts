@@ -19,44 +19,33 @@
 import { prisma } from "@repo/db";
 import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import { RETRIEVAL_CASES } from "./cases/index";
-import {
-  computeMetrics,
-  recommendGateBar,
-  recommendThreshold,
-  sweepGateBar,
-  sweepThresholds,
-} from "./metrics";
+import { describeRetrievalOutcome } from "./describe";
+import { recommendGateBar, recommendThreshold } from "./metrics";
+import { retrievalRunCreateData, summariseRetrievalRun } from "./persist";
 import { runRetrievalCases } from "./runner";
 import type { RetrievalCaseOutcome } from "./types";
-
-/** Candidates for the `minMatchSimilarity` sweep — the bar a technique must
- * clear to be *shown*.
- *
- * The range now genuinely extends below the shipped 0.3. It always listed 0.2
- * and 0.25, but until the sweep started reading the floor run those two rows
- * were arithmetically identical to the 0.3 row: `searchTechniques` had already
- * filtered anything under the live threshold out of the scores being swept, so
- * the tool could not recommend loosening even where the data called for it. */
-const THRESHOLD_CANDIDATES = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
-
-/** Candidates for the `minProximity` sweep — the bar a turn must clear for an
- * offer to be *considered*. Starts lower than the match sweep because the gate
- * is meant to be the looser of the two: considering an offer must not be a
- * higher bar than showing one. */
-const GATE_BAR_CANDIDATES = [0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5];
 
 function pct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function describeFailure(outcome: RetrievalCaseOutcome): string {
-  if (outcome.error) return `errored: ${outcome.error}`;
-  if (outcome.tierViolation) return "TIER VIOLATION — on_request_only technique in a proactive result";
-  if (outcome.durationViolation)
-    return `DURATION VIOLATION — a result exceeds maxMinutes=${outcome.case.maxMinutes}`;
-  if (outcome.forbiddenHit) return `returned forbidden "${outcome.forbiddenHit}"`;
-  if (outcome.returnedSlugs.length === 0) return "returned nothing";
-  return `expected one of [${outcome.case.acceptable.join(", ")}], got [${outcome.returnedSlugs.slice(0, 5).join(", ")}]`;
+/** Delegates to the shared description so the terminal and `/admin/evals`'s run
+ * detail cannot word the same failure differently. The only thing added here is
+ * what lives on the case definition rather than on the outcome. */
+function describeFailure(outcome: RetrievalCaseOutcome, gateBar: number): string {
+  return describeRetrievalOutcome({
+    acceptable: outcome.case.acceptable,
+    returnedSlugs: outcome.returnedSlugs,
+    firstAcceptableRank: outcome.firstAcceptableRank,
+    bestProximity: outcome.bestProximity,
+    tierViolation: outcome.tierViolation,
+    durationViolation: outcome.durationViolation,
+    forbiddenHit: outcome.forbiddenHit,
+    gateViolation: outcome.gateViolation,
+    maxMinutes: outcome.case.maxMinutes,
+    gateBar,
+    error: outcome.error,
+  });
 }
 
 async function main() {
@@ -100,17 +89,44 @@ async function main() {
 
   const { outcomes, policy } = await runRetrievalCases(cases, {
     onProgress: (outcome) => {
-      const mark = outcome.passed ? "✓" : "✗";
-      console.log(`  ${mark} ${outcome.case.id}`);
-      if (!outcome.passed) console.log(`      ${describeFailure(outcome)}`);
+      console.log(`  ${outcome.passed ? "✓" : "✗"} ${outcome.case.id}`);
     },
   });
 
-  const metrics = computeMetrics(outcomes);
+  // Failures repeated together after the run, not only inline. Interleaved with
+  // 53 progress lines the reasons scroll past; collected, they are the shortest
+  // read of what this run is actually telling you to change.
+  const failures = outcomes.filter((outcome) => !outcome.passed);
+  if (failures.length > 0) {
+    console.log(`\n── Failures (${failures.length}) ──`);
+    for (const outcome of failures) {
+      console.log(`  ✗ ${outcome.case.id}`);
+      console.log(`      ${describeFailure(outcome, policy.minProximity)}`);
+    }
+  }
+
+  const summary = summariseRetrievalRun(outcomes);
+  const { metrics, thresholdSweep, gateSweep } = summary;
 
   console.log(`\n── Metrics (minMatchSimilarity=${policy.minMatchSimilarity}) ──`);
   console.log(`  cases          ${metrics.totalCases}`);
   console.log(`  passed         ${metrics.passed}/${metrics.totalCases}`);
+  // Which assertion did the failing, printed next to the pass count rather than
+  // left to be inferred from it. A run can pass every recall check and still
+  // fail a third of its cases — recall is measured only over the cases that want
+  // a result, and says nothing about a forbidden near-neighbour arriving
+  // alongside a correct answer or a gate opening where it should have stayed
+  // shut. Reading 36/53 against 100% recall@5 with no breakdown reads as a
+  // contradiction rather than as the two different questions they are.
+  if (metrics.passed < metrics.totalCases) {
+    const parts = [
+      metrics.forbiddenHits > 0 ? `${metrics.forbiddenHits} forbidden` : null,
+      metrics.gateViolations > 0 ? `${metrics.gateViolations} gate` : null,
+      metrics.tierViolations > 0 ? `${metrics.tierViolations} tier` : null,
+      metrics.durationViolations > 0 ? `${metrics.durationViolations} duration` : null,
+    ].filter((part): part is string => part !== null);
+    console.log(`  failed on      ${parts.length > 0 ? parts.join(" · ") : "ranking only"}`);
+  }
   console.log(`  recall@1       ${pct(metrics.recallAt1)}`);
   console.log(`  recall@5       ${pct(metrics.recallAt5)}`);
   console.log(`  MRR            ${metrics.mrr.toFixed(3)}`);
@@ -131,7 +147,7 @@ async function main() {
   }
 
   if (calibrate) {
-    const gatePoints = sweepGateBar(outcomes, GATE_BAR_CANDIDATES);
+    const gatePoints = gateSweep;
     console.log(`\n── Gate bar sweep (minProximity) ──`);
     console.log(`  bar      fires  missed  false-fires  correctly-quiet`);
     for (const point of gatePoints) {
@@ -163,7 +179,7 @@ async function main() {
       );
     }
 
-    const points = sweepThresholds(outcomes, THRESHOLD_CANDIDATES);
+    const points = thresholdSweep;
     console.log(`\n── Threshold sweep ──`);
     console.log(`  thresh   kept  lost  correctly-empty  wrongly-empty`);
     for (const point of points) {
@@ -190,34 +206,7 @@ async function main() {
 
   if (persist) {
     const run = await prisma.retrievalEvalRun.create({
-      data: {
-        embeddingModel: TECHNIQUE_EMBEDDING_MODEL_ID,
-        minMatchSimilarity: policy.minMatchSimilarity,
-        policyVersion: policy.version,
-        totalCases: metrics.totalCases,
-        recallAt1: metrics.recallAt1,
-        recallAt5: metrics.recallAt5,
-        mrr: metrics.mrr,
-        meanTopScore: metrics.meanTopScore,
-        tierViolations: metrics.tierViolations,
-        durationViolations: metrics.durationViolations,
-        startedAt,
-        finishedAt: new Date(),
-        results: {
-          create: outcomes.map((outcome) => ({
-            caseId: outcome.case.id,
-            register: outcome.case.register,
-            utterance: outcome.case.utterance,
-            acceptable: outcome.case.acceptable,
-            returnedSlugs: outcome.returnedSlugs,
-            firstAcceptableRank: outcome.firstAcceptableRank,
-            topScore: outcome.topScore,
-            tierViolation: outcome.tierViolation,
-            durationViolation: outcome.durationViolation,
-            passed: outcome.passed,
-          })),
-        },
-      },
+      data: retrievalRunCreateData({ outcomes, summary, policy, startedAt }),
       select: { id: true },
     });
     console.log(`\nPersisted as retrieval run ${run.id} — visible at /admin/evals.`);

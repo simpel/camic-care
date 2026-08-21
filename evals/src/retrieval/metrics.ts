@@ -94,6 +94,31 @@ export function computeMetrics(outcomes: RetrievalCaseOutcome[]): RetrievalMetri
   };
 }
 
+/** Candidates for the `minMatchSimilarity` sweep — the bar a technique must
+ * clear to be *shown*.
+ *
+ * The range genuinely extends below the shipped 0.3. It always listed 0.2 and
+ * 0.25, but until the sweep started reading the floor run those two rows were
+ * arithmetically identical to the 0.3 row: `searchTechniques` had already
+ * filtered anything under the live threshold out of the scores being swept, so
+ * the tool could not recommend loosening even where the data called for it.
+ *
+ * Here rather than at each caller. The CLI and `/api/admin/evals/retrieval/run`
+ * each had their own copy of both arrays, so a candidate added to one produced a
+ * sweep the other could not reproduce — the one thing the shared metric
+ * functions were supposed to make impossible. */
+export const THRESHOLD_CANDIDATES = [
+  0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
+];
+
+/** Candidates for the `minProximity` sweep — the bar a turn must clear for an
+ * offer to be *considered*. Starts lower than the match sweep because the gate
+ * is meant to be the looser of the two: considering an offer must not be a
+ * higher bar than showing one. */
+export const GATE_BAR_CANDIDATES = [
+  0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5,
+];
+
 export type CalibrationPoint = {
   threshold: number;
   /** Cases where an acceptable technique still survives the threshold. */

@@ -204,6 +204,38 @@ sweeps candidates and recommends one, weighting a wrongly-empty result double: a
 bad ranking still puts something tappable on the card, an empty result offers
 only a general session.
 
+### Where a run shows up
+
+Both entry points — the CLI's `--persist` and `/admin/operations`'s "Run retrieval
+eval" — write the same row, built by one shared function (`src/retrieval/persist.ts`'s
+`retrievalRunCreateData`). They used to hand-write the payload separately and had
+already drifted; the sweep candidate lists were duplicated the same way and now live
+in `metrics.ts` beside the functions that consume them.
+
+A stored run records what it found, not just how well it ranked: the pass count, all
+four assertion kinds, the two bars in force, and both calibration sweeps in full.
+`/admin/evals` lists runs and links each one to `/admin/evals/retrieval/[runId]`,
+which shows every failing case with its reason, both sweeps with the in-force and
+recommended rows marked, and recall@5 per register.
+
+The recommended bars are **re-derived from the stored sweeps on read** rather than
+stored as their own columns — the recommendation is a function of the sweep and of
+how the trade-off is currently judged (wrongly-empty weighted double, the gate bar
+chosen lexicographically), and those rules will change. Deriving on read means a
+change applies to runs already recorded instead of leaving a column of conclusions
+reached under rules nobody can reconstruct.
+
+Neither surface changes the policy. `/admin/suggestions` shows the last run's
+recommendation next to the two fields it applies to, with a one-click apply — the
+number used to exist only in a toast, which meant carrying it between two pages by
+hand.
+
+Worth knowing when reading the summary line: **the pass count and recall answer
+different questions.** Recall is measured only over the cases that want a result, so a
+run can read 100% recall@5 while a third of its cases fail — on a forbidden
+near-neighbour returned alongside a correct answer, or the gate opening on a turn
+where offering anything is wrong. Neither is visible to recall@k by construction.
+
 ### Case-writing discipline
 
 `acceptable` is a set because several techniques are often legitimately right,
