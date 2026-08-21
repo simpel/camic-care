@@ -37,9 +37,17 @@ const ThreadSummarySchema = z.object({
     ),
 });
 
-/** Pulls the plain text out of a stored message's `parts` JSON, ignoring
- * tool-call/tool-result entries — mirrors the chat route's textFromParts. */
-function textFromParts(parts: unknown): string {
+/**
+ * Pulls the plain text out of a stored message's `parts` JSON, ignoring
+ * tool-call/tool-result entries.
+ *
+ * The one copy of this in the package, exported because three callers had
+ * grown their own — and two of them had named theirs `textFromParts` while
+ * taking *opposite* arguments (one a whole message, one its `parts`), which
+ * is exactly the ambiguity that made a caller pass the wrong thing and
+ * silently get "" back. The name says what it takes.
+ */
+export function textFromMessageParts(parts: unknown): string {
   if (!Array.isArray(parts)) return "";
   return parts
     .filter(
@@ -59,7 +67,7 @@ function textFromParts(parts: unknown): string {
 export function buildTranscript(messages: TranscriptMessage[]): string {
   return messages
     .map((m) => {
-      const text = textFromParts(m.parts).trim();
+      const text = textFromMessageParts(m.parts).trim();
       if (!text) return null;
       const speaker = m.role === "user" ? "User" : "Assistant";
       return `${speaker}: ${redactPii(text)}`;

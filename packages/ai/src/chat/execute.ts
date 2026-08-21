@@ -15,6 +15,7 @@ import {
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
   buildSessionSystemPrompt,
+  buildSessionContextPrompt,
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
@@ -27,6 +28,7 @@ import {
   detectCrisisSignalAcrossRecentTurns,
   verifyCrisisReply,
 } from "../safety";
+import { textFromMessageParts } from "../summaries";
 import { generateSessionTitle } from "./session-title";
 import { estimateTokens, trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
@@ -124,28 +126,25 @@ function ageFromBirthYear(birthYear: number | null): number | null {
   return new Date().getFullYear() - birthYear;
 }
 
-function textFromParts(message: UIMessage): string {
-  return message.parts
-    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
-    .map((part) => part.text)
-    .join("");
+/** Whole days since the topic a session's context brief was built from, for
+ * `buildSessionContextPrompt`'s framing. Floored, so "yesterday evening" is
+ * 0 or 1 rather than 0.6 — the prompt renders this as prose ("2 days ago"),
+ * and a session opened hours after the conversation should read as today.
+ * Null in, null out: see that function's `ageDays`. */
+function topicAgeInDays(topicAt: Date | null): number | null {
+  if (!topicAt) return null;
+  const elapsed = Date.now() - topicAt.getTime();
+  return Math.max(0, Math.floor(elapsed / 86_400_000));
 }
 
-/** Same extraction as `textFromParts`, but for a `ChatMessage.parts` row
- * read straight out of Prisma (`Json`, so `unknown` rather than a typed
- * `UIMessage["parts"]`) — used when building the suggestion-signal window
- * from `thread.messages` directly rather than the already-`UIMessage`-typed
- * `previousMessages`. */
-function textFromMessageParts(parts: unknown): string {
-  if (!Array.isArray(parts)) return "";
-  return parts
-    .filter(
-      (part): part is { type: "text"; text: string } =>
-        part !== null &&
-        typeof part === "object" &&
-        (part as { type?: unknown }).type === "text" &&
-        typeof (part as { text?: unknown }).text === "string",
-    )
+/** The `UIMessage` counterpart to `textFromMessageParts` — this turn's own
+ * incoming message, which carries typed `parts` rather than a stored JSON
+ * blob. Deliberately *not* also called `textFromParts`: that name used to
+ * mean this here and the opposite in `../summaries`, and a caller duly passed
+ * the wrong one. */
+function textFromUiMessage(message: UIMessage): string {
+  return message.parts
+    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
     .map((part) => part.text)
     .join("");
 }
@@ -510,7 +509,7 @@ export async function executeChatTurn({
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
-        textFromParts(message),
+        textFromUiMessage(message),
       ];
       suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
     }
@@ -571,7 +570,7 @@ export async function executeChatTurn({
     (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" } }));
 
   if (!thread && message.role === "user") {
-    const title = truncateThreadTitle(textFromParts(message)) || null;
+    const title = truncateThreadTitle(textFromUiMessage(message)) || null;
     const [updatedThread] = await prisma.$transaction([
       title
         ? prisma.chatThread.update({
@@ -715,8 +714,8 @@ export async function executeChatTurn({
           ...previousMessages
             .filter((m) => m.role === "user")
             .slice(-(CRISIS_ROLLING_WINDOW_USER_TURNS - 1))
-            .map(textFromParts),
-          textFromParts(message),
+            .map(textFromUiMessage),
+          textFromUiMessage(message),
         ]
       : [];
 
@@ -793,6 +792,18 @@ export async function executeChatTurn({
             pronouns: intake.pronouns,
             occupation: intake.occupation,
             formulation: intake.formulation,
+          }),
+        ]
+      : []),
+    // Between "who this person is" and "what this session runs": why they're
+    // here today. Session threads only — the main thread has its own history
+    // in the prompt and its compaction recap below, so it needs none of this.
+    ...(isSessionThread && thread?.contextBrief && thread.contextBriefOrigin
+      ? [
+          buildSessionContextPrompt({
+            brief: thread.contextBrief,
+            origin: thread.contextBriefOrigin,
+            ageDays: topicAgeInDays(thread.contextBriefTopicAt),
           }),
         ]
       : []),

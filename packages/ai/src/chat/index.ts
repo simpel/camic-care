@@ -9,6 +9,7 @@ export {
 export {
   CHAT_SYSTEM_PROMPT,
   buildSessionSystemPrompt,
+  buildSessionContextPrompt,
   buildGenericSessionSystemPrompt,
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
@@ -16,6 +17,8 @@ export {
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
   type SessionTechniqueBrief,
+  type SessionContextBriefPrompt,
+  type SessionContextOriginName,
   type ClientContext,
   type IntakeBrief,
 } from "./system-prompt";
@@ -27,6 +30,11 @@ export {
 } from "./opening";
 export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
 export { generateSessionTitle } from "./session-title";
+export {
+  buildSessionContextBrief,
+  type SessionContextBrief,
+  type BuildSessionContextBriefOptions,
+} from "./topic-brief";
 export { classifyTopicShift } from "./topic-shift";
 export {
   detectAffectSignal,

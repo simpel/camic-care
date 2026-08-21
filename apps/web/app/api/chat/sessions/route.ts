@@ -11,6 +11,7 @@ import {
   techniqueSessionOpener,
 } from "@repo/db/queries";
 import { checkAppAccess } from "@/lib/require-app-access";
+import { scheduleSessionContextBrief } from "@/src/features/chat/session-context-brief";
 
 /**
  * Opens a practice session — the only path in the chat surface that creates
@@ -119,6 +120,21 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[chat] failed to record session start in the main thread", err);
   }
+
+  // What the main thread was about when this session opened, composed after
+  // the response so the sheet opens on time. `origin: conversation` because
+  // this route is only ever reached from a card tapped inside a live exchange
+  // — the brief is what they're saying *now*, and the prompt frames it that
+  // way (buildSessionContextPrompt). Deliberately outside the try/catch above:
+  // the notice write and the brief are independent, and one failing must not
+  // skip the other.
+  scheduleSessionContextBrief({
+    userId,
+    threadId: started.id,
+    techniqueId,
+    origin: "conversation",
+    resumed: started.resumed,
+  });
 
   // Shaped as the client's `SessionStart` (message-row.tsx) so the sheet can
   // open straight off the response, and carrying the same `toolCallId` the

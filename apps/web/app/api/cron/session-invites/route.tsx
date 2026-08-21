@@ -1,7 +1,11 @@
 import { render } from "@react-email/render";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
-import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
+import {
+  buildSessionContextBrief,
+  generateSessionInviteCopy,
+  type SessionInviteCopy,
+} from "@repo/ai/chat";
 import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { formatTagPhrase } from "@repo/db/constants";
@@ -316,6 +320,36 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     llmGenerated = false;
   }
 
+  // The session context brief for the session this invite opens, composed
+  // here at *send* time — pinned to the moment the pattern was detected, the
+  // same reason `sessionOpener` is stored rather than generated on the click
+  // (a click is a redirect; it must not wait on a model call).
+  //
+  // A second call per candidate, and deliberately not folded into
+  // `generateSessionInviteCopy`: that one is walled off from transcript
+  // content on purpose (see its `GroundingData` — pattern enum and mood
+  // numbers only, no corpus, no notes), and this one reads the main thread.
+  //
+  // Skipped entirely when no technique matched: an unmatched invite lands on
+  // the `?invite=` main-thread greeting and never opens a session, so there'd
+  // be nothing to read the brief. Swallows everything, `UsageLimitError`
+  // included — unlike the copy above, a missing brief costs the recipient
+  // nothing they'd notice, so it must never cost them the invite.
+  let contextBrief: { brief: string; topicAt: Date } | null = null;
+  if (technique) {
+    try {
+      contextBrief = await buildSessionContextBrief({
+        userId: candidate.userId,
+        techniqueId: technique.id,
+      });
+    } catch (err) {
+      console.error(
+        `[cron/session-invites] context brief failed for user ${candidate.userId}; sending without one`,
+        err,
+      );
+    }
+  }
+
   try {
     const unsubscribeUrl = sessionInviteUnsubscribeUrl(candidate.userId);
     if (!unsubscribeUrl) {
@@ -356,7 +390,14 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     await prisma.sessionInvite.update({
       where: { id: claim.id },
-      data: { sessionOpener: copy.sessionOpener, llmGenerated, sentAt: new Date() },
+      data: {
+        sessionOpener: copy.sessionOpener,
+        llmGenerated,
+        sentAt: new Date(),
+        ...(contextBrief
+          ? { contextBrief: contextBrief.brief, contextBriefTopicAt: contextBrief.topicAt }
+          : {}),
+      },
     });
 
     return "sent";
