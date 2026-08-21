@@ -22,5 +22,6 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   topic_shift: "Topic-shift detection",
   technique_suggestion: "Technique/session suggestion signal",
   session_topic_brief: "Session context brief",
+  technique_cue_draft: "Technique cue drafting (content authoring)",
   chat_eval: "Chat-guardrails eval harness",
 };

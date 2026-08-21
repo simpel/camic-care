@@ -62,12 +62,13 @@ model Profile {
 
   users User[]
 
-  techniqueUsages        TechniqueUsage[]
-  conversationSummaries  ConversationSummary[]
-  mcpToolEvents          McpToolEvent[]
-  moodCheckins           MoodCheckin[]
-  crisisSignalEvents     CrisisSignalEvent[]
-  suggestionSignalEvents SuggestionSignalEvent[]
+  techniqueUsages       TechniqueUsage[]
+  conversationSummaries ConversationSummary[]
+  mcpToolEvents         McpToolEvent[]
+  moodCheckins          MoodCheckin[]
+  crisisSignalEvents    CrisisSignalEvent[]
+  suggestionGateEvents  SuggestionGateEvent[]
+  techniqueOffers       TechniqueOffer[]
 
   billingAccount      BillingAccount?
   subscription        Subscription?
@@ -326,95 +327,361 @@ model Area {
 }
 
 model Technique {
-  id                  String                       @id @default(cuid())
-  name                String                       @unique
-  slug                String                       @unique
-  description         String
-  prompt              String                       @db.Text
-  evidenceSource      String?                      @db.Text
-  indications         String?                      @db.Text
-  contraindications   String?                      @db.Text
+  id                 String  @id @default(cuid())
+  name               String  @unique
+  slug               String  @unique
+  description        String
+  prompt             String  @db.Text
+  evidenceSource     String? @db.Text
+  indications        String? @db.Text
+  contraindications  String? @db.Text
   /// Optional author-written description of what "done" looks like for this
   /// technique's exercise (#117). When set, the session system prompt quotes
   /// it so the model's session_complete judgment is precise and repeatable;
   /// when null, the model judges from `prompt` + `description` alone.
-  completionCriteria  String?                      @db.Text
-  triggerExamples     String[]                     @default([])
-  tagline             String?
-  benefitSummary      String?                      @db.Text
-  bestForSummary      String?                      @db.Text
-  safetyNote          String?                      @db.Text
+  completionCriteria String? @db.Text
+  tagline            String?
+  benefitSummary     String? @db.Text
+  bestForSummary     String? @db.Text
+  safetyNote         String? @db.Text
+  /// One or two lines on when to choose this over its near neighbours,
+  /// returned in search results so the model chooses among candidates rather
+  /// than trusting rank 1. The catalog has dense semantic clusters
+  /// (TIPP/STOPP/breathing/grounding; restructuring/ABC/defusion) whose
+  /// discriminator is the person's *state*, not their topic — which is
+  /// exactly what embeddings confuse. This is the tiebreaker, in prose.
+  differentiator     String? @db.Text
   /// Admin-authored brief describing what the invented product photo for
   /// this technique should depict (the "what") — fed into
   /// `@repo/ai/admin-image`'s shared design-language template (the "how").
   /// One image per technique, used everywhere it appears — no per-viewport
   /// or per-mode variants.
-  imagePrompt         String?                      @db.Text
-  icon                String?
-  usageCount          Int                          @default(0)
-  /// Semantic-search vector over name + description + triggerExamples (see
-  /// `@repo/ai`'s technique-embedding module), replacing pg_trgm's purely
-  /// lexical similarity — trigram matching cannot bridge paraphrase (e.g. a
-  /// query for "can't fall asleep, scrolling on my phone" sharing no
-  /// characters with a technique's differently-worded trigger example), which
-  /// embeddings do by matching on meaning instead of character overlap.
-  /// Prisma has no native vector scalar, so this is `Unsupported` — queried
-  /// via `$queryRaw`'s `<=>` operator, the same raw-SQL convention the
-  /// trigram search already used. No index: at catalog sizes far larger than
-  /// today's, a plain sequential exact-KNN scan outperforms any approximate
-  /// index (HNSW/IVFFlat exist for corpora orders of magnitude bigger).
-  embedding           Unsupported("vector(1536)")?
-  /// Which embedding model produced `embedding` — mirrors the admin-editable
-  /// model-choice pattern elsewhere in the repo (ModelPreset/GatewayModel),
-  /// so a future model swap is auditable per row rather than assumed.
-  embeddingModel      String?
-  embeddingUpdatedAt  DateTime?
-  /// Fingerprint of the fields embedding was computed from (name +
-  /// description + triggerExamples), same convention as
-  /// Insight.fingerprint/Profile.formulationStale — lets an admin save only
-  /// recompute the embedding when the source text actually changed.
-  embeddingSourceHash String?
-  schoolId            String
-  school              School                       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  areaId              String
-  area                Area                         @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  variables           TechniqueVariable[]
-  usages              TechniqueUsage[]
-  chatThreads         ChatThread[]
-  sessionInvites      SessionInvite[]
-  exercises           TechniqueExercise[]
-  createdAt           DateTime                     @default(now())
-  updatedAt           DateTime                     @updatedAt
+  imagePrompt        String? @db.Text
+  icon               String?
+  /// Catalogue-wide popularity counter, incremented in `getTechnique`'s
+  /// transaction alongside the `TechniqueUsage` row it writes. Distinct from
+  /// `TechniqueEffectiveness.usageCount` in @repo/ai's insights, which counts
+  /// one profile's rows. Used only for display ordering (the homepage strip
+  /// and `/areas/[slug]`), never for retrieval ranking — a popularity prior
+  /// would bury the technique that actually fits.
+  usageCount         Int     @default(0)
+
+  // ── Matching facets ──────────────────────────────────────────────────────
+  // `area`/`school` are a clinician's taxonomy (`school` is provenance, not a
+  // match signal), so they cannot carry the load of deciding fit. These can.
+  // They matter *more* the lower the suggestion gate goes, because they are
+  // what a weak, thin-signal query can still be filtered on — see
+  // `SuggestionPolicy`.
+
+  /// Distress band this is designed for, 0-10 — the same scale TIPP's own
+  /// `distressLevel` variable already asks the person for. A **soft** re-rank
+  /// signal, never a filter: the estimate reaching the query is the model's
+  /// read of the conversation and can be wrong.
+  intensityMin       Int                    @default(0)
+  intensityMax       Int                    @default(10)
+  /// Typical wall-clock span. A **hard** filter when the person states a
+  /// constraint — "five minutes before a meeting" must never come back with a
+  /// thirty-minute writing exercise.
+  durationMinutesMin Int
+  durationMinutesMax Int
+  modality           TechniqueModality
+  effort             TechniqueEffort
+  proactiveTier      ProactiveTier
+  /// What the person has to be able to do to attempt this at all. Authored
+  /// from the same prose `contraindications` states in sentences.
+  requires           TechniqueRequirement[] @default([])
+
+  schoolId        String
+  school          School                    @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  areaId          String
+  area            Area                      @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  variables       TechniqueVariable[]
+  usages          TechniqueUsage[]
+  chatThreads     ChatThread[]
+  sessionInvites  SessionInvite[]
+  exercises       TechniqueExercise[]
+  cues            TechniqueCue[]
+  relationsFrom   TechniqueRelation[]       @relation("TechniqueRelationFrom")
+  relationsTo     TechniqueRelation[]       @relation("TechniqueRelationTo")
+  offerCandidates TechniqueOfferCandidate[]
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
 
   @@index([schoolId])
   @@index([areaId])
+  @@index([proactiveTier])
   @@map("technique")
 }
 
-/// A zero-result/low-confidence signal from a real `searchTechniques` query
-/// call (see `@repo/db/queries`), logged there so it's identical across
-/// every surface — chat tool, MCP tool, /learn's related-technique lookup,
-/// the session-invite resolver. Deliberately carries **no query text**: the
-/// same "never log prompt/free-text content" rule as `LlmUsage`/
-/// `McpToolEvent` applies here too, since a technique search query is often
-/// a paraphrase of exactly the personal disclosure that rule protects, and
-/// no `profileId` either — this is aggregate content-gap signal, not
-/// per-user analytics. Lets a recurring zero-result-rate review turn "the
-/// catalog has no sleep technique" from something found by chance into
-/// something the data surfaces on its own. See docs/decisions (search-log
-/// analysis literature: a zero-result query is a direct signal of what's
-/// missing from the catalog, not just a failed lookup).
-model TechniqueSearchEvent {
-  id         String   @id @default(cuid())
-  hadResults Boolean
-  /// Top match's cosine similarity (1 - cosine distance), null when there
-  /// were no candidate rows at all (e.g. an area/school filter matched
-  /// nothing) rather than a low-scoring one.
-  topScore   Float?
-  createdAt  DateTime @default(now())
+/// Whether a technique is safe to surface without the person having asked for
+/// it. The field that lets the suggestion gate run low without the blast
+/// radius: a thin-signal proactive search sees only `freely`, so
+/// trauma-processing work (written exposure, the CPT worksheet, ERP) is
+/// reachable by browsing the library or by naming it, and never arrives as an
+/// unprompted card three turns into a first conversation.
+enum ProactiveTier {
+  freely
+  with_context
+  on_request_only
+}
 
-  @@index([hadResults, createdAt])
-  @@map("technique_search_event")
+/// How much commitment an offer is asking for. At high offer volume most
+/// offers should be cheap to accept — a `course`-tier offer to someone who has
+/// said one anxious sentence gets declined, and teaches them that these cards
+/// aren't worth reading.
+enum TechniqueEffort {
+  micro
+  short
+  structured
+  course
+}
+
+/// The register a technique works in. Cuts across `Area`, which mixes this
+/// with the problem being addressed.
+enum TechniqueModality {
+  body
+  thought
+  behavior
+  values
+  relational
+  narrative
+}
+
+/// A precondition for attempting a technique at all, as opposed to a clinical
+/// contraindication (which stays prose in `contraindications`, because its
+/// nuance doesn't survive being an enum).
+enum TechniqueRequirement {
+  privacy
+  writing
+  multi_step_focus
+  physical_movement
+  quiet_space
+}
+
+/// One thing a person might say, or one state they might be in, that should
+/// surface a technique — and **the unit retrieval actually embeds**.
+///
+/// This replaces `Technique.triggerExamples` plus the single technique-level
+/// vector over `name + description + triggerExamples`. That vector was a
+/// centroid: averaging a clinical one-liner ("Rapidly lower extreme emotional
+/// arousal using body-based crisis survival skills") with three colloquial
+/// utterances lands it near none of them, so the trigger examples — the only
+/// real user-language asset in the catalogue — were diluted by the copy sitting
+/// beside them. Splitting them into rows and scoring a technique as `MAX()`
+/// over its cues removes the averaging entirely, and inverts the economics of
+/// authoring: under a centroid every added example dilutes the others, under
+/// max-over-cues more cues are monotonically better.
+///
+/// Rows rather than a wider string array for a second reason: an admin can add
+/// a cue in seconds in response to a real miss, which is the loop that makes
+/// matching improve over months rather than at each redeploy.
+model TechniqueCue {
+  id          String    @id @default(cuid())
+  techniqueId String
+  technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+
+  kind   CueKind
+  text   String    @db.Text
+  /// Author's precision dial, multiplied into this cue's similarity before the
+  /// max. Lets a peripheral cue stay in the index without outranking a
+  /// canonical one.
+  weight Float     @default(1.0)
+  origin CueOrigin
+
+  /// Review-queue state. An `llm_drafted` cue is excluded from live search
+  /// until this is set, so an unreviewed draft can never make matching worse
+  /// than it already is — the floor is always "at least as good as today".
+  reviewedAt DateTime?
+  reviewedBy String?
+
+  /// The cue's own text, embedded verbatim — deliberately *not* prefixed with
+  /// the technique's name, which would pull all of one technique's cues toward
+  /// each other and undo the point of splitting them.
+  embedding           Unsupported("vector(1536)")?
+  embeddingModel      String?
+  embeddingUpdatedAt  DateTime?
+  /// sha256 of the embedded text — same recompute-only-when-it-changed
+  /// convention as `Insight.fingerprint`, so an unrelated edit costs nothing.
+  embeddingSourceHash String?
+
+  offerCandidates TechniqueOfferCandidate[]
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@index([techniqueId])
+  @@index([reviewedAt])
+  @@map("technique_cue")
+}
+
+/// The register a cue is written in. Two jobs: an authoring checklist — every
+/// technique should have somatic and behaviour cues, and before this existed
+/// none did, all 26 carrying exactly three well-formed emotionally-literate
+/// sentences — and a query-time signal, since a somatic-only match on a vague
+/// turn is a weaker basis for an offer than a matching utterance.
+enum CueKind {
+  /// What someone types: "I can't switch my brain off"
+  utterance
+  /// Body-only report, no emotion word: "chest is tight, can't sit still"
+  somatic
+  /// Behaviour-only report: "been in bed since Thursday"
+  behavior
+  /// Circumstance only: "my sister said that thing again"
+  situation
+  /// Projected mechanically from `Technique.indications`
+  indication
+  /// Projected mechanically from `tagline` / `bestForSummary`
+  summary
+}
+
+/// Where a cue's wording came from. `projected` cues are regenerated from the
+/// technique's own prose on every seed run and need no review; the others are
+/// human-owned once reviewed.
+enum CueOrigin {
+  seed_authored
+  llm_drafted
+  admin_authored
+  projected
+}
+
+/// A directed edge between two techniques — the "ladder" that `indications`
+/// currently encodes in prose (TIPP's already hands off to STOPP, Cognitive
+/// Restructuring and Grounding by name, in text nothing reads at match time).
+///
+/// Two payoffs: a search result can carry "if this is too much, try X", so the
+/// model picks the right rung rather than the top-ranked row; and a completed
+/// session can chain, which matters precisely *because* offers are frequent —
+/// the second offer in a day should be informed by the first.
+model TechniqueRelation {
+  fromId String
+  from   Technique    @relation("TechniqueRelationFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId   String
+  to     Technique    @relation("TechniqueRelationTo", fields: [toId], references: [id], onDelete: Cascade)
+  kind   RelationKind
+  /// The condition under which the edge applies, in the author's words —
+  /// "when arousal is too high for multi-step instructions to land".
+  note   String?
+
+  @@id([fromId, toId, kind])
+  @@index([toId])
+  @@map("technique_relation")
+}
+
+enum RelationKind {
+  /// `to` is for a more intense version of the same state
+  escalates_to
+  /// `to` is the gentler step down, or what to hand off to once arousal drops
+  de_escalates_to
+  /// `to` addresses the same situation a different way
+  alternative_to
+  /// `to` is the natural next exercise after this one completes
+  follows
+  /// `to` should generally be done first
+  prerequisite_of
+}
+
+/// One rendered offer: a `techniques_search` card that actually reached a
+/// person, with the candidates it carried and what they did about it.
+///
+/// Replaces `TechniqueSearchEvent`, which stored `hadResults` + `topScore`,
+/// had exactly one writer and zero readers — so the miss *rate* was visible
+/// and its cause never was. It also takes a deliberately different privacy
+/// posture from that table, which carried no `profileId` and no query
+/// representation at all. See docs/decisions/technique-offer-privacy.md: a
+/// profile link is what makes cross-window cooldown and offer-to-start
+/// conversion possible, and both are load-bearing once the suggestion gate
+/// runs low, because frequent offers are exactly the condition under which
+/// repetition and fatigue start to matter.
+///
+/// A row is written by the tool's `execute` (not from `onFinish`), so an offer
+/// exists even if the turn later fails — it simply stays `pending` until the
+/// retention sweep marks it `ignored`.
+model TechniqueOffer {
+  id              String    @id @default(cuid())
+  profileId       String
+  profile         Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  threadId        String
+  /// Correlates with `LlmUsage.turnId`, `SuggestionGateEvent.turnId` and the
+  /// crisis events for the same turn.
+  turnId          String?
+  /// Which topic window this belongs to (`getCurrentTopicBoundary`), so
+  /// cross-window cooldown stays a query rather than new state to keep in
+  /// sync — the same derive-don't-store stance
+  /// `suggestionAlreadyOfferedInWindow` already takes.
+  ///
+  /// Nullable and **commonly null**: a boundary only exists once one has been
+  /// user-confirmed, so a thread still on its first topic has none. Never
+  /// build a unique constraint over it.
+  topicBoundaryAt DateTime?
+
+  /// Whether the suggestion gate produced this or the person asked for it.
+  /// Proactive offers are filtered to `ProactiveTier.freely`; requested ones
+  /// are not.
+  proactive Boolean
+  /// The facet filters actually applied — `maxMinutes`, `intensity`,
+  /// `includeAllTiers`. Recorded so a model over-using `includeAllTiers` to
+  /// reach gated techniques is auditable rather than invisible.
+  filters   Json?
+
+  /// The embedding of the query, **not** the query text. Lets near-misses be
+  /// clustered into "these four techniques keep coming up together at 0.31 and
+  /// always get dismissed" without storing what anyone typed.
+  ///
+  /// Treated as pseudonymous user content on a clock, not as anonymous data:
+  /// there is published work on approximate text recovery from embeddings, so
+  /// this is nulled by `/api/cron/offer-retention` after
+  /// `OFFER_EMBEDDING_RETENTION_DAYS`. The analytics rows outlive the vector.
+  queryEmbedding Unsupported("vector(1536)")?
+
+  topScore        Float?
+  candidateCount  Int          @default(0)
+  outcome         OfferOutcome @default(pending)
+  startedThreadId String?
+  respondedAt     DateTime?
+
+  candidates TechniqueOfferCandidate[]
+  createdAt  DateTime                  @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([outcome, createdAt])
+  @@index([createdAt])
+  @@map("technique_offer")
+}
+
+/// One technique that appeared on one offer, at one rank, because one cue
+/// matched.
+model TechniqueOfferCandidate {
+  offerId      String
+  offer        TechniqueOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  techniqueId  String
+  technique    Technique      @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+  rank         Int
+  score        Float
+  /// Which cue won the max-over-cues for this technique. The field that makes
+  /// the catalogue self-improving: after enough traffic, a cue with many
+  /// matches and no starts is a bad cue and can be deleted on evidence rather
+  /// than on taste. `SetNull` so deleting a proven-bad cue doesn't destroy the
+  /// history that proved it.
+  matchedCueId String?
+  matchedCue   TechniqueCue?  @relation(fields: [matchedCueId], references: [id], onDelete: SetNull)
+  wasChosen    Boolean        @default(false)
+
+  @@id([offerId, techniqueId])
+  @@index([techniqueId])
+  @@index([matchedCueId])
+  @@map("technique_offer_candidate")
+}
+
+enum OfferOutcome {
+  /// Rendered, not yet acted on. Swept to `ignored` once stale.
+  pending
+  /// The person tapped a listed technique.
+  started
+  /// The person tapped the card's general-session option instead.
+  started_generic
+  /// The person dismissed the card outright.
+  dismissed
+  /// Never answered, and the window has moved on.
+  ignored
 }
 
 model TechniqueUsage {
@@ -612,35 +879,117 @@ model CrisisSignalEvent {
   @@map("crisis_signal_event")
 }
 
-/// Content-free compliance audit for the windowed technique/session
-/// suggestion signal (packages/ai/src/chat/suggestion-signal.ts,
-/// execute.ts) — the belt-and-suspenders half of that feature, mirroring
-/// crisis-compliance's "verify the model actually did what it was told,
-/// don't just trust the instruction" pattern. Logged once per turn the
-/// suggestion directive fired: `complied` is true when the persisted
-/// assistant reply actually called `techniques_search` — the whole of what a
-/// turn can do, now that opening a session is a tap on that search's card
-/// rather than a tool the model can call. `searchedButNoMatch` records a
-/// catalogue miss: no longer a failure (an empty search still offers a
-/// general session) but the honest measure of what the catalogue doesn't
-/// cover yet. This
-/// is what turns "the directive fired and the model still didn't act" —
-/// the exact production bug this feature exists to close — into reviewable
-/// data instead of something only found by reading a user's thread by hand.
-model SuggestionSignalEvent {
-  id                 String   @id @default(cuid())
-  profileId          String
-  profile            Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  threadId           String
+/// Content-free audit of the windowed suggestion **gate** — one row per turn
+/// the gate was evaluated (packages/ai/src/chat/suggestion-signal.ts,
+/// execute.ts). Widened from `SuggestionSignalEvent`, which recorded only
+/// whether the model complied.
+///
+/// A different grain from `TechniqueOffer`, and both are needed: this measures
+/// **the threshold** (did the gate fire, should it have, did the model act),
+/// while offers measure **retrieval quality** (was the right thing on the card).
+/// With the gate deliberately tuned low, over-firing is the live risk, and this
+/// is the table that makes it visible — the deterministic inputs are stored
+/// alongside the verdict so a `SuggestionPolicy` change can be judged against
+/// real traffic instead of only against the eval suite.
+///
+/// Keeps the belt-and-suspenders posture it was created with, mirroring
+/// crisis-compliance: `complied` is true when the persisted assistant reply
+/// actually called `techniques_search` — the whole of what a turn can do, now
+/// that opening a session is a tap on that search's card rather than a tool the
+/// model can call. `searchedButNoMatch` records a catalogue miss: not a failure
+/// (an empty search still offers a general session) but the honest measure of
+/// what the catalogue doesn't cover yet.
+model SuggestionGateEvent {
+  id        String  @id @default(cuid())
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  threadId  String
+  /// The chat turn this was logged for — see `LlmUsage.turnId`.
+  turnId    String?
+
+  // The deterministic layer's own inputs, so "we lowered the threshold and
+  // this is what changed" is a query rather than an inference from dates.
+  persistence     Float
+  diversity       Int
+  qualifyingTurns Int
+  windowTurns     Int
+  /// `SuggestionPolicy.version` in force when this was judged.
+  policyVersion   Int
+
+  /// Whether the paid classifier layer was reached at all. The cascade only
+  /// spends it once the free gate clears, so this is the cost of the threshold.
+  classifierRan     Boolean
+  classifierVerdict Boolean?
+  /// Why no offer was made despite the gate clearing:
+  /// "already_offered_in_window" | "cooldown" | "tier_floor". Null when
+  /// nothing suppressed it.
+  suppressedReason  String?
+
   complied           Boolean
   searchedButNoMatch Boolean  @default(false)
-  /// The chat turn this was logged for — see `LlmUsage.turnId`.
-  turnId             String?
   createdAt          DateTime @default(now())
 
   @@index([profileId, createdAt])
   @@index([complied, createdAt])
-  @@map("suggestion_signal_event")
+  @@index([policyVersion, createdAt])
+  @@map("suggestion_gate_event")
+}
+
+/// The suggestion gate's thresholds, as data rather than as constants.
+///
+/// "Offer early and often" is a stance to be tuned against live outcomes, so
+/// changing it must not require a deploy — the same reasoning that made model
+/// choice admin-editable (`ModelPreset`/`FeatureModelAssignment`) rather than
+/// an env var. A single row, id `"default"`, cached in @repo/ai the way
+/// `feature-preset-cache.ts` caches presets, refreshed after an admin save.
+///
+/// Seeded **create-if-missing, never overwritten** — copy
+/// `seed/model-presets.ts`'s stance here, not `seedTechniques`' revert-to-
+/// canonical one, because an admin's tuning is the more current truth than the
+/// seed's defaults.
+model SuggestionPolicy {
+  id      String @id @default("default")
+  /// Bumped on every save and stamped onto each `SuggestionGateEvent`, so a
+  /// before/after comparison is a filter on a version rather than a guess at
+  /// which day the change landed.
+  version Int    @default(1)
+
+  // The deliberately low defaults. Previously hardcoded as 0.4 / 2 / 2, which
+  // required two qualifying turns before anything could fire; one qualifying
+  // turn now clears it. `proactiveTierFloor` is what keeps that safe.
+  minPersistence     Float @default(0.3)
+  minQualifyingTurns Int   @default(1)
+  minDiversity       Int   @default(1)
+
+  /// Minimum score for a candidate to count as a real hit rather than noise.
+  /// A vector KNN always returns its nearest neighbours even when none of them
+  /// fit, so this is what keeps "nothing in the catalogue matches" a real,
+  /// distinguishable outcome — for the system prompt (an empty search is an
+  /// answer, and the card still offers a general session) and for
+  /// `searchedButNoMatch`. Recalibrate against the retrieval eval, not by eye:
+  /// max-over-cues shifts the score distribution upward relative to the old
+  /// single-centroid similarity this value was chosen for.
+  minMatchSimilarity Float @default(0.3)
+  maxResults         Int   @default(10)
+
+  /// Ceiling on offers per topic window, and the days before the same
+  /// technique may be re-offered to the same person. Window hysteresis alone
+  /// isn't enough once the gate runs low: it would offer radical acceptance
+  /// five times in a week, each time in a technically fresh window.
+  maxOffersPerWindow  Int @default(1)
+  reofferCooldownDays Int @default(7)
+
+  /// The most permissive tier a *proactive* search may return.
+  proactiveTierFloor ProactiveTier @default(freely)
+  /// Escape hatch if cue review falls behind: admits unreviewed `llm_drafted`
+  /// cues into live search. Off by default, because at a low threshold a bad
+  /// cue's consequence lands in front of someone.
+  useUnreviewedCues  Boolean       @default(false)
+
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("suggestion_policy")
 }
 
 /// One run of the chat-guardrails eval harness (evals/), triggered from

@@ -13,6 +13,7 @@ import { seedMcpToolEvents } from "./mcp-tool-events";
 import { seedWaitlist } from "./waitlist";
 import { seedModelPresets } from "./model-presets";
 import { seedEvalUser } from "./eval-user";
+import { seedSuggestionPolicy } from "./suggestion-policy";
 
 async function main() {
   // On Vercel, NODE_ENV is "production" for both preview and production
@@ -32,6 +33,7 @@ async function main() {
   await seedArticles();
   await seedWaitlist();
   await seedModelPresets();
+  await seedSuggestionPolicy();
   await seedEvalUser();
 
   // seedSessions needs techniques (just seeded) and profiles (just seeded);

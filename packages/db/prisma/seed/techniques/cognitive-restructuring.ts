@@ -9,7 +9,11 @@ export const CognitiveRestructuringTechnique: TechniqueSeed = {
   school: "Cognitive Behavioral Therapy (CBT)",
   area: "Anxiety",
   icon: "brain",
-  usageCount: 389,
+  intensity: { min: 2, max: 7 },
+  durationMinutes: { min: 10, max: 20 },
+  modality: "thought",
+  effort: "short",
+  proactiveTier: "freely",
   imagePrompt:
     "A hand holding a small handheld balance level at chest height — two shallow trays on a slender pivoting beam, one holding a single smooth stone, the other empty, waiting for something to be set down and weighed against it.",
   evidenceSource:
@@ -18,11 +22,15 @@ export const CognitiveRestructuringTechnique: TechniqueSeed = {
     "Anxiety, depression, or catastrophic/distorted thinking, when the person can name one specific automatic thought tied to one specific situation and is still willing to weigh it against evidence. Distinct from Cognitive Defusion: use this when the person isn't sure the thought is true and hasn't tested it yet. If they've already examined it, agree it's irrational, and it keeps looping anyway, Defusion fits better than more evidence-weighing.",
   contraindications:
     "Active psychosis or severe cognitive impairment that prevents reasoning about one's own thoughts. Not the right entry point mid-panic-attack or acute dissociation: stabilize first with Diaphragmatic Breathing or 5-4-3-2-1 Grounding, then return to this. As with every technique here: active suicidal intent, self-harm, or intent to harm others comes first; pause and move to crisis support rather than continuing any exercise.",
-  triggerExamples: [
-    "I keep thinking everyone at work hates me and I can't shake it.",
-    "I know it's irrational but I'm sure I'm going to get fired after that one mistake.",
-    "Every time something goes slightly wrong I think it's going to be a total disaster.",
-  ],
+  differentiator:
+    "Choose this when the person is still genuinely unsure whether the " +
+    "thought is true and hasn't weighed it against evidence yet. If they " +
+    "have already picked it apart, agree it's irrational, and it loops " +
+    "anyway, Cognitive Defusion fits better — more evidence-weighing " +
+    "won't help. If the same absolutist 'must' shows up across many " +
+    "different situations rather than one thought about one event, ABC " +
+    "Model Disputing targets that instead. Not the entry point mid-panic: " +
+    "stabilise first.",
   tagline: "Test a thought against the evidence.",
   benefitSummary:
     "You'll pull one stuck thought out of your head, look at it next to the evidence, and land on something more balanced, so it stops running the show.",
@@ -30,6 +38,84 @@ export const CognitiveRestructuringTechnique: TechniqueSeed = {
     "A specific worry tied to a specific situation: one you're still unsure about, not one you've already picked apart and can't shake.",
   safetyNote:
     "If you're having thoughts of harming yourself, that comes first: reach out for crisis support before anything else. Also not the place to start mid-panic or too spaced-out to reflect calmly; try a grounding or breathing skill first, then come back to this.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I keep thinking everyone at work hates me and I can't shake it.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I know it's irrational but I'm sure I'm going to get fired after " +
+        "that one mistake.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "Every time something goes slightly wrong I think it's going to " +
+        "be a total disaster.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I've convinced myself of the worst and I can't tell if it's true.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "stomach drops every time I think about it",
+    },
+    {
+      kind: "somatic",
+      text:
+        "can't concentrate, keep replaying the same conversation",
+    },
+    {
+      kind: "behavior",
+      text:
+        "checking my email over and over waiting for bad news",
+    },
+    {
+      kind: "behavior",
+      text:
+        "rereading the message I sent looking for what I got wrong",
+    },
+    {
+      kind: "situation",
+      text:
+        "my manager scheduled a one-to-one with no agenda and I've " +
+        "assumed the worst",
+    },
+    {
+      kind: "situation",
+      text:
+        "made a mistake at work and now I'm sure it's the end of everything",
+    },
+  ],
+  relations: [
+    {
+      to: "cognitive-defusion",
+      kind: "follows",
+      note:
+        "when the thought has already been weighed against evidence and " +
+        "still won't let go — arguing with it harder isn't the answer",
+    },
+    {
+      to: "abc-model-disputing",
+      kind: "alternative_to",
+      note:
+        "when the same absolutist 'must' or 'should' drives distress " +
+        "across many situations, rather than one thought about one event",
+    },
+    {
+      to: "diaphragmatic-breathing",
+      kind: "prerequisite_of",
+      note:
+        "mid-panic, before there's enough room to reason about a thought " +
+        "at all",
+    },
+  ],
   prompt: `You are guiding the user through Cognitive Restructuring, a core CBT technique for examining and reframing a distorted automatic thought. Move through these steps conversationally, one at a time: do not dump all questions at once.
 
 1. Briefly normalize the process: thoughts are not facts, and the goal is to examine this one thought together, not to dismiss the user's feelings.

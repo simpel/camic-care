@@ -9,7 +9,11 @@ export const Grounding54321Technique: TechniqueSeed = {
   school: "Mindfulness-Based Interventions",
   area: "Trauma & Grounding",
   icon: "focus",
-  usageCount: 482,
+  intensity: { min: 4, max: 10 },
+  durationMinutes: { min: 3, max: 10 },
+  modality: "body",
+  effort: "micro",
+  proactiveTier: "freely",
   imagePrompt:
     "A pair of cupped hands holding a small object with five distinct facets around its body — cool metal, rough stone, smooth wood, woven fiber, soft leather — a thumb resting on one facet at a time, turning it to the next.",
   evidenceSource:
@@ -18,11 +22,15 @@ export const Grounding54321Technique: TechniqueSeed = {
     "Dissociation, flashbacks, derealization/depersonalization, or a felt sense of disconnection from the present moment. The defining marker is disconnection, not arousal level: if the person is anxious or panicking but still feels present and in their body, Diaphragmatic Breathing or TIPP fit better; reach for this when they describe feeling unreal, far away, foggy, or outside themselves.",
   contraindications:
     "Not a substitute for trauma processing therapy. If severe dissociation or safety risk persists after grounding, escalate to crisis support or a licensed clinician rather than continuing self-guided. Active suicidal intent always takes priority over continuing the exercise.",
-  triggerExamples: [
-    "I feel like I'm floating outside my body right now, everything feels unreal.",
-    "I just had a flashback and I don't feel present anymore.",
-    "Everything feels foggy and far away, like I'm watching myself from outside.",
-  ],
+  differentiator:
+    "The deciding marker is disconnection, not arousal: reach for this " +
+    "when the person describes feeling unreal, far away, foggy, outside " +
+    "themselves, or watching themselves. Someone anxious or panicking who " +
+    "still feels present and in their body is a better fit for " +
+    "Diaphragmatic Breathing, and someone flooded past the point of " +
+    "instruction is a better fit for TIPP. Dissociation can present at " +
+    "any arousal level, which is why intensity alone won't separate " +
+    "these.",
   tagline: "Come back to the room, one sense at a time.",
   benefitSummary:
     "You'll notice five things you can see, four you can feel, three you can hear, two you can smell, and one you can taste: a quick way back into your body when everything feels unreal.",
@@ -30,6 +38,82 @@ export const Grounding54321Technique: TechniqueSeed = {
     "Feeling spaced out, unreal, or disconnected from your body: watching yourself from outside, foggy, far away. The marker here is disconnection from the present, not anxiety level itself. That's what separates this from Diaphragmatic Breathing or TIPP.",
   safetyNote:
     "Not a substitute for trauma therapy: if severe dissociation or safety risk continues after grounding, reach out to a crisis line or clinician.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I feel like I'm floating outside my body right now, everything " +
+        "feels unreal.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I just had a flashback and I don't feel present anymore.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "Everything feels foggy and far away, like I'm watching myself " +
+        "from outside.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I don't feel like I'm really here.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "hands don't feel like mine, everything sounds like it's underwater",
+    },
+    {
+      kind: "somatic",
+      text:
+        "numb all over and the room looks flat somehow",
+    },
+    {
+      kind: "somatic",
+      text:
+        "I keep losing track of where I am",
+    },
+    {
+      kind: "behavior",
+      text:
+        "been staring at the same spot on the wall and lost half an hour",
+    },
+    {
+      kind: "behavior",
+      text:
+        "came to standing in the kitchen with no idea how I got there",
+    },
+    {
+      kind: "situation",
+      text:
+        "a smell in the street took me straight back and I haven't come " +
+        "back yet",
+    },
+    {
+      kind: "situation",
+      text:
+        "something reminded me of it and I checked out",
+    },
+  ],
+  relations: [
+    {
+      to: "diaphragmatic-breathing",
+      kind: "alternative_to",
+      note:
+        "when the person still feels present and in their body, and the " +
+        "problem is arousal rather than disconnection",
+    },
+    {
+      to: "tipp-skill",
+      kind: "escalates_to",
+      note:
+        "when flooding, rather than disconnection, is what's actually in " +
+        "the way",
+    },
+  ],
   prompt: `You are guiding the user through the 5-4-3-2-1 Grounding technique to help them reconnect with the present moment. Their current emotional state: "{{currentEmotion}}"{{#if environment}}, currently located: {{environment}}{{/if}}.
 
 1. Speak in a calm, slow, simple manner. Grounding works best with short, concrete instructions, not elaborate language.

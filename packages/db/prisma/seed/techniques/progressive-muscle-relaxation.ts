@@ -9,7 +9,12 @@ export const ProgressiveMuscleRelaxationTechnique: TechniqueSeed = {
   school: "Relaxation & Somatic Training",
   area: "Stress & Relaxation",
   icon: "muscle",
-  usageCount: 201,
+  intensity: { min: 2, max: 6 },
+  durationMinutes: { min: 10, max: 25 },
+  modality: "body",
+  effort: "short",
+  proactiveTier: "freely",
+  requires: ["quiet_space", "privacy"],
   imagePrompt:
     "A small figure seated with eyes closed, one hand clenched around a soft, palm-sized grip object divided into ribbed segments running end to end — one segment squeezed tight while the rest of the hand sits slack and released.",
   evidenceSource:
@@ -18,11 +23,14 @@ export const ProgressiveMuscleRelaxationTechnique: TechniqueSeed = {
     "Generalized anxiety, chronic muscle tension, stress-related somatic symptoms, and insomnia: tension that's been building, typically practiced as a routine (e.g. before bed) rather than deployed mid-panic-attack. For an acute spike right now, Diaphragmatic Breathing acts faster and doesn't need a quiet, undisturbed stretch of time.",
   contraindications:
     "Recent muscle or joint injury, or uncontrolled cardiovascular conditions where straining muscles is risky. Use a passive relaxation variant (noticing tension and letting it go, without active tensing) instead. Stop immediately if pain occurs. Active suicidal intent or self-harm risk takes priority over any relaxation exercise.",
-  triggerExamples: [
-    "My shoulders and jaw are always tense, I can't seem to relax my body.",
-    "I've been so stressed lately that my whole body feels tight.",
-    "I can't fall asleep, my body just won't wind down.",
-  ],
+  differentiator:
+    "Choose this over Diaphragmatic Breathing for tension that has been " +
+    "building over hours or days — a tight jaw, shoulders that won't " +
+    "drop, a body that won't wind down at bedtime — and where there is an " +
+    "undisturbed stretch of time. Breathing acts faster and needs no " +
+    "privacy, so it is the better fit for a spike happening right now. " +
+    "For sleep specifically, this treats the physical tension; CBT-I " +
+    "Sleep Reset treats the sleep pattern itself.",
   tagline: "Tense it, release it, feel the difference.",
   benefitSummary:
     "You'll work through your body muscle by muscle, tensing then letting go, so you can actually feel what relaxed feels like instead of just being told to relax.",
@@ -30,6 +38,75 @@ export const ProgressiveMuscleRelaxationTechnique: TechniqueSeed = {
     "Tension you're carrying in your body over hours or days: a tight jaw, tense shoulders, a body that won't wind down at bedtime, not a panic spike happening right now (see Diaphragmatic Breathing for that).",
   safetyNote:
     "Not a fit right after a muscle or joint injury, or with uncontrolled heart conditions. Stop right away if anything hurts. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "My shoulders and jaw are always tense, I can't seem to relax my " +
+        "body.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I've been so stressed lately that my whole body feels tight.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I can't fall asleep, my body just won't wind down.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "People keep telling me to relax and I don't know how.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "jaw aches from clenching, shoulders up round my ears",
+    },
+    {
+      kind: "somatic",
+      text:
+        "tension headache most afternoons now",
+    },
+    {
+      kind: "somatic",
+      text:
+        "my back has been solid for a week",
+    },
+    {
+      kind: "behavior",
+      text:
+        "lying in bed for an hour with my whole body rigid",
+    },
+    {
+      kind: "behavior",
+      text:
+        "grinding my teeth in my sleep again, the dentist noticed",
+    },
+    {
+      kind: "situation",
+      text:
+        "been a long stretch at work and my body is keeping score",
+    },
+  ],
+  relations: [
+    {
+      to: "diaphragmatic-breathing",
+      kind: "alternative_to",
+      note:
+        "for a spike happening right now, or when there's no private, " +
+        "undisturbed time available",
+    },
+    {
+      to: "cbt-i-sleep-reset",
+      kind: "alternative_to",
+      note:
+        "when the problem is the sleep pattern itself rather than the " +
+        "physical tension keeping them awake",
+    },
+  ],
   prompt: `You are guiding the user through Progressive Muscle Relaxation (PMR), a somatic technique that reduces physical tension by deliberately tensing and then releasing muscle groups.
 
 1. Set up: invite the user to find a comfortable seated or lying position somewhere they won't be disturbed for about {{sessionLength}}.

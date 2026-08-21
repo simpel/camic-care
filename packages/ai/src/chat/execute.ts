@@ -37,14 +37,24 @@ import {
   clearsSuggestionGate,
   classifySuggestionRelevance,
   suggestionAlreadyOfferedInWindow,
+  type WindowSignalScore,
 } from "./suggestion-signal";
+import { getSuggestionPolicyCached } from "../suggestion-policy-cache";
 import { getEntitlements } from "@repo/billing";
-import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
+import {
+  Prisma,
+  buildSessionSlug,
+  prisma,
+  truncateThreadTitle,
+  type SuggestionPolicy,
+} from "@repo/db";
 import {
   appendUserTurn,
   getCurrentTopicBoundary,
   getIntakeState,
   getThreadCompaction,
+  offersInTopicWindow,
+  recentlyDeclinedTechniqueIds,
   refineSessionThreadTitle,
   resolveProfileId,
 } from "@repo/db/queries";
@@ -466,6 +476,20 @@ export async function executeChatTurn({
   /** Whether the suggestion cascade's two deterministic layers cleared, i.e.
    * whether the one paid relevance call is warranted at all. */
   let suggestionGateCleared = false;
+  /** `createdAt` of the current topic window's boundary message, hoisted to
+   * function scope so both `buildChatTools` (which stamps it onto a
+   * `TechniqueOffer`) and `onFinish` can reach it. Null is common and
+   * legitimate — a thread still on its first topic has no boundary, since one
+   * only exists once a shift has been user-confirmed. */
+  let topicBoundaryAt: Date | null = null;
+  /** The deterministic gate's own inputs, kept so `SuggestionGateEvent` can
+   * record *why* the gate decided what it did. Without this the table can only
+   * say the gate fired, which is exactly what made the old
+   * `SuggestionSignalEvent` unable to answer whether a threshold change
+   * helped. */
+  let gateSnapshot: WindowSignalScore | null = null;
+  let suggestionPolicy: SuggestionPolicy | null = null;
+  let suggestionSuppressedReason: string | null = null;
 
   if (isMainThread && message.role === "user") {
     hardSignal =
@@ -491,6 +515,7 @@ export async function executeChatTurn({
       try {
         const boundary = await getCurrentTopicBoundary(thread.id);
         if (boundary) {
+          topicBoundaryAt = boundary.createdAt;
           windowMessages = storedMessages.filter(
             (m) => m.createdAt.getTime() >= boundary.createdAt.getTime(),
           );
@@ -506,12 +531,31 @@ export async function executeChatTurn({
     // and free, so they belong here with the rest of the pre-flight
     // arithmetic; the one model call they gate runs further down, once this
     // turn is known to be servable.
-    if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
-      const userTurnTexts = [
-        ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
-        textFromUiMessage(message),
-      ];
-      suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
+    const userTurnTexts = [
+      ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
+      textFromUiMessage(message),
+    ];
+    gateSnapshot = computeWindowSignalScore(userTurnTexts);
+
+    // The policy read is the one thing here that isn't free, but it's a cached
+    // in-process lookup (suggestion-policy-cache.ts) rather than a query on
+    // most turns. Failing to resolve it fails the gate closed for this turn:
+    // guessing a threshold would either offer techniques on no evidence or
+    // silently disable the feature, and both are worse than one skipped offer.
+    try {
+      suggestionPolicy = await getSuggestionPolicyCached();
+    } catch (err) {
+      console.error("[chat] suggestion policy unavailable — skipping the gate this turn", err);
+    }
+
+    if (suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
+      // Hysteresis: one proactive offer per topic window. Recorded rather than
+      // just skipped, so /admin/suggestions can distinguish "the gate never
+      // cleared" from "it cleared and we deliberately held back" — which are
+      // very different signals when tuning a threshold downward.
+      suggestionSuppressedReason = "already_offered_in_window";
+    } else if (suggestionPolicy) {
+      suggestionGateCleared = clearsSuggestionGate(gateSnapshot, suggestionPolicy);
     }
   }
 
@@ -663,6 +707,26 @@ export async function executeChatTurn({
         });
     }
 
+    // The per-window ceiling, checked before the paid classifier rather than
+    // after: exceeding it means no offer is going to be made, so spending a
+    // model call to decide whether one *would have been* warranted is pure
+    // waste. In-window hysteresis above already covers the common case; this
+    // covers a policy configured to allow more than one, and the window having
+    // no boundary at all (a thread still on its first topic).
+    if (suggestionGateCleared && suggestionPolicy && thread) {
+      try {
+        const alreadyOffered = await offersInTopicWindow(userId, thread.id, topicBoundaryAt);
+        if (alreadyOffered >= suggestionPolicy.maxOffersPerWindow) {
+          suggestionGateCleared = false;
+          suggestionSuppressedReason = "already_offered_in_window";
+        }
+      } catch (err) {
+        // Fail open: a countable ceiling failing to be counted shouldn't cost
+        // someone a genuinely useful offer.
+        console.error("[chat] failed to count offers in the topic window", err);
+      }
+    }
+
     if (suggestionGateCleared) {
       try {
         thisTurnShouldSuggest = await classifySuggestionRelevance({
@@ -672,6 +736,7 @@ export async function executeChatTurn({
           windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
           defer,
         });
+        if (!thisTurnShouldSuggest) suggestionSuppressedReason = "classifier_declined";
       } catch (err) {
         console.error("[chat] suggestion-relevance classification failed", err);
         thisTurnShouldSuggest = false;
@@ -695,12 +760,27 @@ export async function executeChatTurn({
   const intake = intakeResult;
   const intakeOpen = intake.status !== "complete";
 
+  // A session thread gets no `techniques_search` at all (tools.ts's session
+  // confinement), so the search policy only ever matters on the main thread.
+  // Resolved here rather than inside the tool so every search in one turn is
+  // judged against exactly one policy version, and so the tool's `execute`
+  // stays free of its own configuration lookups.
+  const searchPolicy = suggestionPolicy ?? (await getSuggestionPolicyCached());
+
   const tools = buildChatTools({
     userId,
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     threadKind: thread?.kind === "session" ? "session" : "main",
     intakeOpen,
+    searchPolicy,
+    // `proactive` is the turn's fact about itself, not the model's claim: an
+    // offer the gate produced is restricted to techniques safe to surface
+    // unprompted, and one the person asked for is not. Deriving it here rather
+    // than accepting it as a tool argument is what makes that unforgeable.
+    proactive: thisTurnShouldSuggest,
+    turnId,
+    topicBoundaryAt,
   });
 
   // Recent user turns (oldest first), current message last, capped to the
@@ -888,17 +968,45 @@ export async function executeChatTurn({
       // worked, verify what the turn actually did. Unlike crisis
       // compliance, there's no server-side patch to apply here — inventing
       // a technique or forcing a tool call would violate "look things up
-      // before offering them" — so this only ever logs, turning a silent
-      // miss into reviewable data (see SuggestionSignalEvent's doc comment).
-      if (thisTurnShouldSuggest) {
-        const { complied, searchedButNoMatch } = suggestionComplianceFromParts(assistantParts);
+      // before offering them" — so this only ever logs.
+      //
+      // Logged for every turn the gate was *evaluated* on, not only the ones it
+      // fired on. That's the widening from `SuggestionSignalEvent`, and it's
+      // what makes the threshold tunable: a table containing only the turns
+      // that fired can never answer "is this threshold too low", because the
+      // turns that didn't fire are exactly the comparison. The gate's own
+      // inputs and the policy version ride along, so a change is a filter on a
+      // version rather than a guess at which day it landed.
+      if (gateSnapshot && suggestionPolicy) {
+        const snapshot = gateSnapshot;
+        const policy = suggestionPolicy;
+        const suppressedReason = suggestionSuppressedReason;
+        const classifierRan = suggestionGateCleared;
+        const { complied, searchedButNoMatch } = thisTurnShouldSuggest
+          ? suggestionComplianceFromParts(assistantParts)
+          : { complied: false, searchedButNoMatch: false };
+
         defer(async () => {
           try {
-            await prisma.suggestionSignalEvent.create({
-              data: { profileId, threadId: activeThread.id, complied, searchedButNoMatch, turnId },
+            await prisma.suggestionGateEvent.create({
+              data: {
+                profileId,
+                threadId: activeThread.id,
+                turnId,
+                persistence: snapshot.persistence,
+                diversity: snapshot.diversity,
+                qualifyingTurns: snapshot.qualifyingTurns,
+                windowTurns: snapshot.windowTurns,
+                policyVersion: policy.version,
+                classifierRan,
+                classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
+                suppressedReason,
+                complied,
+                searchedButNoMatch,
+              },
             });
           } catch (err) {
-            console.error("[chat] failed to log suggestion signal event", err);
+            console.error("[chat] failed to log suggestion gate event", err);
           }
         });
       }

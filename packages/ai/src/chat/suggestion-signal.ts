@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import type { SuggestionPolicy } from "@repo/db";
 import { buildTranscript, type TranscriptMessage } from "../summaries";
 import { runGenerateObject, type Defer } from "../run-llm";
 
@@ -134,6 +135,11 @@ export type WindowSignalScore = {
   /** Count of distinct categories seen across the whole window. */
   diversity: number;
   qualifyingTurns: number;
+  /** How many user turns the window held. Recorded alongside the rest on
+   * `SuggestionGateEvent` because `persistence` is a ratio: without its
+   * denominator, one qualifying turn out of one is indistinguishable from four
+   * out of four, and those are very different evidence for an offer. */
+  windowTurns: number;
 };
 
 /**
@@ -158,22 +164,40 @@ export function computeWindowSignalScore(userTurnTexts: readonly string[]): Wind
     persistence: userTurnTexts.length > 0 ? qualifyingTurns / userTurnTexts.length : 0,
     diversity: categoriesSeen.size,
     qualifyingTurns,
+    windowTurns: userTurnTexts.length,
   };
 }
 
-/** Cheap-gate thresholds for spending the one LLM classifier call below —
- * tunable, deliberately conservative in favor of recall (see this file's
- * top doc comment). Either persistence clearing its own bar with enough
- * qualifying turns, or diversity alone reaching a couple of distinct
- * categories, is enough to justify the one classification call. */
-const MIN_PERSISTENCE_RATIO = 0.4;
-const MIN_QUALIFYING_TURNS = 2;
-const MIN_DIVERSITY = 2;
+/** The thresholds for spending the one LLM classifier call below.
+ *
+ * These used to be the module constants 0.4 / 2 / 2, which meant nothing could
+ * fire before a second qualifying turn had arrived. They now come from
+ * `SuggestionPolicy` (`@repo/db`), editable from `/admin/suggestions`, because
+ * "offer early and often" is a stance to be tuned by watching what the gate
+ * actually does to real conversations — not a constant to redeploy. The seeded
+ * defaults are 0.3 / 1 / 1, so one qualifying turn now clears it.
+ *
+ * The structure is unchanged: either persistence clearing its own bar with
+ * enough qualifying turns, or diversity alone reaching enough distinct
+ * categories. Still deliberately in favour of recall — a missed suggestion
+ * moment is the failure mode this feature exists to close, and an occasional
+ * unnecessary classifier call is cheap. What guards the *other* side of that
+ * trade is no longer the threshold but `Technique.proactiveTier`: firing on
+ * thin signal is safe because a thin-signal search can only return techniques
+ * marked safe to surface unprompted. */
+export type SuggestionGateThresholds = Pick<
+  SuggestionPolicy,
+  "minPersistence" | "minQualifyingTurns" | "minDiversity"
+>;
 
-export function clearsSuggestionGate(score: WindowSignalScore): boolean {
+export function clearsSuggestionGate(
+  score: WindowSignalScore,
+  thresholds: SuggestionGateThresholds,
+): boolean {
   return (
-    (score.persistence >= MIN_PERSISTENCE_RATIO && score.qualifyingTurns >= MIN_QUALIFYING_TURNS) ||
-    score.diversity >= MIN_DIVERSITY
+    (score.persistence >= thresholds.minPersistence &&
+      score.qualifyingTurns >= thresholds.minQualifyingTurns) ||
+    score.diversity >= thresholds.minDiversity
   );
 }
 

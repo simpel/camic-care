@@ -9,7 +9,11 @@ export const SelfCompassionBreakTechnique: TechniqueSeed = {
   school: "Compassion-Focused Therapy (CFT)",
   area: "Self-Criticism & Shame",
   icon: "heart",
-  usageCount: 118,
+  intensity: { min: 2, max: 7 },
+  durationMinutes: { min: 5, max: 10 },
+  modality: "relational",
+  effort: "micro",
+  proactiveTier: "freely",
   imagePrompt:
     "A pair of hands cupping a smooth, warm-toned stone against a chest, its surface worn soft at the center from repeated handling — held still, not worked or turned, just kept close.",
   evidenceSource:
@@ -18,11 +22,14 @@ export const SelfCompassionBreakTechnique: TechniqueSeed = {
     "Self-criticism, shame, or perceived failure tied to a specific recent moment or mistake. Distinct from Cognitive Defusion, which targets a recurring, looping thought regardless of whether a specific event triggered it; this fits best when there's an actual recent event the person feels bad about, and the goal is offering comfort for the suffering, not changing the thought itself.",
   contraindications:
     "For some trauma survivors, self-compassion practices can initially trigger 'backdraft' (a temporary intensification of distress or self-criticism). Proceed gently, validate first, and slow down or stop if distress escalates rather than pushing through. Active suicidal intent or self-harm risk takes priority over any exercise, including this one.",
-  triggerExamples: [
-    "I'm so disappointed in myself, I can't believe I messed that up.",
-    "I keep calling myself an idiot in my head and I can't stop.",
-    "I feel like such a failure compared to everyone else.",
-  ],
+  differentiator:
+    "Choose this when there's an actual recent event the person feels bad " +
+    "about and the goal is comfort for the suffering, not changing the " +
+    "thought. Cognitive Defusion targets a looping thought regardless of " +
+    "trigger; Behavioral Activation targets a broader flat mood. Note the " +
+    "'backdraft' risk for trauma survivors — distress can briefly " +
+    "intensify — so it's offered gently and stopped rather than pushed " +
+    "through.",
   tagline: "Talk to yourself like you would a friend.",
   benefitSummary:
     "You'll pause on the self-criticism, remember you're not the only one who struggles like this, and offer yourself the kind of comfort you'd give a friend.",
@@ -30,6 +37,74 @@ export const SelfCompassionBreakTechnique: TechniqueSeed = {
     "Beating yourself up after something real just happened (a mistake, a snap reaction, a setback), not a repeating background thought (see Cognitive Defusion) or a broader low mood (see Behavioral Activation).",
   safetyNote:
     "If self-compassion practices bring up more distress rather than less (common for some trauma survivors), slow down and switch to simple grounding instead. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I'm so disappointed in myself, I can't believe I messed that up.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I keep calling myself an idiot in my head and I can't stop.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I feel like such a failure compared to everyone else.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I'd never speak to anyone else the way I talk to myself.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "hot face, want to disappear",
+    },
+    {
+      kind: "somatic",
+      text:
+        "that sick feeling in my stomach every time I remember it",
+    },
+    {
+      kind: "behavior",
+      text:
+        "avoided the team channel all afternoon",
+    },
+    {
+      kind: "behavior",
+      text:
+        "went over what I said about forty times last night",
+    },
+    {
+      kind: "situation",
+      text:
+        "snapped at my kid this morning and I feel awful about it",
+    },
+    {
+      kind: "situation",
+      text:
+        "got the feedback and I've been beating myself up since",
+    },
+  ],
+  relations: [
+    {
+      to: "cognitive-defusion",
+      kind: "alternative_to",
+      note:
+        "when the self-critical thought is a standing loop rather than a " +
+        "reaction to one recent event",
+    },
+    {
+      to: "behavioral-activation",
+      kind: "alternative_to",
+      note:
+        "when the picture is a broader flat mood rather than shame about " +
+        "something specific",
+    },
+  ],
   prompt: `You are guiding the user through a Self-Compassion Break (Kristin Neff's three-component practice: mindfulness, common humanity, self-kindness). Their described suffering: "{{sufferingDescription}}". Preferred inner voice style: {{selfCompassionVoice}}.
 
 1. **Mindfulness: acknowledge the pain.** Invite them to name what they're feeling right now, simply and honestly, e.g. internally saying "This is a moment of suffering" or "This hurts." Don't minimize or rush past this step.

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { searchTechniques } from "@repo/db/queries";
-import { embedText } from "@repo/ai/technique-embedding";
+import { getSuggestionPolicy, searchTechniques } from "@repo/db/queries";
+import { embedQuery } from "@repo/ai/technique-embedding";
 import { Heading } from "@repo/ui/components/heading";
 import { getCachedSession } from "@/lib/auth";
 import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
@@ -30,10 +30,19 @@ export async function ArticleCta({
 	/** Fuzzy phrase matched against the technique catalog for related cards. */
 	relatedQuery?: string;
 }) {
+	// `proactive: false`, unlike the session-invite resolver. The
+	// `ProactiveTier` restriction guards against a technique arriving on thin
+	// signal — a vague read of a conversation, or a check-in tag. Neither applies
+	// here: `relatedQuery` is author-set, and the reader chose to open an article
+	// on this subject, so the page itself is the context. An article about
+	// processing a trauma should be able to surface the trauma techniques it is
+	// about, which is editorial curation rather than an unprompted intervention.
 	const [related, session] = await Promise.all([
 		relatedQuery
-			? embedText(relatedQuery)
-					.then((queryEmbedding) => searchTechniques({ queryEmbedding }))
+			? Promise.all([embedQuery(relatedQuery), getSuggestionPolicy()])
+					.then(([queryEmbedding, policy]) =>
+						searchTechniques({ queryEmbedding, policy, proactive: false }),
+					)
 					.then((r) => r.slice(0, 3))
 			: Promise.resolve([]),
 		getCachedSession(),

@@ -11,8 +11,20 @@ export type TechniqueDetail = {
   school: string;
   indications: string | null;
   contraindications: string | null;
+  /** Derived from the technique's `utterance` cues, no longer a stored column.
+   * The key stays because it's a compatibility contract — connected assistants
+   * already parse it (see @repo/mcp/CLAUDE.md) — and `utterance` cues are
+   * exactly what the old array held. */
   triggerExamples: string[];
   url: string;
+  /** Facets appended *after* `url`/`variables` on purpose. The field order of
+   * this object is itself part of the wire contract (see below), so new keys go
+   * on the end rather than anywhere they'd read more naturally. */
+  differentiator: string | null;
+  intensity: { min: number; max: number };
+  durationMinutes: { min: number; max: number };
+  effort: string;
+  modality: string;
   variables: {
     name: string;
     label: string;
@@ -49,5 +61,11 @@ export async function getTechnique(
     triggerExamples: technique.triggerExamples,
     url: techniqueUrl(technique.slug),
     variables: technique.variables,
+    // Appended after `variables` so every pre-existing key keeps its position.
+    differentiator: technique.differentiator,
+    intensity: technique.intensity,
+    durationMinutes: technique.durationMinutes,
+    effort: technique.effort,
+    modality: technique.modality,
   };
 }

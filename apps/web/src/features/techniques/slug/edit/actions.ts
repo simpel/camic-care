@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
-import { embedAndSaveTechnique, techniqueEmbeddingSourceHash } from "@repo/ai/technique-embedding";
 import { requireAdmin } from "@/lib/require-admin";
 
 const EDITABLE_TEXT_FIELDS = [
@@ -15,6 +14,7 @@ const EDITABLE_TEXT_FIELDS = [
   "benefitSummary",
   "bestForSummary",
   "safetyNote",
+  "differentiator",
   "imagePrompt",
 ] as const;
 
@@ -26,29 +26,16 @@ function revalidateTechniquePaths(slug: string, id: string) {
   revalidatePath(`/admin/content/technique/${id}/preview`);
 }
 
-/**
- * Recomputes the embedding only when the text it's derived from (name +
- * description + triggerExamples — see `techniqueEmbeddingText`) actually
- * changed, via the stored `embeddingSourceHash`. Best-effort: an admin save
- * must succeed even if the embedding call fails or the AI Gateway is down,
- * so this never throws — a technique that falls behind here just keeps
- * matching on its last-known embedding until the next successful save (or a
- * manual `embed-techniques.ts --force` run).
- */
-async function maybeRegenerateEmbedding(technique: {
-  id: string;
-  name: string;
-  description: string;
-  triggerExamples: string[];
-  embeddingSourceHash: string | null;
-}) {
-  if (techniqueEmbeddingSourceHash(technique) === technique.embeddingSourceHash) return;
-  try {
-    await embedAndSaveTechnique(technique);
-  } catch (err) {
-    console.error(`[admin] failed to regenerate embedding for technique ${technique.id}`, err);
-  }
-}
+// No embedding regeneration here any more, and that's a simplification rather
+// than a loss. This used to recompute the technique's single vector whenever
+// `description` or `triggerExamples` changed, because both fed the text that
+// vector was built from. Retrieval now embeds `TechniqueCue` rows instead, and
+// none of the fields editable on this form feed a cue's text — so editing the
+// description no longer has any bearing on what search matches.
+//
+// Cue text is edited on its own surface, and embedded by
+// `@repo/ai`'s `embedStaleCues` via `/api/cron/cue-embeddings`, the preview
+// build step, or the admin re-embed action.
 
 export async function updateTechniqueField(techniqueId: string, field: string, value: string) {
   await requireAdmin();
@@ -61,28 +48,6 @@ export async function updateTechniqueField(techniqueId: string, field: string, v
     where: { id: techniqueId },
     data: { [field]: value },
   });
-
-  // Only `description` feeds the embedding text among the editable fields
-  // above (see techniqueEmbeddingText) — everything else (prompt, safety
-  // note, etc.) is real content but not part of what search matches on.
-  if (field === "description") {
-    await maybeRegenerateEmbedding(technique);
-  }
-
-  revalidateTechniquePaths(technique.slug, technique.id);
-}
-
-export async function updateTriggerExamples(techniqueId: string, value: string[]) {
-  await requireAdmin();
-
-  const triggerExamples = value.map((line) => line.trim()).filter(Boolean);
-
-  const technique = await prisma.technique.update({
-    where: { id: techniqueId },
-    data: { triggerExamples },
-  });
-
-  await maybeRegenerateEmbedding(technique);
 
   revalidateTechniquePaths(technique.slug, technique.id);
 }

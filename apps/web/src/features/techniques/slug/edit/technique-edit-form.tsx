@@ -2,14 +2,12 @@
 
 import { useRef } from "react";
 import { toast } from "sonner";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { XIcon } from "lucide-react";
-import type { Technique, TechniqueVariable } from "@repo/db";
+import type { Technique, TechniqueCue, TechniqueVariable } from "@repo/db";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
-import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Label } from "@repo/ui/shadcn/components/ui/label";
 import {
   Form,
@@ -31,12 +29,33 @@ import { HeroImageGenerator } from "@/src/features/admin/hero-images/hero-image-
 import type { HeroImageRow } from "@/src/features/admin/hero-images/hero-image-thumbnail";
 import { PromptEditor } from "./prompt-editor";
 import { PromptVariablesStatus } from "./prompt-variables-status";
-import { updateTechniqueField, updateTriggerExamples } from "./actions";
+import { updateTechniqueField } from "./actions";
+
+/** Ordered to read as a checklist rather than alphabetically: the four authored
+ * registers first, then the two derived from the technique's own prose. A
+ * technique with no `somatic` or `behavior` cues is missing the shapes real
+ * messages most often arrive in, and that gap should be visible at a glance. */
+const CUE_KIND_ORDER = [
+  "utterance",
+  "somatic",
+  "behavior",
+  "situation",
+  "indication",
+  "summary",
+] as const;
+
+const CUE_KIND_LABELS: Record<(typeof CUE_KIND_ORDER)[number], string> = {
+  utterance: "What they might write",
+  somatic: "Body only",
+  behavior: "Behaviour only",
+  situation: "Situation only",
+  indication: "Derived from indications",
+  summary: "Derived from tagline / best for",
+};
 
 const formSchema = z.object({
   description: z.string().min(1, "Description is required"),
   prompt: z.string().min(1, "Prompt is required"),
-  triggerExamples: z.array(z.object({ value: z.string() })),
   evidenceSource: z.string(),
   indications: z.string(),
   contraindications: z.string(),
@@ -44,6 +63,7 @@ const formSchema = z.object({
   benefitSummary: z.string(),
   bestForSummary: z.string(),
   safetyNote: z.string(),
+  differentiator: z.string(),
   imagePrompt: z.string(),
 });
 
@@ -52,7 +72,7 @@ type FormValues = z.infer<typeof formSchema>;
 const SECTIONS = [
   "overview",
   "prompt",
-  "trigger-examples",
+  "cues",
   "clinical-notes",
   "consumer-copy",
   "image-prompts",
@@ -63,7 +83,7 @@ export function TechniqueEditForm({
   technique,
   image,
 }: {
-  technique: Technique & { variables: TechniqueVariable[] };
+  technique: Technique & { variables: TechniqueVariable[]; cues: TechniqueCue[] };
   image: HeroImageRow | null;
 }) {
   const promptEditorRef = useRef<MDXEditorMethods>(null);
@@ -74,7 +94,6 @@ export function TechniqueEditForm({
     defaultValues: {
       description: technique.description,
       prompt: technique.prompt,
-      triggerExamples: technique.triggerExamples.map((value) => ({ value })),
       evidenceSource: technique.evidenceSource ?? "",
       indications: technique.indications ?? "",
       contraindications: technique.contraindications ?? "",
@@ -82,15 +101,12 @@ export function TechniqueEditForm({
       benefitSummary: technique.benefitSummary ?? "",
       bestForSummary: technique.bestForSummary ?? "",
       safetyNote: technique.safetyNote ?? "",
+      differentiator: technique.differentiator ?? "",
       imagePrompt: technique.imagePrompt ?? "",
     },
   });
 
-  async function save(
-    field: keyof Omit<FormValues, "triggerExamples">,
-    label: string,
-    value: string,
-  ) {
+  async function save(field: keyof FormValues, label: string, value: string) {
     try {
       await updateTechniqueField(technique.id, field, value);
       toast.success(`${label} saved`);
@@ -98,17 +114,6 @@ export function TechniqueEditForm({
       toast.error(`Failed to save ${label.toLowerCase()}`);
     }
   }
-
-  async function saveTriggerExamples(value: string[]) {
-    try {
-      await updateTriggerExamples(technique.id, value);
-      toast.success("Trigger examples saved");
-    } catch {
-      toast.error("Failed to save trigger examples");
-    }
-  }
-
-  const triggerExamples = useFieldArray({ control: form.control, name: "triggerExamples" });
 
   return (
     <Form {...form}>
@@ -203,66 +208,49 @@ export function TechniqueEditForm({
             </AccordionContent>
           </AccordionItem>
 
-          <AccordionItem value="trigger-examples" className="data-open:bg-transparent">
-            <AccordionTrigger>Trigger examples</AccordionTrigger>
+          <AccordionItem value="cues" className="data-open:bg-transparent">
+            <AccordionTrigger>Search cues ({technique.cues.length})</AccordionTrigger>
             <AccordionContent className="flex flex-col gap-4">
               <SectionIntro>
-                Examples of what a user might write in chat that should trigger this technique.
+                What someone might write, or the state they might describe, that should surface this
+                technique. Each cue is embedded individually and matched on its own, so a technique
+                is found by its best-matching cue rather than by an average of all of them. Read-only
+                here — cues are edited, reviewed and measured together across the whole catalogue.
               </SectionIntro>
-              <div className="flex flex-col gap-2">
-                {triggerExamples.fields.map((item, index) => (
-                  <FormField
-                    key={item.id}
-                    control={form.control}
-                    name={`triggerExamples.${index}.value`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center gap-1.5">
-                          <FormControl>
-                            <Input
-                              name={field.name}
-                              value={field.value}
-                              onChange={field.onChange}
-                              onBlur={() => {
-                                field.onBlur();
-                                void saveTriggerExamples(
-                                  form.getValues("triggerExamples").map((v) => v.value),
-                                );
-                              }}
-                            />
-                          </FormControl>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Delete trigger example"
-                            onClick={() => {
-                              const next = form
-                                .getValues("triggerExamples")
-                                .filter((_, i) => i !== index)
-                                .map((v) => v.value);
-                              triggerExamples.remove(index);
-                              void saveTriggerExamples(next);
-                            }}
-                          >
-                            <XIcon />
-                          </Button>
-                        </div>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                ))}
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                onClick={() => triggerExamples.append({ value: "" })}
-              >
-                Add trigger example
-              </Button>
+              {technique.cues.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No cues yet. This technique will not be found by search until it has some.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {CUE_KIND_ORDER.filter((kind) =>
+                    technique.cues.some((cue) => cue.kind === kind),
+                  ).map((kind) => (
+                    <div key={kind} className="flex flex-col gap-1.5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {CUE_KIND_LABELS[kind]}
+                      </p>
+                      <ul className="flex flex-col gap-1">
+                        {technique.cues
+                          .filter((cue) => cue.kind === kind)
+                          .map((cue) => (
+                            <li
+                              key={cue.id}
+                              className="flex items-baseline justify-between gap-3 text-sm"
+                            >
+                              <span className="text-foreground">{cue.text}</span>
+                              {!cue.reviewedAt && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  unreviewed
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
             </AccordionContent>
           </AccordionItem>
 
@@ -327,6 +315,31 @@ export function TechniqueEditForm({
                         onBlur={(event) => {
                           field.onBlur();
                           void save("contraindications", "Contraindications", event.target.value);
+                        }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="differentiator"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Differentiator</FormLabel>
+                    <SectionIntro>
+                      When to choose this over its near neighbours. Returned in search results so
+                      the model picks between candidates rather than trusting the top one.
+                    </SectionIntro>
+                    <FormControl>
+                      <Textarea
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={(event) => {
+                          field.onBlur();
+                          void save("differentiator", "Differentiator", event.target.value);
                         }}
                       />
                     </FormControl>

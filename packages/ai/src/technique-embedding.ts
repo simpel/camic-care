@@ -5,19 +5,38 @@ import { embed } from "ai";
 import { prisma } from "@repo/db";
 
 /**
- * Semantic search over the technique catalog — replaces pg_trgm's purely
- * lexical similarity (see `@repo/db`'s `searchTechniques`), which cannot
- * bridge paraphrase: a query like "can't fall asleep, scrolling on my
- * phone" shares almost no characters with a differently-worded trigger
- * example, even when both describe the same underlying state. Embeddings
- * match on meaning instead of character overlap.
+ * Semantic search over the technique catalogue, embedded **per cue** rather
+ * than per technique.
+ *
+ * The previous shape gave each technique one vector over
+ * `name + description + triggerExamples`. That was a centroid, and a centroid
+ * of heterogeneous text is close to none of its parts: averaging a clinical
+ * one-liner ("Rapidly lower extreme emotional arousal using body-based crisis
+ * survival skills") with three colloquial utterances ("I feel like I'm going to
+ * explode") lands the vector between two registers and near neither. The
+ * trigger examples were the only real user-language asset in the catalogue and
+ * they were being diluted by the copy sitting beside them.
+ *
+ * Each `TechniqueCue` now carries its own vector, and `searchTechniques` scores
+ * a technique as `MAX()` over its cues (see `@repo/db/queries`). Two
+ * consequences worth knowing:
+ *
+ * - **A cue embeds its own text verbatim.** No technique name, no kind label,
+ *   no surrounding prose. Prefixing anything shared would pull all of one
+ *   technique's cues toward each other, which is precisely the averaging this
+ *   change exists to remove.
+ * - **More cues are now monotonically better.** Under a centroid every added
+ *   example diluted the others, so authoring was self-limiting; under
+ *   max-over-cues an extra cue can only add a way to be found.
  *
  * Deliberately **not** routed through `run-llm.ts`, the same sanctioned
  * exception as `admin-image-generate.ts`'s `generateHeroImage`: this is
- * admin/content-curation work over a few dozen catalog rows, not a
+ * admin/content-curation work over a few hundred catalogue rows, not a
  * user-facing paid feature — there's no `Profile` to charge per call, and
  * embedding a technique's own copy isn't something a user's credit balance
- * should ever be debited for. See packages/ai/CLAUDE.md.
+ * should ever be debited for. `embedQuery` is the same call on the read side,
+ * and is likewise unmetered: a bounded lookup, not open-ended reasoning. See
+ * packages/ai/AGENTS.md.
  */
 
 export const TECHNIQUE_EMBEDDING_MODEL_ID = "openai/text-embedding-3-small";
@@ -28,42 +47,45 @@ export const TECHNIQUE_EMBEDDING_DIMENSIONS = 1536;
  * per-image cost, not a rate anything is metered against. */
 const EMBEDDING_COST_USD_PER_1M_TOKENS = 0.02;
 
-export type EmbeddableTechnique = {
-  name: string;
-  description: string;
-  triggerExamples: readonly string[];
+export type EmbeddableCue = {
+  id: string;
+  text: string;
 };
 
-/** The exact text an embedding is computed from — name + description +
- * trigger examples, the same fields `searchTechniques` used to run trigram
- * similarity against. Keep this in sync with whatever `embedTechnique`
- * hashes, since the hash is what gates recomputation on save. */
-export function techniqueEmbeddingText(technique: EmbeddableTechnique): string {
-  return [technique.name, technique.description, ...technique.triggerExamples].join("\n");
+/** The exact text a cue's embedding is computed from. Verbatim, for the reason
+ * in this module's doc comment — keep this in sync with whatever
+ * `cueEmbeddingSourceHash` hashes, since the hash is what gates recomputation. */
+export function cueEmbeddingText(cue: Pick<EmbeddableCue, "text">): string {
+  return cue.text;
 }
 
-/** Fingerprint of the text embedding was computed from — same convention as
- * `Insight.fingerprint`/`Profile.formulationStale`: an admin save only needs
- * to recompute the embedding when the source text actually changed. */
-export function techniqueEmbeddingSourceHash(technique: EmbeddableTechnique): string {
-  return createHash("sha256").update(techniqueEmbeddingText(technique)).digest("hex");
+/** Fingerprint of the text an embedding was computed from — same convention as
+ * `Insight.fingerprint`/`Profile.formulationStale`: an admin save only needs to
+ * recompute when the source text actually changed.
+ *
+ * The model id is folded in so that switching `TECHNIQUE_EMBEDDING_MODEL_ID`
+ * invalidates every stored hash on its own. Without that, a model swap would
+ * leave every row's hash matching while its vector belonged to a different
+ * embedding space — stale in the one way nothing would detect. */
+export function cueEmbeddingSourceHash(cue: Pick<EmbeddableCue, "text">): string {
+  return createHash("sha256")
+    .update(`${TECHNIQUE_EMBEDDING_MODEL_ID}\n${cueEmbeddingText(cue)}`)
+    .digest("hex");
 }
 
 /** Formats a raw embedding vector as the `'[0.1,0.2,...]'` literal pgvector
  * expects in a `$queryRaw`/`$executeRaw` call — Prisma has no native vector
- * scalar (the column is declared `Unsupported("vector(1536)")`), so every
- * read and write of it goes through raw SQL. */
+ * scalar (the columns are declared `Unsupported("vector(1536)")`), so every
+ * read and write of one goes through raw SQL. */
 export function toVectorLiteral(embedding: readonly number[]): string {
   return `[${embedding.join(",")}]`;
 }
 
 /**
- * Embeds one arbitrary piece of text (a technique's composed copy, or a
- * user's live search query) against the same model, so catalog rows and
- * queries land in the same vector space. Records an `LlmUsage` row purely
- * for cost visibility (mirrors `generateHeroImage`) — never metered against
- * a `Profile`'s credit balance, since neither a content edit nor a search
- * tool call is a paid-tier spend.
+ * Embeds one arbitrary piece of text against the catalogue's model, so cues and
+ * queries land in the same vector space. Records an `LlmUsage` row purely for
+ * cost visibility (mirrors `generateHeroImage`) — never metered against a
+ * `Profile`'s credit balance.
  */
 export async function embedText(text: string): Promise<number[]> {
   const result = await embed({
@@ -90,30 +112,98 @@ export async function embedText(text: string): Promise<number[]> {
   return result.embedding;
 }
 
+/** A live search query, embedded into the same space as the cues. Named apart
+ * from `embedText` so the read path reads as a read path at its call sites
+ * (`chat/tools.ts`, `@repo/mcp`, the article CTA, the session-invite resolver). */
+export async function embedQuery(query: string): Promise<number[]> {
+  return embedText(query);
+}
+
 /**
- * Embeds one technique's composed copy and writes `embedding`/
- * `embeddingModel`/`embeddingUpdatedAt`/`embeddingSourceHash` back onto its
- * row via raw SQL (the vector column has no Prisma-native write path).
- * Callers (the admin save action, the bulk backfill script) are responsible
- * for deciding *whether* to call this — compare `techniqueEmbeddingSourceHash`
- * against the stored one first so an unrelated field edit doesn't spend a
- * call for no reason.
+ * Embeds one cue and writes `embedding`/`embeddingModel`/`embeddingUpdatedAt`/
+ * `embeddingSourceHash` back onto its row via raw SQL (the vector column has no
+ * Prisma-native write path).
+ *
+ * Callers decide *whether* to call this — compare `cueEmbeddingSourceHash`
+ * against the stored one first so an unrelated field edit doesn't spend a call
+ * for no reason. `embedStaleCues` below does exactly that in bulk.
  */
-export async function embedAndSaveTechnique(technique: {
-  id: string;
-  name: string;
-  description: string;
-  triggerExamples: readonly string[];
-}): Promise<void> {
-  const text = techniqueEmbeddingText(technique);
-  const embedding = await embedText(text);
-  const hash = techniqueEmbeddingSourceHash(technique);
+export async function embedAndSaveCue(cue: EmbeddableCue): Promise<void> {
+  const embedding = await embedText(cueEmbeddingText(cue));
 
   await prisma.$executeRawUnsafe(
-    `UPDATE "technique" SET "embedding" = $1::vector, "embeddingModel" = $2, "embeddingUpdatedAt" = now(), "embeddingSourceHash" = $3 WHERE "id" = $4`,
+    `UPDATE "technique_cue" SET "embedding" = $1::vector, "embeddingModel" = $2, "embeddingUpdatedAt" = now(), "embeddingSourceHash" = $3 WHERE "id" = $4`,
     toVectorLiteral(embedding),
     TECHNIQUE_EMBEDDING_MODEL_ID,
-    hash,
-    technique.id,
+    cueEmbeddingSourceHash(cue),
+    cue.id,
   );
+}
+
+export type EmbedStaleCuesResult = {
+  embedded: number;
+  skipped: number;
+  failed: number;
+};
+
+/**
+ * Embeds every cue whose stored hash doesn't match its current text — the one
+ * function behind all three automated entry points (the preview build step, the
+ * nightly cron, and the admin "re-embed" action), so none of them can drift
+ * from the others.
+ *
+ * This closes a real gap rather than adding a nicety. `@repo/db`'s `build`
+ * runs `prisma generate && prisma migrate deploy && seed-if-preview` and never
+ * embedded anything, and the old bulk script was in no build chain at all — so
+ * every preview deployment came up with `embedding = NULL` on every row and
+ * semantic search silently returned nothing there. A seeded catalogue is not a
+ * searchable one until this has run.
+ *
+ * Per-cue failures are counted and logged rather than thrown: one bad row
+ * shouldn't cost the rest of the batch, and a partially embedded catalogue
+ * still searches (max-over-cues simply has fewer cues to consider).
+ */
+export async function embedStaleCues(
+  opts: { force?: boolean; onProgress?: (message: string) => void } = {},
+): Promise<EmbedStaleCuesResult> {
+  const cues = await prisma.techniqueCue.findMany({
+    select: {
+      id: true,
+      text: true,
+      embeddingSourceHash: true,
+      technique: { select: { name: true } },
+    },
+    orderBy: { id: "asc" },
+  });
+
+  let embedded = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const cue of cues) {
+    if (!opts.force && cue.embeddingSourceHash === cueEmbeddingSourceHash(cue)) {
+      skipped++;
+      continue;
+    }
+    try {
+      await embedAndSaveCue(cue);
+      embedded++;
+      opts.onProgress?.(`embedded: ${cue.technique.name} — ${cue.text.slice(0, 60)}`);
+    } catch (err) {
+      failed++;
+      console.error(`[ai] failed to embed cue ${cue.id}`, err);
+    }
+  }
+
+  return { embedded, skipped, failed };
+}
+
+/** How many cues would be embedded by the next run — surfaced in `/admin/cues`
+ * so a stale or never-embedded catalogue is visible rather than only showing up
+ * as search quietly returning less than it should. */
+export async function countStaleCues(): Promise<number> {
+  const cues = await prisma.techniqueCue.findMany({
+    select: { text: true, embeddingSourceHash: true },
+  });
+  return cues.filter((cue) => cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue)).length;
 }

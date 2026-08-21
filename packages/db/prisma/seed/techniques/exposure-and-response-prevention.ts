@@ -9,7 +9,12 @@ export const ExposureAndResponsePreventionTechnique: TechniqueSeed = {
   school: "Cognitive Behavioral Therapy (CBT)",
   area: "Anxiety",
   icon: "shield-off",
-  usageCount: 41,
+  intensity: { min: 2, max: 6 },
+  durationMinutes: { min: 20, max: 40 },
+  modality: "behavior",
+  effort: "structured",
+  proactiveTier: "on_request_only",
+  requires: ["multi_step_focus"],
   imagePrompt:
     "A small figure seated beside a fixed hourglass with no way to flip it, sand already running, one hand resting near — but not on — a single unmarked button under a hinged guard, watching the sand rather than reaching for it.",
   evidenceSource:
@@ -18,11 +23,15 @@ export const ExposureAndResponsePreventionTechnique: TechniqueSeed = {
     "Obsessive-Compulsive Disorder (OCD) specifically: an intrusive obsession paired with a compulsion or ritual (checking, washing, mental reviewing, reassurance-seeking) performed to neutralize the anxiety the obsession causes. Distinct from Graded Exposure Hierarchy: that technique targets avoidance of a feared situation itself; this technique targets the *compulsion* performed after exposure to a trigger: the response prevention half is what makes it OCD-specific rather than general exposure.",
   contraindications:
     "Situations posing genuine physical or contamination danger (do not prevent a response to an actually unsafe trigger). Not appropriate without a clear obsession-compulsion pair identified, and best done with professional guidance for severe or high-risk presentations (e.g. harm-related obsessions). Active suicidal intent or self-harm risk always takes priority.",
-  triggerExamples: [
-    "I have to check the stove five times before I can leave the house or I panic.",
-    "I keep washing my hands until they crack because I can't stand feeling contaminated.",
-    "I have to mentally replay conversations over and over to make sure I didn't say something wrong.",
-  ],
+  differentiator:
+    "Specifically for an obsession paired with a compulsion — checking, " +
+    "washing, mental reviewing, reassurance-seeking. The " +
+    "response-prevention half is what makes it OCD-specific rather than " +
+    "general exposure, so Graded Exposure Hierarchy is the fit when " +
+    "there's avoidance without a ritual. Requires a clearly identified " +
+    "obsession-compulsion pair, and harm-related obsessions need " +
+    "professional guidance, which is why this is never offered " +
+    "unprompted.",
   tagline: "Face the trigger, skip the ritual.",
   benefitSummary:
     "You'll face the thing that triggers the urge to check, wash, or reassure yourself. This time, sit with the anxiety instead of doing the ritual, because the ritual is what's keeping the obsession alive.",
@@ -30,6 +39,65 @@ export const ExposureAndResponsePreventionTechnique: TechniqueSeed = {
     "A specific obsession paired with a compulsion or ritual you feel driven to perform afterward: checking, washing, mental reviewing, seeking reassurance. Different from Graded Exposure Hierarchy: this one specifically targets the ritual that follows exposure, not just the avoided situation.",
   safetyNote:
     "Not a fit for anything genuinely dangerous, or without professional guidance for severe or harm-related obsessions. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I have to check the stove five times before I can leave the " +
+        "house or I panic.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I keep washing my hands until they crack because I can't stand " +
+        "feeling contaminated.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I have to mentally replay conversations over and over to make " +
+        "sure I didn't say something wrong.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I know the ritual is pointless but not doing it feels unbearable.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "unbearable pressure building until I do it, then relief for a " +
+        "minute",
+    },
+    {
+      kind: "behavior",
+      text:
+        "back in the house three times to check the door",
+    },
+    {
+      kind: "behavior",
+      text:
+        "asking my partner for reassurance about the same thing every night",
+    },
+    {
+      kind: "behavior",
+      text:
+        "counting to stop something bad happening",
+    },
+    {
+      kind: "situation",
+      text:
+        "it takes me an hour to leave the house because of the checking",
+    },
+  ],
+  relations: [
+    {
+      to: "graded-exposure-hierarchy",
+      kind: "alternative_to",
+      note:
+        "for avoidance of a feared situation with no ritual attached",
+    },
+  ],
   prompt: `You are guiding the user through Exposure and Response Prevention (ERP), the first-line CBT treatment for OCD. It has two linked parts: exposure to the obsessive trigger, and deliberately preventing the compulsive response that usually follows. Obsession: "{{obsessionTrigger}}". Compulsion/ritual normally performed: "{{compulsionRitual}}".
 
 1. Confirm the pair: the obsession "{{obsessionTrigger}}" and the compulsion "{{compulsionRitual}}" that follows it to relieve the anxiety.

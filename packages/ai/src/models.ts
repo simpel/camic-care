@@ -35,6 +35,7 @@ export type Feature =
   | "topic_shift"
   | "technique_suggestion"
   | "session_topic_brief"
+  | "technique_cue_draft"
   | "chat_eval";
 
 /** Canonical enumeration of every `Feature`, e.g. for `/privacy`'s
@@ -58,6 +59,7 @@ export const ALL_FEATURES: Feature[] = [
   "topic_shift",
   "technique_suggestion",
   "session_topic_brief",
+  "technique_cue_draft",
   "chat_eval",
 ];
 
@@ -90,6 +92,10 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   // than to `topic_shift`. Loose enough that a reasoning model's thinking
   // tokens don't eat the answer.
   session_topic_brief: 1024,
+  // A dozen short cue strings per call, not a classifier verdict — closer to
+  // `intake_extraction` than to `topic_shift`. Loose enough that a reasoning
+  // model's thinking tokens don't eat the answer.
+  technique_cue_draft: 2048,
   // Same ceiling as `chat` — this feature exists to evaluate chat's own
   // reply behavior (evals/, executeChatTurn's optional `feature` override),
   // so it needs to allow the same reply shape/length chat does, not the

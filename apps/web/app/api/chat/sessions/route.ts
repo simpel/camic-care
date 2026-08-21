@@ -7,6 +7,7 @@ import {
   genericSessionOpener,
   launchSession,
   resolveTechniqueRef,
+  resolveTechniqueOffer,
   sessionStartPartId,
   techniqueSessionOpener,
 } from "@repo/db/queries";
@@ -53,7 +54,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  let body: { techniqueSlug?: unknown; title?: unknown; context?: unknown };
+  let body: {
+    techniqueSlug?: unknown;
+    title?: unknown;
+    context?: unknown;
+    offerId?: unknown;
+  };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -67,6 +73,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
   const context = rawContext || null;
+  // The id of the `techniques_search` card this tap came from, so the offer can
+  // be resolved to what the person actually did with it. Absent on taps from
+  // older cards and when the offer write failed — both mean "nothing to
+  // resolve", never an error.
+  const offerId = typeof body.offerId === "string" && body.offerId ? body.offerId : null;
 
   const userId = access.session.user.id;
 
@@ -102,6 +113,20 @@ export async function POST(req: Request) {
   }
 
   const url = `/sessions/${started.slug ?? started.id}`;
+
+  // Close the loop on the offer that produced this tap. `wasChosen` on the
+  // picked candidate is what makes `matchedCueId` pay off: a cue matched often
+  // and chosen never is a cue attracting the wrong traffic, and can then be
+  // deleted on evidence rather than on taste. Best-effort inside
+  // `resolveTechniqueOffer` — analytics must never cost someone their session.
+  if (offerId) {
+    await resolveTechniqueOffer({
+      offerId,
+      outcome: techniqueId ? "started" : "started_generic",
+      techniqueId: techniqueId ?? undefined,
+      startedThreadId: started.id,
+    });
+  }
 
   // The main thread's own record of this. A tap isn't a model turn, so
   // nothing else here persists anything — without this write the session

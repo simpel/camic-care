@@ -3,6 +3,8 @@ export * from "./intake";
 export * from "./sessions";
 export * from "./checkins";
 export * from "./techniques";
+export * from "./technique-search";
+export * from "./technique-offers";
 export * from "./goals";
 export * from "./reports";
 export * from "./usage";
