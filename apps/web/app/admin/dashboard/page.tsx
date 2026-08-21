@@ -17,7 +17,6 @@ import {
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
-import { Section } from "@repo/ui/components/section";
 import { getBillingOverview } from "@/src/features/admin/billing/tier-overview";
 import { GrowthCard } from "@/src/features/admin/dashboard/growth-card";
 import { ProfitCard } from "@/src/features/admin/dashboard/profit-card";
@@ -28,7 +27,6 @@ import {
 	getStatsPeriodRange,
 	parseStatsPeriod,
 	STATS_PERIOD_COOKIE,
-	STATS_PERIOD_LABELS,
 } from "@/lib/stats-period";
 
 export const metadata: Metadata = {
@@ -121,49 +119,38 @@ export default async function AdminDashboardPage() {
 			</PageIntro>
 
 			<div className="flex w-full flex-col gap-6">
-				<Section>
-					<Section.Heading>Overview</Section.Heading>
-					<Section.Intro>
-						Trends compare against the prior {STATS_PERIOD_LABELS[period]}{" "}
-						period.
-					</Section.Intro>
-					<Section.Content>
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-							<GrowthCard
-								totalUsers={totalUsers}
-								totalUsersTrend={computeTrend(totalUsers, prevUserCount)}
-								newSignups={windowMetrics.newSignups}
-								newSignupsTrend={computeTrend(
-									windowMetrics.newSignups,
-									prevWindowMetrics.newSignups,
-								)}
-							/>
-							<ProfitCard
-								marginUsd={marginStat.value}
-								marginTrend={marginStat.trend}
-								mrrUsd={mrrStat.value}
-								costUsd={costStat.value}
-							/>
-							<UsageCard
-								checkins={usageActivity.checkins}
-								checkinsTrend={computeTrend(usageActivity.checkins, prevUsageActivity.checkins)}
-								sessions={usageActivity.sessions}
-								sessionsTrend={computeTrend(usageActivity.sessions, prevUsageActivity.sessions)}
-								chatMessages={usageActivity.chatMessages}
-								chatMessagesTrend={computeTrend(
-									usageActivity.chatMessages,
-									prevUsageActivity.chatMessages,
-								)}
-							/>
-							<WaitlistCard
-								notInvited={waitlistStats.notInvited}
-								invited={waitlistStats.invited}
-							/>
-						</div>
-					</Section.Content>
-				</Section>
-
-
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+					<GrowthCard
+						totalUsers={totalUsers}
+						totalUsersTrend={computeTrend(totalUsers, prevUserCount)}
+						newSignups={windowMetrics.newSignups}
+						newSignupsTrend={computeTrend(
+							windowMetrics.newSignups,
+							prevWindowMetrics.newSignups,
+						)}
+					/>
+					<ProfitCard
+						marginUsd={marginStat.value}
+						marginTrend={marginStat.trend}
+						mrrUsd={mrrStat.value}
+						costUsd={costStat.value}
+					/>
+					<UsageCard
+						checkins={usageActivity.checkins}
+						checkinsTrend={computeTrend(usageActivity.checkins, prevUsageActivity.checkins)}
+						sessions={usageActivity.sessions}
+						sessionsTrend={computeTrend(usageActivity.sessions, prevUsageActivity.sessions)}
+						chatMessages={usageActivity.chatMessages}
+						chatMessagesTrend={computeTrend(
+							usageActivity.chatMessages,
+							prevUsageActivity.chatMessages,
+						)}
+					/>
+					<WaitlistCard
+						notInvited={waitlistStats.notInvited}
+						invited={waitlistStats.invited}
+					/>
+				</div>
 			</div>
 		</div>
 	);

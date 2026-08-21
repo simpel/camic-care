@@ -6,7 +6,11 @@ import { Card } from "@repo/ui/shadcn/components/ui/card";
 /** Shared container + CTA row for the dashboard's one-off metric cards
  * (growth, profit, usage) — same card chrome as `@repo/ui`'s `MetricCard`,
  * but factored out here since these cards' inner layout is bespoke per
- * metric rather than a single generic value+trend shape. */
+ * metric rather than a single generic value+trend shape.
+ *
+ * `h-full` on both the link and the card is what makes a row of these come
+ * out the same height: the `Link` is the grid item, so without it the card
+ * inside sizes to its own content and the CTA rows stop lining up. */
 export function DashboardCardLink({
 	href,
 	className,
@@ -17,8 +21,10 @@ export function DashboardCardLink({
 	children: React.ReactNode;
 }) {
 	return (
-		<Link href={href} className="group/dashboard-card block">
-			<Card className={cn("gap-4 p-6 transition-shadow hover:shadow-lg", className)}>{children}</Card>
+		<Link href={href} className="group/dashboard-card block h-full">
+			<Card className={cn("h-full gap-4 p-6 transition-shadow hover:shadow-lg", className)}>
+				{children}
+			</Card>
 		</Link>
 	);
 }
