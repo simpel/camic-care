@@ -111,7 +111,7 @@ export default async function ExercisePage({
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 py-8">
-        <p className="text-sm text-muted-foreground text-balance">{exercise.description}</p>
+        <p className="max-w-prose text-sm text-muted-foreground text-balance">{exercise.description}</p>
         <Widget exerciseSlug={exercise.slug} onComplete={submitExerciseAction} />
       </div>
     </div>

@@ -57,7 +57,7 @@ export default async function ArticlesIndexPage() {
 	};
 
 	return (
-		<div className="flex flex-col gap-16">
+		<main className="mx-auto flex w-full container-standard flex-col gap-16 px-4 pt-24 pb-16">
 			<script
 				type="application/ld+json"
 				// Static, first-party content — no user input. `<` still escaped
@@ -71,7 +71,7 @@ export default async function ArticlesIndexPage() {
 				<Heading as="h1" size="h1">
 					Articles
 				</Heading>
-				<p className="max-w-xl text-lg text-muted-foreground text-balance">
+				<p className="max-w-prose text-lg text-muted-foreground text-balance">
 					Short, practical reads on what you might be going through, and how
 					to work with it. No sign-up needed to read any of them; when
 					you&apos;re ready, every guide opens straight into a technique you
@@ -81,7 +81,7 @@ export default async function ArticlesIndexPage() {
 
 			<Section>
 				<Section.Heading>Guides</Section.Heading>
-				<Section.Intro className="max-w-xl text-balance">
+				<Section.Intro className="text-balance">
 					Start here. Each one meets a specific, common struggle and points
 					you to the techniques that help.
 				</Section.Intro>
@@ -101,7 +101,7 @@ export default async function ArticlesIndexPage() {
 
 			<Section>
 				<Section.Heading>How the insights work</Section.Heading>
-				<Section.Intro className="max-w-xl text-balance">
+				<Section.Intro className="text-balance">
 					Every insight {APP_NAME} shows you is built from something you
 					already shared. Here&apos;s what each one reads, how it&apos;s
 					computed, and where its limits are.
@@ -112,6 +112,6 @@ export default async function ArticlesIndexPage() {
 					))}
 				</div>
 			</Section>
-		</div>
+		</main>
 	);
 }

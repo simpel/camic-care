@@ -170,7 +170,13 @@ export default async function TechniqueDetailPage({
 			{/* Render MDX Explainer if registered */}
 			{ExplainerComponent ? (
 				<>
-					<div className="mx-auto w-full max-w-prose px-4 pb-12 prose dark:prose-invert">
+					{/* `prose prose-lg` matches the /library/articles and
+					    /privacy wrappers so an explainer reads identically to an
+					    article. No `max-w-prose` (prose caps itself at 65ch) and no
+					    `dark:prose-invert` (globals.css maps `--tw-prose-*` onto
+					    tokens that already flip under `.dark`). The interactive
+					    widgets these explainers embed opt out via `not-prose`. */}
+					<div className="prose prose-lg mx-auto w-full px-4 pb-12">
 						<ExplainerComponent />
 					</div>
 					{technique.evidenceSource && (

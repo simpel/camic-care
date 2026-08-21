@@ -15,6 +15,7 @@ import {
 import type { AccountData } from "./header-nav";
 import { AccountMenu } from "./account-menu";
 import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS } from "./header-nav-config";
+import { NavMenuColumns } from "./nav-menu";
 import { triggerMainNavAction } from "./header-nav-actions";
 
 /** True when `pathname` is `href` itself or a route nested under it, so a
@@ -40,7 +41,11 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 	);
 
 	return (
-		<NavigationMenu>
+		// `align="end"`: one positioner serves every trigger in this list, and both
+		// triggers that own a popup sit at the right of the header. Start-aligned,
+		// the wide Admin panel would open into the few hundred pixels between the
+		// trigger and the window edge and get clamped to `--available-width`.
+		<NavigationMenu align="end">
 			<NavigationMenuList>
 				{MAIN_NAV_LINKS.map((l) => (
 					<NavigationMenuItem key={l.key}>
@@ -85,28 +90,15 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 							Admin
 						</NavigationMenuTrigger>
 						<NavigationMenuContent>
-							<div className="flex w-56 flex-col gap-3 p-1">
-								{ADMIN_NAV_SECTIONS.map((section) => (
-									<div key={section.title || "admin"}>
-										{section.title && (
-											<p className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-												{section.title}
-											</p>
-										)}
-										<div className="flex flex-col gap-0.5">
-											{section.items.map((l) => (
-												<NavigationMenuLink
-													key={l.href}
-													render={<Link href={l.href} />}
-													data-active={isCurrent(pathname, l.href) || undefined}
-												>
-													{l.label}
-												</NavigationMenuLink>
-											))}
-										</div>
-									</div>
-								))}
-							</div>
+							{/* Columns, not a 15-row column: this popup is sized to its own
+							    content (`--popup-height`) inside an `overflow-hidden`
+							    viewport, so a list taller than the viewport has nowhere to
+							    go — it just runs off the bottom of the screen. Four groups
+							    across makes it as tall as the largest group. */}
+							<NavMenuColumns
+								className="w-[42rem] max-w-[calc(100vw-2rem)] p-1"
+								sections={ADMIN_NAV_SECTIONS}
+							/>
 						</NavigationMenuContent>
 					</NavigationMenuItem>
 				)}

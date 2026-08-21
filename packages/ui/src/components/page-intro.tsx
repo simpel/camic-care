@@ -97,8 +97,12 @@ function PageIntroDescription({
   return (
     <p
       data-slot="page-intro-description"
+      // `max-w-prose` (65ch), not `max-w-xl`: the description is body copy,
+      // so it gets the same measure as every other text block on the site.
+      // A dozen call sites used to append `className="max-w-prose"` to undo
+      // the `max-w-xl` this had before — that's the default now.
       className={cn(
-        "max-w-xl text-xl text-muted-foreground text-balance",
+        "max-w-prose text-xl text-muted-foreground text-balance",
         className,
       )}
       {...props}

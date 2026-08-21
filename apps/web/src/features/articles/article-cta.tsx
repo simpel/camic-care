@@ -52,7 +52,7 @@ export async function ArticleCta({
 	return (
 		<section
 			aria-labelledby="article-cta-heading"
-			className="mt-4 flex flex-col gap-6 border-2 border-border bg-accent/20 p-6 shadow-sm sm:p-8"
+			className="not-prose mt-4 flex flex-col gap-6 border-2 border-border bg-accent/20 p-6 shadow-sm sm:p-8"
 		>
 			<div className="flex flex-col gap-2">
 				<Heading as="h2" size="h4" id="article-cta-heading">

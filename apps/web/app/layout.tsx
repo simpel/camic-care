@@ -127,12 +127,18 @@ export default async function RootLayout({
 				<noscript>
 					<style>{`[data-gsap-intro="pending"] .gsap-intro-item{opacity:1}`}</style>
 				</noscript>
+				{/* Outside ThemeProvider on purpose: it is a client component, and a
+				    <script> rendered inside a client subtree is one React warns about
+				    ("scripts inside React components are never executed when rendering
+				    on the client"). This one is server-authored data that only ever
+				    needs to be in the HTML for a crawler to read, so it belongs on the
+				    server side of that boundary. */}
+				<script
+					type="application/ld+json"
+					// Static, server-authored data — no user input reaches this.
+					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+				/>
 				<ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-					<script
-						type="application/ld+json"
-						// Static, server-authored data — no user input reaches this.
-						dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-					/>
 					<SiteHeader>
 						<SiteHeader.Brand>
 							<Link href="/">

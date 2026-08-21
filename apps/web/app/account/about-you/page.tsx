@@ -66,7 +66,7 @@ export default async function AboutYouPage() {
 			<PageIntro className="pt-0 px-0 pb-6">
 				<PageIntro.Main className="max-w-prose">
 					<PageIntro.Title>About you</PageIntro.Title>
-					<PageIntro.Description className="max-w-prose">
+					<PageIntro.Description>
 						This is what you&apos;ve told me about yourself, and what I read
 						before every conversation we have. Change anything that&apos;s
 						wrong, or clear it out: if you empty something, I&apos;ll ask
@@ -81,7 +81,7 @@ export default async function AboutYouPage() {
 				{intake.formulation && (
 					<Section>
 						<Section.Heading>The short version</Section.Heading>
-						<Section.Intro className="max-w-prose">
+						<Section.Intro>
 							What gets summarised from the above and carried into every
 							conversation. It rewrites itself when you change something here.
 						</Section.Intro>

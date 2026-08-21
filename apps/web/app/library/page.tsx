@@ -65,7 +65,7 @@ export default function LibraryPage() {
 					<Heading as="h1" size="h1">
 						Library
 					</Heading>
-					<p className="max-w-xl text-lg text-muted-foreground text-balance">
+					<p className="max-w-prose text-lg text-muted-foreground text-balance">
 						Everything to read, browse, or practice: guides on what you&rsquo;re
 						going through, the full technique catalog, and interactive
 						exercises.

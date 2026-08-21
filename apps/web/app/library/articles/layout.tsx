@@ -65,9 +65,13 @@ export default async function ArticlesLayout({
         </Breadcrumb>
       </BreadcrumbPortal>
 
-      <main className="mx-auto flex w-full container-standard flex-col gap-8 px-4 pt-24 pb-16">
-        {children}
-      </main>
+      {/*
+        No `<main>` / container here: the index and an individual article want
+        different widths (a card grid vs. a 65ch prose measure), so each owns
+        its own. `(article)/layout.tsx` wraps the articles in `prose`; the
+        index page wraps itself in `container-standard`.
+      */}
+      {children}
     </div>
   );
 }

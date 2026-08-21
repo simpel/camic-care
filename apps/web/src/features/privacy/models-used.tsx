@@ -62,14 +62,16 @@ export async function ModelsUsed() {
 		byModel.set(modelId, [...(byModel.get(modelId) ?? []), FEATURE_LABELS[feature]]);
 	}
 
+	// Unstyled on purpose: this renders inside /privacy's `prose` wrapper
+	// (app/privacy/layout.tsx), so the list, markers and inline code all pick
+	// up the same typography as the surrounding MDX. The classes that used to
+	// be here were a copy of mdx-components.tsx's `ul`/`li`/`code` mappings and
+	// drifted from them.
 	return (
-		<ul className="flex list-disc flex-col gap-2 pl-6 text-lg leading-relaxed text-muted-foreground">
+		<ul>
 			{[...byModel.entries()].map(([model, labels]) => (
-				<li key={model} className="marker:text-accent">
-					<code className="border border-border bg-secondary px-1.5 py-0.5 font-mono text-sm">
-						{model}
-					</code>{" "}
-					: {labels.join(", ")}
+				<li key={model}>
+					<code>{model}</code> : {labels.join(", ")}
 				</li>
 			))}
 		</ul>

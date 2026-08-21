@@ -13,7 +13,7 @@ export function TechniqueEvidenceBadge({ sources, className }: TechniqueEvidence
 	return (
 		<section
 			className={cn(
-				"my-8 flex flex-col gap-4 rounded-3xl border border-border/60 bg-muted/20 p-6 md:p-8",
+				"not-prose my-8 flex flex-col gap-4 rounded-3xl border border-border/60 bg-muted/20 p-6 md:p-8",
 				className,
 			)}
 		>

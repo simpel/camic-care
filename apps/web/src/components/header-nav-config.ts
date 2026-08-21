@@ -52,7 +52,35 @@ export const SECONDARY_LINKS: readonly NavItem[] = [
 	...LIBRARY_NAV_SECTION.items,
 ] as const;
 
-/** Admin nav sections — aligned across Admin side menu, siteheader Admin dropdown, and mobile AccountMenu. */
+/**
+ * Whether a nav item points at the page currently being viewed. Shared by
+ * every nav surface (`SideNav`, `NavMenuSections`, `NavMenuColumns`) so "which
+ * link is current" can't drift between them. `/admin/dashboard` is excluded from prefix matching
+ * because it isn't a parent of the other `/admin/*` pages.
+ */
+export function isItemActive(pathname: string, href: string): boolean {
+	if (pathname === href) return true;
+	if (href !== "/" && href !== "/admin/dashboard" && pathname?.startsWith(`${href}/`)) {
+		return true;
+	}
+	return false;
+}
+
+/**
+ * The one item in `sections` that points at the page being viewed, first match
+ * wins — so a nav can never light up two entries at once even if one item's
+ * href is a prefix of another's.
+ */
+export function findActiveNavItem(
+	sections: readonly NavSection[],
+	pathname: string,
+): NavItem | undefined {
+	return sections.flatMap((section) => section.items).find((item) => isItemActive(pathname, item.href));
+}
+
+/** Admin nav sections — one list behind both surfaces that render them: the
+ * siteheader Admin panel from `lg` up, and the avatar menu's Admin submenu
+ * below it. Admin pages carry no nav of their own. */
 export const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
 	{
 		title: "Overview",

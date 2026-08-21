@@ -22,7 +22,7 @@ export function NervousSystemMeter({
 	return (
 		<Card
 			className={cn(
-				"my-8 gap-6 p-6 md:p-8",
+				"not-prose my-8 gap-6 p-6 md:p-8",
 				className,
 			)}
 		>

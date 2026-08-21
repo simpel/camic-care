@@ -21,6 +21,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
+import { MENU_MAX_HEIGHT, NavMenuSections } from "./nav-menu";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { authClient } from "@/lib/auth-client";
 import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS } from "./header-nav-config";
@@ -96,7 +97,15 @@ export function AccountMenu({
 					<AvatarFallback>{initials(name || email)}</AvatarFallback>
 				</Avatar>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent side="bottom" align="end" className="w-64">
+			{/* Capped against the viewport, not just a fixed width: at `w-64` the
+			    credits row below had to fit "N credits left" plus two buttons in
+			    256px, and since the popup is `overflow-x-hidden` the Upgrade button
+			    was simply cut off with no way to reach it. */}
+			<DropdownMenuContent
+				side="bottom"
+				align="end"
+				className="w-[min(20rem,calc(100vw-1.5rem))]"
+			>
 				<div className="px-2 py-1.5">
 					<span className="block truncate text-sm font-medium">{name}</span>
 					<span className="block truncate text-xs text-muted-foreground">{email}</span>
@@ -104,22 +113,26 @@ export function AccountMenu({
 
 				<DropdownMenuSeparator />
 
-				<div className="flex items-center justify-between gap-2 px-2 py-1.5">
-					<span className="text-sm text-muted-foreground">
+				{/* Stacked below `sm`, one row above it. Two buttons alongside the
+				    credit count never fit a menu this narrow, and the count itself
+				    was wrapping to three lines to make room. */}
+				<div className="flex flex-col gap-2 px-2 py-1.5 sm:flex-row sm:items-center sm:justify-between">
+					<span className="text-sm whitespace-nowrap text-muted-foreground">
 						{creditsBalance} credit{creditsBalance === 1 ? "" : "s"} left
 					</span>
 					<div className="flex items-center gap-2">
 						{/* Larger screens keep the fixed FeedbackFloatingButton instead — this
 						    is only here because that button hides on mobile to stay clear of
 						    the composer. */}
-						<Button size="sm" variant="secondary" className="lg:hidden" onClick={() => setShowFeedback(true)}>
-							<MessageSquare /> Feedback
-						</Button>
-						<UpgradeButton size="sm" />
+
+						<UpgradeButton size="sm" className="flex-1" />
 					</div>
 				</div>
 
-				<DropdownMenuSeparator />
+        <DropdownMenuSeparator />
+
+
+
 
 				<DropdownMenuGroup className="lg:hidden">
 					<DropdownMenuLabel>Menu</DropdownMenuLabel>
@@ -150,22 +163,18 @@ export function AccountMenu({
 					<>
 						<DropdownMenuSeparator className="lg:hidden" />
 						<div className="lg:hidden">
-							{ADMIN_NAV_SECTIONS.map((section) => (
-								<DropdownMenuSub key={section.title || "admin"}>
-									<DropdownMenuSubTrigger>{section.title ?? "Admin"}</DropdownMenuSubTrigger>
-									<DropdownMenuSubContent>
-										{section.items.map((l) => (
-											<DropdownMenuItem
-												key={l.href}
-												render={<Link href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined} />}
-												className="aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-											>
-												{l.label}
-											</DropdownMenuItem>
-										))}
-									</DropdownMenuSubContent>
-								</DropdownMenuSub>
-							))}
+							{/* One "Admin" submenu carrying every admin page as labelled
+							    groups — the same `NavMenuSections` rows the standalone admin
+							    menu renders. It used to be one submenu per section, which put
+							    four section titles in this menu's top level and duplicated the
+							    item markup; the submenu popup is capped at
+							    `--available-height` and scrolls, so all 15 pages fit here. */}
+							<DropdownMenuSub>
+								<DropdownMenuSubTrigger>Admin</DropdownMenuSubTrigger>
+								<DropdownMenuSubContent className={`w-56 ${MENU_MAX_HEIGHT}`}>
+									<NavMenuSections sections={ADMIN_NAV_SECTIONS} />
+								</DropdownMenuSubContent>
+							</DropdownMenuSub>
 						</div>
 					</>
 				)}
@@ -236,12 +245,26 @@ export function AccountMenu({
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>
 				</DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => setShowFeedback(true)}
+
+        >
+
+
+          <MessageSquare />
+
+          Feedback
+        </DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem disabled={signingOut} onClick={handleLogout}>
 					<LogOut />
 					{signingOut ? "Signing out…" : "Log out"}
-				</DropdownMenuItem>
-			</DropdownMenuContent>
+        </DropdownMenuItem>
+
+
+      </DropdownMenuContent>
+
 			<FeedbackDialog open={showFeedback} onOpenChange={setShowFeedback} defaultShareData={shareFeedbackData} />
 		</DropdownMenu>
 	);

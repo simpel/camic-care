@@ -3,54 +3,35 @@ import Link from "next/link";
 import type { AnchorHTMLAttributes } from "react";
 import { TechniqueLink } from "./src/features/articles/technique-link";
 
-// Maps MDX-rendered markdown elements to design-system-consistent components.
 // Used by every apps/web/app/library/articles/**/page.mdx article via Next's
 // MDX provider convention (this file must live at the app/src root).
+//
+// Element styling is NOT mapped here — `app/library/articles/layout.tsx`
+// wraps every article in `@tailwindcss/typography`'s `prose`, and
+// `app/globals.css` points the plugin's `--tw-prose-*` custom properties at
+// the design tokens. This file used to carry a hand-rolled class for each of
+// h1/h2/h3/p/ul/ol/li/strong/blockquote/hr/code, which drifted from
+// `area-markdown.tsx`'s parallel map of the same elements and from the
+// `Heading` scale; there is one typographic source of truth now.
+//
+// What's left is the one element whose behavior — not appearance — differs
+// from plain HTML: `a`, which routes internal links through `next/link` and
+// upgrades a technique link into a hover-preview card.
 export function useMDXComponents(components: MDXComponents): MDXComponents {
 	return {
-		h1: ({ className, ...props }) => (
-			<h1
-				className={`text-4xl font-semibold text-balance sm:text-5xl ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		h2: ({ className, ...props }) => (
-			<h2
-				className={`mt-4 text-2xl font-semibold text-balance ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		h3: ({ className, ...props }) => (
-			<h3
-				className={`mt-2 text-xl font-semibold text-balance ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		p: ({ className, ...props }) => (
-			<p
-				className={`text-lg leading-relaxed text-muted-foreground text-balance ${className ?? ""}`}
-				{...props}
-			/>
-		),
 		a: ({
-			className,
 			href,
 			children,
 			...props
 		}: AnchorHTMLAttributes<HTMLAnchorElement>) => {
-			const linkClassName = `font-medium underline decoration-2 underline-offset-2  ${className ?? ""}`;
 			// Inline links to a technique get a hover/preview card with a
 			// one-line description and a "Try in a session" button.
 			if (href?.startsWith("/library/techniques/")) {
-				return (
-					<TechniqueLink href={href} className={linkClassName}>
-						{children}
-					</TechniqueLink>
-				);
+				return <TechniqueLink href={href}>{children}</TechniqueLink>;
 			}
 			if (href?.startsWith("/")) {
 				return (
-					<Link href={href} className={linkClassName} {...props}>
+					<Link href={href} {...props}>
 						{children}
 					</Link>
 				);
@@ -58,7 +39,6 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
 			return (
 				<a
 					href={href}
-					className={linkClassName}
 					target={href?.startsWith("http") ? "_blank" : undefined}
 					rel={href?.startsWith("http") ? "noreferrer" : undefined}
 					{...props}
@@ -67,45 +47,6 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
 				</a>
 			);
 		},
-		ul: ({ className, ...props }) => (
-			<ul
-				className={`flex list-disc flex-col gap-2 pl-6 text-lg leading-relaxed text-muted-foreground ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		ol: ({ className, ...props }) => (
-			<ol
-				className={`flex list-decimal flex-col gap-2 pl-6 text-lg leading-relaxed text-muted-foreground ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		li: ({ className, ...props }) => (
-			<li className={`marker:text-accent ${className ?? ""}`} {...props} />
-		),
-		strong: ({ className, ...props }) => (
-			<strong
-				className={`font-semibold text-foreground ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		blockquote: ({ className, ...props }) => (
-			<blockquote
-				className={`border-l-2 border-accent pl-4 text-lg italic text-muted-foreground ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		hr: ({ className, ...props }) => (
-			<hr
-				className={`border-t-2 border-border ${className ?? ""}`}
-				{...props}
-			/>
-		),
-		code: ({ className, ...props }) => (
-			<code
-				className={`border border-border bg-secondary px-1.5 py-0.5 font-mono text-sm ${className ?? ""}`}
-				{...props}
-			/>
-		),
 		...components,
 	};
 }

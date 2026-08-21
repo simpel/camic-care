@@ -103,7 +103,7 @@ export default async function BillingPage() {
 							{hasSubscription && <ManageSubscriptionButton />}
 						</PageIntro.Actions>
 					</div>
-					<PageIntro.Description className="max-w-prose">
+					<PageIntro.Description>
 						{hasSubscription
 							? `Your subscription (${subscription?.tier.name ?? "your plan"}) and credits this period.`
 							: "You're on the Free plan: one-shot technique help. Upgrade to get memory, mood tracking, session history, AI insights, and in-app chat."}

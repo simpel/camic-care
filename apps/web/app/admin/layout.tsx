@@ -8,8 +8,6 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { parseStatsPeriod, STATS_PERIOD_COOKIE } from "@/lib/stats-period";
 import { StatsPeriodSelector } from "@/src/components/stats-period-selector";
 
-import { AdminNav } from "@/src/components/admin-nav";
-
 // Applies to every /admin page — internal CMS, never indexed.
 export const metadata: Metadata = {
 	...privatePageMetadata({ title: "Admin" }),
@@ -32,15 +30,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
 	return (
 		<>
-			<div className="mx-auto flex w-full flex-col container-standard lg:grid lg:grid-cols-[240px_minmax(0,1fr)] gap-8 px-4 pb-16 pt-20">
-				<aside className="hidden lg:block w-full sticky top-24 self-start">
-					<AdminNav variant="desktop" />
-				</aside>
-
-				<aside className="block lg:hidden w-full mb-8">
-					<AdminNav variant="mobile" />
-				</aside>
-
+			{/* No admin nav of its own at any breakpoint. From `lg` up the site
+			    header carries the Admin panel; below `lg` the header nav is hidden
+			    and the avatar menu's Admin submenu is the way in. A third copy in
+			    the page body was either a duplicate of one of those or a second
+			    thing to keep in step with them. */}
+			<div className="mx-auto flex w-full flex-col container-standard px-4 pb-16 pt-20">
 				<main className="flex w-full min-w-0 flex-col gap-6">
 					{children}
 				</main>
