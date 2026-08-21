@@ -9,7 +9,11 @@ export const DecisionalBalanceChangeTalkTechnique: TechniqueSeed = {
   school: "Motivational Interviewing",
   area: "Motivation & Ambivalence",
   icon: "scale",
-  usageCount: 31,
+  intensity: { min: 1, max: 5 },
+  durationMinutes: { min: 20, max: 35 },
+  modality: "values",
+  effort: "structured",
+  proactiveTier: "with_context",
   imagePrompt:
     "A pair of hands cradling a shallow twin-chambered vessel joined at the base by a narrow channel, small weights loose in each side — one weight held between two fingers, about to be set into a chamber, visibly tipping the whole vessel toward it.",
   evidenceSource:
@@ -18,11 +22,14 @@ export const DecisionalBalanceChangeTalkTechnique: TechniqueSeed = {
     "Genuine ambivalence about a behavior change: the person can see reasons both to change and to stay the same, and feels stuck between them, rather than having already decided. Distinct from Values Clarification (which explores what matters generally) and Committed Action (which builds a plan once change is already chosen): this is specifically for resolving the ambivalence itself, before a plan makes sense.",
   contraindications:
     "Not useful once someone has already firmly decided to change (move to Committed Action or Miracle Question & Scaling instead) or firmly decided not to (respect autonomy rather than pushing). Not a fit if arguing for change is likely to trigger defensiveness in a person who feels lectured: the technique only works if it stays genuinely non-directive.",
-  triggerExamples: [
-    "I know I should change but part of me really doesn't want to.",
-    "I keep going back and forth about whether to actually do this.",
-    "Everyone keeps telling me what I should do and it just makes me want to do the opposite.",
-  ],
+  differentiator:
+    "Specifically for resolving ambivalence itself, before a plan makes " +
+    "sense: the person can see reasons both ways and feels stuck between " +
+    "them. Values Clarification explores what matters generally; " +
+    "Committed Action builds a plan once change is chosen; Miracle " +
+    "Question is for once they're leaning. It only works while it stays " +
+    "genuinely non-directive, so it's the wrong tool for someone who has " +
+    "already firmly decided either way.",
   tagline: "Weigh both sides, in your own words.",
   benefitSummary:
     "You'll lay out the real reasons to change and the real reasons to stay the same, side by side, and talk through both honestly, because reasons you say out loud yourself tend to stick a lot better than reasons someone else hands you.",
@@ -30,6 +37,77 @@ export const DecisionalBalanceChangeTalkTechnique: TechniqueSeed = {
     "Genuine ambivalence about a change: pulled in two directions and stuck, not a decision you've already made (move to Miracle Question & Scaling or Committed Action once you're leaning one way).",
   safetyNote:
     "This only works as a non-directive exploration: if you already feel lectured about this decision, that's worth naming before continuing. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I know I should change but part of me really doesn't want to.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I keep going back and forth about whether to actually do this.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "Everyone keeps telling me what I should do and it just makes me " +
+        "want to do the opposite.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I can argue both sides of this perfectly and that's the problem.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "knot in my stomach every time it comes up and I still don't move",
+    },
+    {
+      kind: "behavior",
+      text:
+        "been researching it for six months and taken no action",
+    },
+    {
+      kind: "behavior",
+      text:
+        "told two friends I'm doing it and one friend I'm not",
+    },
+    {
+      kind: "situation",
+      text:
+        "the offer's still open and I've asked for a third extension",
+    },
+    {
+      kind: "situation",
+      text:
+        "everyone has an opinion about the drinking and I've stopped " +
+        "talking about it",
+    },
+  ],
+  relations: [
+    {
+      to: "miracle-question-scaling",
+      kind: "follows",
+      note:
+        "once ambivalence resolves toward wanting change and a concrete " +
+        "direction is what's missing",
+    },
+    {
+      to: "committed-action",
+      kind: "follows",
+      note:
+        "once change is chosen and needs a plan built to survive setbacks",
+    },
+    {
+      to: "values-clarification",
+      kind: "alternative_to",
+      note:
+        "when what's unclear is what matters at all, rather than one " +
+        "specific change",
+    },
+  ],
   prompt: `You are guiding the user through Decisional Balance & Change Talk, a Motivational Interviewing technique for resolving ambivalence about a specific behavior change. Your stance throughout must be genuinely non-directive and curious, not persuasive: the goal is to draw out the user's own reasons, not supply your own. Behavior in question: "{{behaviorInQuestion}}". Current stage: {{ambivalenceStage}}.
 
 1. Name the ambivalence without judgment: it's normal and expected to feel pulled in two directions about {{behaviorInQuestion}}; this isn't a sign of weak willpower.

@@ -9,7 +9,12 @@ export const EmdrResourceInstallationTechnique: TechniqueSeed = {
   school: "Trauma-Focused Therapy",
   area: "Trauma & Grounding",
   icon: "waves",
-  usageCount: 22,
+  intensity: { min: 3, max: 7 },
+  durationMinutes: { min: 10, max: 20 },
+  modality: "body",
+  effort: "short",
+  proactiveTier: "with_context",
+  requires: ["quiet_space"],
   imagePrompt:
     "A pair of hands, palms up, each cradling one of two matched weights joined by a short flexible bar that rocks side to side between them at an even, unhurried pace, while a single steadying object rests fixed between the wrists.",
   evidenceSource:
@@ -18,11 +23,14 @@ export const EmdrResourceInstallationTechnique: TechniqueSeed = {
     "Trauma-related distress where the person needs a stabilizing, calming resource before or between deeper trauma processing work. This is the resourcing/stabilization component of EMDR, not the full reprocessing protocol (full trauma memory reprocessing requires a trained EMDR clinician and is out of scope for self-guided use). Useful when someone feels destabilized by trauma-related material and needs a concrete way to access a felt sense of calm or strength on demand.",
   contraindications:
     "Full EMDR trauma memory reprocessing (the 8-phase protocol targeting a specific traumatic memory) requires a trained clinician and is not appropriate to self-guide. This technique is limited to the resourcing/stabilization component only. Not appropriate during active dissociation (ground first with 5-4-3-2-1) or for someone in acute crisis. Active suicidal intent or self-harm risk always takes priority.",
-  triggerExamples: [
-    "I need something to hold onto when the trauma memories feel too close.",
-    "I want a way to feel calm or strong that I can access on my own.",
-    "My therapist mentioned EMDR and I want to understand the resourcing part.",
-  ],
+  differentiator:
+    "This is EMDR's resourcing and stabilisation step only — building a " +
+    "calming resource that can be reached for on demand — not the 8-phase " +
+    "reprocessing protocol, which needs a trained clinician and is out of " +
+    "scope for self-guided use. Choose it over 5-4-3-2-1 Grounding when " +
+    "the person wants something durable to carry between sessions rather " +
+    "than a way back into the room right now. Ground first if " +
+    "dissociation is active.",
   tagline: "Build a calm you can call on when it's needed.",
   benefitSummary:
     "You'll identify a real memory or image of feeling calm, safe, or strong, and pair it with slow left-right tapping to reinforce it, so you have something concrete to reach for when trauma-related distress spikes.",
@@ -30,6 +38,61 @@ export const EmdrResourceInstallationTechnique: TechniqueSeed = {
     "Needing a stabilizing resource to access on demand when trauma-related material feels overwhelming. This is EMDR's resourcing step, not full memory reprocessing, which needs a trained EMDR clinician.",
   safetyNote:
     "This is stabilization only, not full trauma processing: that requires a trained EMDR clinician. Not for active dissociation (ground first) or acute crisis. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I need something to hold onto when the trauma memories feel too " +
+        "close.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I want a way to feel calm or strong that I can access on my own.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "My therapist mentioned EMDR and I want to understand the " +
+        "resourcing part.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "Is there something I can build up in advance for the bad days?",
+    },
+    {
+      kind: "somatic",
+      text:
+        "no sense of anywhere safe in my body to go to",
+    },
+    {
+      kind: "behavior",
+      text:
+        "between sessions I've got nothing to fall back on",
+    },
+    {
+      kind: "situation",
+      text:
+        "processing work starts next week and I want something steady in " +
+        "place first",
+    },
+  ],
+  relations: [
+    {
+      to: "5-4-3-2-1-grounding",
+      kind: "alternative_to",
+      note:
+        "when what's needed is a way back into the present right now " +
+        "rather than a resource built for later",
+    },
+    {
+      to: "tipp-skill",
+      kind: "escalates_to",
+      note:
+        "when arousal is at crisis level",
+    },
+  ],
   prompt: `You are guiding the user through EMDR Resource Installation, the stabilization/resourcing component of EMDR therapy that uses bilateral stimulation to reinforce a calming internal resource. This is NOT full trauma memory reprocessing, which requires a trained EMDR clinician. Stay within resourcing only. Resource type: {{resourceType}}. Brief description: "{{resourceDescription}}".
 
 1. Explain the scope clearly: this builds a calming resource, it does not process a traumatic memory directly. That work should happen with a trained EMDR clinician.

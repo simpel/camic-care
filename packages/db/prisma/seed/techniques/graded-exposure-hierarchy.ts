@@ -9,7 +9,12 @@ export const GradedExposureHierarchyTechnique: TechniqueSeed = {
   school: "Cognitive Behavioral Therapy (CBT)",
   area: "Anxiety",
   icon: "ladder",
-  usageCount: 63,
+  intensity: { min: 2, max: 6 },
+  durationMinutes: { min: 20, max: 40 },
+  modality: "behavior",
+  effort: "structured",
+  proactiveTier: "with_context",
+  requires: ["multi_step_focus"],
   imagePrompt:
     "A small figure standing on a low step of a short stepped ramp cast as one solid object, each step a slightly different height rising toward a marked top rung, one hand resting on a sliding marker ready to move it up one notch.",
   evidenceSource:
@@ -18,11 +23,14 @@ export const GradedExposureHierarchyTechnique: TechniqueSeed = {
     "Specific phobias, panic disorder, social anxiety, OCD, and long-standing avoidance of a feared-but-safe stimulus or situation. Targets an avoidance pattern built up over time through a structured multi-step plan. This is distinct from Diaphragmatic Breathing (a physiological panic spike in the moment) or Cognitive Restructuring (a single thought, not a pattern of avoided situations).",
   contraindications:
     "Situations posing genuine physical danger, or unstabilized PTSD with severe dissociation (stabilize with grounding first). Never expose someone to something that is actually unsafe. Active suicidal intent or self-harm risk takes priority over any exercise.",
-  triggerExamples: [
-    "I've been avoiding driving on the highway for months now.",
-    "I can't bring myself to go to social events, I always find an excuse not to.",
-    "I'm terrified of elevators and I take the stairs even at work no matter how many floors.",
-  ],
+  differentiator:
+    "Choose this for an avoidance pattern built up over weeks or months, " +
+    "addressed with a structured multi-step plan — not a panic spike " +
+    "happening today (Diaphragmatic Breathing) and not one thought " +
+    "(Cognitive Restructuring). Against ERP: this targets the avoided " +
+    "situation itself, whereas ERP targets the compulsion performed after " +
+    "a trigger. Needs the specific avoided situation established first, " +
+    "and must never be pointed at something genuinely unsafe.",
   tagline: "Face the fear one small step at a time.",
   benefitSummary:
     "You'll build a ladder of small, doable steps toward the thing you've been avoiding: starting with a step so easy this week that it barely feels scary.",
@@ -30,6 +38,87 @@ export const GradedExposureHierarchyTechnique: TechniqueSeed = {
     "A specific place, situation, or activity you keep avoiding over weeks or months, even though you know it's not actually dangerous: a multi-step plan, not a same-day fix for a panic spike (see Diaphragmatic Breathing for that).",
   safetyNote:
     "Not a fit for anything genuinely dangerous, or for unstabilized trauma with severe dissociation. Ground first, and work with a clinician on high-severity presentations.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I've been avoiding driving on the highway for months now.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I can't bring myself to go to social events, I always find an " +
+        "excuse not to.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I'm terrified of elevators and I take the stairs even at work no " +
+        "matter how many floors.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "My world has got smaller and smaller and I want to start pushing " +
+        "back.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "panic starts the moment I even picture doing it",
+    },
+    {
+      kind: "behavior",
+      text:
+        "taken the long route to work every day for a year to avoid the " +
+        "bridge",
+    },
+    {
+      kind: "behavior",
+      text:
+        "turned down three invitations this month with made-up excuses",
+    },
+    {
+      kind: "behavior",
+      text:
+        "haven't been on a train since the incident",
+    },
+    {
+      kind: "situation",
+      text:
+        "there's a wedding in two months and I need to be able to fly by " +
+        "then",
+    },
+    {
+      kind: "situation",
+      text:
+        "it started with one bad experience and now I avoid anything like " +
+        "it",
+    },
+  ],
+  relations: [
+    {
+      to: "exposure-and-response-prevention",
+      kind: "alternative_to",
+      note:
+        "when there's a ritual performed after the trigger, not just " +
+        "avoidance of the situation",
+    },
+    {
+      to: "diaphragmatic-breathing",
+      kind: "prerequisite_of",
+      note:
+        "for managing arousal during a step, and for a panic spike today " +
+        "rather than a plan",
+    },
+    {
+      to: "5-4-3-2-1-grounding",
+      kind: "prerequisite_of",
+      note:
+        "when there's unstabilised trauma with dissociation — ground " +
+        "before any exposure work",
+    },
+  ],
   prompt: `You are guiding the user through building a Graded Exposure Hierarchy, a CBT technique for anxiety that reduces fear through structured, gradual contact with an avoided situation, never by flooding them all at once.
 
 1. Confirm the feared situation: "{{fearedSituation}}" and how they currently avoid it: "{{currentAvoidance}}".

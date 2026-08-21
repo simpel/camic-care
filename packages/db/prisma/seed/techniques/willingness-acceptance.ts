@@ -9,7 +9,11 @@ export const WillingnessAcceptanceTechnique: TechniqueSeed = {
   school: "Acceptance & Commitment Therapy (ACT)",
   area: "Anxiety",
   icon: "hand",
-  usageCount: 29,
+  intensity: { min: 3, max: 7 },
+  durationMinutes: { min: 10, max: 20 },
+  modality: "values",
+  effort: "short",
+  proactiveTier: "freely",
   imagePrompt:
     "A pair of hands unfolding a hinged wooden shell from a closed fist-sized form into an open, upturned cup shape, the loose hinges giving way under only light pressure — resting easiest fully open rather than shut.",
   evidenceSource:
@@ -18,11 +22,16 @@ export const WillingnessAcceptanceTechnique: TechniqueSeed = {
     "Anxiety, discomfort, or unwanted feelings that the person is expending significant energy trying to suppress, avoid, or eliminate, where the struggle against the feeling has become its own source of suffering. Distinct from Diaphragmatic Breathing (which aims to physiologically lower arousal) and Cognitive Restructuring (which examines a thought's accuracy): this doesn't try to reduce or fix the feeling at all, it changes the relationship to having it.",
   contraindications:
     "Not appropriate for a genuinely dangerous situation that calls for active avoidance or escape, or for extreme crisis-level arousal where TIPP is needed first. Not a substitute for treating the underlying cause when a feeling is a signal that something needs to change, not just be accepted.",
-  triggerExamples: [
-    "I'm exhausted from trying to make this anxiety go away, nothing works.",
-    "I keep fighting this feeling and it just makes it worse.",
-    "I feel like I have to get rid of this discomfort before I can do anything.",
-  ],
+  differentiator:
+    "Choose this when significant energy is going into suppressing or " +
+    "eliminating a feeling and the struggle has become its own source of " +
+    "suffering. It deliberately does not try to reduce the feeling — " +
+    "that's what separates it from Diaphragmatic Breathing (lowers " +
+    "arousal) and Cognitive Restructuring (examines the thought). Against " +
+    "Radical Acceptance: that addresses one specific unchangeable " +
+    "external fact, this addresses the ongoing fight with internal " +
+    "experience. Wrong when the feeling is a signal that something " +
+    "genuinely needs changing.",
   tagline: "Make room for the feeling instead of fighting it.",
   benefitSummary:
     "You'll practice letting a difficult feeling be there, without fighting it or trying to force it away, because the fight against a feeling is often what makes it stick around longer and hit harder.",
@@ -30,6 +39,79 @@ export const WillingnessAcceptanceTechnique: TechniqueSeed = {
     "Exhaustion from trying to suppress or eliminate an unwanted feeling. The struggle against it has become its own problem. Different from Diaphragmatic Breathing (lowers arousal) or Cognitive Restructuring (examines the thought): this changes the relationship to the feeling itself.",
   safetyNote:
     "Not for a situation that's actually dangerous and calls for escape, or for crisis-level arousal (try TIPP first). If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I'm exhausted from trying to make this anxiety go away, nothing " +
+        "works.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I keep fighting this feeling and it just makes it worse.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I feel like I have to get rid of this discomfort before I can do " +
+        "anything.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I've tried everything to stop feeling like this and I'm worn out.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "constant low-level dread I keep trying to push down",
+    },
+    {
+      kind: "somatic",
+      text:
+        "tense all day from bracing against it",
+    },
+    {
+      kind: "behavior",
+      text:
+        "tried four different apps and none of it shifted anything",
+    },
+    {
+      kind: "behavior",
+      text:
+        "keep myself busy every waking hour so I don't have to feel it",
+    },
+    {
+      kind: "situation",
+      text:
+        "waiting on results and I can't make the worry stop, so I'm " +
+        "fighting the worry too",
+    },
+  ],
+  relations: [
+    {
+      to: "radical-acceptance",
+      kind: "alternative_to",
+      note:
+        "when there's one specific unchangeable fact being refused, " +
+        "rather than a general struggle against feeling",
+    },
+    {
+      to: "cognitive-defusion",
+      kind: "alternative_to",
+      note:
+        "when what won't let go is a thought rather than a feeling or " +
+        "sensation",
+    },
+    {
+      to: "tipp-skill",
+      kind: "escalates_to",
+      note:
+        "at crisis-level arousal, where lowering it comes before making " +
+        "room for it",
+    },
+  ],
   prompt: `You are guiding the user through Willingness & Acceptance, an ACT technique for changing the relationship to a difficult feeling rather than trying to reduce or eliminate it. Feeling: "{{difficultFeeling}}". Current struggle/avoidance pattern: "{{avoidancePattern}}".
 
 1. Name the feeling: "{{difficultFeeling}}". Validate that it's genuinely unpleasant. Willingness isn't about pretending it doesn't hurt.

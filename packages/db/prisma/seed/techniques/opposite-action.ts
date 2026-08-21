@@ -9,7 +9,11 @@ export const OppositeActionTechnique: TechniqueSeed = {
   school: "Dialectical Behavior Therapy (DBT)",
   area: "Emotion Regulation",
   icon: "refresh-cw",
-  usageCount: 71,
+  intensity: { min: 3, max: 7 },
+  durationMinutes: { min: 10, max: 20 },
+  modality: "behavior",
+  effort: "short",
+  proactiveTier: "with_context",
   imagePrompt:
     "A small figure braced with both hands against a stiff two-position lever set into a low base, pushing it firmly away from the worn groove where it usually rests, holding it at the opposite end against its own spring-back.",
   evidenceSource:
@@ -18,11 +22,14 @@ export const OppositeActionTechnique: TechniqueSeed = {
     "An emotion whose intensity or action urge doesn't fit the actual facts of the situation, or fits the facts but acting on it would make things worse (e.g. avoiding everything when anxious about a manageable risk, isolating when sad about a fixable loneliness, snapping when angry over a small slight). Distinct from Cognitive Defusion or Cognitive Restructuring: this doesn't examine whether the thought is true, it works directly on the behavioral urge the emotion produces.",
   contraindications:
     "Not appropriate when the emotion does fit the facts and acting on it is the effective response (e.g. fear of a genuinely dangerous situation should prompt escape, not opposite action). Not a substitute for processing valid grief or anger. Use only when the urge itself is the problem. Active suicidal intent or self-harm risk always takes priority.",
-  triggerExamples: [
-    "I want to cancel and hide from everyone again because I feel anxious.",
-    "I feel so ashamed I just want to avoid everyone who saw what happened.",
-    "I'm so angry I want to cut this person off completely, even though it's a small thing.",
-  ],
+  differentiator:
+    "Choose this when the problem is the action urge itself rather than " +
+    "the thought behind it — avoiding something manageable, isolating " +
+    "over something fixable, lashing out over something small. " +
+    "Restructuring and Defusion work on thoughts; this works directly on " +
+    "behaviour. Crucially it is wrong when the emotion does fit the facts " +
+    "and acting on it is the effective response, so it needs enough " +
+    "context to tell those apart, which is why it isn't offered cold.",
   tagline: "When the urge won't help, do the opposite.",
   benefitSummary:
     "You'll name the emotion, check whether its urge actually fits the situation, and if it doesn't, deliberately act the opposite way, because acting out an unhelpful urge tends to feed the emotion rather than resolve it.",
@@ -30,6 +37,84 @@ export const OppositeActionTechnique: TechniqueSeed = {
     "An urge that doesn't match the facts, or would make things worse if followed: avoiding something manageable, isolating over a fixable problem, lashing out over something small.",
   safetyNote:
     "Not the right move when the emotion does fit real danger: that calls for acting on it, not against it. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I want to cancel and hide from everyone again because I feel " +
+        "anxious.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I feel so ashamed I just want to avoid everyone who saw what " +
+        "happened.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I'm so angry I want to cut this person off completely, even " +
+        "though it's a small thing.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I know avoiding it makes it worse and I still don't want to go.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "dread in my chest every time I think about going",
+    },
+    {
+      kind: "behavior",
+      text:
+        "cancelled on them for the third time",
+    },
+    {
+      kind: "behavior",
+      text:
+        "haven't replied to anyone in days",
+    },
+    {
+      kind: "behavior",
+      text:
+        "drafted a message ending the friendship over something small",
+    },
+    {
+      kind: "situation",
+      text:
+        "there's a thing tonight and I've already decided I'm not going",
+    },
+    {
+      kind: "situation",
+      text:
+        "stopped going to the class after one embarrassing session",
+    },
+  ],
+  relations: [
+    {
+      to: "wise-mind",
+      kind: "prerequisite_of",
+      note:
+        "to tell whether the emotion fits the facts before acting against " +
+        "its urge",
+    },
+    {
+      to: "graded-exposure-hierarchy",
+      kind: "follows",
+      note:
+        "when the avoidance is entrenched enough to need a stepped plan " +
+        "rather than one opposite move",
+    },
+    {
+      to: "behavioral-activation",
+      kind: "alternative_to",
+      note:
+        "when the withdrawal is low mood rather than a specific emotion's " +
+        "urge",
+    },
+  ],
   prompt: `You are guiding the user through Opposite Action, a DBT emotion regulation skill for acting against an emotion's urge when that urge doesn't fit the facts or won't help. Emotion: "{{emotionName}}". Action urge: "{{actionUrge}}".
 
 1. Name the emotion and its urge together, without judgment: emotions and urges aren't wrong, they're information.

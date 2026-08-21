@@ -9,7 +9,11 @@ export const CommittedActionTechnique: TechniqueSeed = {
   school: "Acceptance & Commitment Therapy (ACT)",
   area: "Depression",
   icon: "flag",
-  usageCount: 33,
+  intensity: { min: 1, max: 5 },
+  durationMinutes: { min: 20, max: 35 },
+  modality: "values",
+  effort: "structured",
+  proactiveTier: "with_context",
   imagePrompt:
     "A small figure gripping a ratchet wrench with a fine-toothed head, turning it one small click at a time toward a marked bearing fixed in the ground ahead of them — each click holding fast, never slipping back on its own.",
   evidenceSource:
@@ -18,11 +22,14 @@ export const CommittedActionTechnique: TechniqueSeed = {
     "A value has already been identified (via Values Clarification or otherwise) but hasn't translated into sustained behavior: the person keeps starting and stopping, or the plan keeps getting derailed by discomfort or setbacks. Distinct from Behavioral Activation's single smallest-step focus: this builds an ongoing plan explicitly designed to survive setbacks, with recommitment built in as expected rather than as failure.",
   contraindications:
     "Requires the person already has at least a rough sense of a value to act on: if not, start with Values Clarification first. Not a fit for acute crisis; stabilize first.",
-  triggerExamples: [
-    "I know what matters to me but I keep failing to follow through.",
-    "I start these plans and then abandon them after a few days every time.",
-    "I know what I should be doing but something always knocks me off track.",
-  ],
+  differentiator:
+    "Choose this when a value is already clear but hasn't turned into " +
+    "sustained behaviour — repeated starting and stopping, plans derailed " +
+    "by discomfort or setbacks. Behavioral Activation focuses on a single " +
+    "smallest step; this builds an ongoing plan with recommitment " +
+    "designed in as expected rather than as failure. Requires at least a " +
+    "rough sense of the value: without one, Values Clarification comes " +
+    "first.",
   tagline: "Recommit every time, not just once.",
   benefitSummary:
     "You'll turn a value into a specific, doable plan, and build in the expectation that you'll fall off track sometimes, because recommitting is the actual skill here, not never slipping.",
@@ -30,6 +37,78 @@ export const CommittedActionTechnique: TechniqueSeed = {
     "Knowing what matters but repeatedly failing to follow through: starting plans that fizzle after a few days. Needs a value already identified (see Values Clarification if not).",
   safetyNote:
     "Not the place to start during acute crisis. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I know what matters to me but I keep failing to follow through.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I start these plans and then abandon them after a few days every " +
+        "time.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I know what I should be doing but something always knocks me off " +
+        "track.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "Every January it's the same and by February I've stopped.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "that sinking feeling when I realise I've dropped it again",
+    },
+    {
+      kind: "behavior",
+      text:
+        "third gym membership I've stopped using",
+    },
+    {
+      kind: "behavior",
+      text:
+        "kept it up for nine days then missed one and never went back",
+    },
+    {
+      kind: "situation",
+      text:
+        "one bad week and the whole routine collapsed",
+    },
+    {
+      kind: "situation",
+      text:
+        "I know exactly what kind of parent I want to be and I keep not " +
+        "doing it",
+    },
+  ],
+  relations: [
+    {
+      to: "values-clarification",
+      kind: "prerequisite_of",
+      note:
+        "when there's no clear value to build the plan around yet",
+    },
+    {
+      to: "behavioral-activation",
+      kind: "alternative_to",
+      note:
+        "when the need is one small step now rather than a plan built to " +
+        "survive setbacks",
+    },
+    {
+      to: "willingness-acceptance",
+      kind: "prerequisite_of",
+      note:
+        "when what derails the plan is unwillingness to feel the " +
+        "discomfort that comes with it",
+    },
+  ],
   prompt: `You are guiding the user through Committed Action, an ACT technique for translating a value into sustained behavior, with recommitment built in as the norm rather than the exception. Value: "{{clarifiedValue}}". Past pattern when plans derail: "{{derailmentPattern}}".
 
 1. Confirm the value: "{{clarifiedValue}}". If it's phrased as a finishable goal rather than an ongoing direction, help reframe it as a direction first.

@@ -12,6 +12,7 @@ import "dotenv/config";
 import { seedSchoolsAndAreas } from "../prisma/seed/schools-and-areas";
 import { seedArticles } from "../prisma/seed/articles";
 import { seedTechniques } from "../prisma/seed/techniques";
+import { seedSuggestionPolicy } from "../prisma/seed/suggestion-policy";
 
 async function main() {
   const target = process.env.DATABASE_URL?.match(/@([^/]+)\//)?.[1] ?? "(unknown host)";
@@ -19,6 +20,9 @@ async function main() {
   await seedSchoolsAndAreas();
   await seedTechniques();
   await seedArticles();
+  // Create-if-missing, so this is safe alongside the content seeders even
+  // though the policy is tuning rather than content.
+  await seedSuggestionPolicy();
   console.log("Done.");
 }
 

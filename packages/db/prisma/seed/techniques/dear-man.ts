@@ -9,7 +9,11 @@ export const DearManTechnique: TechniqueSeed = {
   school: "Dialectical Behavior Therapy (DBT)",
   area: "Interpersonal Effectiveness",
   icon: "message-circle",
-  usageCount: 48,
+  intensity: { min: 2, max: 6 },
+  durationMinutes: { min: 15, max: 30 },
+  modality: "relational",
+  effort: "short",
+  proactiveTier: "with_context",
   imagePrompt:
     "A hand holding a small flip-card index on a single ring, six stiff cards each cut a slightly different length so the next one always peeks out — one card folded back at a time, fixed order, script rather than improvisation.",
   evidenceSource:
@@ -18,11 +22,14 @@ export const DearManTechnique: TechniqueSeed = {
     "A specific, upcoming or recent interpersonal situation where the person needs to make a request or set a boundary and is at risk of either not saying anything or saying it in a way that damages the relationship or their self-respect. Fits when there's a concrete ask, not a vague relational complaint: distinct from STOPP, which interrupts an impulsive reaction rather than structuring a deliberate request.",
   contraindications:
     "Not designed for situations involving abuse or danger, where asserting a request directly may not be safe: prioritize a safety plan instead. Not the tool for a still-escalating emotional flashpoint; use STOPP or TIPP first to reach a state where a structured conversation is possible.",
-  triggerExamples: [
-    "I need to ask my boss for time off but I'm scared to bring it up.",
-    "I want to tell my friend they hurt me without starting a huge fight.",
-    "I keep saying yes when I want to say no and I don't know how to change that.",
-  ],
+  differentiator:
+    "Choose this when there's a concrete ask or boundary to raise with a " +
+    "specific person — not a vague relational complaint. STOPP interrupts " +
+    "an impulsive reaction; this structures a deliberate request. It is " +
+    "not for situations involving abuse or danger, where a safety plan " +
+    "matters more than assertiveness, and not for a still-escalating " +
+    "flashpoint — STOPP or TIPP first, then a structured conversation " +
+    "once that's possible.",
   tagline: "Ask clearly, keep the relationship intact.",
   benefitSummary:
     "You'll build a short script for the actual conversation (what to say, in what order) so you can ask for what you need or say no without either staying silent or torching the relationship.",
@@ -30,6 +37,78 @@ export const DearManTechnique: TechniqueSeed = {
     "A specific request or boundary you need to raise with someone (a concrete ask, not a general relationship complaint) where you're worried about either avoiding it entirely or handling it badly.",
   safetyNote:
     "Not a fit for abusive or unsafe relationships, where directly asserting a request may not be safe: that calls for a safety plan, not a script. If you're having thoughts of harming yourself, that comes first.",
+  cues: [
+    {
+      kind: "utterance",
+      text:
+        "I need to ask my boss for time off but I'm scared to bring it up.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I want to tell my friend they hurt me without starting a huge " +
+        "fight.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I keep saying yes when I want to say no and I don't know how to " +
+        "change that.",
+    },
+    {
+      kind: "utterance",
+      text:
+        "I've rehearsed this conversation twenty times and I still " +
+        "haven't had it.",
+    },
+    {
+      kind: "somatic",
+      text:
+        "stomach turns over every time I think about raising it",
+    },
+    {
+      kind: "behavior",
+      text:
+        "drafted the message four times and sent none of them",
+    },
+    {
+      kind: "behavior",
+      text:
+        "took on their work again rather than say anything",
+    },
+    {
+      kind: "situation",
+      text:
+        "we share a flat and I still haven't mentioned the rent thing",
+    },
+    {
+      kind: "situation",
+      text:
+        "my review is on Thursday and I need to ask for more money",
+    },
+  ],
+  relations: [
+    {
+      to: "stopp-skill",
+      kind: "prerequisite_of",
+      note:
+        "when the moment is still heated — pause first, structure the " +
+        "request after",
+    },
+    {
+      to: "wise-mind",
+      kind: "prerequisite_of",
+      note:
+        "to work out what to actually ask for before scripting how",
+    },
+    {
+      to: "parts-dialogue-self-leadership",
+      kind: "alternative_to",
+      note:
+        "when the conflict is internal about whether to ask at all, " +
+        "rather than how",
+    },
+  ],
   prompt: `You are guiding the user through DEAR MAN, a DBT interpersonal effectiveness skill for making an effective request or refusal. Situation: "{{interpersonalSituation}}". Goal: "{{desiredOutcome}}".
 
 Walk through each letter conversationally, helping them draft their own wording rather than writing it for them wholesale:

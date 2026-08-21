@@ -1,5 +1,11 @@
 import { prisma } from "../../src/index";
 import type { TechniqueSeed } from "./types";
+import {
+  SEED_CUE_REVIEWED_AT,
+  SEED_CUE_REVIEWED_BY,
+  SEED_OWNED_CUE_ORIGINS,
+  resolveCues,
+} from "./technique-cues";
 import { CognitiveRestructuringTechnique } from "./techniques/cognitive-restructuring";
 import { BehavioralActivationTechnique } from "./techniques/behavioral-activation";
 import { GradedExposureHierarchyTechnique } from "./techniques/graded-exposure-hierarchy";
@@ -65,6 +71,8 @@ const TECHNIQUES: TechniqueSeed[] = [
 
 export async function seedTechniques() {
   for (const technique of TECHNIQUES) {
+    const slug = slugify(technique.name);
+
     const school = await prisma.school.findUniqueOrThrow({
       where: { name: technique.school },
     });
@@ -72,29 +80,42 @@ export async function seedTechniques() {
       where: { name: technique.area },
     });
 
-    const imagePrompts = { imagePrompt: technique.imagePrompt };
+    // Everything the seed owns, shared by both upsert branches. `usageCount` is
+    // deliberately absent: it used to be a hand-authored popularity number per
+    // seed file (417, 482, …), which meant the homepage ordering was fiction.
+    // It's a real counter now, incremented by `getTechnique` and set from
+    // genuine `TechniqueUsage` rows by `seedTechniqueUsage` — so writing it
+    // here would clobber real traffic on every reseed.
+    const content = {
+      slug,
+      description: technique.description,
+      prompt: technique.prompt,
+      evidenceSource: technique.evidenceSource,
+      indications: technique.indications,
+      contraindications: technique.contraindications,
+      tagline: technique.tagline,
+      benefitSummary: technique.benefitSummary,
+      bestForSummary: technique.bestForSummary,
+      safetyNote: technique.safetyNote,
+      differentiator: technique.differentiator,
+      icon: technique.icon,
+      completionCriteria: technique.completionCriteria,
+      intensityMin: technique.intensity.min,
+      intensityMax: technique.intensity.max,
+      durationMinutesMin: technique.durationMinutes.min,
+      durationMinutesMax: technique.durationMinutes.max,
+      modality: technique.modality,
+      effort: technique.effort,
+      proactiveTier: technique.proactiveTier,
+      requires: technique.requires ?? [],
+      imagePrompt: technique.imagePrompt,
+      schoolId: school.id,
+      areaId: area.id,
+    };
 
     const record = await prisma.technique.upsert({
       where: { name: technique.name },
-      update: {
-        slug: slugify(technique.name),
-        description: technique.description,
-        prompt: technique.prompt,
-        evidenceSource: technique.evidenceSource,
-        indications: technique.indications,
-        contraindications: technique.contraindications,
-        triggerExamples: technique.triggerExamples,
-        tagline: technique.tagline,
-        benefitSummary: technique.benefitSummary,
-        bestForSummary: technique.bestForSummary,
-        safetyNote: technique.safetyNote,
-        icon: technique.icon,
-        usageCount: technique.usageCount,
-        completionCriteria: technique.completionCriteria,
-        schoolId: school.id,
-        areaId: area.id,
-        ...imagePrompts,
-      },
+      update: content,
       create: {
         // Deterministic, not the default cuid(): /admin/content/technique/[id]
         // routes and links by id now, and a generated hero image is keyed by
@@ -102,26 +123,11 @@ export async function seedTechniques() {
         // still means a fresh reseed on an empty database reproduces the
         // same admin URLs instead of shuffling them. Only set on `create`;
         // an existing row's id is never rewritten (`techniqueVariable`,
-        // `chatThread`, and `sessionInvite` all carry a real FK to it).
-        id: `technique-${slugify(technique.name)}`,
+        // `techniqueCue`, `chatThread`, and `sessionInvite` all carry a real
+        // FK to it).
+        id: `technique-${slug}`,
         name: technique.name,
-        slug: slugify(technique.name),
-        description: technique.description,
-        prompt: technique.prompt,
-        evidenceSource: technique.evidenceSource,
-        indications: technique.indications,
-        contraindications: technique.contraindications,
-        triggerExamples: technique.triggerExamples,
-        tagline: technique.tagline,
-        benefitSummary: technique.benefitSummary,
-        bestForSummary: technique.bestForSummary,
-        safetyNote: technique.safetyNote,
-        icon: technique.icon,
-        usageCount: technique.usageCount,
-        completionCriteria: technique.completionCriteria,
-        schoolId: school.id,
-        areaId: area.id,
-        ...imagePrompts,
+        ...content,
       },
     });
 
@@ -141,5 +147,72 @@ export async function seedTechniques() {
         order: index,
       })),
     });
+
+    // Cues are upserted on a deterministic id rather than deleted and
+    // recreated the way variables are, because a cue row carries an embedding
+    // that costs a Gateway call to rebuild. Delete-and-recreate would drop all
+    // ~350 vectors on every seed run and leave search dead until someone
+    // re-embedded. Unchanged text keeps its row, and therefore its vector.
+    const cues = resolveCues(technique, slug);
+    for (const cue of cues) {
+      await prisma.techniqueCue.upsert({
+        where: { id: cue.id },
+        update: {
+          kind: cue.kind,
+          text: cue.text,
+          weight: cue.weight,
+          origin: cue.origin,
+          reviewedAt: SEED_CUE_REVIEWED_AT,
+          reviewedBy: SEED_CUE_REVIEWED_BY,
+        },
+        create: {
+          id: cue.id,
+          techniqueId: record.id,
+          kind: cue.kind,
+          text: cue.text,
+          weight: cue.weight,
+          origin: cue.origin,
+          // Seeded cues are reviewed by construction — they were read before
+          // being committed. Only unreviewed `llm_drafted` rows are held out of
+          // live search, so this is what makes them count immediately.
+          reviewedAt: SEED_CUE_REVIEWED_AT,
+          reviewedBy: SEED_CUE_REVIEWED_BY,
+        },
+      });
+    }
+
+    // Clean up cues this technique no longer seeds — a reworded or deleted one.
+    // Scoped to seed-owned origins so a cue an admin added through /admin/cues
+    // in response to a real miss survives a reseed.
+    await prisma.techniqueCue.deleteMany({
+      where: {
+        techniqueId: record.id,
+        origin: { in: [...SEED_OWNED_CUE_ORIGINS] },
+        id: { notIn: cues.map((cue) => cue.id) },
+      },
+    });
+  }
+
+  // Relations need a second pass: an edge can point at a technique that appears
+  // later in TECHNIQUES, so every row has to exist before any edge is written.
+  for (const technique of TECHNIQUES) {
+    const fromId = `technique-${slugify(technique.name)}`;
+    const relations = technique.relations ?? [];
+
+    await prisma.techniqueRelation.deleteMany({ where: { fromId } });
+    if (relations.length === 0) continue;
+
+    for (const relation of relations) {
+      // findUniqueOrThrow, not a silent skip: a relation pointing at a slug
+      // that doesn't exist is a typo in a seed file, and failing the seed is
+      // how it gets noticed.
+      const to = await prisma.technique.findUniqueOrThrow({
+        where: { slug: relation.to },
+        select: { id: true },
+      });
+      await prisma.techniqueRelation.create({
+        data: { fromId, toId: to.id, kind: relation.kind, note: relation.note },
+      });
+    }
   }
 }
