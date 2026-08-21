@@ -51,6 +51,13 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,
   technique_suggestion: EXTRACTION_PRESET_ID,
+  // Structured extraction over a transcript, like every other entry here —
+  // and worth stating because the *absence* of this line was not a crash but
+  // a silent cost regression: an unassigned feature falls back to whichever
+  // preset is `isDefault`, which is Conversation, so the session context
+  // brief would have quietly run on the conversational model once per
+  // session start.
+  session_topic_brief: EXTRACTION_PRESET_ID,
   // Defaults to the same preset as `chat` — an admin can then repoint just
   // this one from /admin/models to run the eval harness against a
   // candidate model, without touching what real users are served.
