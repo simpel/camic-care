@@ -88,3 +88,24 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
   arguments (one a whole message, one its `parts`), and a caller duly passed the wrong one and
   silently got `""`. The `UIMessage` variant in `execute.ts` is `textFromUiMessage`, named for
   what it takes.
+- **An offer is recorded by the tool, resolved by the route, and never by the
+  model.** `techniques_search`'s `execute` writes the `TechniqueOffer` row and
+  its candidates (it's the only place that has the ranked results and their
+  winning cue ids), returns `offerId` on the tool output, and the card posts that
+  back with whichever option is tapped; `POST /api/chat/sessions` is what marks
+  the outcome. Writing the offer from `onFinish` instead would lose every offer
+  belonging to a turn that failed after the tool ran, which biases conversion
+  rates in the flattering direction. Both writes are best-effort — a missing
+  analytics row must never cost someone their reply or their session.
+- **`proactive` is the turn's fact about itself, not a tool argument.** Whether a
+  search came from the suggestion gate or from someone asking decides whether
+  `Technique.proactiveTier` restricts the results, and that is the mechanism
+  letting the gate threshold sit low without offering trauma-processing work to
+  someone who typed one anxious sentence. It's passed into `buildChatTools` from
+  `thisTurnShouldSuggest` precisely so the model can't assert it. The one thing
+  the model *can* set is `includeAllTiers`, described narrowly for when someone
+  names that kind of work themselves — and its use is recorded on the offer so
+  over-use is auditable rather than invisible.
+- The suggestion gate's thresholds live in the `SuggestionPolicy` row, not in
+  module constants. When a change belongs in the threshold rather than in prompt
+  wording, it's a policy edit at `/admin/suggestions`, not a redeploy.

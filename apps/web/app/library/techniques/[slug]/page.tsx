@@ -33,6 +33,16 @@ const getTechnique = cache(async (slug: string) => {
 		include: {
 			area: true,
 			variables: { orderBy: { order: "asc" } },
+			// The "Sound like you?" cards, which used to read the
+			// `triggerExamples` string array. Only `utterance` cues: the somatic,
+			// behaviour and situation ones are written to be *matched* against, not
+			// read — "been in bed since Thursday" is a good retrieval cue and a
+			// strange thing to show someone as a quote about themselves.
+			cues: {
+				where: { kind: "utterance" },
+				orderBy: { createdAt: "asc" },
+				select: { id: true, text: true },
+			},
 		},
 	});
 });
@@ -175,13 +185,13 @@ export default async function TechniqueDetailPage({
 			) : (
 				<>
 					{/* Fallback DB cards layout for non-MDX entries */}
-					{technique.triggerExamples.length > 0 && (
+					{technique.cues.length > 0 && (
 						<div className="mx-auto flex w-full container-standard flex-col items-center gap-4 px-4 pb-8 text-center">
 							<Heading as="h2" size="h4">Sound like you?</Heading>
 							<ul className="flex flex-wrap justify-center gap-4">
-								{technique.triggerExamples.map((example) => (
-									<li key={example} className="w-full max-w-xs sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]">
-										<Card className="p-6">&ldquo;{example}&rdquo;</Card>
+								{technique.cues.map((cue) => (
+									<li key={cue.id} className="w-full max-w-xs sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]">
+										<Card className="p-6">&ldquo;{cue.text}&rdquo;</Card>
 									</li>
 								))}
 							</ul>

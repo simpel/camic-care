@@ -93,10 +93,13 @@ export const mcpHandler = createMcpHandler(
         title: "Search techniques",
         description:
           "Find therapy techniques by keyword, client situation, category, or school. " +
-          "`query` matches against name, description, and trigger example phrases " +
-          "(fuzzy, e.g. 'client keeps replaying a mistake' can match a technique whose " +
-          "trigger example is phrased differently). Returns a short list — call " +
-          "techniques_get with a slug for the full technique. Each result includes a " +
+          "`query` matches semantically against each technique's own example " +
+          "phrasings (e.g. 'client keeps replaying a mistake' can match a technique " +
+          "whose phrasings read differently). Returns a short list — call " +
+          "techniques_get with a slug for the full technique. Each result carries " +
+          "`differentiator` (when to pick it over its neighbours), " +
+          "`durationMinutes` and `alternatives`, so prefer reading those over taking " +
+          "the first result. Each result includes a " +
           "`url` to that technique's page on the website — link the name to it (markdown " +
           "link) when you mention a technique by name.",
         annotations: { readOnlyHint: true, openWorldHint: false },
@@ -109,10 +112,20 @@ export const mcpHandler = createMcpHandler(
             ),
           category: z.string().optional().describe("Filter by category name"),
           school: z.string().optional().describe("Filter by school name"),
+          maxMinutes: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe(
+              "Only return techniques that fit in this many minutes. Pass it when the " +
+                "client has said how much time they have; don't guess a limit they " +
+                "didn't state, since it excludes results.",
+            ),
         },
       },
-      withEventLogging("techniques_search", async ({ query, category, school }) => {
-        const results = await searchTechniques({ query, category, school });
+      withEventLogging("techniques_search", async ({ query, category, school, maxMinutes }) => {
+        const results = await searchTechniques({ query, category, school, maxMinutes });
         return {
           content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
         };
@@ -125,7 +138,8 @@ export const mcpHandler = createMcpHandler(
         title: "Get technique",
         description:
           "Fetch the full technique record by slug: prompt template, fillable " +
-          "variables, indications/contraindications, and trigger examples. Call " +
+          "variables, indications/contraindications, example phrasings, and the " +
+          "facets describing what state and how much time it suits. Call " +
           "techniques_search first to find the slug. Includes a `url` to the " +
           "technique's page on the website — link to it when you name the technique.",
         annotations: { readOnlyHint: true, openWorldHint: false },

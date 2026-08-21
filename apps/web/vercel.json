@@ -13,6 +13,10 @@
       "schedule": "15 3 * * *"
     },
     {
+      "path": "/api/cron/offer-retention",
+      "schedule": "45 3 * * *"
+    },
+    {
       "path": "/api/cron/reconcile-model-rates",
       "schedule": "0 4 * * *"
     },

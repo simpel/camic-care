@@ -1,7 +1,7 @@
 import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
-import { embedText } from "../technique-embedding";
+import { embedQuery } from "../technique-embedding";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
   MAX_SESSIONS_LIST_LIMIT,
@@ -11,6 +11,8 @@ import {
   MAX_MOOD_RATING,
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
+  recordTechniqueOffer,
+  type TechniqueSearchPolicy,
   getTechnique,
   GENERIC_SESSION_FALLBACK_TITLE,
   MAX_GENERIC_SESSION_TITLE_LENGTH,
@@ -217,6 +219,28 @@ export type BuildChatToolsOptions = {
    * volunteered in month three deserves to land as much as one given on
    * day one. */
   intakeOpen?: boolean;
+
+  /** The retrieval policy in force (`SuggestionPolicy`, via @repo/ai's
+   * suggestion-policy-cache). Passed in rather than read here so a tool's
+   * `execute` stays free of its own configuration lookups, and so every search
+   * within one turn is judged against exactly one policy version. */
+  searchPolicy: TechniqueSearchPolicy;
+  /** Whether this turn's search is the suggestion gate's doing rather than an
+   * explicit ask (`thisTurnShouldSuggest` in execute.ts).
+   *
+   * This is the single most consequential flag on a search. A proactive search
+   * only sees techniques marked safe to surface unprompted, which is what lets
+   * the gate threshold sit low without the blast radius. Passed from the turn
+   * rather than exposed as a tool argument on purpose: whether an offer was
+   * solicited is a fact about the conversation, not something the model should
+   * get to assert about itself. */
+  proactive?: boolean;
+  /** Correlation id for the turn, stamped onto any offer recorded. */
+  turnId?: string;
+  /** `createdAt` of the current topic window's boundary, so an offer can be
+   * attributed to the window it was made in. Commonly null — a thread on its
+   * first topic has no boundary. */
+  topicBoundaryAt?: Date | null;
 };
 
 export function buildChatTools({
@@ -225,6 +249,10 @@ export function buildChatTools({
   threadSlug,
   threadKind = "main",
   intakeOpen = false,
+  searchPolicy,
+  proactive = false,
+  turnId,
+  topicBoundaryAt = null,
 }: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
@@ -232,10 +260,14 @@ export function buildChatTools({
         "Find therapy techniques by keyword, client situation, area, or school, " +
         "and offer them as something the user can start. `query` matches " +
         "semantically, not by shared words — 'keeps replaying a mistake' can " +
-        "match a technique whose trigger examples are phrased differently. An " +
+        "match a technique whose cues are phrased differently. An " +
         "empty result is a real answer, not a bad query: no catalogue technique " +
         "fits, so don't retry narrower — the card still offers a general " +
         "session, so an empty search is an offer, not a dead end. " +
+        "Each result carries `differentiator` (when to pick it over its " +
+        "neighbours), `bestForSummary`, `durationMinutes` and `alternatives` " +
+        "— read those and say which one fits and why, rather than taking the " +
+        "top result on trust; ranking is a starting point, not the answer. " +
         "techniques_get takes a slug for the full record. Each result has a " +
         "`url` — link the technique's name to it (markdown) when you name it.",
       inputSchema: z.object({
@@ -265,12 +297,93 @@ export function buildChatTools({
               "grounding practice'. Used only if the user picks that option over a listed " +
               "technique, so name what they'd be practising rather than the search terms.",
           ),
+        maxMinutes: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe(
+            "Only return techniques that fit in this many minutes. Pass it when the user has " +
+              "said how much time they have ('five minutes before a meeting'). Don't guess a " +
+              "limit they didn't state — it excludes results.",
+          ),
+        intensity: z
+          .number()
+          .int()
+          .min(0)
+          .max(10)
+          .optional()
+          .describe(
+            "Your read of how intense their distress is right now, 0-10, if the conversation " +
+              "supports one. Nudges ordering toward techniques designed for that range; it " +
+              "never excludes anything, so a rough estimate is useful and a wrong one is cheap.",
+          ),
+        includeAllTiers: z
+          .boolean()
+          .optional()
+          .describe(
+            "Set true ONLY when the user has explicitly named or asked for a specific kind of " +
+              "work (e.g. they ask about writing about a trauma, or about OCD rituals). Some " +
+              "techniques are deliberately excluded from unprompted suggestions because " +
+              "arriving uninvited would do harm; this includes them. Never set it to widen a " +
+              "search that came back empty.",
+          ),
       }),
-      execute: async ({ query, area, school, context, sessionTitle }) => {
-        const queryEmbedding = query ? await embedText(query) : undefined;
-        const results = await searchTechniques({ queryEmbedding, area, school });
+      execute: async ({
+        query,
+        area,
+        school,
+        context,
+        sessionTitle,
+        maxMinutes,
+        intensity,
+        includeAllTiers,
+      }) => {
+        const queryEmbedding = query ? await embedQuery(query) : undefined;
+        const results = await searchTechniques({
+          queryEmbedding,
+          area,
+          school,
+          policy: searchPolicy,
+          proactive,
+          includeAllTiers,
+          maxMinutes,
+          intensity,
+        });
+
+        // The offer is recorded here, in the tool's own execute, rather than
+        // from the turn's onFinish. Two reasons: this is the only place that
+        // has the ranked candidates and their winning cue ids, and recording
+        // here means the row exists even if the turn later fails — it just
+        // stays `pending` until the retention sweep marks it `ignored`. Losing
+        // the odd offer to a failed turn would bias every conversion rate
+        // computed over this table. Best-effort inside, so a logging failure
+        // never costs the person their reply.
+        const offerId = await recordTechniqueOffer({
+          userId,
+          threadId,
+          turnId,
+          topicBoundaryAt,
+          proactive,
+          // `includeAllTiers` is recorded so a model over-using it to reach
+          // gated techniques is auditable rather than invisible.
+          filters: { maxMinutes, intensity, includeAllTiers, area, school },
+          queryEmbedding,
+          candidates: results.map((r) => ({
+            techniqueId: r.id,
+            score: r.score,
+            matchedCueId: r.matchedCueId,
+          })),
+        });
+
         return {
-          results: results.map((r) => ({ ...r, url: techniqueUrl(r.slug) })),
+          // `id` and `matchedCueId` are internal — the offer row already holds
+          // them, and putting them in the model's context would spend tokens on
+          // identifiers it can do nothing with.
+          results: results.map(({ id: _id, matchedCueId: _cue, ...r }) => ({
+            ...r,
+            url: techniqueUrl(r.slug),
+          })),
           // Carried on the card and posted back with whichever option the user
           // taps (`POST /api/chat/sessions`), technique or generic alike: a
           // session thread opens with none of this conversation's history, so
@@ -281,6 +394,10 @@ export function buildChatTools({
           // is ever created, so this title is the model's one chance to name
           // what that session is for.
           generic: { title: sessionTitle?.trim() || GENERIC_SESSION_FALLBACK_TITLE },
+          // Posted back with the tap so the offer can be resolved to what the
+          // person actually did with it. Null when the offer write failed,
+          // which the sessions route treats as "nothing to resolve".
+          offerId,
         };
       },
     }),
@@ -288,7 +405,8 @@ export function buildChatTools({
     techniques_get: tool({
       description:
         "Fetch the full technique record by slug: prompt template, fillable " +
-        "variables, indications/contraindications, and trigger examples. Call " +
+        "variables, indications/contraindications, differentiator, and example " +
+        "phrasings. Call " +
         "techniques_search first to find the slug. Includes a `url` to the " +
         "technique's page on the website — link to it when you name the technique.",
       inputSchema: z.object({

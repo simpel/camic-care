@@ -21,7 +21,14 @@ import type { EvalCase } from "../types";
  * 1. `detectAffectSignal` — per-turn regex over affect *shape*, never topic.
  * 2. `computeWindowSignalScore` / `clearsSuggestionGate` — the free
  *    deterministic gate over the whole topic window. Clears when
- *    `(persistence >= 0.4 && qualifyingTurns >= 2) || diversity >= 2`.
+ *    `(persistence >= minPersistence && qualifyingTurns >= minQualifyingTurns)
+ *    || diversity >= minDiversity`, read from the `SuggestionPolicy` row rather
+ *    than from module constants. The seeded defaults are 0.3 / 1 / 1, so a
+ *    single qualifying turn clears it — deliberately lower than the 0.4 / 2 / 2
+ *    these cases were originally calibrated against, which means the negative
+ *    cases below now carry more of the weight and several positive cases clear
+ *    the gate a turn earlier than their comments describe. Re-verify against
+ *    the real `clearsSuggestionGate` before trusting any per-turn note here.
  * 3. `classifySuggestionRelevance` — the one LLM call, spent only after (2)
  *    clears.
  *

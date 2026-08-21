@@ -163,6 +163,12 @@ export type SessionStartRequest = {
 	techniqueSlug?: string;
 	title?: string;
 	context?: string | null;
+	/** The `TechniqueOffer` this tap answers, posted back so the offer can be
+	 * resolved to what the person actually did with it (`started` vs
+	 * `started_generic`, and which candidate they picked). Absent on a card
+	 * persisted before offers existed, and when the offer write failed — both
+	 * are normal, and the route treats them as "nothing to resolve". */
+	offerId?: string | null;
 };
 
 export type ChatCardProps = {

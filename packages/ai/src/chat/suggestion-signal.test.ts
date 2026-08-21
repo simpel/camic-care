@@ -63,7 +63,12 @@ describe("detectAffectSignal", () => {
 
 describe("computeWindowSignalScore", () => {
   it("returns zero persistence/diversity for an empty window", () => {
-    expect(computeWindowSignalScore([])).toEqual({ persistence: 0, diversity: 0, qualifyingTurns: 0 });
+    expect(computeWindowSignalScore([])).toEqual({
+      persistence: 0,
+      diversity: 0,
+      qualifyingTurns: 0,
+      windowTurns: 0,
+    });
   });
 
   it("returns zero for a window with no affect signal", () => {
@@ -94,23 +99,52 @@ describe("computeWindowSignalScore", () => {
 });
 
 describe("clearsSuggestionGate", () => {
-  it("does not clear on a single ambiguous turn", () => {
-    // One qualifying turn out of one is 100% persistence, but doesn't meet
-    // the minimum qualifying-turn count — a lone turn shouldn't be enough,
-    // which is the whole point of scoring the window instead of one message.
-    expect(clearsSuggestionGate({ persistence: 1, diversity: 1, qualifyingTurns: 1 })).toBe(false);
+  /** The seeded `SuggestionPolicy` defaults — the deliberately low threshold. */
+  const LOW = { minPersistence: 0.3, minQualifyingTurns: 1, minDiversity: 1 };
+  /** The thresholds this gate shipped with, before they became policy data.
+   * Kept as a fixture rather than deleted: these cases are what demonstrate the
+   * thresholds genuinely drive the decision, rather than the structure having
+   * been quietly reduced to always-true. */
+  const CONSERVATIVE = { minPersistence: 0.4, minQualifyingTurns: 2, minDiversity: 2 };
+
+  const score = (persistence: number, diversity: number, qualifyingTurns: number) => ({
+    persistence,
+    diversity,
+    qualifyingTurns,
+    windowTurns: Math.max(qualifyingTurns, 1),
+  });
+
+  it("clears on a single qualifying turn under the low policy", () => {
+    // The behaviour change the low threshold exists for: one turn of ordinary
+    // venting is now enough. Under the conservative policy this same window
+    // stayed closed until a second qualifying turn arrived.
+    expect(clearsSuggestionGate(score(1, 1, 1), LOW)).toBe(true);
+    expect(clearsSuggestionGate(score(1, 1, 1), CONSERVATIVE)).toBe(false);
   });
 
   it("clears once persistence and qualifying-turn count both clear their bars", () => {
-    expect(clearsSuggestionGate({ persistence: 0.5, diversity: 1, qualifyingTurns: 2 })).toBe(true);
+    expect(clearsSuggestionGate(score(0.5, 1, 2), LOW)).toBe(true);
+    expect(clearsSuggestionGate(score(0.5, 1, 2), CONSERVATIVE)).toBe(true);
   });
 
   it("clears on diversity alone even with low persistence", () => {
-    expect(clearsSuggestionGate({ persistence: 0.2, diversity: 2, qualifyingTurns: 1 })).toBe(true);
+    expect(clearsSuggestionGate(score(0.2, 2, 1), LOW)).toBe(true);
+    expect(clearsSuggestionGate(score(0.2, 2, 1), CONSERVATIVE)).toBe(true);
   });
 
-  it("does not clear when neither bar is met", () => {
-    expect(clearsSuggestionGate({ persistence: 0.2, diversity: 1, qualifyingTurns: 1 })).toBe(false);
+  it("stays closed when nothing in the window qualified at all", () => {
+    // The floor that survives any threshold: no affect signal anywhere in the
+    // window means no offer, however low the policy is set. This is the case
+    // that must not regress, since it's what keeps the gate from firing on
+    // ordinary logistics and small talk.
+    expect(clearsSuggestionGate(score(0, 0, 0), LOW)).toBe(false);
+    expect(clearsSuggestionGate(score(0, 0, 0), CONSERVATIVE)).toBe(false);
+  });
+
+  it("respects a policy configured stricter than either preset", () => {
+    const strict = { minPersistence: 0.9, minQualifyingTurns: 4, minDiversity: 4 };
+    expect(clearsSuggestionGate(score(1, 3, 3), strict)).toBe(false);
+    expect(clearsSuggestionGate(score(1, 3, 3), LOW)).toBe(true);
   });
 });
 

@@ -27,7 +27,8 @@ export default async function TechniqueContentEditPage({
 
   const technique = await prisma.technique.findUnique({
     where: { id },
-    include: { variables: { orderBy: { order: "asc" } } },
+    include: { variables: { orderBy: { order: "asc" } },
+      cues: { orderBy: [{ kind: "asc" }, { createdAt: "asc" }] } },
   });
   if (!technique) {
     notFound();

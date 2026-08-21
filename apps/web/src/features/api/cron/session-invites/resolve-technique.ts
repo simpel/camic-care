@@ -1,4 +1,4 @@
-import { searchTechniques } from "@repo/db/queries";
+import { getSuggestionPolicy, searchTechniques } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
 import { embedQuery } from "@repo/ai/technique-embedding";
 import type { DetectedPattern } from "./detect";
@@ -36,8 +36,15 @@ const EARLY_WARNING_QUERY = "grounding";
  */
 export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<InviteTechniqueMatch | null> {
   const query = pattern.kind === "early_warning" ? EARLY_WARNING_QUERY : formatTagPhrase(pattern.tag);
-  const queryEmbedding = await embedQuery(query);
-  const results = await searchTechniques({ queryEmbedding });
+  const [queryEmbedding, policy] = await Promise.all([embedQuery(query), getSuggestionPolicy()]);
+
+  // `proactive: true`, and this is the surface where it matters most. An invite
+  // is an email to someone who hasn't opened the app in over a week, chosen
+  // from a check-in tag correlation they never asked to be acted on — the most
+  // unsolicited thing the product does. Emailing a dormant user an invitation
+  // to write about a trauma, matched off a tag, is precisely the harm
+  // `Technique.proactiveTier` exists to prevent.
+  const results = await searchTechniques({ queryEmbedding, policy, proactive: true });
   const top = results[0];
   if (!top) return null;
   return { id: top.id, slug: top.slug, name: top.name };

@@ -19,8 +19,18 @@ type TechniqueResult = {
 	slug: string;
 	description?: string;
 	summary?: string;
+	/** Populated from `TechniqueImage` since the search query joins it. Before
+	 * that join existed nothing ever set this, so every card fell through to a
+	 * hardcoded stock photo below. */
 	imageUrl?: string;
 	url?: string;
+	/** Consumer-facing one-liner, preferred over `description` (which is the
+	 * clinical summary) when present. */
+	tagline?: string;
+	/** How long the exercise runs. Shown because it's the thing most likely to
+	 * decide whether someone taps now or never. */
+	durationMinutesMin?: number;
+	durationMinutesMax?: number;
 };
 
 type TechniqueSearchOutput = {
@@ -34,6 +44,9 @@ type TechniqueSearchOutput = {
 	 * render their matches and no general option, which is what they showed at
 	 * the time. */
 	generic?: { title?: string } | null;
+	/** The `TechniqueOffer` this card is, posted back with whichever option gets
+	 * tapped. Absent on cards persisted before offers existed. */
+	offerId?: string | null;
 };
 
 type SingleTechniqueOutput = TechniqueResult & {
@@ -47,6 +60,16 @@ const FALLBACK_IMAGES: Record<string, string> = {
 	cbt: "https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?w=600&auto=format&fit=crop&q=80",
 	mindfulness: "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=600&auto=format&fit=crop&q=80",
 };
+
+/** "About 5 minutes" / "10-25 minutes". Shown on the tile because the time an
+ * exercise takes is the thing most likely to decide whether someone taps it now
+ * or never gets round to it. Silent when the facets are absent, which is the
+ * case for any card persisted before they existed. */
+function formatDuration(tech: TechniqueResult): string | null {
+	const { durationMinutesMin: min, durationMinutesMax: max } = tech;
+	if (min === undefined || max === undefined) return null;
+	return min === max ? `About ${min} minutes` : `${min}-${max} minutes`;
+}
 
 function getTechniqueImage(tech: TechniqueResult): string {
 	if (tech.imageUrl) return tech.imageUrl;
@@ -111,6 +134,7 @@ export function TechniqueCard({
 				: [];
 
 	const sessionContext = Array.isArray(output) ? null : (searchOutput.sessionContext ?? null);
+	const offerId = Array.isArray(output) ? null : (searchOutput.offerId ?? null);
 	const genericTitle = Array.isArray(output) ? null : (searchOutput.generic?.title?.trim() ?? null);
 	const canStart = Boolean(onStartSession);
 
@@ -142,7 +166,13 @@ export function TechniqueCard({
 						size="sm"
 						className="text-xs"
 						disabled={sessionStartPending}
-						onClick={() => startSession("__generic", { title: genericTitle, context: sessionContext })}
+						onClick={() =>
+							startSession("__generic", {
+								title: genericTitle,
+								context: sessionContext,
+								offerId,
+							})
+						}
 					>
 						{startingKey === "__generic" && sessionStartPending ? (
 							<Loader2 className="size-3.5 animate-spin" />
@@ -183,7 +213,10 @@ export function TechniqueCard({
 		>
 			{techniques.map((tech) => {
 				const techName = tech.name ?? tech.title ?? "Technique";
-				const techDesc = tech.description ?? tech.summary ?? "";
+				// Tagline first: it's the consumer-facing line, where `description`
+				// is the clinical one written for the catalogue.
+				const techDesc = tech.tagline ?? tech.description ?? tech.summary ?? "";
+				const techDuration = formatDuration(tech);
 				const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
 				const imgUrl = getTechniqueImage(tech);
 
@@ -209,6 +242,9 @@ export function TechniqueCard({
 										{techDesc}
 									</p>
 								)}
+								{techDuration && (
+									<p className="text-[11px] text-muted-foreground/80">{techDuration}</p>
+								)}
 							</div>
 						</div>
 
@@ -230,7 +266,11 @@ export function TechniqueCard({
 									className="text-xs"
 									disabled={sessionStartPending}
 									onClick={() =>
-										startSession(tech.slug, { techniqueSlug: tech.slug, context: sessionContext })
+										startSession(tech.slug, {
+											techniqueSlug: tech.slug,
+											context: sessionContext,
+											offerId,
+										})
 									}
 								>
 									{startingKey === tech.slug && sessionStartPending ? (

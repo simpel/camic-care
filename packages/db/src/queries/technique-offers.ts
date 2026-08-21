@@ -228,3 +228,50 @@ export async function offersInTopicWindow(
     },
   });
 }
+
+/** How long an offer's query embedding is kept. Long enough for a content-gap
+ * review to have real volume behind it, short enough that the window of
+ * user-derived data on hand stays bounded. */
+export const OFFER_EMBEDDING_RETENTION_DAYS = 30;
+
+/** How long an unanswered offer waits before it counts as ignored. Comfortably
+ * past any plausible "I'll come back to that later" — an offer nobody has
+ * touched in a week was not going to be touched. */
+const OFFER_PENDING_SWEEP_DAYS = 7;
+
+/**
+ * Nulls the query embedding on offers past the retention window, keeping the
+ * rest of the row.
+ *
+ * Deliberately not a row delete: the scores, matched cues and outcomes are the
+ * durable value and carry no user-derived content, while the vector is the only
+ * part that does. Deleting whole rows would throw away the conversion history
+ * that makes the cue-performance view possible in order to remove something a
+ * targeted UPDATE removes on its own.
+ */
+export async function purgeOfferQueryEmbeddings(): Promise<number> {
+  const cutoff = new Date(Date.now() - OFFER_EMBEDDING_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  return prisma.$executeRaw`
+    UPDATE "technique_offer"
+    SET "queryEmbedding" = NULL
+    WHERE "queryEmbedding" IS NOT NULL AND "createdAt" < ${cutoff}
+  `;
+}
+
+/**
+ * Moves long-unanswered offers from `pending` to `ignored`.
+ *
+ * Without this, `pending` becomes the largest bucket in the table and every
+ * conversion rate computed over it is wrong in the flattering direction. An
+ * ignored offer is a real outcome and the commonest one — it needs to be
+ * counted as such rather than sitting in a state that reads as "not yet
+ * decided" forever.
+ */
+export async function sweepStaleOffers(): Promise<number> {
+  const cutoff = new Date(Date.now() - OFFER_PENDING_SWEEP_DAYS * 24 * 60 * 60 * 1000);
+  const result = await prisma.techniqueOffer.updateMany({
+    where: { outcome: "pending", createdAt: { lt: cutoff } },
+    data: { outcome: "ignored" },
+  });
+  return result.count;
+}
