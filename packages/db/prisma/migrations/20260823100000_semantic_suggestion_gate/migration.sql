@@ -1,6 +1,13 @@
 -- Replaces the suggestion gate's affect-word scoring with semantic proximity to
 -- the cue index.
 --
+-- Stamped after `20260823090000_retrieval_eval` on purpose: the last two
+-- statements alter `retrieval_case_result`, which that migration creates. It was
+-- first written as `20260822110000_...`, which applies fine to a database that
+-- already had the eval tables and fails on every fresh one — including the
+-- shadow database `prisma migrate dev` replays from empty. Keep any migration
+-- touching a table sorted after the migration that creates it.
+--
 -- `minPersistence`/`minDiversity` scored a hand-written list of affect phrasings
 -- across five categories. Production showed that list — not the numbers — was
 -- the real threshold: a thread spent on frustration and rumination matched none
