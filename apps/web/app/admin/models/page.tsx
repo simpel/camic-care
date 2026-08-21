@@ -14,7 +14,6 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { NewPresetButton } from "@/src/features/admin/models/new-preset-button";
-import { SyncModelsButton } from "@/src/features/admin/models/sync-models-button";
 import { PresetTable } from "@/src/features/admin/models/preset-table";
 import { FeatureAssignmentsTable } from "@/src/features/admin/models/feature-assignments-table";
 import type { LanguageModelOption, PresetRow } from "@/src/features/admin/models/types";
@@ -104,7 +103,6 @@ export default async function AdminModelsPage() {
           <div className="flex w-full flex-wrap items-center justify-between gap-4">
             <PageIntro.Title>Models</PageIntro.Title>
             <PageIntro.Actions>
-              <SyncModelsButton />
               <NewPresetButton languageModels={languageModelOptions} />
             </PageIntro.Actions>
           </div>

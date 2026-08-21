@@ -54,7 +54,8 @@ function parsePricingField(value: string | undefined): number | null {
 /**
  * Runs one catalog sync pass. Safe to call repeatedly (upsert-in-place) and
  * from two call sites — the nightly cron and `/admin/models`'s manual
- * `SyncModelsButton`, which doubles as the first-run seeding path since the
+ * the "Sync models from Gateway" operation on /admin/operations, which doubles
+ * as the first-run seeding path since the
  * table starts empty. A failure here must never propagate to a caller that
  * can't afford it (a metered LLM call): this function's own failure leaves
  * `GatewayModel` at its last-known-good state, and callers are expected to

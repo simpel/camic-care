@@ -14,8 +14,6 @@ import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui/shadcn/components/ui/table";
-import { RunEvalsButton } from "@/src/features/admin/evals/run-evals-button";
-import { RunRetrievalEvalButton } from "@/src/features/admin/evals/run-retrieval-eval-button";
 
 export const metadata: Metadata = {
 	title: "Admin: Evals",
@@ -81,7 +79,14 @@ export default async function AdminEvalsPage() {
 				<Section>
 					<Section.Heading>Run</Section.Heading>
 					<Section.Content>
-						<RunEvalsButton />
+						<p className="text-sm text-muted-foreground">
+							Both suites are triggered from{" "}
+							<Link href="/admin/operations" className="underline">
+								Operations
+							</Link>
+							, alongside every other action that touches production data. This page is the
+							history.
+						</p>
 					</Section.Content>
 				</Section>
 
@@ -98,9 +103,6 @@ export default async function AdminEvalsPage() {
 						.
 					</Section.Intro>
 					<Section.Content>
-						<div className="mb-4">
-							<RunRetrievalEvalButton />
-						</div>
 						{retrievalRuns.length === 0 ? (
 							<p className="text-sm text-muted-foreground">
 								No retrieval runs yet. Until one exists, the live threshold is a considered
