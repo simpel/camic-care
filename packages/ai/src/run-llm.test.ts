@@ -64,7 +64,7 @@ vi.mock("ai", () => ({
   streamText,
 }));
 
-const { runGenerateText, runGenerateObject, runStreamText } = await import("./run-llm");
+const { runGenerateText, runGenerateObject, runStreamText, logFailOpenLlmError } = await import("./run-llm");
 const { milliCreditsForCostMicroUsd, reserveCredits, withCreditReservation, settleHold, releaseHold } = await import("@repo/billing");
 
 beforeEach(() => {
@@ -356,6 +356,51 @@ describe("reserve → call → settle gate", () => {
 
     expect(releaseHold).toHaveBeenCalledWith("hold_1");
     expect(settleHold).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe("timeoutMs", () => {
+  it("turns provider retries off, so a short deadline can't be spent on a backoff that could never land in time", async () => {
+    await runGenerateObject({
+      userId: "user_1",
+      feature: "chat",
+      schema: { parse: (v: unknown) => v } as never,
+      prompt: "p",
+      timeoutMs: 4_000,
+    });
+
+    const args = generateObject.mock.calls[0]![0] as { abortSignal?: AbortSignal; maxRetries?: number };
+    expect(args.abortSignal).toBeInstanceOf(AbortSignal);
+    expect(args.maxRetries).toBe(0);
+  });
+
+  it("leaves the SDK's retry default alone for a caller with no deadline", async () => {
+    await runGenerateText({ userId: "user_1", feature: "chat", prompt: "p" });
+
+    const args = generateText.mock.calls[0]![0] as { abortSignal?: AbortSignal; maxRetries?: number };
+    expect(args.abortSignal).toBeUndefined();
+    expect(args.maxRetries).toBeUndefined();
+  });
+});
+
+describe("logFailOpenLlmError", () => {
+  it("logs a hit deadline as one line, without the DOMException's constant table", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    logFailOpenLlmError("[chat] classifier failed", new DOMException("Delay was aborted", "AbortError"));
+
+    expect(error).toHaveBeenCalledWith("[chat] classifier failed — timed out");
+    error.mockRestore();
+  });
+
+  it("keeps the whole error for a failure that isn't a deadline", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = new Error("429 rate limited");
+
+    logFailOpenLlmError("[chat] classifier failed", err);
+
+    expect(error).toHaveBeenCalledWith("[chat] classifier failed", err);
     error.mockRestore();
   });
 });
