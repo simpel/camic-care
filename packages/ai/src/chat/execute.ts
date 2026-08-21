@@ -15,6 +15,7 @@ import {
   buildClientContextPrompt,
   buildIntakeSystemPrompt,
   buildSessionSystemPrompt,
+  buildSessionContextPrompt,
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
   buildSuggestionSignalDirective,
@@ -122,6 +123,17 @@ const SESSION_RETITLE_AFTER_MESSAGES = 4;
 function ageFromBirthYear(birthYear: number | null): number | null {
   if (birthYear === null) return null;
   return new Date().getFullYear() - birthYear;
+}
+
+/** Whole days since the topic a session's context brief was built from, for
+ * `buildSessionContextPrompt`'s framing. Floored, so "yesterday evening" is
+ * 0 or 1 rather than 0.6 — the prompt renders this as prose ("2 days ago"),
+ * and a session opened hours after the conversation should read as today.
+ * Null in, null out: see that function's `ageDays`. */
+function topicAgeInDays(topicAt: Date | null): number | null {
+  if (!topicAt) return null;
+  const elapsed = Date.now() - topicAt.getTime();
+  return Math.max(0, Math.floor(elapsed / 86_400_000));
 }
 
 function textFromParts(message: UIMessage): string {
@@ -793,6 +805,18 @@ export async function executeChatTurn({
             pronouns: intake.pronouns,
             occupation: intake.occupation,
             formulation: intake.formulation,
+          }),
+        ]
+      : []),
+    // Between "who this person is" and "what this session runs": why they're
+    // here today. Session threads only — the main thread has its own history
+    // in the prompt and its compaction recap below, so it needs none of this.
+    ...(isSessionThread && thread?.contextBrief && thread.contextBriefOrigin
+      ? [
+          buildSessionContextPrompt({
+            brief: thread.contextBrief,
+            origin: thread.contextBriefOrigin,
+            ageDays: topicAgeInDays(thread.contextBriefTopicAt),
           }),
         ]
       : []),

@@ -9,6 +9,7 @@ import {
 	techniqueSessionOpener,
 } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
+import { scheduleSessionContextBrief } from "@/src/features/chat/session-context-brief";
 import type { SessionStart } from "@/src/features/chat/message-row";
 
 export type StartTechniqueSessionResult =
@@ -24,7 +25,14 @@ export type StartTechniqueSessionResult =
  * response so it can be handed straight to SessionSheet.
  *
  * Deliberately leaves `context` empty, unlike the chat route: a cold click
- * on a technique's detail page has no conversation behind it to bridge from.
+ * on a technique's detail page has no live exchange behind it to bridge from,
+ * so there's no model-written sentence to put in the opener.
+ *
+ * What it does have is a main thread with a current topic, and that's what
+ * `scheduleSessionContextBrief` carries over below — framed as what the
+ * person was *last* working on rather than as why they're here, since
+ * choosing this technique from a page is not the same as having just talked
+ * about it (see buildSessionContextPrompt).
  */
 export async function startSessionForTechnique(
 	techniqueSlug: string,
@@ -65,6 +73,16 @@ export async function startSessionForTechnique(
 	} catch (err) {
 		console.error("[techniques] failed to record the session start", err);
 	}
+
+	// Deferred, so the CTA doesn't wait on a model call — see the helper. Kept
+	// out of the try/catch above: the two writes are independent.
+	scheduleSessionContextBrief({
+		userId: session.user.id,
+		threadId: started.id,
+		techniqueId: technique.id,
+		origin: "technique_page",
+		resumed: started.resumed,
+	});
 
 	return {
 		ok: true,

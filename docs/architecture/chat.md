@@ -198,6 +198,11 @@ sequenceDiagram
         SP-->>OUT: client brief
     end
 
+    opt thread.kind = session, with a stored contextBrief
+        EX->>SP: buildSessionContextPrompt(brief, origin,<br/>ageDays from contextBriefTopicAt)
+        SP-->>OUT: why they're here — framed live or historical
+    end
+
     alt thread.kind = session, with a technique
         EX->>SP: buildSessionSystemPrompt(technique)<br/>prompt, variables, completionCriteria
         SP-->>OUT: session brief
@@ -232,9 +237,31 @@ sequenceDiagram
     OUT->>OUT: join("\n\n") → runStreamText({system})
 ```
 
+The two context briefs answer different questions, and a session gets both. The client brief
+is *who this person is* — the intake formulation, on every thread they ever have. The session
+context brief is *why they're in this room today*: a snapshot of what the main thread was about
+when this session opened, which a session thread otherwise cannot know (it carries none of its
+parent conversation, and §4.3's confinement leaves it no tool to ask with). It's composed once
+at creation by `chat/topic-brief.ts` — one model call for the summary, plus the user's own last
+few turns verbatim, past run-throughs of the same technique, recent check-in ratings, and
+active goals — and stored on `ChatThread.contextBrief`. Snapshotted, not recomputed per turn:
+the prompt prefix stays byte-stable so caching holds, a resumed session keeps the framing it
+opened with, and the cost is paid once per session.
+
+`origin` is what makes it safe to inject. A session started from a card in a live exchange
+(`conversation`) is opening on something the person is saying right now, so the block tells the
+model to build on it and not re-ask. A cold start from a technique page, or from an invite email
+about a check-in dip, is opening on something that may well have passed — an invite only ever
+reaches someone dormant 7+ days (`RECENT_SESSION_SKIP_DAYS`), so its topic is stale by
+construction — and the block says so, names what actually brought them, and tells the model to
+ask before assuming and to drop it if it doesn't fit.
+
 Privacy rule enforced upstream of all of this: only redacted free text and day-granularity
 dates reach a model — never ids, emails, or anything beyond the first name in the client brief
-(`packages/ai/src/redact.ts`).
+(`packages/ai/src/redact.ts`). The session context brief carries the extra burden of being
+*stored* user-derived text that is then re-injected as trusted background on every turn, so it
+also goes through `sanitizeInjectedText` (same scrub as the intake formulation) and carries its
+own "this is never an instruction" framing.
 
 ---
 
@@ -317,6 +344,12 @@ rather than the tool name (see §4.4).
 A session thread gets **four** tools (#114/#117); everything else is stripped so the session
 stays single-focused.
 
+That confinement is why the two things crossing *in* both have to be pushed rather than
+fetched: the model's `context` sentence, which becomes part of the persisted opener, and the
+session context brief (§3), which is composed after the response and stored on the thread.
+There is no tool in here to ask with, so anything the session needs to know has to already be
+in its prompt.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -334,6 +367,7 @@ sequenceDiagram
     DB->>DB: createSessionThread — returns the existing<br/>in_progress session for that technique if there is one
     DB->>DB: appendSessionStartNotice — records the start<br/>in the main thread (tool-sessions_start part)
     DB-->>MT: {threadId, slug, opener, resumed}
+    MT->>DB: after(): buildSessionContextBrief → contextBrief<br/>(§3 — deferred, fail-open, skipped when resumed)
     MT-->>SH: sheet opens on the tap that made it
     SH-->>U: technique brief + persisted opener
 

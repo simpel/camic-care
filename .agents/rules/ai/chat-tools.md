@@ -60,3 +60,21 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
   session start also records itself in the main thread
   (`appendSessionStartNotice`) — a tap isn't a model turn, so nothing else
   would persist any trace of it.
+- **A session thread can't fetch anything, so what it needs is pushed at creation.** Two things
+  cross in: the model's `context` sentence, which becomes part of the persisted opener, and
+  `ChatThread.contextBrief` — a snapshot of what the main thread was about when the session
+  opened, composed by `topic-brief.ts` (`buildSessionContextBrief`) and framed for the model by
+  `buildSessionContextPrompt`. Written **once**, at creation, and never refreshed: it keeps the
+  prompt prefix byte-stable across a session's many short turns so caching holds, and a resumed
+  session keeps the framing it opened with. Add to the brief's composition, not to the session's
+  tool set — the confinement is the point.
+- **The brief's `origin` is load-bearing, not metadata.** `conversation` means the person is
+  saying this right now, so the prompt says build on it and don't re-ask. `technique_page` and
+  `invite` are cold starts where the same paragraph is history, and the prompt says ask before
+  assuming and drop it if it doesn't fit. An invite only ever reaches someone dormant 7+ days
+  (`RECENT_SESSION_SKIP_DAYS`), so its topic is stale by construction — never treat those three
+  origins as interchangeable.
+- **Anything stored and re-injected as background needs `sanitizeInjectedText`** (`../redact.ts`,
+  shared with the intake formulation). It drops lines starting `User:`/`Assistant:`, which is
+  exactly what `buildTranscript` emits — so scrub each turn's *text* and add the speaker labels
+  afterwards, never the other way around, or the whole transcript disappears.

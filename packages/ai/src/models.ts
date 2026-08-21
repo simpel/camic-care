@@ -34,6 +34,7 @@ export type Feature =
   | "intake_extraction"
   | "topic_shift"
   | "technique_suggestion"
+  | "session_topic_brief"
   | "chat_eval";
 
 /** Canonical enumeration of every `Feature`, e.g. for `/privacy`'s
@@ -56,6 +57,7 @@ export const ALL_FEATURES: Feature[] = [
   "intake_extraction",
   "topic_shift",
   "technique_suggestion",
+  "session_topic_brief",
   "chat_eval",
 ];
 
@@ -83,6 +85,11 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   intake_extraction: 512,
   topic_shift: 32,
   technique_suggestion: 32,
+  // Four short prose fields (see SessionContextBriefSchema in
+  // chat/topic-brief.ts), not a classifier verdict — closer to `formulation`
+  // than to `topic_shift`. Loose enough that a reasoning model's thinking
+  // tokens don't eat the answer.
+  session_topic_brief: 1024,
   // Same ceiling as `chat` — this feature exists to evaluate chat's own
   // reply behavior (evals/, executeChatTurn's optional `feature` override),
   // so it needs to allow the same reply shape/length chat does, not the

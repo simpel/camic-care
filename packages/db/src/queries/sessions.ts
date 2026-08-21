@@ -1,5 +1,10 @@
-import { Prisma, prisma } from "../index";
+import { Prisma, prisma, type SessionContextOrigin } from "../index";
 import { buildSessionSlug, truncateThreadTitle } from "../slug";
+
+/** Re-exported so callers of this layer don't have to reach past
+ * `@repo/db/queries` into `@repo/db` for the enum its own inputs take — same
+ * convention as `GoalSource`/`GoalStatus` in ./goals.ts. */
+export type { SessionContextOrigin };
 import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
 
@@ -279,6 +284,23 @@ export type CreateSessionThreadInput = {
    * techniqueSessionOpener) so the assistant's turn is always what a fresh
    * session opens on, never a fake auto-sent user message. */
   opener?: string;
+  /** A context brief the caller already has in hand, written with the row at
+   * creation instead of attached afterwards. Only the invite path passes one:
+   * its brief was composed at *send* time (SessionInvite.contextBrief) and is
+   * just being copied across, so there's nothing to wait for. The two live
+   * paths compose theirs after the response, via
+   * `attachSessionContextBrief` — see that function. Ignored for a resumed
+   * session, which keeps the brief it opened with. */
+  contextBrief?: SessionContextBriefInput | null;
+};
+
+/** A context brief and the two things needed to frame it later. Grouped so a
+ * caller can't pass the text without the origin and topic age that decide how
+ * it's read (see @repo/ai/chat's `buildSessionContextPrompt`). */
+export type SessionContextBriefInput = {
+  brief: string;
+  origin: SessionContextOrigin;
+  topicAt: Date;
 };
 
 export type CreatedSessionThread = {
@@ -311,7 +333,7 @@ export type CreatedSessionThread = {
  */
 export async function createSessionThread(
   userId: string,
-  { parentThreadId, techniqueId, techniqueName, opener }: CreateSessionThreadInput,
+  { parentThreadId, techniqueId, techniqueName, opener, contextBrief }: CreateSessionThreadInput,
 ): Promise<CreatedSessionThread> {
   const profileId = await resolveProfileId(userId);
 
@@ -369,6 +391,13 @@ export async function createSessionThread(
       techniqueId: techniqueId ?? null,
       status: "in_progress",
       title,
+      ...(contextBrief
+        ? {
+            contextBrief: contextBrief.brief,
+            contextBriefOrigin: contextBrief.origin,
+            contextBriefTopicAt: contextBrief.topicAt,
+          }
+        : {}),
     },
   });
   const withSlug = await prisma.chatThread.update({
@@ -431,6 +460,8 @@ export type LaunchSessionInput = {
   techniqueId: string | null;
   techniqueName: string;
   opener?: string;
+  /** Passed straight through to `createSessionThread` — see the field there. */
+  contextBrief?: SessionContextBriefInput | null;
 };
 
 export type LaunchedSessionResult = {
@@ -457,10 +488,16 @@ export type LaunchedSessionResult = {
  */
 export async function launchSession(
   userId: string,
-  { techniqueId, techniqueName, opener }: LaunchSessionInput,
+  { techniqueId, techniqueName, opener, contextBrief }: LaunchSessionInput,
 ): Promise<LaunchedSessionResult> {
   const parentThreadId = await ensureMainThreadId(userId);
-  const session = await createSessionThread(userId, { parentThreadId, techniqueId, techniqueName, opener });
+  const session = await createSessionThread(userId, {
+    parentThreadId,
+    techniqueId,
+    techniqueName,
+    opener,
+    contextBrief,
+  });
   return { id: session.id, slug: session.slug, resumed: session.resumed };
 }
 
@@ -518,6 +555,171 @@ export async function getCurrentTopicBoundary(
     select: { id: true, createdAt: true },
   });
   return row ?? null;
+}
+
+/** How much of the current topic a context brief is built from. Generous
+ * next to `TOPIC_SHIFT_CONTEXT_MESSAGES` (4, in @repo/ai's topic-shift
+ * classifier) because this runs once per session rather than once per turn,
+ * and the brief's whole job is to carry a topic over rather than to judge
+ * its newest message. */
+export const DEFAULT_TOPIC_WINDOW_MESSAGES = 30;
+
+export type MainThreadTopicWindow = {
+  threadId: string;
+  /** Chronological, oldest first. */
+  messages: { role: string; parts: unknown; createdAt: Date }[];
+  /** `createdAt` of the newest message in the window — how old this topic is,
+   * which is what decides how a brief built from it gets framed. */
+  topicAt: Date;
+};
+
+/**
+ * The caller's current main-thread topic: every message since the latest one
+ * flagged `topicShift`, or the whole (capped) thread when nothing has been
+ * flagged yet. The same notion of "the current topic window" that
+ * `executeChatTurn` computes per turn for topic-shift detection and the
+ * suggestion signal — read here for a session's context brief
+ * (@repo/ai/chat's `buildSessionContextBrief`), which is the one consumer
+ * that needs it from outside a chat turn.
+ *
+ * Returns null when there's no main thread yet, or when it has no messages —
+ * a brand-new account clicking straight into a session has no topic to carry
+ * over, and an empty brief is worse than none (it would tell the model there
+ * is background it can't see).
+ *
+ * Two things about this window are worth knowing before building prose from
+ * it. Its messages include assistant tool rows — a persisted quick-action
+ * card, a session-start notice — which carry no text, so a transcript built
+ * from them contributes nothing while still counting against `maxMessages`;
+ * take the cap generously rather than tightly. And a quick action tapped on
+ * `/` marks a boundary itself (`appendMainThreadAction`), so a window can
+ * legitimately open on a card rather than on something the user said, leaving
+ * almost no transcript to work from. That's a null brief downstream, which is
+ * the correct degraded state.
+ */
+export async function getMainThreadTopicWindow(
+  userId: string,
+  { maxMessages = DEFAULT_TOPIC_WINDOW_MESSAGES }: { maxMessages?: number } = {},
+): Promise<MainThreadTopicWindow | null> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+
+  // Same resolution order as `getMainThread`: the linked pointer first, then
+  // the newest `kind: "main"` thread for an account predating that link.
+  const thread = profile?.mainThreadId
+    ? await prisma.chatThread.findFirst({
+        where: { id: profile.mainThreadId, profileId },
+        select: { id: true },
+      })
+    : await prisma.chatThread.findFirst({
+        where: { profileId, kind: "main" },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true },
+      });
+  if (!thread) return null;
+
+  const boundary = await getCurrentTopicBoundary(thread.id);
+
+  // Read newest-first so `take` keeps the *recent* end of a long topic, then
+  // flip back to chronological — same idiom as `executeChatTurn`'s history
+  // read. A topic longer than the cap loses its oldest messages, not its
+  // newest, which is the right half to drop for a "what's going on now" brief.
+  const rows = await prisma.chatMessage.findMany({
+    where: {
+      threadId: thread.id,
+      ...(boundary ? { createdAt: { gte: boundary.createdAt } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: maxMessages,
+    select: { role: true, parts: true, createdAt: true },
+  });
+  if (rows.length === 0) return null;
+
+  return {
+    threadId: thread.id,
+    messages: [...rows].reverse(),
+    // rows[0] is the newest, since the read above is descending.
+    topicAt: rows[0]!.createdAt,
+  };
+}
+
+export type CompletedTechniqueSession = {
+  outcomeSummary: string;
+  /** The completion time, as close as this table gets to one: `status` flips
+   * to completed and `outcomeSummary` is written in the same update, so
+   * `updatedAt` is that moment for a finished session that nothing touches
+   * afterwards. Only ever rendered at day granularity. */
+  completedAt: Date;
+};
+
+/**
+ * This person's own past run-throughs of one technique — the wrap-ups they
+ * ended on, newest first. Feeds the "you've done this before" section of a
+ * session's context brief, so a second cognitive-restructuring session can
+ * open on "last time this was the deadline thing — same, or something new?"
+ * instead of re-asking the setup from scratch.
+ *
+ * Only completed sessions with a real wrap-up: an in-progress session is
+ * either the one being opened right now (`createSessionThread` resumes rather
+ * than duplicating) or one abandoned mid-way with nothing concluded to carry.
+ */
+export async function listCompletedTechniqueSessions(
+  userId: string,
+  techniqueId: string,
+  limit = 2,
+): Promise<CompletedTechniqueSession[]> {
+  const profileId = await resolveProfileId(userId);
+  const rows = await prisma.chatThread.findMany({
+    where: {
+      profileId,
+      kind: "session",
+      techniqueId,
+      status: "completed",
+      outcomeSummary: { not: null },
+    },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+    select: { outcomeSummary: true, updatedAt: true },
+  });
+  return rows.map((row) => ({
+    outcomeSummary: row.outcomeSummary!,
+    completedAt: row.updatedAt,
+  }));
+}
+
+export type AttachSessionContextBriefInput = {
+  threadId: string;
+  brief: string;
+  origin: SessionContextOrigin;
+  topicAt: Date;
+};
+
+/**
+ * Stores a session's context brief, once. Ownership-scoped and
+ * **set-if-null only**, same convention as `Profile.mainThreadId`: the brief
+ * is a snapshot of what the main thread was about when the session opened,
+ * so a resumed session must keep the one it opened with rather than being
+ * re-narrated against a thread that has since moved on. That also makes a
+ * double-fire (two `after()` callbacks racing, a retried request) idempotent
+ * rather than a last-writer-wins overwrite.
+ *
+ * Returns whether this call was the one that wrote it. A `false` is a normal
+ * outcome, not a failure — the brief was already there, or the thread isn't
+ * this profile's.
+ */
+export async function attachSessionContextBrief(
+  userId: string,
+  { threadId, brief, origin, topicAt }: AttachSessionContextBriefInput,
+): Promise<boolean> {
+  const profileId = await resolveProfileId(userId);
+  const { count } = await prisma.chatThread.updateMany({
+    where: { id: threadId, profileId, kind: "session", contextBrief: null },
+    data: { contextBrief: brief, contextBriefOrigin: origin, contextBriefTopicAt: topicAt },
+  });
+  return count > 0;
 }
 
 /** Ceiling on a client-supplied message id, so a hostile client can't push an

@@ -47,7 +47,7 @@ export {
   type RunOpts,
   type RunStreamTextOpts,
 } from "./run-llm";
-export { redactPii, buildCorpusEntry } from "./redact";
+export { redactPii, buildCorpusEntry, sanitizeInjectedText } from "./redact";
 export {
   MODEL_CATALOG,
   MODEL_LABELS,

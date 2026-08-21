@@ -21,5 +21,6 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   intake_extraction: "Intake extraction",
   topic_shift: "Topic-shift detection",
   technique_suggestion: "Technique/session suggestion signal",
+  session_topic_brief: "Session context brief",
   chat_eval: "Chat-guardrails eval harness",
 };
