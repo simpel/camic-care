@@ -36,8 +36,8 @@ export async function seedSuggestionPolicy(): Promise<void> {
 
   const created = await prisma.suggestionPolicy.create({ data: { id: "default" } });
   console.log(
-    `Seeded suggestion policy: persistence>=${created.minPersistence}, ` +
-      `qualifyingTurns>=${created.minQualifyingTurns}, diversity>=${created.minDiversity}, ` +
-      `proactive floor ${created.proactiveTierFloor}.`,
+    `Seeded suggestion policy: proximity>=${created.minProximity}, ` +
+      `qualifyingTurns>=${created.minQualifyingTurns}, ` +
+      `match>=${created.minMatchSimilarity}, proactive floor ${created.proactiveTierFloor}.`,
   );
 }

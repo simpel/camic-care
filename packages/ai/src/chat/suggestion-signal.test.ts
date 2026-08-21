@@ -2,149 +2,144 @@ import { describe, expect, it } from "vitest";
 import {
   clearsSuggestionGate,
   computeWindowSignalScore,
-  detectAffectSignal,
   suggestionAlreadyOfferedInWindow,
 } from "./suggestion-signal";
 
-describe("detectAffectSignal", () => {
-  it("returns no categories for empty input", () => {
-    expect(detectAffectSignal("")).toEqual([]);
-  });
-
-  it("returns no categories for neutral, everyday messages", () => {
-    expect(detectAffectSignal("Can you help me plan my meals for the week?")).toEqual([]);
-    expect(detectAffectSignal("What time does the pharmacy close?")).toEqual([]);
-    expect(detectAffectSignal("Let's draft an email to my landlord")).toEqual([]);
-  });
-
-  it("matches low_mood without needing any particular topic word", () => {
-    expect(detectAffectSignal("I'm not sure this was a good move")).toContain("low_mood");
-    expect(detectAffectSignal("I feel so empty lately")).toContain("low_mood");
-    // The production case this feature traces back to: sadness about a job
-    // change, a topic no keyword list would think to include in advance —
-    // the affect signal matches on "sad", not on "job" or "career".
-    expect(detectAffectSignal("I'm a bit sad because it's my last day at work")).toContain(
-      "low_mood",
-    );
-  });
-
-  it("matches anxiety_worry", () => {
-    expect(detectAffectSignal("I'm so anxious about tomorrow")).toContain("anxiety_worry");
-    expect(detectAffectSignal("I can't stop worrying about it")).toContain("anxiety_worry");
-  });
-
-  it("matches decision_conflict", () => {
-    expect(detectAffectSignal("I'm not sure if I made the right call")).toContain(
-      "decision_conflict",
-    );
-    expect(detectAffectSignal("Was this a good decision?")).toContain("decision_conflict");
-  });
-
-  it("matches overwhelm_stress", () => {
-    expect(detectAffectSignal("I'm completely overwhelmed right now")).toContain(
-      "overwhelm_stress",
-    );
-    expect(detectAffectSignal("I'm so burnt out")).toContain("overwhelm_stress");
-  });
-
-  it("matches interpersonal_conflict", () => {
-    expect(detectAffectSignal("Anna will say it's my fault if anything goes wrong")).toContain(
-      "interpersonal_conflict",
-    );
-  });
-
-  it("can match more than one category in a single message", () => {
-    const hits = detectAffectSignal("I'm anxious and overwhelmed and don't know what to do");
-    expect(hits).toContain("anxiety_worry");
-    expect(hits).toContain("overwhelm_stress");
-    expect(hits).toContain("decision_conflict");
-  });
-});
+/** The seeded `SuggestionPolicy` defaults. */
+const LOW = { minProximity: 0.28, minQualifyingTurns: 1 };
+/** A policy that demands the signal recur before anything fires. Kept as a
+ * fixture rather than assumed unused: it is what shows the thresholds genuinely
+ * drive the decision, rather than the structure having quietly reduced to
+ * always-true. */
+const RECURRING = { minProximity: 0.28, minQualifyingTurns: 2 };
 
 describe("computeWindowSignalScore", () => {
-  it("returns zero persistence/diversity for an empty window", () => {
-    expect(computeWindowSignalScore([])).toEqual({
-      persistence: 0,
-      diversity: 0,
+  it("scores an empty window at zero, with no measurement claimed", () => {
+    expect(
+      computeWindowSignalScore({ priorProximities: [], turnProximity: null, minProximity: 0.28 }),
+    ).toEqual({
+      peakProximity: 0,
+      turnProximity: null,
       qualifyingTurns: 0,
       windowTurns: 0,
+      persistence: 0,
     });
   });
 
-  it("returns zero for a window with no affect signal", () => {
-    const score = computeWindowSignalScore([
-      "What time does the pharmacy close?",
-      "Can you draft an email for me?",
-    ]);
+  it("counts a turn that reaches the bar", () => {
+    const score = computeWindowSignalScore({
+      priorProximities: [],
+      turnProximity: 0.41,
+      minProximity: 0.28,
+    });
+    expect(score.peakProximity).toBeCloseTo(0.41);
+    expect(score.qualifyingTurns).toBe(1);
+    expect(score.windowTurns).toBe(1);
+    expect(score.persistence).toBe(1);
+  });
+
+  it("measures a turn under the bar without counting it", () => {
+    const score = computeWindowSignalScore({
+      priorProximities: [],
+      turnProximity: 0.12,
+      minProximity: 0.28,
+    });
+    // Measured, so it belongs in the denominator — it just did not qualify.
+    expect(score.peakProximity).toBeCloseTo(0.12);
     expect(score.qualifyingTurns).toBe(0);
+    expect(score.windowTurns).toBe(1);
     expect(score.persistence).toBe(0);
-    expect(score.diversity).toBe(0);
   });
 
-  it("scores persistence as the fraction of qualifying turns", () => {
-    const score = computeWindowSignalScore([
-      "I'm anxious about this",
-      "What time is it?",
-      "I feel so overwhelmed",
-      "Can you help with logistics?",
-    ]);
+  it("takes the peak from anywhere in the window, not just this turn", () => {
+    // The accumulation half: a turn that trails off ("yeah") does not erase the
+    // evidence of the turn before it, which is the whole reason the gate reads a
+    // window rather than a message.
+    const score = computeWindowSignalScore({
+      priorProximities: [0.19, 0.44],
+      turnProximity: 0.08,
+      minProximity: 0.28,
+    });
+    expect(score.peakProximity).toBeCloseTo(0.44);
+    expect(score.turnProximity).toBeCloseTo(0.08);
+    expect(score.qualifyingTurns).toBe(1);
+    expect(score.windowTurns).toBe(3);
+  });
+
+  it("excludes an unmeasured turn from the denominator rather than failing it", () => {
+    // A probe that timed out is an absence of evidence, not evidence of
+    // irrelevance. Counting it as a non-qualifying turn would let one Gateway
+    // hiccup drag persistence down and suppress an offer the window earned.
+    const measured = computeWindowSignalScore({
+      priorProximities: [0.5, 0.5],
+      turnProximity: null,
+      minProximity: 0.28,
+    });
+    expect(measured.windowTurns).toBe(2);
+    expect(measured.persistence).toBe(1);
+  });
+
+  it("reports persistence as the fraction of measured turns that qualified", () => {
+    const score = computeWindowSignalScore({
+      priorProximities: [0.4, 0.1, 0.1],
+      turnProximity: 0.4,
+      minProximity: 0.28,
+    });
     expect(score.qualifyingTurns).toBe(2);
-    expect(score.persistence).toBe(0.5);
-  });
-
-  it("scores diversity as distinct categories across the whole window, not per-turn", () => {
-    const score = computeWindowSignalScore(["I'm anxious", "I feel so sad", "I'm overwhelmed"]);
-    expect(score.diversity).toBe(3);
+    expect(score.windowTurns).toBe(4);
+    expect(score.persistence).toBeCloseTo(0.5);
   });
 });
 
 describe("clearsSuggestionGate", () => {
-  /** The seeded `SuggestionPolicy` defaults — the deliberately low threshold. */
-  const LOW = { minPersistence: 0.3, minQualifyingTurns: 1, minDiversity: 1 };
-  /** The thresholds this gate shipped with, before they became policy data.
-   * Kept as a fixture rather than deleted: these cases are what demonstrate the
-   * thresholds genuinely drive the decision, rather than the structure having
-   * been quietly reduced to always-true. */
-  const CONSERVATIVE = { minPersistence: 0.4, minQualifyingTurns: 2, minDiversity: 2 };
-
-  const score = (persistence: number, diversity: number, qualifyingTurns: number) => ({
-    persistence,
-    diversity,
-    qualifyingTurns,
-    windowTurns: Math.max(qualifyingTurns, 1),
+  const score = (peak: number, qualifying: number) => ({
+    peakProximity: peak,
+    turnProximity: peak,
+    qualifyingTurns: qualifying,
+    windowTurns: Math.max(qualifying, 1),
+    persistence: qualifying > 0 ? 1 : 0,
   });
 
-  it("clears on a single qualifying turn under the low policy", () => {
-    // The behaviour change the low threshold exists for: one turn of ordinary
-    // venting is now enough. Under the conservative policy this same window
-    // stayed closed until a second qualifying turn arrived.
-    expect(clearsSuggestionGate(score(1, 1, 1), LOW)).toBe(true);
-    expect(clearsSuggestionGate(score(1, 1, 1), CONSERVATIVE)).toBe(false);
+  it("clears as soon as one turn comes near a cue", () => {
+    expect(clearsSuggestionGate(score(0.28, 1), LOW)).toBe(true);
+    expect(clearsSuggestionGate(score(0.61, 1), LOW)).toBe(true);
   });
 
-  it("clears once persistence and qualifying-turn count both clear their bars", () => {
-    expect(clearsSuggestionGate(score(0.5, 1, 2), LOW)).toBe(true);
-    expect(clearsSuggestionGate(score(0.5, 1, 2), CONSERVATIVE)).toBe(true);
+  it("stays closed just under the bar", () => {
+    expect(clearsSuggestionGate(score(0.2799, 1), LOW)).toBe(false);
   });
 
-  it("clears on diversity alone even with low persistence", () => {
-    expect(clearsSuggestionGate(score(0.2, 2, 1), LOW)).toBe(true);
-    expect(clearsSuggestionGate(score(0.2, 2, 1), CONSERVATIVE)).toBe(true);
+  it("never clears on a window with no measurement at all", () => {
+    // The fail-closed direction, asserted rather than assumed: a probe that
+    // could not run leaves peak at 0, and 0 must not read as "maximally
+    // relevant" the way a missing regex match once read as "no affect".
+    expect(clearsSuggestionGate(score(0, 0), LOW)).toBe(false);
   });
 
-  it("stays closed when nothing in the window qualified at all", () => {
-    // The floor that survives any threshold: no affect signal anywhere in the
-    // window means no offer, however low the policy is set. This is the case
-    // that must not regress, since it's what keeps the gate from firing on
-    // ordinary logistics and small talk.
-    expect(clearsSuggestionGate(score(0, 0, 0), LOW)).toBe(false);
-    expect(clearsSuggestionGate(score(0, 0, 0), CONSERVATIVE)).toBe(false);
+  it("holds a single strong turn back when the policy asks for recurrence", () => {
+    // The accumulation branch is real and tunable, not decorative.
+    expect(clearsSuggestionGate(score(0.7, 1), RECURRING)).toBe(false);
+    expect(clearsSuggestionGate(score(0.7, 2), RECURRING)).toBe(true);
   });
 
-  it("respects a policy configured stricter than either preset", () => {
-    const strict = { minPersistence: 0.9, minQualifyingTurns: 4, minDiversity: 4 };
-    expect(clearsSuggestionGate(score(1, 3, 3), strict)).toBe(false);
-    expect(clearsSuggestionGate(score(1, 3, 3), LOW)).toBe(true);
+  it("would have fired on the window the affect list scored at zero", () => {
+    // Regression cover for the production thread this rewrite came from: ten
+    // user turns of frustration at a colleague and of being unable to stop
+    // replaying it, which matched none of the five affect categories — no anger
+    // category existed, nothing covered rumination, and "tired" was not a word.
+    // Persistence and diversity were 0, so the gate never cleared and the
+    // classifier was never asked.
+    //
+    // This asserts the arithmetic, not the embedding: what it pins down is that
+    // a window whose turns *do* land near the catalogue clears on the very first
+    // one of them. Whether those turns land near the catalogue is the retrieval
+    // eval's question, and it carries its own cases for it.
+    const rumination = computeWindowSignalScore({
+      priorProximities: [0.09, 0.14],
+      turnProximity: 0.37,
+      minProximity: LOW.minProximity,
+    });
+    expect(clearsSuggestionGate(rumination, LOW)).toBe(true);
   });
 });
 

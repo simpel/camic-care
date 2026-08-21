@@ -109,3 +109,23 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
 - The suggestion gate's thresholds live in the `SuggestionPolicy` row, not in
   module constants. When a change belongs in the threshold rather than in prompt
   wording, it's a policy edit at `/admin/suggestions`, not a redeploy.
+- **The gate decides by proximity to the cue index, never by a list of words.**
+  `probeTurnProximity` embeds the turn and scores it against the same
+  `technique_cue` vectors that answer the search, gated on
+  `SuggestionPolicy.minProximity`. It used to be five affect categories of
+  hand-written regexes, and that is the single worst bug this feature has had: a
+  production thread spent ten turns on frustration and rumination, matched none
+  of them, and no proactive offer was ever made in 41 evaluated turns. If you
+  find yourself adding a phrase to a list so the gate notices something, the list
+  is the bug — write a `TechniqueCue` instead, which improves the gate and the
+  ranking in one move.
+  - Two consequences worth not undoing. The probe applies the **same tier floor
+    and cue gating** as the search that follows (`bestCueProximity` shares
+    `allowedTiers`/`cueGate` with `searchTechniques`), so the gate cannot clear on
+    a cue the search would then filter out. And a probe failure returns **null,
+    not zero** — zero would read as "maximally irrelevant" on every turn during a
+    Gateway outage, which is the same silent-nothing failure as the word list.
+  - The bar is calibrated by `evals/src/retrieval`'s gate sweep, not by eye. That
+    suite needs no model turn and no credits, which is the reason the gate is
+    measurable at all now — a boolean regex could only ever be exercised through
+    the metered chat suite, so it never was.

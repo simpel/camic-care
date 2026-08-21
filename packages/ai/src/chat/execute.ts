@@ -36,6 +36,7 @@ import {
   computeWindowSignalScore,
   clearsSuggestionGate,
   classifySuggestionRelevance,
+  probeTurnProximity,
   suggestionAlreadyOfferedInWindow,
   type WindowSignalScore,
 } from "./suggestion-signal";
@@ -57,6 +58,7 @@ import {
   recentlyDeclinedTechniqueIds,
   refineSessionThreadTitle,
   resolveProfileId,
+  windowTurnProximities,
 } from "@repo/db/queries";
 
 /** Window size (in user turns, current turn included) for the rolling crisis
@@ -488,6 +490,10 @@ export async function executeChatTurn({
    * `SuggestionSignalEvent` unable to answer whether a threshold change
    * helped. */
   let gateSnapshot: WindowSignalScore | null = null;
+  /** Layer 1 in flight. Started in the pre-flight block and awaited just before
+   * the classifier, so the embedding overlaps the entitlement check and the
+   * user-turn write instead of adding a round-trip ahead of them. */
+  let suggestionProbePromise: Promise<WindowSignalScore> | null = null;
   let suggestionPolicy: SuggestionPolicy | null = null;
   let suggestionSuppressedReason: string | null = null;
 
@@ -526,26 +532,28 @@ export async function executeChatTurn({
     }
     windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
 
-    // Layers 1-2 of the suggestion cascade — regex affect signal, then the
-    // persistence/diversity gate over the window's user turns. Both are pure
-    // and free, so they belong here with the rest of the pre-flight
-    // arithmetic; the one model call they gate runs further down, once this
-    // turn is known to be servable.
-    const userTurnTexts = [
-      ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
-      textFromUiMessage(message),
-    ];
-    gateSnapshot = computeWindowSignalScore(userTurnTexts);
-
-    // The policy read is the one thing here that isn't free, but it's a cached
-    // in-process lookup (suggestion-policy-cache.ts) rather than a query on
-    // most turns. Failing to resolve it fails the gate closed for this turn:
-    // guessing a threshold would either offer techniques on no evidence or
-    // silently disable the feature, and both are worse than one skipped offer.
+    // The policy read is a cached in-process lookup
+    // (suggestion-policy-cache.ts) rather than a query on most turns. Failing
+    // to resolve it fails the gate closed for this turn: guessing a threshold
+    // would either offer techniques on no evidence or silently disable the
+    // feature, and both are worse than one skipped offer.
     try {
       suggestionPolicy = await getSuggestionPolicyCached();
     } catch (err) {
       console.error("[chat] suggestion policy unavailable — skipping the gate this turn", err);
+    }
+
+    if (suggestionPolicy) {
+      // An unmeasured baseline, overwritten by the probe below when one runs.
+      // Without it, a turn suppressed before layer 1 would write no gate event
+      // at all, and "the gate cleared and we deliberately held back" would stop
+      // being distinguishable from "it never cleared" — which is the one
+      // comparison /admin/suggestions exists to make.
+      gateSnapshot = computeWindowSignalScore({
+        priorProximities: [],
+        turnProximity: null,
+        minProximity: suggestionPolicy.minProximity,
+      });
     }
 
     if (suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
@@ -555,7 +563,46 @@ export async function executeChatTurn({
       // very different signals when tuning a threshold downward.
       suggestionSuppressedReason = "already_offered_in_window";
     } else if (suggestionPolicy) {
-      suggestionGateCleared = clearsSuggestionGate(gateSnapshot, suggestionPolicy);
+      // Layer 1 of the cascade: how near this turn comes to anything in the cue
+      // catalogue. Started here and awaited below the entitlement check, the
+      // same way `intakePromise` is — it is one embedding plus one indexed
+      // read, and there is nothing between the two points that depends on it,
+      // so it costs no wall-clock rather than adding a round-trip.
+      //
+      // This used to be free, pure arithmetic over a list of affect words, and
+      // that is exactly what made it blind: a window could be ten turns of
+      // frustration and rumination and score zero. One embedding per turn is
+      // about a millionth of a dollar, charged to no one's credits, and it
+      // cannot be blind to a phrasing nobody enumerated.
+      const policy = suggestionPolicy;
+      const priorProximitiesPromise = thread
+        ? windowTurnProximities(thread.id, topicBoundaryAt).catch((err: unknown) => {
+            // Fail toward this turn alone rather than dropping the gate: the
+            // current turn's own proximity is the load-bearing half, and losing
+            // the window's history only costs the accumulation branch.
+            console.error("[chat] failed to read window proximities", err);
+            return [] as number[];
+          })
+        : Promise.resolve([] as number[]);
+
+      suggestionProbePromise = (async () => {
+        const [turnProximity, priorProximities] = await Promise.all([
+          probeTurnProximity({
+            text: textFromUiMessage(message),
+            policy,
+            // The gate is by definition unsolicited, so the probe is held to
+            // the same tier floor the proactive search will be — it must not
+            // clear on a cue the search would then filter out.
+            proactive: true,
+          }),
+          priorProximitiesPromise,
+        ]);
+        return computeWindowSignalScore({
+          priorProximities,
+          turnProximity,
+          minProximity: policy.minProximity,
+        });
+      })();
     }
   }
 
@@ -705,6 +752,14 @@ export async function executeChatTurn({
         .catch((err: unknown) => {
           console.error("[chat] topic-shift classification failed", err);
         });
+    }
+
+    // Layer 1 lands here — far enough down that the embedding it needed has
+    // been in flight across the entitlement check and the user-turn write.
+    if (suggestionProbePromise && suggestionPolicy) {
+      gateSnapshot = await suggestionProbePromise;
+      suggestionGateCleared = clearsSuggestionGate(gateSnapshot, suggestionPolicy);
+      if (!suggestionGateCleared) suggestionSuppressedReason = "below_proximity_bar";
     }
 
     // The per-window ceiling, checked before the paid classifier rather than
@@ -994,7 +1049,8 @@ export async function executeChatTurn({
                 threadId: activeThread.id,
                 turnId,
                 persistence: snapshot.persistence,
-                diversity: snapshot.diversity,
+                peakProximity: snapshot.peakProximity,
+                turnProximity: snapshot.turnProximity,
                 qualifyingTurns: snapshot.qualifyingTurns,
                 windowTurns: snapshot.windowTurns,
                 policyVersion: policy.version,

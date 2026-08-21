@@ -30,9 +30,8 @@ export async function getSuggestionPolicy(): Promise<SuggestionPolicy> {
 }
 
 export type UpdateSuggestionPolicyInput = Partial<{
-  minPersistence: number;
+  minProximity: number;
   minQualifyingTurns: number;
-  minDiversity: number;
   minMatchSimilarity: number;
   maxResults: number;
   maxOffersPerWindow: number;
@@ -227,6 +226,39 @@ export async function offersInTopicWindow(
       ...(topicBoundaryAt ? { createdAt: { gte: topicBoundaryAt } } : {}),
     },
   });
+}
+
+/**
+ * Proximities already measured for earlier user turns in this topic window,
+ * oldest first, read back off the gate's own event log.
+ *
+ * The alternative was re-embedding every window turn on every turn. That is
+ * affordable — a whole ten-turn window costs about a hundred-thousandth of a
+ * dollar — but it is ten Gateway round-trips on the critical path of someone's
+ * reply, to recompute numbers already written down. One indexed read is better.
+ *
+ * A gate event is written best-effort inside `defer`, so a turn whose write
+ * failed simply leaves a hole here; `computeWindowSignalScore` excludes absent
+ * turns from its denominator rather than counting them as failures, which is
+ * what keeps that hole harmless. Rows from before the semantic gate have a null
+ * `turnProximity` and are filtered out for the same reason — they were scored
+ * against a word list and never had one.
+ */
+export async function windowTurnProximities(
+  threadId: string,
+  topicBoundaryAt: Date | null,
+): Promise<number[]> {
+  const rows = await prisma.suggestionGateEvent.findMany({
+    where: {
+      threadId,
+      turnProximity: { not: null },
+      ...(topicBoundaryAt ? { createdAt: { gte: topicBoundaryAt } } : {}),
+    },
+    select: { turnProximity: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  return rows.flatMap((row) => (row.turnProximity === null ? [] : [row.turnProximity]));
 }
 
 /** How long an offer's query embedding is kept. Long enough for a content-gap

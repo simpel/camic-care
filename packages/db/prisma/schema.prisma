@@ -909,8 +909,20 @@ model SuggestionGateEvent {
 
   // The deterministic layer's own inputs, so "we lowered the threshold and
   // this is what changed" is a query rather than an inference from dates.
+  /// Fraction of the window's user turns that reached `minProximity`.
   persistence     Float
-  diversity       Int
+  /// Best cue proximity anywhere in the window — what the gate actually decided
+  /// on — and this turn's own, which is what makes "did it fire on the turn it
+  /// should have" answerable afterwards.
+  ///
+  /// Null on rows written before the gate became semantic, which is the honest
+  /// value: those turns were scored against a word list and never had a
+  /// proximity. It also makes the two eras separable in a query, since a deploy
+  /// that changes gate semantics does not bump `SuggestionPolicy.version` on its
+  /// own (the migration that introduced these columns bumped it by hand for
+  /// exactly this reason).
+  peakProximity   Float?
+  turnProximity   Float?
   qualifyingTurns Int
   windowTurns     Int
   /// `SuggestionPolicy.version` in force when this was judged.
@@ -932,6 +944,11 @@ model SuggestionGateEvent {
   @@index([profileId, createdAt])
   @@index([complied, createdAt])
   @@index([policyVersion, createdAt])
+  /// The gate reads its own prior rows to recover the current window's
+  /// proximities (`windowTurnProximities`), which is a per-thread lookup on the
+  /// critical path of a reply — the other indexes here are all analytics-shaped
+  /// and none of them serve it.
+  @@index([threadId, createdAt])
   @@map("suggestion_gate_event")
 }
 
@@ -954,12 +971,29 @@ model SuggestionPolicy {
   /// which day the change landed.
   version Int    @default(1)
 
-  // The deliberately low defaults. Previously hardcoded as 0.4 / 2 / 2, which
-  // required two qualifying turns before anything could fire; one qualifying
-  // turn now clears it. `proactiveTierFloor` is what keeps that safe.
-  minPersistence     Float @default(0.3)
+  /// How near a turn must come to some cue in the catalogue before the gate
+  /// will consider an offer, on the same 0-1 cosine scale as
+  /// `minMatchSimilarity`.
+  ///
+  /// This replaced `minPersistence`/`minDiversity`, which scored a hand-written
+  /// list of affect words across five categories. That list was the gate's real
+  /// threshold, and it could only ever recognise phrasings someone had thought
+  /// to enumerate — a production thread spent entirely on frustration and
+  /// rumination scored zero across ten user turns, because "tired" and "can't
+  /// get it off my mind" were not on it. No number could fix that; 0.3 of zero
+  /// is zero. Proximity to the catalogue's own cue vectors asks the same
+  /// question with no vocabulary to maintain, and improves every time a cue is
+  /// written.
+  ///
+  /// Deliberately a shade under `minMatchSimilarity`: *considering* an offer
+  /// must not be a higher bar than *showing* one, or the gate would decline
+  /// turns a search would have answered.
+  minProximity       Float @default(0.28)
+  /// How many of the window's user turns must reach `minProximity`. At 1 the
+  /// gate reads exactly "something in this topic window came close", which is
+  /// the intended low threshold; raising it requires the signal to recur before
+  /// anything fires.
   minQualifyingTurns Int   @default(1)
-  minDiversity       Int   @default(1)
 
   /// Minimum score for a candidate to count as a real hit rather than noise.
   /// A vector KNN always returns its nearest neighbours even when none of them
@@ -1088,8 +1122,16 @@ model RetrievalCaseResult {
   /// 1-indexed position of the first acceptable slug; null when none appeared.
   firstAcceptableRank Int?
   topScore            Float?
+  /// Best proximity any eligible cue reached, unfiltered by
+  /// `minMatchSimilarity` — the number the suggestion gate's own probe computes,
+  /// which is what makes the stored run replayable against a different gate bar
+  /// without re-embedding all of it. Distinct from `topScore`, which is the best
+  /// score to survive the *display* threshold.
+  bestProximity       Float?
   tierViolation       Boolean          @default(false)
   durationViolation   Boolean          @default(false)
+  /// An offer-would-be-wrong case came near enough to clear the live gate bar.
+  gateViolation       Boolean          @default(false)
   passed              Boolean
   createdAt           DateTime         @default(now())
 

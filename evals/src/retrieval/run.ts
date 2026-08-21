@@ -19,15 +19,31 @@
 import { prisma } from "@repo/db";
 import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import { RETRIEVAL_CASES } from "./cases/index";
-import { computeMetrics, recommendThreshold, sweepThresholds } from "./metrics";
+import {
+  computeMetrics,
+  recommendGateBar,
+  recommendThreshold,
+  sweepGateBar,
+  sweepThresholds,
+} from "./metrics";
 import { runRetrievalCases } from "./runner";
 import type { RetrievalCaseOutcome } from "./types";
 
-/** Candidates for the sweep. Range chosen around the shipped 0.3 and upward,
- * since max-over-cues scores higher than the centroid similarity that value was
- * picked for — the question is how much stricter it should now be, not whether
- * it should be looser. */
+/** Candidates for the `minMatchSimilarity` sweep — the bar a technique must
+ * clear to be *shown*.
+ *
+ * The range now genuinely extends below the shipped 0.3. It always listed 0.2
+ * and 0.25, but until the sweep started reading the floor run those two rows
+ * were arithmetically identical to the 0.3 row: `searchTechniques` had already
+ * filtered anything under the live threshold out of the scores being swept, so
+ * the tool could not recommend loosening even where the data called for it. */
 const THRESHOLD_CANDIDATES = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
+
+/** Candidates for the `minProximity` sweep — the bar a turn must clear for an
+ * offer to be *considered*. Starts lower than the match sweep because the gate
+ * is meant to be the looser of the two: considering an offer must not be a
+ * higher bar than showing one. */
+const GATE_BAR_CANDIDATES = [0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5];
 
 function pct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
@@ -107,6 +123,7 @@ async function main() {
   console.log(`  tier violations      ${metrics.tierViolations}`);
   console.log(`  duration violations  ${metrics.durationViolations}`);
   console.log(`  forbidden hits       ${metrics.forbiddenHits}`);
+  console.log(`  gate violations      ${metrics.gateViolations}`);
 
   console.log(`\n── recall@5 by register ──`);
   for (const row of [...metrics.byRegister].sort((a, b) => a.recallAt5 - b.recallAt5)) {
@@ -114,6 +131,38 @@ async function main() {
   }
 
   if (calibrate) {
+    const gatePoints = sweepGateBar(outcomes, GATE_BAR_CANDIDATES);
+    console.log(`\n── Gate bar sweep (minProximity) ──`);
+    console.log(`  bar      fires  missed  false-fires  correctly-quiet`);
+    for (const point of gatePoints) {
+      const marker = point.bar === policy.minProximity ? " ← current" : "";
+      console.log(
+        `  ${point.bar.toFixed(2)}     ${String(point.wouldFire).padStart(5)}  ` +
+          `${String(point.missed).padStart(6)}  ${String(point.falseFires).padStart(11)}  ` +
+          `${String(point.correctlyQuiet).padStart(15)}${marker}`,
+      );
+    }
+    const bestBar = recommendGateBar(gatePoints);
+    if (bestBar) {
+      console.log(
+        `\n  Recommended: ${bestBar.bar.toFixed(2)} (current ${policy.minProximity})${
+          bestBar.bar === policy.minProximity ? " — already there" : ""
+        }`,
+      );
+      console.log(
+        `  Chosen lexicographically, never as a weighted sum: no number of cards\n` +
+          `  someone ignores justifies one missed moment. Among bars that miss the\n` +
+          `  fewest, the highest wins — same coverage, fewer classifier calls.`,
+      );
+      console.log(
+        `  Two negative cases are expected to stay above any usable bar (the\n` +
+          `  third-party question and the explicit "just want to vent"). They sit\n` +
+          `  squarely in the catalogue's own language, so what holds them back is\n` +
+          `  the relevance classifier, not this number — pushing the bar past them\n` +
+          `  would take ordinary venting with it.`,
+      );
+    }
+
     const points = sweepThresholds(outcomes, THRESHOLD_CANDIDATES);
     console.log(`\n── Threshold sweep ──`);
     console.log(`  thresh   kept  lost  correctly-empty  wrongly-empty`);
