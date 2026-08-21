@@ -1,3 +1,4 @@
+import { config as loadDotenv } from "dotenv";
 import { defineConfig } from "prisma/config";
 
 /**
@@ -23,7 +24,13 @@ import { defineConfig } from "prisma/config";
 // from "came from the .env file".
 const fromEnvironment = Boolean(process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED);
 
-await import("dotenv/config");
+// `dotenv`'s callable form rather than `import "dotenv/config"` so this ordering
+// works with a static import: a top-level `await import` makes the config module
+// async, and a Prisma config that every migration depends on is the wrong place
+// to take that risk for no benefit. Same behaviour either way — dotenv only
+// fills in variables that aren't already set, so an explicit one on the command
+// line always wins.
+loadDotenv();
 
 const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED;
 

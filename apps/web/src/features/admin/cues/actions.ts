@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
 import { embedAndSaveCue, embedStaleCues } from "@repo/ai/technique-embedding";
+import { seedContent } from "@repo/db/seed/content";
 import { requireAdmin } from "@/lib/require-admin";
 
 /**
@@ -162,4 +163,46 @@ export async function reembedStaleCues() {
   const result = await embedStaleCues();
   revalidateCuePaths();
   return result;
+}
+
+/**
+ * Seeds the canonical catalogue, then embeds it.
+ *
+ * Production is not seeded by anything automatic — `seed-if-preview.mjs` is
+ * preview-only and `prisma/seed/index.ts` refuses to run there by design — so a
+ * fresh production database has techniques but **no cues at all**. That state is
+ * genuinely confusing from the admin UI: "Embed stale" correctly reports
+ * "0 embedded, 0 already current" because there is nothing to embed, which reads
+ * as a broken button rather than an unseeded catalogue. This is the action that
+ * was missing.
+ *
+ * Safe in any environment: `seedContent()` upserts canonical content on stable
+ * keys (techniques on `name`, exercises and articles on `slug`) and the
+ * suggestion policy is create-if-missing, so an admin's tuning survives. It
+ * touches no user data. Re-running it is the documented "revert content to
+ * canonical" operation.
+ *
+ * Embeds in the same action rather than leaving it to the button next door,
+ * because seeded-but-unembedded is exactly the half-finished state that shipped
+ * to every preview for weeks. One click should produce a searchable catalogue or
+ * report why it didn't.
+ */
+export async function seedCatalogue() {
+  await requireAdmin();
+
+  await seedContent();
+  const embedResult = await embedStaleCues();
+
+  const [cues, embedded, exerciseLinks] = await Promise.all([
+    prisma.techniqueCue.count(),
+    prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
+    prisma.techniqueExercise.count(),
+  ]);
+
+  revalidateCuePaths();
+  revalidatePath("/admin/suggestions");
+  revalidatePath("/library/techniques");
+  revalidatePath("/library/exercises");
+
+  return { ...embedResult, cues, embedded, exerciseLinks };
 }
