@@ -50,6 +50,12 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator > 0 ? numerator / denominator : null;
 }
 
+/** A cosine similarity, at the precision the proximity bar is actually tuned
+ * at. Percent would be wrong here — it is not a fraction of anything. */
+function similarity(value: number | null): string {
+  return value === null ? "—" : value.toFixed(2);
+}
+
 /**
  * The suggestion gate: how often it fires, what that costs, and what came of it.
  *
@@ -113,9 +119,10 @@ export default async function AdminSuggestionsPage() {
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>Suggestions</PageIntro.Title>
           <PageIntro.Description>
-            When the main thread offers a technique unprompted, and what comes of it. The gate is
-            tuned in favour of firing — what keeps that safe is the proactive tier floor, not the
-            threshold.
+            When the main thread offers a technique unprompted, and what comes of it. A turn clears
+            the gate by coming near something in the cue catalogue, so the bar below is a distance,
+            not a word list — write a cue and the gate improves with the ranking. It is tuned in
+            favour of firing; what keeps that safe is the proactive tier floor, not the threshold.
           </PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>
@@ -124,7 +131,21 @@ export default async function AdminSuggestionsPage() {
         <Section>
           <Section.Heading>Last {STATS_PERIOD_LABELS[period]}</Section.Heading>
           <Section.Intro>
-            Trends compare against the prior {STATS_PERIOD_LABELS[period]} period.
+            Trends compare against the prior {STATS_PERIOD_LABELS[period]} period. Average peak
+            proximity is what to tune the bar against: it is how near real turns actually come to
+            the catalogue, so a bar far above it never fires and one far below it fires on
+            everything.
+            {gate.measured < gate.evaluated ? (
+              <>
+                {" "}
+                <strong>
+                  {gate.evaluated - gate.measured} of {gate.evaluated} turns predate the semantic
+                  gate
+                </strong>{" "}
+                — those were scored against a word list and carry no proximity, so the average above
+                is drawn from the remaining {gate.measured}.
+              </>
+            ) : null}
             {gate.policyVersions.length > 1 ? (
               <>
                 {" "}
@@ -160,6 +181,10 @@ export default async function AdminSuggestionsPage() {
                     ? computeTrend(complianceRate, prevComplianceRate)
                     : undefined
                 }
+              />
+              <StatTile
+                label="Avg peak proximity"
+                value={similarity(gate.avgPeakProximity)}
               />
               <StatTile
                 label="Offers made"

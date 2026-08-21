@@ -68,8 +68,26 @@ numbers would be wrong. It is handled as pseudonymous user content:
 - **The query text.** Not in any form, redacted or otherwise.
 - **The reply.** Unchanged from `LlmUsage`'s stance: token counts, never bodies.
 - **Anything on `SuggestionGateEvent`.** That table records the gate's numeric
-  inputs — persistence, diversity, turn counts — and no message content at all,
-  which is why it can be kept indefinitely while offers cannot.
+  inputs — turn counts, persistence, and the two proximity scores — and no
+  message content, which is why it can be kept indefinitely while offers cannot.
+
+  This claim was re-examined when the gate became semantic. `peakProximity` and
+  `turnProximity` are derived from what someone typed, which the old
+  persistence/diversity counts were too, but by way of an embedding rather than a
+  regex — so the question is fair to ask. The answer is that each is a **single
+  float**: one cosine similarity between a turn and its nearest cue. It supports
+  no inversion, no clustering, and no re-identification, because there is nothing
+  in it to invert — unlike the 1536-dimensional `queryEmbedding` on
+  `TechniqueOffer`, which is exactly why that one is on a retention clock and
+  these are not. Two turns scoring 0.34 are indistinguishable, and 0.34 says only
+  "somewhat near this catalogue".
+
+  What would change the answer: storing the *vector* here, storing which cue was
+  nearest per turn (that pair starts to describe content), or storing enough
+  per-turn scores against a known cue set to fingerprint a turn. None of those
+  are stored, and adding any of them should bring this table under the same
+  retention rule as `queryEmbedding` rather than being waved through as "more
+  numbers".
 
 ## If this needs revisiting
 

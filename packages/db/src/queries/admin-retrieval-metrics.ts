@@ -134,8 +134,17 @@ export type GateMetrics = {
   searchedButNoMatch: number;
   /** Why no offer was made despite the gate clearing. */
   suppressed: { reason: string; count: number }[];
+  /** Mean fraction of a window's measured turns that reached the proximity bar. */
   avgPersistence: number | null;
-  avgDiversity: number | null;
+  /** Mean best-in-window cue proximity, over turns that have one. Null for the
+   * whole window when every row predates the semantic gate — those turns were
+   * scored against a word list and never had a proximity, so they are excluded
+   * rather than counted as zero. */
+  avgPeakProximity: number | null;
+  /** How many evaluated turns actually carry a proximity. Alongside
+   * `evaluated`, this is what shows whether an average is drawn from the whole
+   * window or only its recent, semantically-gated tail. */
+  measured: number;
   /** Policy versions seen in the window — more than one means the threshold
    * changed mid-window and any single rate over it is mixing two regimes. */
   policyVersions: number[];
@@ -157,7 +166,7 @@ export async function getGateMetrics(from: Date, to: Date): Promise<GateMetrics>
     }),
     prisma.suggestionGateEvent.aggregate({
       where: window,
-      _avg: { persistence: true, diversity: true },
+      _avg: { persistence: true, peakProximity: true },
     }),
     prisma.suggestionGateEvent.findMany({
       where: window,
@@ -170,12 +179,19 @@ export async function getGateMetrics(from: Date, to: Date): Promise<GateMetrics>
 
   // Three boolean counts in one pass rather than three `count()` round-trips.
   const [flags] = await prisma.$queryRaw<
-    { classifier_ran: bigint; classifier_agreed: bigint; complied: bigint; no_match: bigint }[]
+    {
+      classifier_ran: bigint;
+      classifier_agreed: bigint;
+      complied: bigint;
+      no_match: bigint;
+      measured: bigint;
+    }[]
   >(Prisma.sql`
     SELECT COUNT(*) FILTER (WHERE "classifierRan") AS classifier_ran,
            COUNT(*) FILTER (WHERE "classifierVerdict") AS classifier_agreed,
            COUNT(*) FILTER (WHERE complied) AS complied,
-           COUNT(*) FILTER (WHERE "searchedButNoMatch") AS no_match
+           COUNT(*) FILTER (WHERE "searchedButNoMatch") AS no_match,
+           COUNT(*) FILTER (WHERE "peakProximity" IS NOT NULL) AS measured
     FROM suggestion_gate_event
     WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
   `);
@@ -189,8 +205,9 @@ export async function getGateMetrics(from: Date, to: Date): Promise<GateMetrics>
     suppressed: suppressed
       .map((row) => ({ reason: row.suppressedReason ?? "unknown", count: row._count._all }))
       .sort((a, b) => b.count - a.count),
-    avgPersistence: averages._avg.persistence,
-    avgDiversity: averages._avg.diversity,
+    avgPersistence: averages._avg?.persistence ?? null,
+    avgPeakProximity: averages._avg?.peakProximity ?? null,
+    measured: Number(flags?.measured ?? 0),
     policyVersions: versions.map((row) => row.policyVersion),
     perDay,
   };

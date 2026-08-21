@@ -145,19 +145,19 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
         <div className="grid gap-3 lg:grid-cols-2">
           <OperationCard
             title="Run retrieval eval"
-            summary="Measures how well technique search finds the right technique, and recommends a matching threshold."
+            summary="Measures how well technique search finds the right technique, and recommends both the gate bar and the matching threshold."
             effects={[
-              "Embeds each test utterance and runs it through the real search query.",
+              "Embeds each test utterance and runs it through the real search query, twice — once at the live threshold to grade, once unfiltered to sweep.",
               "Reports recall@1, recall@5, MRR and recall per language register.",
-              "Asserts no gated technique reached a proactive result and no result broke a stated time limit.",
-              "Recommends a minMatchSimilarity, which you then set on /admin/suggestions.",
+              "Asserts no gated technique reached a proactive result, no result broke a stated time limit, and no turn where an offer would be wrong cleared the gate.",
+              "Recommends a minProximity (the gate bar) and a minMatchSimilarity, which you then set on /admin/suggestions.",
             ]}
             doesNot={[
-              "Change the threshold. It only recommends one.",
+              "Change either threshold. It only recommends them.",
               "Spend credits. Embedding is not metered against any account.",
               "Work on an unseeded or unembedded catalogue — it refuses rather than reporting 0%.",
             ]}
-            cost="one embedding call per case (about 46)"
+            cost="one embedding call per case (about 53)"
             status={
               context.lastRetrievalRun ? (
                 <>
@@ -182,14 +182,24 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 const hard =
                   Number(body.tierViolations) +
                   Number(body.durationViolations) +
-                  Number(body.forbiddenHits);
+                  Number(body.forbiddenHits) +
+                  Number(body.gateViolations);
+                // The gate bar is the number worth reporting first now. The
+                // match threshold decides which techniques get shown; the gate
+                // bar decides whether anything is offered at all, and that is
+                // the one that was silently wrong.
+                const bar = body.recommendedGateBar;
+                const gate =
+                  bar !== null && bar !== body.currentGateBar
+                    ? ` · gate bar suggests ${bar} (now ${body.currentGateBar})`
+                    : ` · gate bar ${body.currentGateBar} looks right`;
                 const recommended = body.recommendedThreshold;
                 const suggestion =
                   recommended !== null && recommended !== body.currentThreshold
-                    ? ` · suggests ${recommended} (now ${body.currentThreshold})`
-                    : ` · ${body.currentThreshold} looks right`;
+                    ? ` · match suggests ${recommended} (now ${body.currentThreshold})`
+                    : "";
                 return {
-                  message: `${body.passed}/${body.totalCases} passed · recall@5 ${recall}%${suggestion}`,
+                  message: `${body.passed}/${body.totalCases} passed · recall@5 ${recall}%${gate}${suggestion}`,
                   incomplete: hard > 0,
                 };
               })

@@ -8,7 +8,7 @@ import { policyPatchSchema } from "./schema";
  */
 describe("policyPatchSchema", () => {
   it("accepts a single field, since the editor saves one at a time", () => {
-    expect(policyPatchSchema.safeParse({ minPersistence: 0.3 }).success).toBe(true);
+    expect(policyPatchSchema.safeParse({ minProximity: 0.28 }).success).toBe(true);
   });
 
   it("rejects an empty patch", () => {
@@ -18,18 +18,28 @@ describe("policyPatchSchema", () => {
     expect(policyPatchSchema.safeParse({}).success).toBe(false);
   });
 
-  it("rejects a persistence above 1", () => {
-    // Persistence is a ratio of qualifying turns to window turns, so anything
-    // above 1 can never be met and silently disables the gate.
-    expect(policyPatchSchema.safeParse({ minPersistence: 1.5 }).success).toBe(false);
-    expect(policyPatchSchema.safeParse({ minPersistence: 1 }).success).toBe(true);
+  it("keeps proximity inside the cosine range", () => {
+    // A similarity above 1 can never be met, which silently disables the gate.
+    expect(policyPatchSchema.safeParse({ minProximity: 1.5 }).success).toBe(false);
+    expect(policyPatchSchema.safeParse({ minProximity: 1 }).success).toBe(true);
   });
 
-  it("caps diversity at the number of affect categories", () => {
-    // `AffectCategory` has five members, so a minimum above five could never be
-    // reached on diversity at all.
-    expect(policyPatchSchema.safeParse({ minDiversity: 5 }).success).toBe(true);
-    expect(policyPatchSchema.safeParse({ minDiversity: 6 }).success).toBe(false);
+  it("refuses a zero proximity bar", () => {
+    // At 0 every turn clears layer 1 and the paid classifier is spent on all of
+    // them — the opposite failure to the word list's, and just as invisible.
+    expect(policyPatchSchema.safeParse({ minProximity: 0 }).success).toBe(false);
+    expect(policyPatchSchema.safeParse({ minProximity: 0.01 }).success).toBe(true);
+  });
+
+  it("rejects a patch naming only fields that no longer exist", () => {
+    // Unknown keys are stripped, so a patch of nothing but retired fields
+    // collapses to `{}` and the empty-patch refine rejects it. Worth pinning
+    // down: during a rollout a browser can still be running the editor build
+    // that sent `minPersistence`/`minDiversity`, and a 400 is the right answer
+    // to that — the alternative is a version bump that splits the analytics
+    // window while changing nothing at all.
+    expect(policyPatchSchema.safeParse({ minPersistence: 0.3 }).success).toBe(false);
+    expect(policyPatchSchema.safeParse({ minDiversity: 2 }).success).toBe(false);
   });
 
   it("refuses a zero match-similarity threshold", () => {
@@ -73,9 +83,8 @@ describe("policyPatchSchema", () => {
     // it was handed.
     expect(
       policyPatchSchema.safeParse({
-        minPersistence: 0.3,
+        minProximity: 0.28,
         minQualifyingTurns: 1,
-        minDiversity: 1,
         minMatchSimilarity: 0.3,
         maxResults: 10,
         maxOffersPerWindow: 1,

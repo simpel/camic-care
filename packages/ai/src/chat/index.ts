@@ -37,12 +37,11 @@ export {
 } from "./topic-brief";
 export { classifyTopicShift } from "./topic-shift";
 export {
-  detectAffectSignal,
+  probeTurnProximity,
   computeWindowSignalScore,
   clearsSuggestionGate,
   classifySuggestionRelevance,
   suggestionAlreadyOfferedInWindow,
-  type AffectCategory,
   type WindowSignalScore,
 } from "./suggestion-signal";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

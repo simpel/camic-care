@@ -142,6 +142,45 @@ function cueGate(policy: TechniqueSearchPolicy): Prisma.Sql {
   return Prisma.sql`c.embedding IS NOT NULL AND (c.origin <> 'llm_drafted' OR c."reviewedAt" IS NOT NULL)`;
 }
 
+/** What the suggestion gate needs from the catalogue: how near this text comes
+ * to *anything* in it, and nothing else.
+ *
+ * The gate's question used to be answered by a list of affect words. This asks
+ * it of the same cue vectors that answer the search itself, which is why it
+ * cannot go blind to a phrasing nobody enumerated — and why writing a cue
+ * improves the gate and the ranking together instead of only the ranking.
+ *
+ * Deliberately shares `cueGate` and `allowedTiers` with `searchTechniques`
+ * rather than scoring every cue in the table. A proactive gate that cleared on
+ * an `on_request_only` cue would spend a classifier call and then run a search
+ * that filters that very technique out — clearing the gate on evidence the
+ * offer is not allowed to use. The probe therefore sees exactly what the
+ * following search will see.
+ *
+ * Returns null when no eligible cue exists at all (an unembedded catalogue),
+ * which callers must treat as "no signal" rather than as a zero score.
+ */
+export async function bestCueProximity(input: {
+  queryEmbedding: number[];
+  policy: TechniqueSearchPolicy;
+  /** Matches `searchTechniques`' meaning — a proactive probe is held to the
+   * tier floor, so the gate and the search agree about what is reachable. */
+  proactive: boolean;
+  includeAllTiers?: boolean;
+}): Promise<number | null> {
+  const vector = `[${input.queryEmbedding.join(",")}]`;
+
+  const [row] = await prisma.$queryRaw<{ score: number | null }[]>(Prisma.sql`
+    SELECT MAX((1 - (c.embedding <=> ${vector}::vector)) * c.weight) AS score
+    FROM technique_cue c
+    JOIN technique t ON t.id = c."techniqueId"
+    WHERE ${cueGate(input.policy)}
+      AND t."proactiveTier" = ANY(${allowedTiers(input)}::"ProactiveTier"[])
+  `);
+
+  return row?.score ?? null;
+}
+
 async function attachAlternatives(
   rows: TechniqueSearchRow[],
 ): Promise<TechniqueSearchResult[]> {

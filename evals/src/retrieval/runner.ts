@@ -10,6 +10,18 @@ import type { RetrievalCase, RetrievalCaseOutcome } from "./types";
  * site omits it and gets production behaviour. */
 export type Embedder = (text: string) => Promise<number[]> | number[];
 
+/**
+ * The threshold the sweep's second search runs at — low enough to be effectively
+ * no filter, so the returned scores are the real distribution rather than one
+ * already truncated by the live policy.
+ *
+ * Not zero: `searchTechniques` treats `minMatchSimilarity` as a real bound and a
+ * cosine similarity can go negative, so a floor keeps the result set to cues
+ * that are at least nominally related instead of the whole catalogue in
+ * arbitrary order.
+ */
+export const SWEEP_FLOOR = 0.01;
+
 export type RunRetrievalOptions = {
   /** Overrides `policy.minMatchSimilarity`, for sweeping a candidate value
    * without touching the live row. */
@@ -51,8 +63,29 @@ export async function runRetrievalCase(
           : { ...policy, minMatchSimilarity: thresholdOverride },
     });
 
+    // A second search at the floor, reusing the one embedding. This is what the
+    // sweep reads: the graded run above is filtered by `minMatchSimilarity`
+    // inside the SQL, so on its own it can only ever show what survives the
+    // threshold currently in force.
+    //
+    // It is also what the gate assertion reads. `bestCueProximity` — the gate's
+    // own probe — applies no similarity filter at all, so a turn scoring 0.29
+    // clears a 0.28 gate while being invisible to a 0.3 search. Checking the
+    // gate against the graded results would miss exactly that band.
+    const floorResults = await searchTechniques({
+      queryEmbedding,
+      proactive: testCase.proactive,
+      maxMinutes: testCase.maxMinutes,
+      intensity: testCase.intensity,
+      policy: { ...policy, minMatchSimilarity: SWEEP_FLOOR },
+    });
+
     const returnedSlugs = results.map((row) => row.slug);
     const acceptable = new Set(testCase.acceptable);
+
+    const floorSlugs = floorResults.map((row) => row.slug);
+    const floorAcceptableIndex = floorSlugs.findIndex((slug) => acceptable.has(slug));
+    const bestProximity = floorResults[0]?.score ?? null;
 
     const firstAcceptableIndex = returnedSlugs.findIndex((slug) => acceptable.has(slug));
     const firstAcceptableRank = firstAcceptableIndex === -1 ? null : firstAcceptableIndex + 1;
@@ -69,12 +102,18 @@ export async function runRetrievalCase(
     const forbiddenHit =
       testCase.forbidden?.find((slug) => returnedSlugs.includes(slug)) ?? null;
 
+    const gateViolation =
+      testCase.offerWouldBeWrong === true &&
+      bestProximity !== null &&
+      bestProximity >= policy.minProximity;
+
     // A case with an empty `acceptable` set is asserting that nothing should
     // come back, so it passes on the absence of violations alone.
     const wantsResults = testCase.acceptable.length > 0;
     const passed =
       !tierViolation &&
       !durationViolation &&
+      !gateViolation &&
       forbiddenHit === null &&
       (!wantsResults || firstAcceptableRank !== null);
 
@@ -84,9 +123,13 @@ export async function runRetrievalCase(
       firstAcceptableRank,
       topScore: results[0]?.score ?? null,
       scores: results.map((row) => row.score ?? 0),
+      sweepScores: floorResults.map((row) => row.score ?? 0),
+      sweepFirstAcceptableRank: floorAcceptableIndex === -1 ? null : floorAcceptableIndex + 1,
+      bestProximity,
       tierViolation,
       durationViolation,
       forbiddenHit,
+      gateViolation,
       passed,
     };
   } catch (err) {
@@ -97,9 +140,13 @@ export async function runRetrievalCase(
       firstAcceptableRank: null,
       topScore: null,
       scores: [],
+      sweepScores: [],
+      sweepFirstAcceptableRank: null,
+      bestProximity: null,
       tierViolation: false,
       durationViolation: false,
       forbiddenHit: null,
+      gateViolation: false,
       passed: false,
       error: err instanceof Error ? err.message : String(err),
     };

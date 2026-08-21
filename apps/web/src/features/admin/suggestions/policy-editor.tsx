@@ -27,9 +27,8 @@ import { policyPatchSchema, type PolicyPatch } from "./schema";
 const POLICY_TOAST = "suggestion-policy";
 
 type NumericField =
-  | "minPersistence"
+  | "minProximity"
   | "minQualifyingTurns"
-  | "minDiversity"
   | "minMatchSimilarity"
   | "maxResults"
   | "maxOffersPerWindow"
@@ -45,21 +44,15 @@ const FIELDS: {
   step: string;
 }[] = [
   {
-    key: "minPersistence",
-    label: "Min persistence",
-    help: "Fraction of the topic window's turns that must show affect. Lower fires on thinner evidence.",
-    step: "0.05",
+    key: "minProximity",
+    label: "Min proximity",
+    help: "How near a turn must come to some cue in the catalogue before an offer is even considered. Same 0-1 scale as min match similarity, and it should sit a shade below it — considering an offer must not be a higher bar than showing one. This replaced a list of affect words, which could only ever recognise phrasings someone had written down.",
+    step: "0.01",
   },
   {
     key: "minQualifyingTurns",
     label: "Min qualifying turns",
-    help: "How many turns must show affect before the gate can clear on persistence. 1 means a single turn can fire.",
-    step: "1",
-  },
-  {
-    key: "minDiversity",
-    label: "Min diversity",
-    help: "Distinct affect categories that clear the gate on their own, regardless of persistence. Max 5 — there are only five categories.",
+    help: "How many of the window's turns must reach that proximity. At 1 the gate reads \u201csomething here came close\u201d; raising it waits for the signal to recur.",
     step: "1",
   },
   {

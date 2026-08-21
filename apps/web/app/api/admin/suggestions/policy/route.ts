@@ -47,12 +47,10 @@ export async function PATCH(req: Request) {
   // An invariant no column constraint can express: a gate that needs more
   // qualifying turns than the window can hold never fires at all, which reads as
   // the feature being broken rather than as a threshold being wrong.
-  if (
-    parsed.data.minQualifyingTurns !== undefined &&
-    parsed.data.minPersistence !== undefined &&
-    parsed.data.minPersistence > 0 &&
-    parsed.data.minQualifyingTurns > 10
-  ) {
+  // Previously this also required `minPersistence > 0`, which made the guard
+  // conditional on a field that no longer exists — and was always odd, since an
+  // unreachable turn count is unreachable regardless of what else is set.
+  if (parsed.data.minQualifyingTurns !== undefined && parsed.data.minQualifyingTurns > 10) {
     return Response.json(
       { error: "minQualifyingTurns above 10 can never be met inside one topic window" },
       { status: 400 },

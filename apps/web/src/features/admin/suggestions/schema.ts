@@ -12,9 +12,9 @@ import { z } from "zod";
  * The ranges are not arbitrary. Each one is where the value stops meaning
  * anything:
  *
- * - `minPersistence` above 1 can never be met, since persistence is a ratio.
- * - `minDiversity` above 5 exceeds the number of `AffectCategory` values, so the
- *   gate could never clear on diversity at all.
+ * - `minProximity` is a cosine similarity, so above 1 can never be met; at 0
+ *   every turn clears the gate and the classifier is spent on all of them.
+ * - `minQualifyingTurns` above a plausible window length can never be met.
  * - `minMatchSimilarity` at 0 makes every vector query a hit and destroys the
  *   "nothing in the catalogue fits" outcome the empty-search path depends on;
  *   at 1 only an exact duplicate matches.
@@ -23,9 +23,8 @@ import { z } from "zod";
  */
 export const policyPatchSchema = z
   .object({
-    minPersistence: z.number().min(0).max(1),
+    minProximity: z.number().min(0.01).max(1),
     minQualifyingTurns: z.number().int().min(1).max(20),
-    minDiversity: z.number().int().min(1).max(5),
     minMatchSimilarity: z.number().min(0.01).max(1),
     maxResults: z.number().int().min(1).max(50),
     maxOffersPerWindow: z.number().int().min(1).max(10),

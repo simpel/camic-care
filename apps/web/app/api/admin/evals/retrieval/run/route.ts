@@ -5,6 +5,8 @@ import { runRetrievalCases } from "evals/retrieval/runner";
 import {
   computeMetrics,
   recommendThreshold,
+  recommendGateBar,
+  sweepGateBar,
   sweepThresholds,
 } from "evals/retrieval/metrics";
 import { requireAdmin } from "@/lib/require-admin";
@@ -90,6 +92,15 @@ export async function POST() {
   ]);
   const recommended = recommendThreshold(sweep);
 
+  // The gate bar is a second, separate question from the match threshold above:
+  // how near a turn must come before an offer is *considered*, rather than how
+  // near a technique must come to be *shown*. Swept from the same pass, since
+  // every case already carries the proximity the gate's own probe would compute.
+  const gateSweep = sweepGateBar(outcomes, [
+    0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5,
+  ]);
+  const recommendedGateBar = recommendGateBar(gateSweep);
+
   const run = await prisma.retrievalEvalRun.create({
     data: {
       embeddingModel: TECHNIQUE_EMBEDDING_MODEL_ID,
@@ -115,6 +126,8 @@ export async function POST() {
           topScore: outcome.topScore,
           tierViolation: outcome.tierViolation,
           durationViolation: outcome.durationViolation,
+          gateViolation: outcome.gateViolation,
+          bestProximity: outcome.bestProximity,
           passed: outcome.passed,
         })),
       },
@@ -135,9 +148,13 @@ export async function POST() {
     tierViolations: metrics.tierViolations,
     durationViolations: metrics.durationViolations,
     forbiddenHits: metrics.forbiddenHits,
+    gateViolations: metrics.gateViolations,
     byRegister: metrics.byRegister,
     currentThreshold: policy.minMatchSimilarity,
     recommendedThreshold: recommended?.threshold ?? null,
     sweep,
+    currentGateBar: policy.minProximity,
+    recommendedGateBar: recommendedGateBar?.bar ?? null,
+    gateSweep,
   });
 }
