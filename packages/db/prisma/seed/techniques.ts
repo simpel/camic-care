@@ -70,6 +70,17 @@ const TECHNIQUES: TechniqueSeed[] = [
 ];
 
 export async function seedTechniques() {
+  // slug -> the row's *actual* id, collected as we go.
+  //
+  // Not reconstructible as `technique-${slug}`. The upsert below sets that
+  // deterministic id on `create` only and never rewrites an existing row's id,
+  // so a technique that predates that convention — or any database cloned from
+  // production, which is exactly what every preview Neon branch is — keeps
+  // whatever id it already had. Building a foreign key from the slug worked on
+  // a fresh database and violated `technique_relation_fromId_fkey` on a cloned
+  // one.
+  const idBySlug = new Map<string, string>();
+
   for (const technique of TECHNIQUES) {
     const slug = slugify(technique.name);
 
@@ -191,27 +202,36 @@ export async function seedTechniques() {
         id: { notIn: cues.map((cue) => cue.id) },
       },
     });
+
+    idBySlug.set(slug, record.id);
   }
 
   // Relations need a second pass: an edge can point at a technique that appears
   // later in TECHNIQUES, so every row has to exist before any edge is written.
   for (const technique of TECHNIQUES) {
-    const fromId = `technique-${slugify(technique.name)}`;
+    const fromId = idBySlug.get(slugify(technique.name));
+    // Unreachable — the first pass upserted every entry in TECHNIQUES — but the
+    // map lookup is optional-typed and silently skipping would hide a real
+    // problem rather than surface it.
+    if (!fromId) throw new Error(`No seeded technique id for "${technique.name}"`);
+
     const relations = technique.relations ?? [];
 
     await prisma.techniqueRelation.deleteMany({ where: { fromId } });
     if (relations.length === 0) continue;
 
     for (const relation of relations) {
-      // findUniqueOrThrow, not a silent skip: a relation pointing at a slug
-      // that doesn't exist is a typo in a seed file, and failing the seed is
-      // how it gets noticed.
-      const to = await prisma.technique.findUniqueOrThrow({
-        where: { slug: relation.to },
-        select: { id: true },
-      });
+      // Throwing, not a silent skip: a relation pointing at a slug that doesn't
+      // exist is a typo in a seed file, and failing the seed is how it gets
+      // noticed.
+      const toId = idBySlug.get(relation.to);
+      if (!toId) {
+        throw new Error(
+          `Technique "${technique.name}" declares a relation to unknown slug "${relation.to}"`,
+        );
+      }
       await prisma.techniqueRelation.create({
-        data: { fromId, toId: to.id, kind: relation.kind, note: relation.note },
+        data: { fromId, toId, kind: relation.kind, note: relation.note },
       });
     }
   }
