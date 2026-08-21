@@ -6,7 +6,7 @@ import {
   listRecentCheckins,
   listGoals,
 } from "@repo/db/queries";
-import { buildTranscript, type TranscriptMessage } from "../summaries";
+import { buildTranscript, textFromMessageParts, type TranscriptMessage } from "../summaries";
 import { redactPii, sanitizeInjectedText } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
 
@@ -32,12 +32,20 @@ import { runGenerateObject, type Defer } from "../run-llm";
  * resumed session keeping its opening framing, cost paid once per session
  * rather than once per turn).
  *
- * Privacy: the transcript reaching the model goes through `buildTranscript`,
- * which redacts emails/phones and speaks of the person only as "the user";
- * every date in the composed block is day-granularity; and the whole block is
- * run through `sanitizeInjectedText` before it's returned, because what comes
- * back here gets stored and then injected as trusted background above the
- * conversation on every turn of the session.
+ * Privacy and injection: the transcript reaching the model goes through
+ * `buildTranscript`, which redacts emails/phones and speaks of the person only
+ * as "the user", and every date in the composed block is day-granularity.
+ *
+ * Everything untrusted is then cleaned **at the leaf** — `clean()` on each
+ * model-written field, each stored wrap-up, each check-in tag, each goal
+ * label, each verbatim turn — and the assembled block is never re-scrubbed.
+ * That ordering matters both ways round. What comes back here is stored and
+ * re-injected as trusted background above the conversation on every turn of
+ * the session, so nothing may reach it unscrubbed; and this block's own
+ * structural lines ("They said: …") are exactly the role-delimiter shape
+ * `sanitizeInjectedText` deletes, so a pass over the assembly would work only
+ * until someone reworded a heading and would then silently eat a whole
+ * section. Sanitize the leaves; trust the structure you built yourself.
  */
 
 const SessionContextBriefSchema = z.object({
@@ -117,43 +125,43 @@ const PAST_SESSIONS = 2;
 const RECENT_CHECKINS = 5;
 const ACTIVE_GOALS = 2;
 
+/**
+ * Every untrusted string entering the brief goes through this, at the leaf.
+ *
+ * `redactPii` because these come out of the database un-redacted (a session
+ * wrap-up, a check-in tag, a goal label) or out of a model that read a
+ * transcript; `sanitizeInjectedText` because the result is *stored* and then
+ * re-injected as trusted background above the conversation on every turn of
+ * the session, which is the position a persistent injection wants.
+ */
+function clean(text: string): string {
+  return sanitizeInjectedText(redactPii(text)).trim();
+}
+
 /** Day granularity, the only form of a date that reaches a model. */
 function day(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Pulls the text out of a stored message's `parts`, ignoring tool-call and
- * tool-result entries — same shape as `buildTranscript`'s own extraction, but
- * needed per-message here so each turn can be sanitized before it's labelled
- * (see below). */
-function textFromParts(parts: unknown): string {
-  if (!Array.isArray(parts)) return "";
-  return parts
-    .filter(
-      (part): part is { type: "text"; text: string } =>
-        typeof part === "object" &&
-        part !== null &&
-        (part as { type?: unknown }).type === "text" &&
-        typeof (part as { text?: unknown }).text === "string",
-    )
-    .map((part) => part.text)
-    .join("");
-}
-
 /**
- * The verbatim tail, redacted and sanitized turn by turn.
+ * The verbatim tail, cleaned turn by turn.
  *
- * Deliberately **not** `buildTranscript` + one sanitize pass over the result:
+ * Deliberately **not** `buildTranscript` + a sanitize pass over the result:
  * `sanitizeInjectedText` drops any line beginning `User:` / `Assistant:`,
  * which is exactly what `buildTranscript` emits, so sanitizing a built
- * transcript deletes the whole thing. Each turn's text is scrubbed on its own
- * and the speaker labels — the part we control, and the part an injection
- * would want to forge — are added afterwards.
+ * transcript deletes the whole thing.
+ *
+ * So each turn's text is cleaned on its own, and only then labelled. The
+ * labels are the part we control and the part an injection would want to
+ * forge — which means this order is also strictly safer than relaxing the
+ * pattern would have been: someone writing "User: ..." inside their own
+ * message cannot fabricate a turn here, because their forged label is scrubbed
+ * as content while ours is added afterwards as structure.
  */
 function buildVerbatimTail(messages: { role: string; parts: unknown }[]): string {
   const lines: string[] = [];
   for (const message of messages.slice(-VERBATIM_TAIL_TURNS)) {
-    const text = sanitizeInjectedText(redactPii(textFromParts(message.parts).trim()));
+    const text = clean(textFromMessageParts(message.parts));
     if (!text) continue;
     lines.push(`${message.role === "user" ? "They" : "You"} said: ${text}`);
   }
@@ -230,12 +238,28 @@ export async function buildSessionContextBrief({
 
   const sections: string[] = [];
 
+  // Every untrusted leaf is cleaned as it enters the composition, and the
+  // assembled block is never re-scrubbed. That ordering is the design, not a
+  // detail: `sanitizeInjectedText` drops any line that reads as a role
+  // delimiter, and this block's own structural lines ("They said: …") are
+  // exactly that shape. A final pass over the assembly would work only for as
+  // long as nobody reworded a heading, and would then silently eat a whole
+  // section. Sanitize the leaves; trust the structure you built yourself.
   const summaryLines = [
-    `Working on: ${summary.workingOn}`,
-    summary.tried ? `Already tried: ${summary.tried}` : null,
-    summary.landing ? `How it's landing: ${summary.landing}` : null,
-    summary.wanted ? `What they wanted from a practice: ${summary.wanted}` : null,
-  ].filter((line): line is string => line !== null);
+    ["Working on", summary.workingOn],
+    ["Already tried", summary.tried],
+    ["How it's landing", summary.landing],
+    ["What they wanted from a practice", summary.wanted],
+  ]
+    .map(([label, value]) => {
+      const cleaned = value ? clean(value) : "";
+      return cleaned ? `${label}: ${cleaned}` : null;
+    })
+    .filter((line): line is string => line !== null);
+
+  // Nothing survived the scrub, so there's nothing to hand over. Same
+  // first-class null as an empty topic window.
+  if (summaryLines.length === 0) return null;
   sections.push(summaryLines.join("\n"));
 
   const tail = buildVerbatimTail(window.messages);
@@ -244,40 +268,40 @@ export async function buildSessionContextBrief({
   }
 
   if (pastSessions.length > 0) {
-    const lines = pastSessions.map(
-      (session) => `- ${day(session.completedAt)}: ${session.outcomeSummary}`,
-    );
-    sections.push(`They've run this technique before, and ended on:\n${lines.join("\n")}`);
+    const lines = pastSessions
+      .map((session) => {
+        const cleaned = clean(session.outcomeSummary);
+        return cleaned ? `- ${day(session.completedAt)}: ${cleaned}` : null;
+      })
+      .filter((line): line is string => line !== null);
+    if (lines.length > 0) {
+      sections.push(`They've run this technique before, and ended on:\n${lines.join("\n")}`);
+    }
   }
 
   if (checkins.length > 0) {
     // Oldest first, so the trend reads left to right. Notes are deliberately
     // left out — long free text, and the rating plus tags is what a session
     // can actually use for the "how do you feel now vs when you started"
-    // question it closes on.
-    const lines = [...checkins]
-      .reverse()
-      .map((checkin) => {
-        const tags = checkin.tags.length > 0 ? ` · ${checkin.tags.join(", ")}` : "";
-        return `- ${day(checkin.createdAt)}: ${checkin.rating}/10${tags}`;
-      });
+    // question it closes on. Tags still get cleaned: they're generated from
+    // the person's own check-in notes (CheckinTagVocabulary), not a fixed list.
+    const lines = [...checkins].reverse().map((checkin) => {
+      const tags = checkin.tags.map(clean).filter(Boolean);
+      const suffix = tags.length > 0 ? ` · ${tags.join(", ")}` : "";
+      return `- ${day(checkin.createdAt)}: ${checkin.rating}/10${suffix}`;
+    });
     sections.push(`Their recent check-ins:\n${lines.join("\n")}`);
   }
 
   const active = goals.filter((goal) => goal.status === "progressing").slice(0, ACTIVE_GOALS);
   if (active.length > 0) {
-    const labels = active.map((goal) => sanitizeInjectedText(redactPii(goal.label))).filter(Boolean);
+    const labels = active.map((goal) => clean(goal.label)).filter(Boolean);
     if (labels.length > 0) {
       sections.push(`Goals they're working on: ${labels.join(" · ")}`);
     }
   }
 
-  // One final pass over the whole composition. The per-turn scrub above
-  // already covered the verbatim tail; this catches the model-written summary
-  // (which read a transcript that could have had anything planted in it) and
-  // the past-session wrap-ups, which are model-written too.
-  const brief = sanitizeInjectedText(sections.join("\n\n"));
-  if (!brief) return null;
+  const brief = sections.join("\n\n");
 
   return { brief, topicAt: window.topicAt };
 }

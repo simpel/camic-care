@@ -75,6 +75,16 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
   (`RECENT_SESSION_SKIP_DAYS`), so its topic is stale by construction — never treat those three
   origins as interchangeable.
 - **Anything stored and re-injected as background needs `sanitizeInjectedText`** (`../redact.ts`,
-  shared with the intake formulation). It drops lines starting `User:`/`Assistant:`, which is
-  exactly what `buildTranscript` emits — so scrub each turn's *text* and add the speaker labels
-  afterwards, never the other way around, or the whole transcript disappears.
+  shared with the intake formulation), and it goes **at the leaf**: each model-written field,
+  each stored wrap-up, each check-in tag, each goal label, each verbatim turn — never over the
+  assembled block. Two reasons, pulling the same way. The scrub drops lines starting
+  `User:`/`Assistant:`, which is the shape of both `buildTranscript`'s output *and* a brief's own
+  structural lines, so a pass over an assembly silently eats whole sections the moment someone
+  rewords a heading. And labelling after scrubbing is what stops a person writing "Assistant: …"
+  inside their own message from fabricating a turn: their forged label is scrubbed as content,
+  ours is added afterwards as structure. Sanitize the leaves; trust the structure you built.
+- **`textFromMessageParts` (`../summaries`) is the one text extractor** — import it, don't write
+  a fourth. There were three, two of them called `textFromParts` while taking *opposite*
+  arguments (one a whole message, one its `parts`), and a caller duly passed the wrong one and
+  silently got `""`. The `UIMessage` variant in `execute.ts` is `textFromUiMessage`, named for
+  what it takes.

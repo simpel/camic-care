@@ -28,6 +28,7 @@ import {
   detectCrisisSignalAcrossRecentTurns,
   verifyCrisisReply,
 } from "../safety";
+import { textFromMessageParts } from "../summaries";
 import { generateSessionTitle } from "./session-title";
 import { estimateTokens, trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
@@ -136,28 +137,14 @@ function topicAgeInDays(topicAt: Date | null): number | null {
   return Math.max(0, Math.floor(elapsed / 86_400_000));
 }
 
-function textFromParts(message: UIMessage): string {
+/** The `UIMessage` counterpart to `textFromMessageParts` — this turn's own
+ * incoming message, which carries typed `parts` rather than a stored JSON
+ * blob. Deliberately *not* also called `textFromParts`: that name used to
+ * mean this here and the opposite in `../summaries`, and a caller duly passed
+ * the wrong one. */
+function textFromUiMessage(message: UIMessage): string {
   return message.parts
     .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
-    .map((part) => part.text)
-    .join("");
-}
-
-/** Same extraction as `textFromParts`, but for a `ChatMessage.parts` row
- * read straight out of Prisma (`Json`, so `unknown` rather than a typed
- * `UIMessage["parts"]`) — used when building the suggestion-signal window
- * from `thread.messages` directly rather than the already-`UIMessage`-typed
- * `previousMessages`. */
-function textFromMessageParts(parts: unknown): string {
-  if (!Array.isArray(parts)) return "";
-  return parts
-    .filter(
-      (part): part is { type: "text"; text: string } =>
-        part !== null &&
-        typeof part === "object" &&
-        (part as { type?: unknown }).type === "text" &&
-        typeof (part as { text?: unknown }).text === "string",
-    )
     .map((part) => part.text)
     .join("");
 }
@@ -522,7 +509,7 @@ export async function executeChatTurn({
     if (!suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
       const userTurnTexts = [
         ...windowMessages.filter((m) => m.role === "user").map((m) => textFromMessageParts(m.parts)),
-        textFromParts(message),
+        textFromUiMessage(message),
       ];
       suggestionGateCleared = clearsSuggestionGate(computeWindowSignalScore(userTurnTexts));
     }
@@ -583,7 +570,7 @@ export async function executeChatTurn({
     (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" } }));
 
   if (!thread && message.role === "user") {
-    const title = truncateThreadTitle(textFromParts(message)) || null;
+    const title = truncateThreadTitle(textFromUiMessage(message)) || null;
     const [updatedThread] = await prisma.$transaction([
       title
         ? prisma.chatThread.update({
@@ -727,8 +714,8 @@ export async function executeChatTurn({
           ...previousMessages
             .filter((m) => m.role === "user")
             .slice(-(CRISIS_ROLLING_WINDOW_USER_TURNS - 1))
-            .map(textFromParts),
-          textFromParts(message),
+            .map(textFromUiMessage),
+          textFromUiMessage(message),
         ]
       : [];
 
