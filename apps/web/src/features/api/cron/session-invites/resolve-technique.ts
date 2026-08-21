@@ -1,6 +1,6 @@
 import { searchTechniques } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
-import { embedText } from "@repo/ai/technique-embedding";
+import { embedQuery } from "@repo/ai/technique-embedding";
 import type { DetectedPattern } from "./detect";
 
 /** Just enough to link a `SessionInvite` to its matched technique — the
@@ -36,7 +36,7 @@ const EARLY_WARNING_QUERY = "grounding";
  */
 export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<InviteTechniqueMatch | null> {
   const query = pattern.kind === "early_warning" ? EARLY_WARNING_QUERY : formatTagPhrase(pattern.tag);
-  const queryEmbedding = await embedText(query);
+  const queryEmbedding = await embedQuery(query);
   const results = await searchTechniques({ queryEmbedding });
   const top = results[0];
   if (!top) return null;

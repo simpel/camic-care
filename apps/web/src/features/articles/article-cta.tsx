@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { searchTechniques } from "@repo/db/queries";
-import { embedText } from "@repo/ai/technique-embedding";
+import { embedQuery } from "@repo/ai/technique-embedding";
 import { Heading } from "@repo/ui/components/heading";
 import { getCachedSession } from "@/lib/auth";
 import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
@@ -32,7 +32,7 @@ export async function ArticleCta({
 }) {
 	const [related, session] = await Promise.all([
 		relatedQuery
-			? embedText(relatedQuery)
+			? embedQuery(relatedQuery)
 					.then((queryEmbedding) => searchTechniques({ queryEmbedding }))
 					.then((r) => r.slice(0, 3))
 			: Promise.resolve([]),

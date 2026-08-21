@@ -23,18 +23,26 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	session_topic_brief: "Carrying what you're working on into a practice session",
 	// Never rendered (see PUBLIC_FEATURES below) — still required so this
 	// stays a total map over Feature.
+	technique_cue_draft: "Drafting technique catalogue search cues (content authoring)",
 	chat_eval: "Internal chat-guardrails eval harness",
 };
 
 /**
- * `ALL_FEATURES` minus `chat_eval`: this page discloses which models see a
- * real user's own data, and chat_eval never does — it's the model the eval
- * harness (evals/) runs scripted, synthetic transcripts through, on a
- * disposable test account, never a real user's conversation. See
- * chat_eval's doc comment in packages/ai/src/models.ts.
+ * `ALL_FEATURES` minus the two features that never see a real user's own data,
+ * which is the only thing this page exists to disclose:
+ *
+ * - `chat_eval` is the model the eval harness (evals/) runs scripted, synthetic
+ *   transcripts through, on a disposable test account.
+ * - `technique_cue_draft` is a one-off content-authoring script
+ *   (packages/ai/scripts/draft-cues.ts) whose entire input is the technique
+ *   catalogue's own published copy.
+ *
+ * See their doc comments in packages/ai/src/models.ts.
  */
+const NON_USER_FACING_FEATURES: Feature[] = ["chat_eval", "technique_cue_draft"];
+
 const PUBLIC_FEATURES: Feature[] = (ALL_FEATURES as Feature[]).filter(
-	(feature) => feature !== "chat_eval",
+	(feature) => !NON_USER_FACING_FEATURES.includes(feature),
 );
 
 /**
