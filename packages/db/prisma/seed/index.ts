@@ -1,8 +1,6 @@
 import "dotenv/config";
+import { seedContent } from "./content";
 import { seedDevUsers } from "./dev-users";
-import { seedSchoolsAndAreas } from "./schools-and-areas";
-import { seedTechniques } from "./techniques";
-import { seedArticles } from "./articles";
 import { seedTechniqueUsage } from "./technique-usage";
 import { seedSessions } from "./sessions";
 import { seedConversationSummaries } from "./conversation-summaries";
@@ -13,7 +11,6 @@ import { seedMcpToolEvents } from "./mcp-tool-events";
 import { seedWaitlist } from "./waitlist";
 import { seedModelPresets } from "./model-presets";
 import { seedEvalUser } from "./eval-user";
-import { seedSuggestionPolicy } from "./suggestion-policy";
 
 async function main() {
   // On Vercel, NODE_ENV is "production" for both preview and production
@@ -28,12 +25,14 @@ async function main() {
   }
 
   const profiles = await seedDevUsers();
-  await seedSchoolsAndAreas();
-  await seedTechniques();
-  await seedArticles();
+
+  // Every content seeder, in dependency order, shared with
+  // scripts/seed-content.ts so the two can't drift — which they had, leaving
+  // `seedExercises` with no callers at all.
+  await seedContent();
+
   await seedWaitlist();
   await seedModelPresets();
-  await seedSuggestionPolicy();
   await seedEvalUser();
 
   // seedSessions needs techniques (just seeded) and profiles (just seeded);

@@ -23,7 +23,10 @@ async function getArea(slug: string) {
     where: { slug },
     include: {
       techniques: {
-        orderBy: { usageCount: "desc" },
+        // Name as a tiebreaker: on a freshly seeded database every
+        // `usageCount` is 0, so without this the order is whatever Postgres
+        // returns and can change between requests.
+        orderBy: [{ usageCount: "desc" }, { name: "asc" }],
         include: { school: true, area: true },
       },
     },

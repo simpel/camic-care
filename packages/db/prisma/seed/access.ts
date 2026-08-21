@@ -25,7 +25,11 @@ function seededCode(email: string): string {
   const digest = createHash("sha256").update(email).digest();
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) {
-    code += CODE_ALPHABET[digest[i] % CODE_ALPHABET.length];
+    // sha256 always yields 32 bytes and CODE_LENGTH is 8, so this index is
+    // always in range. `charAt` rather than `[]` because it returns `string`
+    // instead of `string | undefined`, so neither lookup needs an assertion.
+    const byte = digest[i] ?? 0;
+    code += CODE_ALPHABET.charAt(byte % CODE_ALPHABET.length);
   }
   return code;
 }

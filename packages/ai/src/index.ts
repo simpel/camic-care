@@ -12,6 +12,10 @@ export {
   getCachedFeaturePreset,
   type CachedFeaturePreset,
 } from "./feature-preset-cache";
+export {
+  refreshSuggestionPolicyCache,
+  getSuggestionPolicyCached,
+} from "./suggestion-policy-cache";
 export { GATED_FEATURES, SAFETY_REVIEWED_MODEL_IDS, isSafetyReviewedModel } from "./model-safety";
 export {
   FALLBACK_PRICE,

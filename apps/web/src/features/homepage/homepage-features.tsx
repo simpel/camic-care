@@ -47,7 +47,12 @@ export async function HomepageFeatures() {
 			getArticles(),
 			getArticleImagesBySlug(),
 			prisma.technique.findMany({
-				orderBy: { usageCount: "desc" },
+				// Name as a tiebreaker, not decoration: on a freshly seeded production
+			// database every `usageCount` is 0 (it accumulates from real traffic —
+			// the seed no longer invents popularity numbers), so without this the
+			// order is whatever Postgres happens to return and can change between
+			// requests.
+			orderBy: [{ usageCount: "desc" }, { name: "asc" }],
 				take: FEATURED_TECHNIQUE_COUNT,
 			}),
 			getTechniqueImagesBySlug(),

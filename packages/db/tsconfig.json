@@ -5,6 +5,14 @@
     "module": "ESNext",
     "moduleResolution": "Bundler"
   },
-  "include": ["src", "generated"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src",
+    "generated",
+    "prisma",
+    "scripts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }

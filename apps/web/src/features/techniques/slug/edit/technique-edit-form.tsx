@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import type { Technique, TechniqueCue, TechniqueVariable } from "@repo/db";
 import { Input } from "@repo/ui/shadcn/components/ui/input";
 import { Textarea } from "@repo/ui/shadcn/components/ui/textarea";
@@ -30,49 +29,19 @@ import type { HeroImageRow } from "@/src/features/admin/hero-images/hero-image-t
 import { PromptEditor } from "./prompt-editor";
 import { PromptVariablesStatus } from "./prompt-variables-status";
 import { updateTechniqueField } from "./actions";
+import { techniqueFormSchema, type TechniqueFormValues } from "./schema";
+import { CuesEditor } from "./cues-editor";
+import { FacetsEditor } from "./facets-editor";
+import { RelationsEditor, type RelationRow } from "./relations-editor";
 
-/** Ordered to read as a checklist rather than alphabetically: the four authored
- * registers first, then the two derived from the technique's own prose. A
- * technique with no `somatic` or `behavior` cues is missing the shapes real
- * messages most often arrive in, and that gap should be visible at a glance. */
-const CUE_KIND_ORDER = [
-  "utterance",
-  "somatic",
-  "behavior",
-  "situation",
-  "indication",
-  "summary",
-] as const;
 
-const CUE_KIND_LABELS: Record<(typeof CUE_KIND_ORDER)[number], string> = {
-  utterance: "What they might write",
-  somatic: "Body only",
-  behavior: "Behaviour only",
-  situation: "Situation only",
-  indication: "Derived from indications",
-  summary: "Derived from tagline / best for",
-};
-
-const formSchema = z.object({
-  description: z.string().min(1, "Description is required"),
-  prompt: z.string().min(1, "Prompt is required"),
-  evidenceSource: z.string(),
-  indications: z.string(),
-  contraindications: z.string(),
-  tagline: z.string(),
-  benefitSummary: z.string(),
-  bestForSummary: z.string(),
-  safetyNote: z.string(),
-  differentiator: z.string(),
-  imagePrompt: z.string(),
-});
-
-type FormValues = z.infer<typeof formSchema>;
 
 const SECTIONS = [
   "overview",
   "prompt",
   "cues",
+  "facets",
+  "relations",
   "clinical-notes",
   "consumer-copy",
   "image-prompts",
@@ -82,14 +51,19 @@ const SECTIONS = [
 export function TechniqueEditForm({
   technique,
   image,
+  relations,
+  relationOptions,
 }: {
   technique: Technique & { variables: TechniqueVariable[]; cues: TechniqueCue[] };
   image: HeroImageRow | null;
+  relations: RelationRow[];
+  /** Every other technique, for the relation picker. */
+  relationOptions: { slug: string; name: string }[];
 }) {
   const promptEditorRef = useRef<MDXEditorMethods>(null);
 
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+  const form = useForm<TechniqueFormValues>({
+    resolver: zodResolver(techniqueFormSchema),
     mode: "onBlur",
     defaultValues: {
       description: technique.description,
@@ -106,7 +80,7 @@ export function TechniqueEditForm({
     },
   });
 
-  async function save(field: keyof FormValues, label: string, value: string) {
+  async function save(field: keyof TechniqueFormValues, label: string, value: string) {
     try {
       await updateTechniqueField(technique.id, field, value);
       toast.success(`${label} saved`);
@@ -213,44 +187,38 @@ export function TechniqueEditForm({
             <AccordionContent className="flex flex-col gap-4">
               <SectionIntro>
                 What someone might write, or the state they might describe, that should surface this
-                technique. Each cue is embedded individually and matched on its own, so a technique
-                is found by its best-matching cue rather than by an average of all of them. Read-only
-                here — cues are edited, reviewed and measured together across the whole catalogue.
+                technique. Each cue is embedded and matched on its own, so this technique is found by
+                its single best-matching cue rather than by an average of all of them — which means
+                an extra cue can only add a way to be found, never dilute the others.
               </SectionIntro>
-              {technique.cues.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No cues yet. This technique will not be found by search until it has some.
-                </p>
-              ) : (
-                <div className="flex flex-col gap-4">
-                  {CUE_KIND_ORDER.filter((kind) =>
-                    technique.cues.some((cue) => cue.kind === kind),
-                  ).map((kind) => (
-                    <div key={kind} className="flex flex-col gap-1.5">
-                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        {CUE_KIND_LABELS[kind]}
-                      </p>
-                      <ul className="flex flex-col gap-1">
-                        {technique.cues
-                          .filter((cue) => cue.kind === kind)
-                          .map((cue) => (
-                            <li
-                              key={cue.id}
-                              className="flex items-baseline justify-between gap-3 text-sm"
-                            >
-                              <span className="text-foreground">{cue.text}</span>
-                              {!cue.reviewedAt && (
-                                <span className="shrink-0 text-xs text-muted-foreground">
-                                  unreviewed
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <CuesEditor techniqueId={technique.id} cues={technique.cues} />
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="facets" className="data-open:bg-transparent">
+            <AccordionTrigger>Matching facets</AccordionTrigger>
+            <AccordionContent className="flex flex-col gap-4">
+              <SectionIntro>
+                What decides whether this fits, beyond what the words match. Area and school are a
+                clinician&rsquo;s taxonomy and can&rsquo;t carry that load; these can.
+              </SectionIntro>
+              <FacetsEditor technique={technique} />
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="relations" className="data-open:bg-transparent">
+            <AccordionTrigger>Relations ({relations.length})</AccordionTrigger>
+            <AccordionContent className="flex flex-col gap-4">
+              <SectionIntro>
+                Where to go if this one doesn&rsquo;t fit. Search results carry these, so the model
+                can pick the right rung of a ladder instead of trusting whichever candidate ranked
+                first among near-identical options.
+              </SectionIntro>
+              <RelationsEditor
+                techniqueId={technique.id}
+                relations={relations}
+                options={relationOptions}
+              />
             </AccordionContent>
           </AccordionItem>
 

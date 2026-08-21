@@ -21,6 +21,11 @@ export default defineConfig({
       "src/features/api/**/*.test.ts",
       "src/features/checkout/**/*.test.ts",
       "lib/**/*.test.ts",
+      // Validation schemas anywhere under src/features/. Deliberately narrowed
+      // to `schema.test.ts` rather than the whole feature tree: these are pure
+      // zod modules with no React in them, and keeping the glob this tight is
+      // what stops it becoming a component-testing entry point by accident.
+      "src/features/**/schema.test.ts",
     ],
   },
 });
