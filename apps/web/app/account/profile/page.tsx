@@ -57,7 +57,7 @@ export default async function ProfilePage() {
 			<PageIntro className="pt-0 px-0 pb-6">
 				<PageIntro.Main className="max-w-prose">
 					<PageIntro.Title>Profile</PageIntro.Title>
-					<PageIntro.Description className="max-w-prose">
+					<PageIntro.Description>
 						Your name, email, and the basics: year of birth, pronouns, what
 						you do.
 					</PageIntro.Description>

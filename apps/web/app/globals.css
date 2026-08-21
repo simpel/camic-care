@@ -196,3 +196,121 @@
 		}
 	}
 }
+
+/* @tailwindcss/typography, mapped onto the design system.
+   The plugin ships a slate/zinc palette and heavy (700-800) headings; both
+   fight `.design-system.md` (Zinc + terracotta, `font-light` headings via
+   packages/ui's `Heading`). Rather than hand-map every element at each call
+   site -- which is what mdx-components.tsx and area-markdown.tsx used to do,
+   in two subtly different ways -- the plugin's own custom properties are
+   pointed at our tokens once, here.
+
+   Deliberately unlayered: the plugin emits `.prose` into the `utilities`
+   layer, and an unlayered rule beats a layered one regardless of specificity,
+   so these overrides land without `!important` or selector gymnastics.
+
+   No `dark:prose-invert` needed anywhere -- `--foreground` and friends already
+   flip under `.dark`, so one mapping covers both themes. The
+   `--tw-prose-invert-*` half is defined to the same values purely so that an
+   existing `dark:prose-invert` (or a future stray one) is a no-op rather than
+   a regression back to the plugin's own palette. */
+.prose {
+	--tw-prose-body: var(--muted-foreground);
+	--tw-prose-headings: var(--foreground);
+	--tw-prose-lead: var(--muted-foreground);
+	--tw-prose-links: var(--foreground);
+	--tw-prose-bold: var(--foreground);
+	/* Bullets/counters at `--accent` (what area-markdown.tsx's
+	   `marker:text-accent` resolved to) is #e4e4e7 on a #fafafa page --
+	   effectively invisible in light mode. Terracotta is the design system's
+	   accent-for-emphasis, and matches the numbered list on the technique
+	   page. */
+	--tw-prose-counters: var(--primary);
+	--tw-prose-bullets: var(--primary);
+	--tw-prose-hr: var(--border);
+	--tw-prose-quotes: var(--muted-foreground);
+	--tw-prose-quote-borders: var(--border);
+	--tw-prose-captions: var(--muted-foreground);
+	--tw-prose-kbd: var(--foreground);
+	--tw-prose-kbd-shadows: var(--border);
+	--tw-prose-code: var(--foreground);
+	--tw-prose-pre-code: var(--foreground);
+	--tw-prose-pre-bg: var(--secondary);
+	--tw-prose-th-borders: var(--border);
+	--tw-prose-td-borders: var(--border);
+
+	--tw-prose-invert-body: var(--muted-foreground);
+	--tw-prose-invert-headings: var(--foreground);
+	--tw-prose-invert-lead: var(--muted-foreground);
+	--tw-prose-invert-links: var(--foreground);
+	--tw-prose-invert-bold: var(--foreground);
+	--tw-prose-invert-counters: var(--primary);
+	--tw-prose-invert-bullets: var(--primary);
+	--tw-prose-invert-hr: var(--border);
+	--tw-prose-invert-quotes: var(--muted-foreground);
+	--tw-prose-invert-quote-borders: var(--border);
+	--tw-prose-invert-captions: var(--muted-foreground);
+	--tw-prose-invert-kbd: var(--foreground);
+	--tw-prose-invert-kbd-shadows: var(--border);
+	--tw-prose-invert-code: var(--foreground);
+	--tw-prose-invert-pre-code: var(--foreground);
+	--tw-prose-invert-pre-bg: var(--secondary);
+	--tw-prose-invert-th-borders: var(--border);
+	--tw-prose-invert-td-borders: var(--border);
+}
+
+/* Headings: `font-light` to match packages/ui's `Heading`, in place of the
+   plugin's 800/700/600 ramp. */
+.prose :is(h1, h2, h3, h4, h5, h6) {
+	font-weight: 300;
+}
+
+/* Inline code is a bordered chip here, not a backticked span -- carried over
+   from mdx-components.tsx's `code` mapping. */
+.prose :is(code):not(:where(pre code)) {
+	border: 1px solid var(--border);
+	background-color: var(--secondary);
+	padding: 0.125rem 0.375rem;
+	font-weight: 400;
+}
+
+.prose :is(code)::before,
+.prose :is(code)::after {
+	content: "";
+}
+
+/* Links keep the design system's 2px underline rather than the plugin's
+   default 1px, matching the `a` mapping the MDX map used to carry. */
+.prose :is(a) {
+	font-weight: 500;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+/* Blockquote borders are 2px everywhere else in the design system. */
+.prose :is(blockquote) {
+	border-inline-start-width: 2px;
+	font-style: italic;
+}
+
+/* The plugin quotes blockquote first-children with pseudo-element quote
+   marks; our authored content already includes its own punctuation. */
+.prose :is(blockquote p:first-of-type)::before,
+.prose :is(blockquote p:last-of-type)::after {
+	content: "";
+}
+
+/* `hr` is a 2px rule in the design system (mdx-components.tsx's `border-t-2`). */
+.prose :is(hr) {
+	border-top-width: 2px;
+}
+
+/* `not-prose` blocks out the plugin's per-element rules, but not the bare
+   `color: var(--tw-prose-body)` the `.prose` root sets — that inherits into
+   the subtree regardless. Without this, a design-system component embedded in
+   an article (`Disclaimer`, `ArticleCta`, the technique-explainer widgets)
+   renders any text that doesn't set its own color in the muted body color
+   instead of `--foreground`. */
+.prose :where([class~="not-prose"]) {
+	color: var(--foreground);
+}

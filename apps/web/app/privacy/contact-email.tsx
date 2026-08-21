@@ -4,9 +4,7 @@
  */
 export function ContactEmail({ label }: { label?: string }) {
 	const address = process.env.EMAIL_FROM_ADDRESS ?? "me@joelsanden.se";
-	return (
-		<a href={`mailto:${address}`} className="underline">
-			{label ?? address}
-		</a>
-	);
+	// No `underline` class: every page that renders this (/privacy, /tos,
+	// /about) wraps its content in `prose`, which styles links already.
+	return <a href={`mailto:${address}`}>{label ?? address}</a>;
 }

@@ -28,8 +28,11 @@ export const metadata: Metadata = {
 
 function SettingsRow({ label, children }: { label: string; children: React.ReactNode }) {
 	return (
-		<div className="flex flex-col gap-2 border-b border-border py-4 last:border-none sm:flex-row sm:items-start sm:justify-between sm:gap-4 max-w-prose">
-			<span className="text-sm font-medium max-w-prose">{label}</span>
+		// No `max-w-prose` here or on the label: the measure is set once on the
+		// column wrapper below, and a short label in a flex row never reaches
+		// 65ch anyway.
+		<div className="flex flex-col gap-2 border-b border-border py-4 last:border-none sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+			<span className="text-sm font-medium">{label}</span>
 			{children}
 		</div>
 	);

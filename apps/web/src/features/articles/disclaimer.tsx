@@ -13,7 +13,7 @@ import { HOTLINE_INLINE } from "@repo/ai/safety";
  */
 export function Disclaimer() {
 	return (
-		<div className="flex gap-4 border-2 border-border bg-secondary p-5 shadow-sm sm:p-6">
+		<div className="not-prose flex gap-4 border-2 border-border bg-secondary p-5 shadow-sm sm:p-6">
 			<HeartHandshake
 				className="mt-0.5 size-5 shrink-0 text-accent-foreground"
 				aria-hidden

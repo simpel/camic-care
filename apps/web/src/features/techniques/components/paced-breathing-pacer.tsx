@@ -81,7 +81,7 @@ export function PacedBreathingPacer({
 	return (
 		<Card
 			className={cn(
-				"my-8 items-center gap-6 p-8",
+				"not-prose my-8 items-center gap-6 p-8",
 				className,
 			)}
 		>

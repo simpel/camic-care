@@ -51,7 +51,16 @@ function SectionAction({ children, className }: { children: React.ReactNode; cla
 }
 
 function SectionIntro({ className, ...props }: React.ComponentProps<"p">) {
-	return <p data-slot="section-intro" className={cn("text-sm text-muted-foreground", className)} {...props} />;
+	// `max-w-prose` by default — a section intro is body copy, and an
+	// uncapped one runs the full width of whatever container the section sits
+	// in (up to `container-standard`'s 1280px on most pages).
+	return (
+		<p
+			data-slot="section-intro"
+			className={cn("max-w-prose text-sm text-muted-foreground", className)}
+			{...props}
+		/>
+	);
 }
 
 function SectionContent({ className, ...props }: React.ComponentProps<"div">) {

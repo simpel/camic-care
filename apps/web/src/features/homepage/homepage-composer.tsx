@@ -145,7 +145,12 @@ export function HomepageComposer({
 		>
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-3">
-					<h1 className="text-xl text-muted-foreground text-balance">
+					{/* Capped at the prose measure even though the composer below it
+					    spans the full `container-narrow` — this is a sentence of body
+					    copy, and 896px of it is well past a comfortable line length.
+					    The word-by-word GSAP reveal targets the spans, not the line
+					    boxes, so the rewrap doesn't affect it. */}
+					<h1 className="max-w-prose text-xl text-muted-foreground text-balance">
 						{PREFIX_WORDS.join(" ")} <AppName />. {BODY_WORDS.join(" ")}
 					</h1>
 

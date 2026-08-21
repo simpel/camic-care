@@ -127,7 +127,9 @@ export default async function AreaDetailPage({
         </PageIntro.Main>
       </PageIntro>
 
-      <div className="mx-auto w-full container-standard px-4 pb-16">
+      {/* `AreaMarkdown` carries its own `prose` measure — this only supplies
+          the page's horizontal padding and bottom spacing. */}
+      <div className="w-full px-4 pb-16">
         <AreaMarkdown content={area.heroBody} techniques={area.techniques} />
       </div>
 

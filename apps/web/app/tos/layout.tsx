@@ -45,7 +45,19 @@ export default function TosLayout({
 				</Breadcrumb>
 			</BreadcrumbPortal>
 
-			<main className="mx-auto flex w-full container-standard flex-col gap-8 px-4 pt-24 pb-16">
+			{/*
+				`prose prose-lg` is this page's whole typographic contract — it caps
+				the measure at 65ch and owns the vertical rhythm between blocks.
+				Body copy used to inherit `container-standard` (`max-w-7xl`), so it
+				ran the full 1280px, and `mdx-components.tsx` styled each element by
+				hand. Both are gone: `app/globals.css` maps the plugin's
+				`--tw-prose-*` properties onto the design tokens.
+
+				No `flex flex-col gap-*` (prose sets per-element margins, which a flex
+				gap would stack on top of) and no `dark:prose-invert` (the tokens
+				already flip under `.dark`).
+			*/}
+			<main className="prose prose-lg mx-auto w-full px-4 pt-24 pb-16">
 				{children}
 			</main>
 		</div>

@@ -63,7 +63,7 @@ export async function HomepageFeatures() {
 		<>
 			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
-					<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
+					<h2 className="max-w-2xl text-4xl font-medium text-balance text-foreground sm:text-5xl">
 						Everything you need, in one conversation.
 					</h2>
 
@@ -83,10 +83,10 @@ export async function HomepageFeatures() {
 			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
+						<h2 className="max-w-2xl text-4xl font-medium text-balance text-foreground sm:text-5xl">
 							Not sure where to start?
 						</h2>
-						<p className="container-standard text-lg text-balance text-muted-foreground">
+						<p className="max-w-prose text-lg text-balance text-muted-foreground">
 							Short, practical reads on what you might be going through, each
 							one opens straight into a technique you can talk through.
 						</p>
@@ -130,10 +130,10 @@ export async function HomepageFeatures() {
 			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
+						<h2 className="max-w-2xl text-4xl font-medium text-balance text-foreground sm:text-5xl">
 							A few to try first.
 						</h2>
-						<p className="container-standard text-lg text-balance text-muted-foreground">
+						<p className="max-w-prose text-lg text-balance text-muted-foreground">
 							The most-used techniques in the library, each one opens
 							straight into a guided conversation.
 						</p>
@@ -171,10 +171,10 @@ export async function HomepageFeatures() {
 			<section className="relative px-4 py-20 sm:py-28">
 				<div className="mx-auto flex w-full container-standard flex-col gap-16">
 					<div className="flex flex-col gap-4">
-						<h2 className="container-standard text-4xl font-medium text-balance text-foreground sm:text-5xl">
+						<h2 className="max-w-2xl text-4xl font-medium text-balance text-foreground sm:text-5xl">
 							A technique for every moment.
 						</h2>
-						<p className="container-standard text-lg text-balance text-muted-foreground">
+						<p className="max-w-prose text-lg text-balance text-muted-foreground">
 							{areas.length} areas of evidence-based therapy, each one guiding
 							a real conversation instead of a worksheet.
 						</p>
@@ -211,7 +211,7 @@ export async function HomepageFeatures() {
 			<section className="relative px-4 py-20 sm:py-28 border-t border-border/40">
 				<div className="mx-auto flex w-full container-standard flex-col items-center gap-8 text-center">
 					<div className="flex flex-col items-center gap-3">
-						<h2 className="container-standard text-3xl font-medium text-balance text-foreground sm:text-4xl">
+						<h2 className="max-w-2xl text-3xl font-medium text-balance text-foreground sm:text-4xl">
 							Get early access
 						</h2>
 						<p className="text-lg text-muted-foreground text-balance max-w-prose">
