@@ -27,14 +27,37 @@ export default async function TechniqueContentEditPage({
 
   const technique = await prisma.technique.findUnique({
     where: { id },
-    include: { variables: { orderBy: { order: "asc" } },
-      cues: { orderBy: [{ kind: "asc" }, { createdAt: "asc" }] } },
+    include: {
+      variables: { orderBy: { order: "asc" } },
+      cues: { orderBy: [{ kind: "asc" }, { createdAt: "asc" }] },
+      relationsFrom: {
+        include: { to: { select: { id: true, slug: true, name: true } } },
+        orderBy: { kind: "asc" },
+      },
+    },
   });
   if (!technique) {
     notFound();
   }
 
-  const image = await getTechniqueImage(technique.slug);
+  const [image, relationOptions] = await Promise.all([
+    getTechniqueImage(technique.slug),
+    // Everything except this one — a technique can't relate to itself, and
+    // offering it in the picker only invites the error the action rejects.
+    prisma.technique.findMany({
+      where: { id: { not: technique.id } },
+      select: { slug: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  const relations = technique.relationsFrom.map((relation) => ({
+    toId: relation.to.id,
+    toSlug: relation.to.slug,
+    toName: relation.to.name,
+    kind: relation.kind,
+    note: relation.note,
+  }));
 
   return (
     <div className="flex flex-col">
@@ -74,7 +97,12 @@ export default async function TechniqueContentEditPage({
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col px-4 pb-16">
-        <TechniqueEditForm technique={technique} image={image} />
+        <TechniqueEditForm
+              technique={technique}
+              image={image}
+              relations={relations}
+              relationOptions={relationOptions}
+            />
       </div>
     </div>
   );
