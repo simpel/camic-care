@@ -46,12 +46,29 @@ export async function POST() {
     prisma.techniqueCue.count(),
     prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
   ]);
-  if (cueCount === 0 || embeddedCount === 0) {
+  // Two different problems needing two different answers. Conflating them sent a
+  // real user to the "Embed stale" button on a database with nothing to embed,
+  // where it correctly reported "0 embedded, 0 already current" and looked broken.
+  if (cueCount === 0) {
     return Response.json(
       {
         error:
-          `This database has ${cueCount} cues and ${embeddedCount} embedded, so every case ` +
-          `would return nothing. Embed first with the "Embed stale" action on /admin/cues.`,
+          "This database has no cues at all, so there is nothing to embed and nothing to " +
+          'search. Seed the catalogue first — "Seed catalogue" on /admin/cues, or ' +
+          "`pnpm --filter @repo/ai exec tsx --conditions react-server " +
+          "scripts/seed-content-and-embed.ts`. Nothing seeds production automatically: " +
+          "seed-if-preview.mjs is preview-only and prisma/seed/index.ts refuses to run in " +
+          "production by design.",
+      },
+      { status: 409 },
+    );
+  }
+  if (embeddedCount === 0) {
+    return Response.json(
+      {
+        error:
+          `This database has ${cueCount} cues and none embedded, so every case would return ` +
+          'nothing. Embed them with "Embed stale" on /admin/cues.',
       },
       { status: 409 },
     );

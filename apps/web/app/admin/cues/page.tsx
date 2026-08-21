@@ -18,6 +18,7 @@ import { StatTile } from "@repo/ui/components/stat-tile";
 import { CueReviewQueue } from "@/src/features/admin/cues/review-queue";
 import { CuePerformanceTable } from "@/src/features/admin/cues/cue-performance-table";
 import { ReembedCuesButton } from "@/src/features/admin/cues/reembed-button";
+import { SeedCatalogueButton } from "@/src/features/admin/cues/seed-catalogue-button";
 import type {
   CuePerformanceViewRow,
   CueReviewRow,
@@ -121,6 +122,7 @@ export default async function AdminCuesPage() {
           <PageIntro.Eyebrow>Admin</PageIntro.Eyebrow>
           <PageIntro.Title>Cues</PageIntro.Title>
           <PageIntro.Actions>
+            <SeedCatalogueButton cueCount={performanceRows.length} />
             <ReembedCuesButton staleCount={staleCount} />
           </PageIntro.Actions>
           <PageIntro.Description>
@@ -132,6 +134,21 @@ export default async function AdminCuesPage() {
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 pb-16">
+        {performanceRows.length === 0 && (
+          <Section>
+            <Section.Content>
+              <p className="text-sm text-foreground">
+                <strong>This catalogue has no cues, so technique search returns nothing.</strong>{" "}
+                Nothing seeds production automatically — the preview seed step is preview-only and
+                the full dev seed refuses to run in production by design. Use{" "}
+                <strong>Seed catalogue</strong> above. &ldquo;Embed stale&rdquo; won&rsquo;t help
+                here: with no cues there is nothing for it to embed, which is why it reports
+                &ldquo;0 embedded, 0 already current&rdquo;.
+              </p>
+            </Section.Content>
+          </Section>
+        )}
+
         <Section>
           <Section.Content>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
