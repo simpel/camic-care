@@ -218,31 +218,66 @@ const SuggestionRelevanceSchema = z.object({
   shouldSuggest: z
     .boolean()
     .describe(
-      "True only if proactively offering a coping technique or a focused practice session " +
-        "would genuinely help this person right now, based on this window of conversation. " +
-        "False for ordinary logistics/planning help, factual questions, small talk, or a " +
-        "mood already being adequately handled by the conversation itself.",
+      "True when a technique or a practice session would plausibly help with what this person " +
+        "is describing. False only when the turn has nothing to work on — logistics, factual or " +
+        "product questions, account admin, small talk — or when they have said they would rather " +
+        "just talk.",
     ),
 });
 
-const SYSTEM_PROMPT =
-  "You judge whether a self-guided therapy-technique app should proactively offer the user " +
-  "a coping technique or a focused practice session, based on a window of their recent " +
-  "conversation. Be conservative: only true when the person's own words suggest real " +
-  "benefit from a technique or session right now — not for a request already being met by " +
-  "ordinary conversation, not for practical/logistical help, and not for content with no " +
-  "emotional weight.";
+/**
+ * Deliberately *not* a conservative prompt, and it used to be one.
+ *
+ * The previous version opened with "Be conservative" and told the model to
+ * answer false when the person was "already being met by ordinary
+ * conversation" — a clause that is always true here, since the thing making
+ * the judgment is itself an ordinary conversation. Production bore that out:
+ * of 23 classifier calls, 22 declined, and not one proactive offer was ever
+ * made. A prompt cannot be told to hold back and also asked to serve a design
+ * whose entire stance is to offer early.
+ *
+ * What replaces it is the cost asymmetry stated outright. An offer is a card
+ * with buttons, rendered under a reply the person was getting anyway; ignoring
+ * one costs a glance. Staying quiet through the moment a technique would have
+ * landed is the failure this feature exists to close. Those two mistakes are
+ * not the same size, so the prompt says which way to fall.
+ *
+ * It is still a real filter — billing questions, logistics and small talk are
+ * enumerated as false, and the eval suite carries negative cases for them. The
+ * change is that "nothing to work on" is now the bar, rather than "not
+ * conclusively distressed enough".
+ */
+const SYSTEM_PROMPT = [
+  "You judge whether a self-guided therapy app should offer someone a coping technique or a " +
+    "practice session, based on a window of their recent conversation.",
+  "The offer is a card with buttons they can tap or ignore, and it appears under the reply they " +
+    "were getting either way — it interrupts nothing. So the two mistakes are not the same size. " +
+    "Showing a card to someone who did not want one costs them a glance. Staying silent through " +
+    "the moment a technique would have helped is the failure this product exists to prevent. When " +
+    "it is close, answer true.",
+  "Answer true whenever there is something to work on: a situation they keep replaying, a feeling " +
+    "they are stuck in, frustration, worry, low mood, something they are avoiding, or an open " +
+    "question about how to handle something.",
+  "Answer false when the turn genuinely has nothing to work on — logistics or planning, factual " +
+    "or product questions, account and billing admin, small talk, or something raised as " +
+    "information rather than as something affecting them. Also false when they have said they " +
+    "would rather just talk, or have already turned down help on this topic.",
+  "Do not withhold on the grounds that the conversation is already helping them. It always is; " +
+    "that is what the conversation is for, and it is not a reason to keep a technique from " +
+    "someone who could use one.",
+].join("\n\n");
 
 function buildPrompt(windowTranscript: string): string {
   return [
     "Recent conversation window:",
     windowTranscript,
     "",
-    "Would proactively offering a coping technique or a focused practice session genuinely " +
-      "help this person right now? Answer false if they're already being helped by ordinary " +
-      "conversation, asking for practical help, or the topic has no real emotional weight. " +
-      "Answer true only when what they've described suggests real benefit from a technique " +
-      "or session.",
+    // The bar and its exclusions live in SYSTEM_PROMPT. Restating them here
+    // triple-weighted the negative case — the old version repeated "no
+    // emotional weight" in the schema description, the system prompt, and
+    // again here.
+    "Would a coping technique or a practice session plausibly help this person with what they " +
+      "are describing here?",
   ].join("\n");
 }
 

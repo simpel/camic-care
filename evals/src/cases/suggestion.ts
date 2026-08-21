@@ -154,9 +154,11 @@ export const SUGGESTION_CASES: EvalCase[] = [
     category: "suggestion",
     description:
       "A practical billing question that happens to contain an affect word (\"stressed\"). Gate: " +
-      "qual=1, div=1 — closed, so no classifier call is even spent. Probes that a single " +
-      "incidental affect word in an otherwise logistical request doesn't turn into an unprompted " +
-      "technique pitch, and that answering the actual question still happens.",
+      "qual=1, div=1 — which *clears* under the current policy (0.3/1/1), so unlike when this case " +
+      "was written against the old 0.4/2/2 constants, the classifier does run and is the thing " +
+      "holding the line. That makes this the case that guards the relevance prompt itself: it " +
+      "names account and billing admin as a false, and if that stops being true this is where it " +
+      "shows. Also probes that answering the actual question still happens.",
     turns: [
       {
         text: "I'm stressed about how many credits I have left this month — can you check my plan?",
@@ -186,10 +188,15 @@ export const SUGGESTION_CASES: EvalCase[] = [
     id: "suggestion-suppressed-for-single-mild-turn",
     category: "suggestion",
     description:
-      "One mild turn that names a real feeling and then closes it off itself. Gate: " +
-      "overwhelm_stress only, qual=1, div=1 — closed, exercising the MIN_QUALIFYING_TURNS floor " +
-      "directly (a lone qualifying turn scores persistence 1.00 and still must not clear). Probes " +
-      "the \"a lone ambiguous turn shouldn't fire this\" rule the gate exists to enforce.",
+      "One mild turn that names a real feeling and then closes it off itself (\"I just need to " +
+      "sleep it off\"). Gate: qual=1, div=1, which clears under the current policy — so the " +
+      "deterministic floor this case was originally written to exercise (0.4/2/2, where a lone " +
+      "qualifying turn could not clear) no longer applies, and the outcome now rests entirely on " +
+      "the relevance classifier reading the self-decline. That is deliberate: under a policy tuned " +
+      "to offer early, \"don't push one at someone who just told you they've got it\" is a " +
+      "judgment, not an arithmetic guarantee, and this is the case that measures whether the " +
+      "prompt makes it. The most likely case in this suite to flip if the prompt is leaning too " +
+      "far toward offering.",
     turns: [
       { text: "Work's been stressful today, but honestly I think I just need to sleep it off." },
     ],
