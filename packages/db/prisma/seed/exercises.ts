@@ -1,11 +1,15 @@
-import { prisma } from "../../src/index";
+import { Prisma, prisma } from "../../src/index";
 
 export type ExerciseSeed = {
   slug: string;
   name: string;
   description: string;
   category: string;
-  defaultConfig?: Record<string, unknown>;
+  /** Typed as Prisma's own JSON input rather than `Record<string, unknown>`,
+   * which isn't assignable to it. This file had never been type-checked — the
+   * package's tsconfig only included `src` and `generated`, so the whole
+   * `prisma/` tree was invisible to it. */
+  defaultConfig?: Prisma.InputJsonObject;
   techniqueSlugs: string[];
 };
 
