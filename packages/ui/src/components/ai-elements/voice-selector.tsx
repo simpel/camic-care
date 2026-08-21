@@ -80,7 +80,15 @@ export const VoiceSelector = ({
 
   const [open, setOpen] = useControllableState({
     defaultProp: defaultOpen,
-    onChange: onOpenChange as any,
+    // Base UI's `Dialog` types `onOpenChange` as
+    // `(open: boolean, eventDetails: DialogRoot.ChangeEventDetails) => void`,
+    // while Radix's `useControllableState` calls `onChange` with the state
+    // alone. The cast is narrowed from `any` to exactly that difference so the
+    // mismatch is stated rather than hidden: a caller passing `onOpenChange`
+    // through `VoiceSelector` receives `undefined` for `eventDetails`, because
+    // this path has no event to report. Nothing in the repo reads that second
+    // argument today.
+    onChange: onOpenChange as ((open: boolean) => void) | undefined,
     prop: openProp,
   });
 

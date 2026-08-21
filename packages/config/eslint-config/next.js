@@ -1,7 +1,4 @@
-import js from "@eslint/js";
 import { globalIgnores } from "eslint/config";
-import eslintConfigPrettier from "eslint-config-prettier";
-import tseslint from "typescript-eslint";
 import pluginReactHooks from "eslint-plugin-react-hooks";
 import pluginReact from "eslint-plugin-react";
 import globals from "globals";
@@ -14,10 +11,11 @@ import { config as baseConfig } from "./base.js";
  * @type {import("eslint").Linter.Config[]}
  * */
 export const nextJsConfig = [
+  // See react-internal.js for why the js/prettier/tseslint spreads that used to
+  // sit here are gone: `baseConfig` already has them, and re-spreading
+  // tseslint's recommended set re-enabled the
+  // `@typescript-eslint/no-unused-vars` that base.js turns off on purpose.
   ...baseConfig,
-  js.configs.recommended,
-  eslintConfigPrettier,
-  ...tseslint.configs.recommended,
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
@@ -52,6 +50,8 @@ export const nextJsConfig = [
       ...pluginReactHooks.configs.recommended.rules,
       // React scope no longer necessary with new JSX transform.
       "react/react-in-jsx-scope": "off",
+      // Props are typed by TypeScript here — see react-internal.js.
+      "react/prop-types": "off",
     },
   },
 ];

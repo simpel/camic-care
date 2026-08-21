@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 
@@ -24,23 +24,28 @@ export function PrototypeSwitcher({
   const currentIndex = variants.findIndex((v) => v.key === currentKey);
   const activeVariant = variants[currentIndex >= 0 ? currentIndex : 0] ?? variants[0];
 
-  const goPrev = () => {
+  // `useCallback` so the keydown effect below can depend on these directly
+  // rather than on the values they happen to close over. The effect previously
+  // listed `[currentIndex, variants]` and omitted `onSelectKey`, so a parent
+  // passing a fresh callback without also changing the variant list left the
+  // window listener holding the stale one.
+  const goPrev = useCallback(() => {
     if (variants.length === 0) return;
     const prevIdx = (currentIndex - 1 + variants.length) % variants.length;
     const prevVariant = variants[prevIdx];
     if (prevVariant) {
       onSelectKey(prevVariant.key);
     }
-  };
+  }, [currentIndex, variants, onSelectKey]);
 
-  const goNext = () => {
+  const goNext = useCallback(() => {
     if (variants.length === 0) return;
     const nextIdx = (currentIndex + 1) % variants.length;
     const nextVariant = variants[nextIdx];
     if (nextVariant) {
       onSelectKey(nextVariant.key);
     }
-  };
+  }, [currentIndex, variants, onSelectKey]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -61,7 +66,7 @@ export function PrototypeSwitcher({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentIndex, variants]);
+  }, [goPrev, goNext]);
 
   if (!activeVariant) return null;
 

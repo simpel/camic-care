@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Card } from "@repo/ui/shadcn/components/ui/card";
 

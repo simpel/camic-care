@@ -1,6 +1,3 @@
-import js from "@eslint/js";
-import eslintConfigPrettier from "eslint-config-prettier";
-import tseslint from "typescript-eslint";
 import pluginReactHooks from "eslint-plugin-react-hooks";
 import pluginReact from "eslint-plugin-react";
 import globals from "globals";
@@ -11,10 +8,14 @@ import { config as baseConfig } from "./base.js";
  *
  * @type {import("eslint").Linter.Config[]} */
 export const config = [
+  // `baseConfig` already includes js.configs.recommended, eslintConfigPrettier
+  // and tseslint.configs.recommended. Re-spreading them here didn't just
+  // duplicate work — tseslint's recommended set turns
+  // `@typescript-eslint/no-unused-vars` back on, silently undoing the `off` that
+  // base.js sets deliberately so `unused-imports/no-unused-vars` can own the
+  // rule with its `^_` ignore patterns. The result was every intentionally
+  // underscore-prefixed variable being reported by a rule nobody configured.
   ...baseConfig,
-  js.configs.recommended,
-  eslintConfigPrettier,
-  ...tseslint.configs.recommended,
   pluginReact.configs.flat.recommended,
   {
     languageOptions: {
@@ -34,6 +35,11 @@ export const config = [
       ...pluginReactHooks.configs.recommended.rules,
       // React scope no longer necessary with new JSX transform.
       "react/react-in-jsx-scope": "off",
+      // Props are typed by TypeScript here. `react/prop-types` exists to check
+      // runtime PropTypes declarations, which this codebase doesn't use and
+      // shouldn't — leaving it on produced 18 warnings demanding a second,
+      // weaker declaration of types the compiler already enforces.
+      "react/prop-types": "off",
     },
   },
 ];

@@ -19,7 +19,6 @@ import { stashPendingMessage } from "@/lib/pending-message";
 import { stashPendingDirectAction } from "@/lib/pending-direct-action";
 import { QuickActionCards, type QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
-import { ArrowRight } from "lucide-react";
 
 gsap.registerPlugin(useGSAP);
 
@@ -151,7 +150,7 @@ export function HomepageComposer({
 					</h1>
 
 					<p ref={questionRef} className="gsap-intro-item text-xl font-medium text-foreground text-balance">
-						What's on your mind?
+						What&rsquo;s on your mind?
 					</p>
 				</div>
 

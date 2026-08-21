@@ -90,7 +90,7 @@ export function SessionWrapUp({
 					{/* Outcome Summary text */}
 					{outcomeSummary ? (
 						<p className="text-xs text-muted-foreground leading-relaxed">
-							"{outcomeSummary}"
+							&ldquo;{outcomeSummary}&rdquo;
 						</p>
 					) : (
 						<p className="text-xs text-muted-foreground/60 italic">

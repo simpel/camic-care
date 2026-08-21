@@ -262,7 +262,7 @@ export function HistoryTop({
 					Show earlier messages
 				</Button>
 			) : (
-				<span className="text-xs italic text-muted-foreground">That's the start of this thread.</span>
+				<span className="text-xs italic text-muted-foreground">That&rsquo;s the start of this thread.</span>
 			)}
 		</div>
 	);

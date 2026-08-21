@@ -391,7 +391,7 @@ export const Artifact: Story = {
 			<ArtifactHeader>
 				<div>
 					<ArtifactTitle>weekly-summary.md</ArtifactTitle>
-					<ArtifactDescription>Generated summary of this week's sessions</ArtifactDescription>
+					<ArtifactDescription>Generated summary of this week&rsquo;s sessions</ArtifactDescription>
 				</div>
 				<ArtifactActions>
 					<ArtifactAction icon={DownloadIcon} tooltip="Download" />
@@ -761,7 +761,7 @@ export const InlineCitation: Story = {
 										url="https://pubmed.ncbi.nlm.nih.gov/12345"
 									/>
 									<InlineCitationQuote>
-										"CBT produced moderate-to-large effect sizes across anxiety disorders."
+										&ldquo;CBT produced moderate-to-large effect sizes across anxiety disorders.&rdquo;
 									</InlineCitationQuote>
 								</InlineCitationCarouselItem>
 								<InlineCitationCarouselItem>
@@ -799,7 +799,7 @@ export const Message: Story = {
 	render: () => (
 		<div className="flex w-96 flex-col gap-6">
 			<MessagePrimitive from="user">
-				<MessageContent>What's a good grounding technique for anxiety?</MessageContent>
+				<MessageContent>What&rsquo;s a good grounding technique for anxiety?</MessageContent>
 			</MessagePrimitive>
 			<MessagePrimitive from="assistant">
 				<MessageContent>
@@ -1015,7 +1015,7 @@ export const Queue: Story = {
 						<QueueItem>
 							<div className="flex items-start gap-2">
 								<QueueItemIndicator completed />
-								<QueueItemContent completed>Summarize today's session</QueueItemContent>
+								<QueueItemContent completed>Summarize today&rsquo;s session</QueueItemContent>
 							</div>
 						</QueueItem>
 						<QueueItem>
@@ -1177,7 +1177,7 @@ export const Task: Story = {
 		<TaskPrimitive className="w-96" defaultOpen>
 			<TaskTrigger title="Searching session notes" />
 			<TaskContent>
-				<TaskItem>Found 3 sessions mentioning "sleep"</TaskItem>
+				<TaskItem>Found 3 sessions mentioning &ldquo;sleep&rdquo;</TaskItem>
 				<TaskItem>
 					Reviewed <TaskItemFile>2024-03-emotional-checkin.md</TaskItemFile>
 				</TaskItem>
