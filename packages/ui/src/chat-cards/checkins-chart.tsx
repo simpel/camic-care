@@ -20,10 +20,6 @@ const chartConfig = {
 
 export type CheckinPoint = { id: string; date: string; rating: number; note: string | null };
 
-function formatDate(value: string) {
-	return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 function CheckinDot(props: DotProps & { payload?: CheckinPoint }) {
 	const { cx, cy, payload } = props;
 	if (cx == null || cy == null || !payload) return null;

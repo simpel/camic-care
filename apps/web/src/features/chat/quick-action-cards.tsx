@@ -1,5 +1,5 @@
 import { forwardRef, type ReactNode } from "react";
-import { Compass, SmilePlus, Sparkles, Target, type LucideIcon } from "lucide-react";
+import { SmilePlus, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 
 /** A quick action that skips the model entirely: `POST /api/chat/actions`

@@ -23,7 +23,6 @@ import {
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
 import { toast } from "sonner";
-import { APP_NAME } from "@/lib/app-name";
 import { consumePendingMessage } from "@/lib/pending-message";
 import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending-direct-action";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";

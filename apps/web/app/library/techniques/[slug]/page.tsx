@@ -21,7 +21,6 @@ import { TechniqueCta } from "@/src/features/techniques/technique-cta";
 import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
 import { getTechniqueExplainer } from "@/src/features/techniques/explainers";
 import { getTechniqueImage } from "@repo/db/queries";
-import { cn } from "@repo/ui/shadcn/lib/utils";
 import {
 	Card,
 	CardContent,

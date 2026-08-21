@@ -303,7 +303,7 @@ export function CheckinsListCard({ part, mode = "panel" }: ChatCardProps) {
 								<span className="text-xs font-medium text-muted-foreground">Notes</span>
 								{selectedCheckin.note ? (
 									<p className="text-sm text-foreground leading-relaxed p-3 rounded-lg border border-border/30 bg-background">
-										"{selectedCheckin.note}"
+										&ldquo;{selectedCheckin.note}&rdquo;
 									</p>
 								) : (
 									<p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border/30 bg-background">

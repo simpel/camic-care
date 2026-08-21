@@ -23,7 +23,7 @@ import {
 } from "@repo/ui/shadcn/components/ui/dropdown-menu";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { authClient } from "@/lib/auth-client";
-import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS, mobileNavLinkClass } from "./header-nav-config";
+import { MAIN_NAV_LINKS, LIBRARY_NAV_SECTION, ADMIN_NAV_SECTIONS } from "./header-nav-config";
 import { triggerMainNavAction } from "./header-nav-actions";
 
 function initials(label: string): string {

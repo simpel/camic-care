@@ -22,13 +22,9 @@ import {
 import {
 	Activity,
 	AlertCircle,
-	AlertTriangle,
-	ArrowDownRight,
-	ArrowUpRight,
 	ChevronDown,
 	ChevronUp,
 	HelpCircle,
-	ShieldCheck,
 	Sparkles,
 	TrendingDown,
 	TrendingUp,
@@ -267,7 +263,6 @@ function PatternsBody({
 					<div className="grid grid-cols-7 gap-2">
 						{[0, 1, 2, 3, 4, 5, 6].map((dayIdx) => {
 							const dayData = payload.weekday.find((w) => w.weekday === dayIdx);
-							const isBest = bestDay && bestDay.weekday === dayIdx && dayData;
 
 							return (
 								<MiniStatTile
