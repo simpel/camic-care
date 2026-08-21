@@ -12,20 +12,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/ui/shadcn/components/ui/select";
-import type { NavSection } from "./header-nav-config";
+import { isItemActive, type NavSection } from "./header-nav-config";
 
 export interface SideNavProps {
 	sections: readonly NavSection[];
 	ariaLabel: string;
 	variant?: "desktop" | "mobile";
-}
-
-function isItemActive(pathname: string, href: string): boolean {
-	if (pathname === href) return true;
-	if (href !== "/" && href !== "/admin/dashboard" && pathname?.startsWith(`${href}/`)) {
-		return true;
-	}
-	return false;
 }
 
 export function SideNav({ sections, ariaLabel, variant = "desktop" }: SideNavProps) {
