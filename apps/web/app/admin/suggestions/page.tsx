@@ -15,20 +15,13 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@repo/ui/shadcn/components/ui/breadcrumb";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@repo/ui/shadcn/components/ui/table";
-import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@repo/ui/shadcn/components/ui/alert";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
-import { DailyBarChart } from "@repo/ui/components/daily-bar-chart";
+import { SuggestionDiagnostics } from "@/src/features/admin/suggestions/diagnostics";
+import { GroupHeading } from "@/src/features/admin/suggestions/group-heading";
 import { SuggestionPolicyEditor } from "@/src/features/admin/suggestions/policy-editor";
 import {
   computeTrend,
@@ -59,10 +52,13 @@ function similarity(value: number | null): string {
 /**
  * The suggestion gate: how often it fires, what that costs, and what came of it.
  *
- * Paired with the policy editor on the same page on purpose. The only honest way
- * to set these thresholds is to change one and watch what the next few
- * conversations do, so the numbers and the dial belong next to each other rather
- * than one being somewhere you have to remember to go and look.
+ * Ordered as read-then-act-then-explain. The headline funnel and the offer
+ * outcomes come first as two four-tile rows; the policy editor comes second,
+ * because the only honest way to set these thresholds is to change one and
+ * watch what the next few conversations do, and a dial six sections below its
+ * own readout is a dial you forget to go and turn. Everything that answers a
+ * *follow-up* question — per-day shapes, suppression reasons, near-miss
+ * clusters — is collapsed into the diagnostics accordion at the bottom.
  */
 export default async function AdminSuggestionsPage() {
   const cookieStore = await cookies();
@@ -83,6 +79,9 @@ export default async function AdminSuggestionsPage() {
   const prevFireRate = ratio(prevGate.classifierRan, prevGate.evaluated);
   const complianceRate = ratio(gate.complied, gate.classifierAgreed);
   const prevComplianceRate = ratio(prevGate.complied, prevGate.classifierAgreed);
+
+  const unmeasured = gate.evaluated - gate.measured;
+  const mixedPolicy = gate.policyVersions.length > 1;
 
   return (
     <div className="flex flex-col">
@@ -120,9 +119,8 @@ export default async function AdminSuggestionsPage() {
           <PageIntro.Title>Suggestions</PageIntro.Title>
           <PageIntro.Description>
             When the main thread offers a technique unprompted, and what comes of it. A turn clears
-            the gate by coming near something in the cue catalogue, so the bar below is a distance,
-            not a word list — write a cue and the gate improves with the ranking. It is tuned in
-            favour of firing; what keeps that safe is the proactive tier floor, not the threshold.
+            the gate by coming near something in the cue catalogue, so the bar is a distance, not a
+            word list — write a cue and the gate improves with the ranking.
           </PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>
@@ -131,222 +129,89 @@ export default async function AdminSuggestionsPage() {
         <Section>
           <Section.Heading>Last {STATS_PERIOD_LABELS[period]}</Section.Heading>
           <Section.Intro>
-            Trends compare against the prior {STATS_PERIOD_LABELS[period]} period. Average peak
-            proximity is what to tune the bar against: it is how near real turns actually come to
-            the catalogue, so a bar far above it never fires and one far below it fires on
-            everything.
-            {gate.measured < gate.evaluated ? (
-              <>
-                {" "}
-                <strong>
-                  {gate.evaluated - gate.measured} of {gate.evaluated} turns predate the semantic
-                  gate
-                </strong>{" "}
-                — those were scored against a word list and carry no proximity, so the average above
-                is drawn from the remaining {gate.measured}.
-              </>
-            ) : null}
-            {gate.policyVersions.length > 1 ? (
-              <>
-                {" "}
-                <strong>
+            Trends compare against the prior {STATS_PERIOD_LABELS[period]} period. The first row is
+            the funnel — every main-thread turn is evaluated, a fraction clears the bar, and of those
+            the model has to actually comply.
+          </Section.Intro>
+          <Section.Content className="flex flex-col gap-8">
+            {mixedPolicy ? (
+              <Alert>
+                <AlertTitle>
                   Policy changed mid-period (versions {gate.policyVersions.join(", ")})
-                </strong>{" "}
-                — any single rate below is mixing two regimes.
-              </>
+                </AlertTitle>
+                <AlertDescription>
+                  Any single rate below is mixing two regimes. Filter on a version to compare a
+                  before against an after.
+                </AlertDescription>
+              </Alert>
             ) : null}
-          </Section.Intro>
-          <Section.Content>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <StatTile label="Turns evaluated" value={gate.evaluated} />
-              <StatTile
-                label="Gate cleared"
-                value={percent(fireRate)}
-                trend={
-                  fireRate !== null && prevFireRate !== null
-                    ? computeTrend(fireRate, prevFireRate)
-                    : undefined
-                }
-              />
-              <StatTile
-                label="Classifier calls"
-                value={gate.classifierRan}
-                trend={computeTrend(gate.classifierRan, prevGate.classifierRan)}
-              />
-              <StatTile
-                label="Model complied"
-                value={percent(complianceRate)}
-                trend={
-                  complianceRate !== null && prevComplianceRate !== null
-                    ? computeTrend(complianceRate, prevComplianceRate)
-                    : undefined
-                }
-              />
-              <StatTile
-                label="Avg peak proximity"
-                value={similarity(gate.avgPeakProximity)}
-              />
-              <StatTile
-                label="Offers made"
-                value={offers.total}
-                trend={computeTrend(offers.total, prevOffers.total)}
-              />
-              <StatTile
-                label="Sessions started"
-                value={offers.started}
-                trend={computeTrend(offers.started, prevOffers.started)}
-              />
-              <StatTile
-                label="Offer conversion"
-                value={percent(offers.conversionRate)}
-                trend={
-                  offers.conversionRate !== null && prevOffers.conversionRate !== null
-                    ? computeTrend(offers.conversionRate, prevOffers.conversionRate)
-                    : undefined
-                }
-              />
-              <StatTile
-                label="Empty searches"
-                value={percent(offers.zeroResultRate)}
-                // Inverted on purpose: fewer empty searches is the good
-                // direction, so the args are swapped to make a drop read as an
-                // improvement. Same trick as /admin/usage's error rate.
-                trend={
-                  offers.zeroResultRate !== null && prevOffers.zeroResultRate !== null
-                    ? computeTrend(prevOffers.zeroResultRate, offers.zeroResultRate)
-                    : undefined
-                }
-              />
-            </div>
-          </Section.Content>
-        </Section>
 
-        <Section>
-          <Section.Heading>Gate evaluations per day</Section.Heading>
-          <Section.Content>
-            {gate.evaluated === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No turns evaluated in this period. Every main-thread user turn produces a row here,
-                so zero means no chat traffic rather than a quiet gate.
-              </p>
-            ) : (
-              <DailyBarChart data={gate.perDay} />
-            )}
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Offers per day</Section.Heading>
-          <Section.Content>
-            {offers.total === 0 ? (
-              <p className="text-sm text-muted-foreground">No offers in this period.</p>
-            ) : (
-              <DailyBarChart data={offers.perDay} />
-            )}
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Why offers were held back</Section.Heading>
-          <Section.Intro>
-            The gate clearing and an offer being made are different things. This separates
-            &ldquo;never cleared&rdquo; from &ldquo;cleared and we deliberately held back&rdquo;,
-            which point in opposite directions when deciding whether to lower the threshold further.
-          </Section.Intro>
-          <Section.Content>
-            {gate.suppressed.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nothing suppressed in this period.
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Reason</TableHead>
-                    <TableHead className="w-24 text-right">Turns</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {gate.suppressed.map((row) => (
-                    <TableRow key={row.reason}>
-                      <TableCell className="text-sm">
-                        <code className="text-xs">{row.reason}</code>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-sm">{row.count}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Near misses</Section.Heading>
-          <Section.Intro>
-            Searches that scored under {policy.minMatchSimilarity}, grouped by the technique they
-            came closest to. This is the content-gap view: a technique appearing here repeatedly
-            either needs cues written for the way people are actually describing it, or is the wrong
-            neighbour and the real technique is missing from the catalogue. Recent-period only — the
-            retention cron drops the query vector at 30 days.
-          </Section.Intro>
-          <Section.Content>
-            {misses.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No near misses with a retained query vector in this period.
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Closest technique</TableHead>
-                    <TableHead className="w-28 text-right">Misses</TableHead>
-                    <TableHead className="w-32 text-right">Avg score</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {misses.map((row) => (
-                    <TableRow key={row.techniqueId}>
-                      <TableCell className="text-sm">
-                        <Link
-                          href={`/admin/content/technique/${row.techniqueId}`}
-                          className="hover:underline"
-                        >
-                          {row.techniqueName}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-sm">{row.misses}</TableCell>
-                      <TableCell className="text-right tabular-nums text-sm">
-                        {row.avgScore === null ? "—" : row.avgScore.toFixed(3)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Section.Content>
-        </Section>
-
-        <Section>
-          <Section.Heading>Outcomes</Section.Heading>
-          <Section.Content>
-            {offers.byOutcome.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No offers in this period.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {offers.byOutcome.map((row) => (
-                  <Badge key={row.outcome} variant="secondary" className="text-xs">
-                    {row.outcome}: {row.count}
-                  </Badge>
-                ))}
-                <Badge variant="outline" className="text-xs">
-                  proactive: {offers.proactive}
-                </Badge>
-                <Badge variant="outline" className="text-xs">
-                  requested: {offers.requested}
-                </Badge>
+            <div className="flex flex-col gap-3">
+              <GroupHeading>Gate</GroupHeading>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <StatTile label="Turns evaluated" value={gate.evaluated} />
+                <StatTile
+                  label="Gate cleared"
+                  value={percent(fireRate)}
+                  trend={
+                    fireRate !== null && prevFireRate !== null
+                      ? computeTrend(fireRate, prevFireRate)
+                      : undefined
+                  }
+                />
+                <StatTile
+                  label="Classifier calls"
+                  value={gate.classifierRan}
+                  trend={computeTrend(gate.classifierRan, prevGate.classifierRan)}
+                />
+                <StatTile
+                  label="Model complied"
+                  value={percent(complianceRate)}
+                  trend={
+                    complianceRate !== null && prevComplianceRate !== null
+                      ? computeTrend(complianceRate, prevComplianceRate)
+                      : undefined
+                  }
+                />
               </div>
-            )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <GroupHeading>Offers</GroupHeading>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <StatTile
+                  label="Offers made"
+                  value={offers.total}
+                  trend={computeTrend(offers.total, prevOffers.total)}
+                />
+                <StatTile
+                  label="Sessions started"
+                  value={offers.started}
+                  trend={computeTrend(offers.started, prevOffers.started)}
+                />
+                <StatTile
+                  label="Offer conversion"
+                  value={percent(offers.conversionRate)}
+                  trend={
+                    offers.conversionRate !== null && prevOffers.conversionRate !== null
+                      ? computeTrend(offers.conversionRate, prevOffers.conversionRate)
+                      : undefined
+                  }
+                />
+                <StatTile
+                  label="Empty searches"
+                  value={percent(offers.zeroResultRate)}
+                  // Inverted on purpose: fewer empty searches is the good
+                  // direction, so the args are swapped to make a drop read as an
+                  // improvement. Same trick as /admin/usage's error rate.
+                  trend={
+                    offers.zeroResultRate !== null && prevOffers.zeroResultRate !== null
+                      ? computeTrend(prevOffers.zeroResultRate, offers.zeroResultRate)
+                      : undefined
+                  }
+                />
+              </div>
+            </div>
           </Section.Content>
         </Section>
 
@@ -356,8 +221,50 @@ export default async function AdminSuggestionsPage() {
             Takes effect on the next turn — the cache is refreshed on save rather than expiring on a
             TTL, because tuning this means changing a number and watching what happens.
           </Section.Intro>
-          <Section.Content>
+          <Section.Content className="flex flex-col gap-8">
+            {/* The measured proximity sits with the bar it is used to set, not up
+                in the stat grid: read alone it is a number with no meaning, and
+                read next to the threshold it is the whole argument for where the
+                threshold goes. */}
+            <div className="flex flex-col gap-3 rounded-2xl border bg-card px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
+              <StatTile
+                label={`Avg peak proximity, last ${STATS_PERIOD_LABELS[period]}`}
+                value={similarity(gate.avgPeakProximity)}
+                size="sm"
+                className="shrink-0 sm:w-56"
+              />
+              <p className="text-xs text-muted-foreground">
+                What to tune the bar against: how near real turns actually come to the catalogue, so
+                a bar far above this never fires and one far below it fires on everything.
+                {unmeasured > 0 ? (
+                  <>
+                    {" "}
+                    {unmeasured} of {gate.evaluated} turns in the period predate the semantic gate —
+                    those were scored against a word list and carry no proximity, so this average is
+                    drawn from the remaining {gate.measured}.
+                  </>
+                ) : null}
+              </p>
+            </div>
+
             <SuggestionPolicyEditor policy={policy} />
+          </Section.Content>
+        </Section>
+
+        <Section>
+          <Section.Heading>Diagnostics</Section.Heading>
+          <Section.Intro>
+            The shape behind the numbers above, closed until asked for. Each panel answers one
+            follow-up: why a rate moved, what got held back, which techniques the failed searches
+            were reaching for.
+          </Section.Intro>
+          <Section.Content>
+            <SuggestionDiagnostics
+              gate={gate}
+              offers={offers}
+              misses={misses}
+              minMatchSimilarity={policy.minMatchSimilarity}
+            />
           </Section.Content>
         </Section>
       </div>
