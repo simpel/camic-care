@@ -21,10 +21,13 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminEvalsPage() {
-	const runs = await prisma.evalRun.findMany({
-		orderBy: { startedAt: "desc" },
-		take: 50,
-	});
+	const [runs, retrievalRuns] = await Promise.all([
+		prisma.evalRun.findMany({ orderBy: { startedAt: "desc" }, take: 50 }),
+		// Separate table, not a filtered view of the same one: this suite grades a
+		// ranked list with continuous metrics, the other grades boolean assertions
+		// against a reply. See the model doc comments in schema.prisma.
+		prisma.retrievalEvalRun.findMany({ orderBy: { startedAt: "desc" }, take: 20 }),
+	]);
 
 	return (
 		<div className="flex flex-col">
@@ -78,6 +81,78 @@ export default async function AdminEvalsPage() {
 					<Section.Heading>Run</Section.Heading>
 					<Section.Content>
 						<RunEvalsButton />
+					</Section.Content>
+				</Section>
+
+				<Section>
+					<Section.Heading>Retrieval</Section.Heading>
+					<Section.Intro>
+						A different suite with a different unit of work: it calls{" "}
+						<code className="text-sm">searchTechniques</code> directly rather than driving a chat
+						turn, so it spends no credits and needs no test account. It exists to calibrate{" "}
+						<code className="text-sm">minMatchSimilarity</code>, which shipped at a value chosen
+						for the old single-centroid scoring — max-over-cues scores higher for the same
+						semantic distance. Run it with{" "}
+						<code className="text-sm">pnpm --filter evals eval:retrieval -- --calibrate --persist</code>
+						.
+					</Section.Intro>
+					<Section.Content>
+						{retrievalRuns.length === 0 ? (
+							<p className="text-sm text-muted-foreground">
+								No retrieval runs yet. Until one exists, the live threshold is a considered
+								guess rather than a measured value.
+							</p>
+						) : (
+							<div className="rounded-md border">
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Started</TableHead>
+											<TableHead>Threshold</TableHead>
+											<TableHead className="text-right">recall@1</TableHead>
+											<TableHead className="text-right">recall@5</TableHead>
+											<TableHead className="text-right">MRR</TableHead>
+											<TableHead>Hard failures</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{retrievalRuns.map((run) => {
+											const hard = run.tierViolations + run.durationViolations;
+											return (
+												<TableRow key={run.id}>
+													<TableCell className="text-sm">
+														{run.startedAt.toISOString().slice(0, 16).replace("T", " ")}
+													</TableCell>
+													<TableCell className="text-sm tabular-nums">
+														{run.minMatchSimilarity} <span className="text-muted-foreground">(policy v{run.policyVersion})</span>
+													</TableCell>
+													<TableCell className="text-right text-sm tabular-nums">
+														{Math.round(run.recallAt1 * 100)}%
+													</TableCell>
+													<TableCell className="text-right text-sm tabular-nums">
+														{Math.round(run.recallAt5 * 100)}%
+													</TableCell>
+													<TableCell className="text-right text-sm tabular-nums">
+														{run.mrr.toFixed(3)}
+													</TableCell>
+													<TableCell>
+														{hard === 0 ? (
+															<Badge variant="secondary">none</Badge>
+														) : (
+															// A tier violation means a technique reached someone it
+															// should never have reached. Never a soft number.
+															<Badge variant="destructive">
+																{run.tierViolations} tier · {run.durationViolations} duration
+															</Badge>
+														)}
+													</TableCell>
+												</TableRow>
+											);
+										})}
+									</TableBody>
+								</Table>
+							</div>
+						)}
 					</Section.Content>
 				</Section>
 

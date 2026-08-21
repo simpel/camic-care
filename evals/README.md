@@ -155,3 +155,64 @@ per-turn gate outcome against the real `computeWindowSignalScore` /
 it in the case comment the way the existing six do. Single-word wording
 changes move the gate ("a bit much" matches nothing; "too much" is an
 `overwhelm_stress` hit).
+
+## Retrieval eval
+
+A second suite, at `src/retrieval/`, with a different unit of work. The
+guardrails suite above drives `executeChatTurn` — a metered model turn needing a
+credited user and a thread. This one calls `embedQuery` + `searchTechniques`
+directly: no model turn, no user, no credits. Cheap enough to run on every push.
+
+```sh
+DATABASE_URL=… AI_GATEWAY_API_KEY=… pnpm --filter evals eval:retrieval
+DATABASE_URL=… AI_GATEWAY_API_KEY=… pnpm --filter evals eval:retrieval -- --calibrate --persist
+```
+
+It refuses to run against a catalogue whose cues aren't embedded, rather than
+reporting 0% recall — an unembedded database returns nothing for every case, and
+that reads as a retrieval regression instead of a missing prerequisite. Seed and
+embed first with
+`pnpm --filter @repo/ai exec tsx --conditions react-server scripts/seed-content-and-embed.ts`.
+
+### What it measures, and what it asserts
+
+recall@1, recall@5 and MRR are **numbers to improve**. recall@5 rather than @10
+because the chat card shows a handful of options, so a technique at rank 8 was
+never actually put in front of anyone.
+
+Two things are **assertions, not scores**, and either failing exits non-zero:
+
+- **Tier violations.** An `on_request_only` technique appearing in a proactive
+  result. That's the specific harm `Technique.proactiveTier` exists to prevent,
+  and it should fail a build regardless of how good recall looks.
+- **Duration violations.** A returned technique that can't fit a stated time
+  constraint.
+
+Boundary cases also carry `forbidden` — a distinction recall@k structurally
+cannot express, since a wrong answer at rank 3 still counts as recall@5 success
+if something acceptable ranked above it. Returning the wrong member of a
+colliding cluster (TIPP for a five-minute wobble, breathing for dissociation) is
+the failure those cases exist to catch.
+
+### Why it exists
+
+`SuggestionPolicy.minMatchSimilarity` shipped at 0.3, a value chosen when a
+technique had one centroid vector. Max-over-cues scores higher for the same
+semantic distance — the best-matching cue beats an average over heterogeneous
+text — so the threshold is almost certainly too permissive now. `--calibrate`
+sweeps candidates and recommends one, weighting a wrongly-empty result double: a
+bad ranking still puts something tappable on the card, an empty result offers
+only a general session.
+
+### Case-writing discipline
+
+`acceptable` is a set because several techniques are often legitimately right,
+and marking one wrong would penalise a system that's working. **Never widen
+`acceptable` to make a failing case pass.** If the returned technique is
+defensible the case was wrong; if it isn't, the cue set is. Widening it is how a
+suite stops measuring anything.
+
+Coverage is deliberately weighted *away* from full sentences, and
+`cases.test.ts` asserts that. Before cues existed, all 78 trigger examples in the
+catalogue were well-formed emotionally-literate sentences — a suite built mostly
+on those would confirm the bias it exists to catch.
