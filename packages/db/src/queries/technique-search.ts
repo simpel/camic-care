@@ -172,23 +172,33 @@ async function attachAlternatives(
   return rows.map((row) => ({ ...row, alternatives: byFrom.get(row.id) ?? [] }));
 }
 
-const SELECT_COLUMNS = Prisma.sql`
-  t.id, t.slug, t.name, t.tagline, t.description, t."bestForSummary", t.differentiator,
-  a.name AS area, s.name AS school,
-  t.effort, t."proactiveTier",
-  t."durationMinutesMin", t."durationMinutesMax", t."intensityMin", t."intensityMax",
-  ti.url AS "imageUrl"
-`;
+// Built lazily inside a function rather than assigned at module scope. A
+// top-level `Prisma.sql` runs on import, which makes this module impossible to
+// load under a partial mock of `@repo/db` — `packages/ai/src/models.test.ts`
+// mocks that module with just `prisma`, and reaches this file transitively, so a
+// module-level call broke a test that has nothing to do with technique search.
+// Deferring it also keeps the cost off the import path.
+function selectColumns(): Prisma.Sql {
+  return Prisma.sql`
+    t.id, t.slug, t.name, t.tagline, t.description, t."bestForSummary", t.differentiator,
+    a.name AS area, s.name AS school,
+    t.effort, t."proactiveTier",
+    t."durationMinutesMin", t."durationMinutesMax", t."intensityMin", t."intensityMax",
+    ti.url AS "imageUrl"
+  `;
+}
 
 // LEFT JOIN, not a second query: the chat card falls back to a hardcoded stock
 // photo whenever the tool output has no imageUrl, and nothing ever populated it,
 // so every technique card in chat has been showing a generic image. One join
 // fixes that for both chat surfaces at once.
-const JOINS = Prisma.sql`
-  JOIN area a ON a.id = t."areaId"
-  JOIN school s ON s.id = t."schoolId"
-  LEFT JOIN technique_image ti ON ti.slug = t.slug
-`;
+function joins(): Prisma.Sql {
+  return Prisma.sql`
+    JOIN area a ON a.id = t."areaId"
+    JOIN school s ON s.id = t."schoolId"
+    LEFT JOIN technique_image ti ON ti.slug = t.slug
+  `;
+}
 
 export async function searchTechniques(
   input: SearchTechniquesInput,
@@ -210,9 +220,9 @@ export async function searchTechniques(
   // filters are the whole of it.
   if (!input.queryEmbedding) {
     const rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-      SELECT ${SELECT_COLUMNS}, NULL::float AS score, NULL::text AS "matchedCueId"
+      SELECT ${selectColumns()}, NULL::float AS score, NULL::text AS "matchedCueId"
       FROM technique t
-      ${JOINS}
+      ${joins()}
       WHERE ${Prisma.join(filters, " AND ")}
       ORDER BY t.name ASC
       LIMIT ${policy.maxResults}
@@ -239,10 +249,10 @@ export async function searchTechniques(
       WHERE ${cueGate(policy)}
       GROUP BY c."techniqueId"
     )
-    SELECT ${SELECT_COLUMNS}, best.score, best.cue_id AS "matchedCueId"
+    SELECT ${selectColumns()}, best.score, best.cue_id AS "matchedCueId"
     FROM best
     JOIN technique t ON t.id = best.technique_id
-    ${JOINS}
+    ${joins()}
     WHERE ${Prisma.join(filters, " AND ")}
       AND best.score >= ${policy.minMatchSimilarity}
     ORDER BY best.score DESC
