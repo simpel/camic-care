@@ -47,6 +47,7 @@ export {
   runGenerateText,
   runGenerateObject,
   runStreamText,
+  logFailOpenLlmError,
   type Defer,
   type RunOpts,
   type RunStreamTextOpts,

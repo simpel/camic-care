@@ -1,14 +1,7 @@
 import { prisma } from "@repo/db";
-import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import { RETRIEVAL_CASES } from "evals/retrieval";
 import { runRetrievalCases } from "evals/retrieval/runner";
-import {
-  computeMetrics,
-  recommendThreshold,
-  recommendGateBar,
-  sweepGateBar,
-  sweepThresholds,
-} from "evals/retrieval/metrics";
+import { retrievalRunCreateData, summariseRetrievalRun } from "evals/retrieval/persist";
 import { requireAdmin } from "@/lib/require-admin";
 
 /**
@@ -26,10 +19,13 @@ import { requireAdmin } from "@/lib/require-admin";
  * spends no credits: `embedQuery` is a sanctioned exception to run-llm's
  * metering, so the only cost is one embedding call per case.
  *
- * Shares `runRetrievalCases` and the metric functions with the CLI, so the two
- * cannot report different numbers for the same database.
+ * Shares `runRetrievalCases`, the metric functions, the sweep candidate lists and
+ * the persisted payload with the CLI, so the two cannot report different numbers
+ * for the same database or store a run with different contents. The last two
+ * used to be duplicated here and had already drifted.
  */
-/** ~46 sequential embedding calls, so tens of seconds rather than minutes —
+/** One sequential embedding call per case — 53 today, so tens of seconds rather
+ * than minutes —
  * comfortably inside this. Set explicitly anyway so growing the case set is a
  * deliberate decision against a stated ceiling rather than a surprise. */
 export const maxDuration = 300;
@@ -83,55 +79,16 @@ export async function POST() {
 
   const startedAt = new Date();
   const { outcomes, policy } = await runRetrievalCases(RETRIEVAL_CASES);
-  const metrics = computeMetrics(outcomes);
 
-  // Swept from the scores already gathered, so the recommendation costs nothing
-  // beyond the single pass that just happened.
-  const sweep = sweepThresholds(outcomes, [
-    0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
-  ]);
-  const recommended = recommendThreshold(sweep);
-
-  // The gate bar is a second, separate question from the match threshold above:
-  // how near a turn must come before an offer is *considered*, rather than how
-  // near a technique must come to be *shown*. Swept from the same pass, since
-  // every case already carries the proximity the gate's own probe would compute.
-  const gateSweep = sweepGateBar(outcomes, [
-    0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5,
-  ]);
-  const recommendedGateBar = recommendGateBar(gateSweep);
+  // Metrics and both sweeps in one call, shared with the CLI — including the
+  // sweep candidate lists, which used to be a second copy living here. The
+  // sweeps cost nothing beyond the pass that just happened: every candidate is
+  // scored against the per-case scores already recorded at the floor.
+  const summary = summariseRetrievalRun(outcomes);
+  const { metrics, thresholdSweep, gateSweep, recommendedThreshold, recommendedGateBar } = summary;
 
   const run = await prisma.retrievalEvalRun.create({
-    data: {
-      embeddingModel: TECHNIQUE_EMBEDDING_MODEL_ID,
-      minMatchSimilarity: policy.minMatchSimilarity,
-      policyVersion: policy.version,
-      totalCases: metrics.totalCases,
-      recallAt1: metrics.recallAt1,
-      recallAt5: metrics.recallAt5,
-      mrr: metrics.mrr,
-      meanTopScore: metrics.meanTopScore,
-      tierViolations: metrics.tierViolations,
-      durationViolations: metrics.durationViolations,
-      startedAt,
-      finishedAt: new Date(),
-      results: {
-        create: outcomes.map((outcome) => ({
-          caseId: outcome.case.id,
-          register: outcome.case.register,
-          utterance: outcome.case.utterance,
-          acceptable: outcome.case.acceptable,
-          returnedSlugs: outcome.returnedSlugs,
-          firstAcceptableRank: outcome.firstAcceptableRank,
-          topScore: outcome.topScore,
-          tierViolation: outcome.tierViolation,
-          durationViolation: outcome.durationViolation,
-          gateViolation: outcome.gateViolation,
-          bestProximity: outcome.bestProximity,
-          passed: outcome.passed,
-        })),
-      },
-    },
+    data: retrievalRunCreateData({ outcomes, summary, policy, startedAt }),
     select: { id: true },
   });
 
@@ -151,8 +108,8 @@ export async function POST() {
     gateViolations: metrics.gateViolations,
     byRegister: metrics.byRegister,
     currentThreshold: policy.minMatchSimilarity,
-    recommendedThreshold: recommended?.threshold ?? null,
-    sweep,
+    recommendedThreshold: recommendedThreshold?.threshold ?? null,
+    sweep: thresholdSweep,
     currentGateBar: policy.minProximity,
     recommendedGateBar: recommendedGateBar?.bar ?? null,
     gateSweep,

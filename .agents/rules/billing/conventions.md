@@ -1,10 +1,15 @@
 ---
 trigger: glob
 glob: packages/billing/**
-description: @repo/billing conventions — entitlements, credit reserve/settle, pricing, webhook idempotency. Also loaded via packages/billing/AGENTS.md's import for Claude Code.
+description: "@repo/billing entitlements and pricing — the credits-only gate (there is no free/paid feature split), getEntitlements/assertLlmAllowed, and why no tier price is ever a literal. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
 ---
 
-## Conventions
+# @repo/billing — entitlements & pricing
+
+The gate that answers "may this profile spend on an LLM at all", and where a
+tier's price comes from. Spending and reconciling a credit is
+`.agents/rules/billing/credit-accounting.md`; granting one is
+`.agents/rules/billing/credit-grants.md`.
 
 - **There is no free/paid feature split.** Every user — on the $0 tier or
   any paid tier — can use every feature (techniques, memory, checkins,
@@ -45,7 +50,8 @@ description: @repo/billing conventions — entitlements, credit reserve/settle, 
   `apps/web/app/api/admin/users/[userId]/free-paid-tier/route.ts`).
 - The legacy included-allowance knobs live in `src/plans.ts`
   (`INCLUDED_USAGE_SHARE`, `includedUsageMicroUsd`) — informational only now
-  (see "What we sell" above), not the current pricing model. It's also
+  (see "What we sell" in `packages/billing/AGENTS.md`), not the current
+  pricing model. It's also
   exported as the pure subpath `@repo/billing/plans` so client-bundled
   billing UI (`/profile/billing`) can read plan constants without pulling
   Prisma in; the file carries no imports at all, since tier prices/names/
@@ -66,95 +72,4 @@ description: @repo/billing conventions — entitlements, credit reserve/settle, 
   source that could drift from the `PriceTier` catalog the rest of the
   package already trusted. Never reintroduce a cached/literal copy of the
   price — always call `getBasePriceUsdCents()`.
-- **`canUseLlm` gates purely on `BillingAccount.creditsBalance > 0` —
-  `includedUsageMicroUsd` no longer feeds it.** `includedUsageMicroUsd(basePriceUsdCents)`
-  (60% of the plan price, measured at provider cost) is now informational
-  only, used by admin cost/margin views and legacy copy that hasn't migrated
-  to the tier catalog's per-tier `credits` figure — it exists so a single
-  heavy user's cost doesn't run away unnoticed, not to gate anything.
-  `canUseLlm`/`getEntitlements` stay a plain read for UI decisions ("can this
-  user use AI at all" — `apps/web/app/api/chat/route.ts`,
-  `@repo/mcp`'s `insights-deep.ts`); they don't gate any specific call.
-- **The per-call gate, as of Phase 5, is reserve->call->settle, not a
-  balance check.** `reserveCredits(profileId, feature, estimate)` atomically
-  decrements the balance by a per-feature credit estimate
-  (`@repo/ai`'s `estimateMilliCreditsForResolution`, computed from the
-  feature's *resolved* `ModelPreset` — model + margin — rather than a frozen
-  per-feature constant, since presets are admin-editable at any time; see
-  `packages/ai/AGENTS.md`) and inserts a
-  `CreditHold` row, throwing `UsageLimitError` when the estimate doesn't fit —
-  this, not `assertLlmAllowed`'s old `balance > 0` check, is what
-  `packages/ai/src/run-llm.ts`'s three wrappers call before touching the
-  provider. `settleHold(holdId, actualCredits)` reconciles the hold against
-  the call's real cost once it's known (refund an overestimate, top up an
-  underestimate, floored at zero same as `debitCredits`), writes the one
-  `CreditTransaction` debit row for the *actual* amount, and deletes the
-  hold — wired into `recordUsage`'s `onFinish`/success path in `run-llm.ts`.
-  `releaseHold(holdId)` returns the full estimate with no ledger row, for any
-  path that spent nothing (a call that errored before reaching the provider,
-  or a stale hold reclaimed by the sweeper). `creditsForCostMicroUsd`
-  converts a provider-cost figure into credits (rounding up) either way.
-  Every one of these follows the same log-and-swallow posture as the rest of
-  this file: a settle/release failure must never surface as a user-facing
-  error, since the model call itself already succeeded or never started —
-  it just leaves the hold for `apps/web/app/api/cron/credit-hold-sweep`
-  (`sweepStaleHolds`, ~15 minute cutoff) instead of losing it.
-  `debitCredits(profileId, credits)` (the old post-hoc atomic conditional
-  decrement) is still exported and still has its own tests, but nothing in
-  `run-llm.ts` calls it anymore — kept as a lower-level primitive rather than
-  removed, since the reserve/settle path is built on the same floor-at-zero
-  raw-SQL shape it introduced.
-- **The unit of account is one micro-USD of AI usage cost**, not a token.
-  Every `LlmUsage` row carries `costMicroUsd` — what the call cost at the
-  rates of the model that served it, priced at write time by @repo/ai's
-  `usageCost` and frozen there. That single number is what the included
-  allowance is measured against and what `/profile/billing`, `/admin/billing`,
-  and `/admin/users/[userId]` display. Tokens are still recorded and shown,
-  but they gate nothing: the same 2M tokens is worth 8 cents of work on the
-  extraction tier and $7 on a conversation-tier model, so a token is not a
-  unit of value.
-  - A model missing from `MODEL_PRICES` is charged at @repo/ai's
-    `FALLBACK_PRICE` (Sonnet-class) rather than at zero. Those rows set
-    `costEstimated`, and `/admin/billing` flags them.
-  - Subscribers get one warning email at `USAGE_ALERT_THRESHOLD` (80%) of the
-    included allowance per period — `apps/web/app/api/cron/usage-alerts`,
-    idempotent via `UsageAlert` claim rows. It's transactional (no
-    unsubscribe): it's a notice about the plan they pay for.
-- **Admin cost/margin visibility** (`apps/web/app/admin/billing/page.tsx`,
-  `apps/web/app/admin/users/[userId]/page.tsx`): since each tier is a fixed
-  price for a fixed credit allotment, a heavy user's real AI cost can exceed
-  what their tier charges — these pages exist to make that visible per-user
-  and app-wide, using `getUsageCostSummary`/`getUsageCostByProfile`
-  (`packages/db/src/queries/usage.ts`) against the profile's subscribed
-  `PriceTier`.
-- The Stripe client pins `apiVersion` explicitly (`src/stripe.ts`). It's typed
-  as the SDK's own `LatestApiVersion` literal, so bumping the `stripe`
-  dependency is a **type error** until the constant is updated — deliberately,
-  because this code reads version-sensitive fields (subscription-*item*
-  periods, `invoice.parent.subscription_details`). Read the API changelog
-  before changing it.
-- `pruneWebhookEventLog()` (`src/meter.ts` — the name predates this file
-  losing its metering code, kept since it's still where the webhook
-  idempotency helper lives) trims the `StripeWebhookEvent` ledger, from its
-  own **daily** cron (`/api/cron/webhook-prune`).
-- The webhook route (`apps/web/app/api/stripe/webhook`) treats events as
-  "something changed" signals: it dedupes on the event id
-  (`StripeWebhookEvent` table) and re-fetches the subscription rather than
-  trusting event payloads/ordering. Subscription period fields live on the
-  subscription **item** in current Stripe API versions.
-- `StripeWebhookEvent` separates **claimed** (`processedAt`, written before the
-  work) from **completed** (`completedAt`, written only after it succeeds). A
-  failure leaves the claim incomplete and returns 5xx so Stripe redelivers —
-  it retries with backoff for ~3 days, a bounded safety net. Never go back to
-  "record the id, swallow the error, return 200": that makes every transient
-  failure permanent, and a dropped `customer.subscription.deleted` leaves a
-  cancelled customer with paid access indefinitely.
-- All `Subscription` writes go through `src/sync.ts`, shared by the webhook and
-  the post-checkout return page (`/profile/billing?session_id=…`, the only
-  recovery path when a webhook is dropped). Re-fetching guards against a stale
-  *payload*; the `stripeCreatedAt` comparison guards against a stale
-  *subject* — a late event for a subscription the profile has already replaced
-  must not overwrite the newer one.
-- `stripe` is pinned to v20.x deliberately: v21+ wraps `*_decimal` fields
-  in a branded `Decimal` type whose constructor isn't exported from the
-  public types, which breaks `unit_amount_decimal` string literals.
+- **Credit accounting** (the reserve->call->settle per-call gate, `CreditHold`, micro-USD as the unit of account, admin cost/margin views) is split into [`.agents/rules/billing/credit-accounting.md`](../../.agents/rules/billing/credit-accounting.md), and **Stripe client & webhook handling** into [`.agents/rules/billing/stripe-webhooks.md`](../../.agents/rules/billing/stripe-webhooks.md) — this file grew past the ~10,000-character re-split threshold in root `AGENTS.md`. `packages/billing/AGENTS.md` imports both for Claude Code; Antigravity loads them glob-scoped to `packages/billing/**`.

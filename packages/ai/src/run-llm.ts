@@ -59,6 +59,8 @@ export type RunOpts = {
    * way out. **`runStreamText` deliberately has no equivalent** — see the
    * `abortSignal` note on `RunStreamTextOpts`, where an abort skips
    * `onFinish` and therefore skips settlement entirely.
+   *
+   * Setting this also turns provider retries off — see `deadlineOptions`.
    */
   timeoutMs?: number;
   /** Correlation id for the chat turn this call belongs to, recorded on the
@@ -247,6 +249,58 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
   return result;
 }
 
+/**
+ * The provider-call options a `RunOpts.timeoutMs` implies: the abort signal
+ * itself, and — the load-bearing half — no retries.
+ *
+ * The AI SDK's default retry policy is two retries with a 2s initial backoff,
+ * and it waits that backoff on the *same* abort signal it was handed. On a 4s
+ * budget (what both chat classifiers run on) a retryable 429/503 from the
+ * gateway therefore spends half the remaining deadline asleep and then
+ * rejects with `DOMException: Delay was aborted`, which carries no trace of
+ * the status code that started it. That was the entire content of a
+ * "suggestion-relevance classification failed" report in production: a retry
+ * that could not have landed in time, hiding the error that mattered.
+ *
+ * A deadline this short *is* the retry policy. With retries off the original
+ * `APICallError`/`GatewayError` surfaces immediately, status code intact, and
+ * the fail-open caller gives up no later than it did before.
+ */
+function deadlineOptions(timeoutMs: number | undefined) {
+  if (!timeoutMs) return {};
+  return { abortSignal: AbortSignal.timeout(timeoutMs), maxRetries: 0 };
+}
+
+/**
+ * Logs a failure from a metered call whose caller deliberately does nothing
+ * about it — the two chat classifiers, which fail open, so a timeout means
+ * only that this turn goes unflagged.
+ *
+ * Both halves matter. A hit deadline is a routine outcome and gets one line:
+ * `console.error(msg, err)` on the `DOMException` an abort throws prints the
+ * class's whole numeric constant table, 25 lines of `INDEX_SIZE_ERR: 1` per
+ * timed-out classifier, which is how a working fail-open path came to fill
+ * the production log like an incident. Anything else is not routine and keeps
+ * the full error, stack included.
+ */
+export function logFailOpenLlmError(label: string, err: unknown): void {
+  if (isAbortLike(err)) {
+    console.error(`${label} — timed out`);
+    return;
+  }
+  console.error(label, err);
+}
+
+/** Mirrors the AI SDK's own `isAbortError`: `AbortSignal.timeout` rejects with
+ * a `TimeoutError`, an explicit abort with an `AbortError`, and the SDK passes
+ * both through its fetch-error handling unwrapped. */
+function isAbortLike(err: unknown): boolean {
+  return (
+    (err instanceof Error || err instanceof DOMException) &&
+    (err.name === "TimeoutError" || err.name === "AbortError")
+  );
+}
+
 export async function runGenerateText(
   opts: RunOpts & { prompt: string },
 ): Promise<string> {
@@ -266,7 +320,7 @@ export async function runGenerateText(
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
-          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
+          ...deadlineOptions(opts.timeoutMs),
         }),
       { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );
@@ -294,7 +348,7 @@ export async function runGenerateObject<T>(
           schema: opts.schema,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
           providerOptions: getProviderOptions(model),
-          ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}),
+          ...deadlineOptions(opts.timeoutMs),
         }),
       { userId: opts.userId, feature: opts.feature, model, presetId, marginPercent, holdId, turnId: opts.turnId, defer: opts.defer },
     );

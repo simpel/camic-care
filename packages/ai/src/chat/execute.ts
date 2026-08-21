@@ -7,7 +7,7 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
-import { runStreamText, type Defer } from "../run-llm";
+import { logFailOpenLlmError, runStreamText, type Defer } from "../run-llm";
 import type { Feature } from "../models";
 import {
   CHAT_SYSTEM_PROMPT,
@@ -750,7 +750,7 @@ export async function executeChatTurn({
           topicShiftVerdict.proposed = proposed;
         })
         .catch((err: unknown) => {
-          console.error("[chat] topic-shift classification failed", err);
+          logFailOpenLlmError("[chat] topic-shift classification failed", err);
         });
     }
 
@@ -793,7 +793,7 @@ export async function executeChatTurn({
         });
         if (!thisTurnShouldSuggest) suggestionSuppressedReason = "classifier_declined";
       } catch (err) {
-        console.error("[chat] suggestion-relevance classification failed", err);
+        logFailOpenLlmError("[chat] suggestion-relevance classification failed", err);
         thisTurnShouldSuggest = false;
       }
     }

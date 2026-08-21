@@ -1,12 +1,19 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { prisma } from "@repo/db";
 import {
   getGateMetrics,
   getMissClusters,
   getOfferMetrics,
   getSuggestionPolicy,
 } from "@repo/db/queries";
+import {
+  recommendGateBar,
+  recommendThreshold,
+  type CalibrationPoint,
+} from "evals/retrieval/metrics";
+import type { GateBarPoint } from "evals/retrieval/types";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -20,6 +27,7 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
+import { CalibrationPanel } from "@/src/features/admin/suggestions/calibration-panel";
 import { SuggestionDiagnostics } from "@/src/features/admin/suggestions/diagnostics";
 import { GroupHeading } from "@/src/features/admin/suggestions/group-heading";
 import { SuggestionPolicyEditor } from "@/src/features/admin/suggestions/policy-editor";
@@ -67,13 +75,47 @@ export default async function AdminSuggestionsPage() {
 
   const policy = await getSuggestionPolicy();
 
-  const [gate, prevGate, offers, prevOffers, misses] = await Promise.all([
+  const [gate, prevGate, offers, prevOffers, misses, lastRetrievalRun] = await Promise.all([
     getGateMetrics(from, to),
     getGateMetrics(prevFrom, prevTo),
     getOfferMetrics(from, to),
     getOfferMetrics(prevFrom, prevTo),
     getMissClusters(from, to, policy.minMatchSimilarity),
+    prisma.retrievalEvalRun.findFirst({
+      orderBy: { startedAt: "desc" },
+      select: {
+        id: true,
+        startedAt: true,
+        totalCases: true,
+        passedCases: true,
+        recallAt5: true,
+        thresholdSweep: true,
+        gateSweep: true,
+      },
+    }),
   ]);
+
+  // Derived here rather than read from a column: the recommendation is a
+  // function of the sweep and of how the trade-off is currently judged, so
+  // deriving it on read means a change to that judgement applies to runs already
+  // recorded instead of only to the next one.
+  const gateSweep = Array.isArray(lastRetrievalRun?.gateSweep)
+    ? (lastRetrievalRun.gateSweep as unknown as GateBarPoint[])
+    : [];
+  const thresholdSweep = Array.isArray(lastRetrievalRun?.thresholdSweep)
+    ? (lastRetrievalRun.thresholdSweep as unknown as CalibrationPoint[])
+    : [];
+  const calibration = lastRetrievalRun
+    ? {
+        id: lastRetrievalRun.id,
+        startedAt: lastRetrievalRun.startedAt.toISOString(),
+        totalCases: lastRetrievalRun.totalCases,
+        passedCases: lastRetrievalRun.passedCases,
+        recallAt5: lastRetrievalRun.recallAt5,
+        recommendedGateBar: recommendGateBar(gateSweep)?.bar ?? null,
+        recommendedMatchBar: recommendThreshold(thresholdSweep)?.threshold ?? null,
+      }
+    : null;
 
   const fireRate = ratio(gate.classifierRan, gate.evaluated);
   const prevFireRate = ratio(prevGate.classifierRan, prevGate.evaluated);
@@ -246,6 +288,18 @@ export default async function AdminSuggestionsPage() {
                 ) : null}
               </p>
             </div>
+
+            {/* Sits with the measured proximity above it and the fields it
+                recommends below it. The eval's recommendation used to exist only
+                as a toast on /admin/operations, which meant carrying a number
+                between two pages by hand. */}
+            <CalibrationPanel
+              policy={{
+                minProximity: policy.minProximity,
+                minMatchSimilarity: policy.minMatchSimilarity,
+              }}
+              run={calibration}
+            />
 
             <SuggestionPolicyEditor policy={policy} />
           </Section.Content>

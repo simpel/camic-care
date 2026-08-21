@@ -17,7 +17,7 @@ function Logo({ className, appNameClassName, ...props }: LogoProps) {
 			    grid row in `SiteHeader`, and the wordmark runs straight under the
 			    sign-in / waitlist buttons — so below `sm` only the symbol shows.
 			    The `aria-label` above still names the mark for screen readers. */}
-			<AppName className={cn("hidden text-lg sm:inline-flex", appNameClassName)} />
+			<AppName className={cn("text-lg", appNameClassName)} />
 		</div>
 	);
 }
