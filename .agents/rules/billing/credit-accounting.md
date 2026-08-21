@@ -1,0 +1,74 @@
+---
+trigger: glob
+glob: packages/billing/**
+description: "@repo/billing credit accounting — the reserve->call->settle per-call gate, CreditHold and the stale-hold sweeper, micro-USD as the unit of account, and the admin cost/margin views. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
+---
+
+# @repo/billing — credit accounting
+
+How a credit is spent and reconciled. The gate that decides whether a
+profile may spend at all is in `.agents/rules/billing/conventions.md`; how
+credits are granted in the first place is in
+`.agents/rules/billing/credit-grants.md`.
+
+- **`canUseLlm` gates purely on `BillingAccount.creditsBalance > 0` —
+  `includedUsageMicroUsd` no longer feeds it.** `includedUsageMicroUsd(basePriceUsdCents)`
+  (60% of the plan price, measured at provider cost) is now informational
+  only, used by admin cost/margin views and legacy copy that hasn't migrated
+  to the tier catalog's per-tier `credits` figure — it exists so a single
+  heavy user's cost doesn't run away unnoticed, not to gate anything.
+  `canUseLlm`/`getEntitlements` stay a plain read for UI decisions ("can this
+  user use AI at all" — `apps/web/app/api/chat/route.ts`,
+  `@repo/mcp`'s `insights-deep.ts`); they don't gate any specific call.
+- **The per-call gate, as of Phase 5, is reserve->call->settle, not a
+  balance check.** `reserveCredits(profileId, feature, estimate)` atomically
+  decrements the balance by a per-feature credit estimate
+  (`@repo/ai`'s `estimateMilliCreditsForResolution`, computed from the
+  feature's *resolved* `ModelPreset` — model + margin — rather than a frozen
+  per-feature constant, since presets are admin-editable at any time; see
+  `packages/ai/AGENTS.md`) and inserts a
+  `CreditHold` row, throwing `UsageLimitError` when the estimate doesn't fit —
+  this, not `assertLlmAllowed`'s old `balance > 0` check, is what
+  `packages/ai/src/run-llm.ts`'s three wrappers call before touching the
+  provider. `settleHold(holdId, actualCredits)` reconciles the hold against
+  the call's real cost once it's known (refund an overestimate, top up an
+  underestimate, floored at zero same as `debitCredits`), writes the one
+  `CreditTransaction` debit row for the *actual* amount, and deletes the
+  hold — wired into `recordUsage`'s `onFinish`/success path in `run-llm.ts`.
+  `releaseHold(holdId)` returns the full estimate with no ledger row, for any
+  path that spent nothing (a call that errored before reaching the provider,
+  or a stale hold reclaimed by the sweeper). `creditsForCostMicroUsd`
+  converts a provider-cost figure into credits (rounding up) either way.
+  Every one of these follows the same log-and-swallow posture as the rest of
+  this file: a settle/release failure must never surface as a user-facing
+  error, since the model call itself already succeeded or never started —
+  it just leaves the hold for `apps/web/app/api/cron/credit-hold-sweep`
+  (`sweepStaleHolds`, ~15 minute cutoff) instead of losing it.
+  `debitCredits(profileId, credits)` (the old post-hoc atomic conditional
+  decrement) is still exported and still has its own tests, but nothing in
+  `run-llm.ts` calls it anymore — kept as a lower-level primitive rather than
+  removed, since the reserve/settle path is built on the same floor-at-zero
+  raw-SQL shape it introduced.
+- **The unit of account is one micro-USD of AI usage cost**, not a token.
+  Every `LlmUsage` row carries `costMicroUsd` — what the call cost at the
+  rates of the model that served it, priced at write time by @repo/ai's
+  `usageCost` and frozen there. That single number is what the included
+  allowance is measured against and what `/profile/billing`, `/admin/billing`,
+  and `/admin/users/[userId]` display. Tokens are still recorded and shown,
+  but they gate nothing: the same 2M tokens is worth 8 cents of work on the
+  extraction tier and $7 on a conversation-tier model, so a token is not a
+  unit of value.
+  - A model missing from `MODEL_PRICES` is charged at @repo/ai's
+    `FALLBACK_PRICE` (Sonnet-class) rather than at zero. Those rows set
+    `costEstimated`, and `/admin/billing` flags them.
+  - Subscribers get one warning email at `USAGE_ALERT_THRESHOLD` (80%) of the
+    included allowance per period — `apps/web/app/api/cron/usage-alerts`,
+    idempotent via `UsageAlert` claim rows. It's transactional (no
+    unsubscribe): it's a notice about the plan they pay for.
+- **Admin cost/margin visibility** (`apps/web/app/admin/billing/page.tsx`,
+  `apps/web/app/admin/users/[userId]/page.tsx`): since each tier is a fixed
+  price for a fixed credit allotment, a heavy user's real AI cost can exceed
+  what their tier charges — these pages exist to make that visible per-user
+  and app-wide, using `getUsageCostSummary`/`getUsageCostByProfile`
+  (`packages/db/src/queries/usage.ts`) against the profile's subscribed
+  `PriceTier`.

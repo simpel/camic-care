@@ -45,77 +45,22 @@ generation.
     per-token, and `MAX_OUTPUT_TOKENS`/the resolved-preset credit estimate
     are both token-shaped). If image generation grows a second caller, or
     needs cost tracking, revisit rather than copying the bypass.
-- **Model selection is admin-editable data, not code or env vars** (issue
-  #157, "admin-configurable model presets"). A `ModelPreset` pairs one
-  `GatewayModel` catalog row (synced nightly from
-  `gateway.getAvailableModels()` by `src/gateway-catalog-sync.ts` /
-  `apps/web/app/api/cron/sync-model-catalog`, sibling to but separate from
-  `reconcile-model-rates`) with a `marginPercent` (unbounded, including
-  negative). Each `Feature` gets one `FeatureModelAssignment` row pointing
-  at a preset; an unassigned feature falls back to whichever preset has
-  `isDefault: true`. Admins manage all of this on `/admin/models`
-  (`apps/web/app/admin/models`). `getModel(feature)` in `src/models.ts` is
-  now `async`, resolving `{ presetId, modelId, marginPercent }` through
-  `src/feature-preset-cache.ts` (1-minute in-process cache, mirroring
-  `model-rate-cache.ts`'s pattern — see that file for the two deliberate
-  differences: shorter TTL, and blocking on a cold cache since this gates
-  which model gets called rather than running after the fact). **Nothing
-  reads an `AI_MODEL_*` env var anymore** — `FEATURE_TIERS`/`TIER_MODELS`/
-  the old tier system were deleted outright, not deprecated alongside the
-  new system. `ALL_FEATURES` (also `src/models.ts`) is the canonical
-  `Feature[]` enumeration, replacing the old `Object.keys(FEATURE_TIERS)`
-  idiom. Plain `"provider/model"` strings still route through the AI
-  Gateway automatically when `AI_GATEWAY_API_KEY` is set.
-- `src/model-pricing.ts` (`MODEL_PRICES`) is the per-model rate table —
-  input, cached input, output, in USD per 1M tokens. **Pointing a preset at
-  a new catalog model means adding its rates here too**: an
-  unpriced model still records exact token counts, but `costMicroUsd` comes
-  out null (never zero) and `/admin/billing` flags the gap. Cost is computed
-  once, at write time, and frozen on the `LlmUsage` row — every reader sums
-  the stored number, so editing a rate never rewrites what history cost.
-  Rates are hand-entered list prices and drift; re-check the provider page
-  before making a margin call on them.
-- **As of Phase 6, `MODEL_PRICES` is a cold-start seed, not the rate
-  table.** `usageCost`'s actual resolution order is `ModelRate` (DB,
-  calibrated daily by `apps/web/app/api/cron/reconcile-model-rates` against
-  real AI Gateway spend — see `src/reconciliation.ts` for the full
-  bounded/asymmetric/minimum-sample guardrails) → `MODEL_PRICES` →
-  `FALLBACK_PRICE`. `src/model-rate-cache.ts` fronts the DB read with an
-  in-process, short-TTL cache so `usageCost` — on the hot path of every
-  metered call — never blocks on a query; see that file's doc comment for
-  why it stays synchronous instead of becoming `async`. Reconciliation only
-  ever changes **how much work one credit buys** for a model; it must never
-  touch `CREDIT_COST_MICRO_USD`, the tier catalog, or `LlmUsage.costMicroUsd`
-  — see the warning box in docs/plans/credit-metering-hardening.md.
-- **Model *choice* is admin-editable; model *eligibility* for a
-  clinically-adjacent feature isn't** (issue #188, part of #179's
-  chat-guardrails audit). `src/model-safety.ts`'s `GATED_FEATURES` (currently
-  just `chat`) and `SAFETY_REVIEWED_MODEL_IDS` are a hardcoded allowlist —
-  not a DB table, since the issue only asked for enforcement, not an admin
-  UI to curate the allowlist itself. `isSafetyReviewedModel(feature,
-  gatewayModelId)` is the one check both write paths call before committing:
-  `PUT /api/admin/models/assignments/[feature]` (assigning a feature to a
-  preset) and `PATCH /api/admin/models/presets/[id]` (editing a preset's
-  model, for a preset that currently backs a gated feature — presets are
-  shared across features, so repointing one's model is just as much a
-  routing decision as reassigning a feature). `/admin/models`'s
-  feature-assignment picker also filters a gated feature's preset options to
-  the allowlist client-side, but that's UI-only convenience layered on top —
-  the two API routes are what actually enforce it. `model-safety.ts` has no
-  `@repo/db` import, unlike `models.ts` itself, so it's safely
-  value-importable from that client component via `@repo/ai/model-safety`
-  without pulling Prisma into the browser bundle (same reasoning as
-  `./insights/kinds`/`./admin-image` above). Extend `GATED_FEATURES`/
-  `SAFETY_REVIEWED_MODEL_IDS` together if another feature starts doing
-  open-ended reasoning over clinically-sensitive content; every extraction-
-  tier feature today stays ungated on purpose.
-- `getProviderOptions(modelId)` carries per-provider request options for an
-  *already-resolved* model id (not a `Feature` — `run-llm.ts` passes the
-  same `modelId` it just got back from `getModel`, rather than triggering a
-  second cache read), keyed by provider name (`{ openai: {...} }`) so a
-  cross-provider override ignores them instead of erroring. Chat's GPT-5
-  entries (`reasoningEffort`/`textVerbosity` low) are the model-level half of
-  the short-reply contract — keep prompt rules and these in sync.
+  - **`timeoutMs` also turns provider retries off** (`maxRetries: 0`, via
+    `deadlineOptions`) — deliberately one option rather than two. The AI SDK
+    waits its retry backoff, 2s initially, on the *same* abort signal it was
+    handed, so on the 4s budget the two chat classifiers run under, a
+    retryable 429/503 spent half the deadline asleep and then threw
+    `DOMException: Delay was aborted` — losing the status code that caused it,
+    for a retry that could never have landed in time. A deadline that short
+    *is* the retry policy. Don't reintroduce retries under one without
+    raising the budget past the backoff first.
+  - A caller that **fails open** on a model call — the chat classifiers, whose
+    timeout means only that a turn goes unflagged — logs through
+    `logFailOpenLlmError`, not `console.error(msg, err)` directly. A hit
+    deadline is a routine outcome and gets one line; passing the `DOMException`
+    an abort throws to `console.error` prints the class's entire numeric
+    constant table, which is how a working fail-open path came to fill the
+    production log like an incident.
 - Privacy rules for prompts: only redacted free text and coarse
   (day-granularity) dates go to the model — never user ids, names, or
   emails. Use `src/redact.ts` (`redactPii`, `buildCorpusEntry`) when
@@ -137,9 +82,11 @@ generation.
 
 ## Chat tools & prompt
 
-Split into `.agents/rules/ai/chat-tools.md` to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/src/chat/**`.
+Split across three files under `.agents/rules/ai/` — the reply-shape and tool-design contract, session-thread confinement, and the proactive-suggestion gate — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all three in below; Antigravity loads them on its own, glob-scoped to `packages/ai/src/chat/**`.
 
 @../../.agents/rules/ai/chat-tools.md
+@../../.agents/rules/ai/session-context.md
+@../../.agents/rules/ai/suggestion-gate.md
 
 ## Subpath exports
 
@@ -147,12 +94,14 @@ Split into `.agents/rules/ai/subpath-exports.md` — this file was just over Ant
 
 @../../.agents/rules/ai/subpath-exports.md
 
+## Model resolution, pricing & safety
+
+Split into `.agents/rules/ai/model-resolution.md` to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/src/**`.
+
+@../../.agents/rules/ai/model-resolution.md
+
 ## Technique retrieval
 
-- **`src/technique-embedding.ts` embeds one vector per `TechniqueCue`, not per technique.** The old single vector over `name + description + triggerExamples` was a centroid, and a centroid of heterogeneous text sits near none of its parts — clinical copy averaged with colloquial utterances landed between two registers. `searchTechniques` (`@repo/db/queries`) scores a technique as `MAX()` over its cues. Consequence for authoring: more cues are now monotonically better, where under a centroid each new example diluted the others.
-- A cue embeds **its own text verbatim** — no technique name, no kind label, no surrounding prose. Prefixing anything shared pulls one technique's cues toward each other, which is the averaging this design removes.
-- `cueEmbeddingSourceHash` folds `TECHNIQUE_EMBEDDING_MODEL_ID` into the hash, so changing the model invalidates every stored hash on its own. Without that a model swap leaves every row's hash matching while its vector belongs to a different space — stale in the one way nothing detects.
-- **`scripts/seed-content-and-embed.ts` is the command for a complete catalogue**, in any environment including production. Seeding and embedding sit on opposite sides of a one-way dependency (`@repo/db` can't import this package), and splitting them across two commands is what let every preview deployment serve a seeded catalogue with no vectors. It reports the invariant rather than the counts: non-zero exit if any cue lacks a vector or is unreviewed.
-- **Scripts under `scripts/` that import anything from `src/` need `tsx --conditions react-server`.** Those modules start with `import "server-only"`, whose default export throws unless that condition is set; Next sets it, a bare `tsx` does not. The predecessor of `embed-cues.ts` was permanently broken for exactly this reason — its documented invocation threw on the first import, which is why nobody noticed preview deployments had no embeddings.
-- `embedText`/`embedQuery`/`embedAndSaveCue` stay a **sanctioned exception** to the `run-llm.ts` rule (alongside `admin-image-generate.ts`): catalogue curation and bounded lookups, with no `Profile` to charge. `scripts/draft-cues.ts` is *not* an exception — it's open-ended generation, so it goes through `runGenerateObject` with the `technique_cue_draft` feature.
-- `src/suggestion-policy-cache.ts` fronts the single `SuggestionPolicy` row the same way `feature-preset-cache.ts` fronts presets. `/admin/suggestions` calls `refreshSuggestionPolicyCache()` after its write, because the way that row gets tuned is by changing a number and watching the next few conversations.
+Split into `.agents/rules/ai/technique-retrieval.md` for the same reason. Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/**`. Its read-side counterpart is `.agents/rules/db/technique-retrieval.md`.
+
+@../../.agents/rules/ai/technique-retrieval.md

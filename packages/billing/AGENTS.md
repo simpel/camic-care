@@ -20,8 +20,8 @@ every feature; credits are the only thing that gates.
 
 Five paid credit tiers — **$1.99 (100 credits) / $3.90 (200) / $7.64 (400) /
 $14.96 (800) / $21.49 (1200) per month** — plus a **$0/month free tier**
-every signup is auto-enrolled in (see "Free-tier enrollment at signup"
-below). Tier definitions (price, name, credits) live entirely in Stripe,
+every signup is auto-enrolled in (see "Free-tier enrollment at signup" in
+`.agents/rules/billing/credit-grants.md`). Tier definitions (price, name, credits) live entirely in Stripe,
 webhook-synced into the local `PriceTier` table (`catalog-sync.ts`) — see
 "Division of ownership" below for exactly which Product/Price metadata
 drives that sync, and `docs/plans/credits-billing-stripe-setup.md` for the
@@ -87,94 +87,16 @@ attributes via `client_reference_id` at checkout-completion time instead;
 `createCheckoutSession`, so the fallback should see decreasingly little
 traffic.
 
-## Top-ups (one-off credit packs)
+## Credit grant paths
 
-A credit pack is a `mode: "payment"` Checkout Session
-(`createTopUpCheckoutSession`, hit via `/api/billing/credit-packs/checkout`),
-granted by `topup.ts` from two independent paths that race freely and dedupe
-on `CreditPackPurchase.stripeCheckoutSessionId`: the webhook's
-`checkout.session.completed` branch for `session.mode === "payment"`, and
-`/checkout/return`'s `kind=topup` recovery path.
+Top-ups and free-tier enrollment are split into `.agents/rules/billing/credit-grants.md` to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/billing/**`.
 
-**A top-up session must set `customer_creation: "always"`.** Stripe defaults
-payment-mode sessions to `if_required`, and a plain card payment requires
-nothing — so the completed session comes back with `customer: null`,
-`ensureBillingAccountFromCheckoutSession` (which needs a customer id)
-silently no-ops, and a buyer who has no `BillingAccount` row yet has nowhere
-for the credits to land. `BillingAccount.stripeCustomerId` is non-nullable,
-so the row genuinely cannot be created without a Customer. That is not a
-hypothetical state: `enrollFreeTier` never throws and quietly gives up when
-the $0 `PriceTier` is missing or Stripe is unreachable, and dev-seeded users
-only get a `BillingAccount` if they were seeded onto a tier. The failure was
-silent from both ends — the webhook 500'd into Stripe's retry queue and
-`/checkout/return` swallowed the throw and redirected to an unchanged
-balance — so the customer was charged and saw a normal-looking return with
-no credits and no error.
-
-Both grant paths now check for the `BillingAccount` up front and return
-`"no_billing_account"` rather than letting `addMilliCreditsLocked`'s UPDATE
-match zero rows and throw from inside raw SQL. That outcome is terminal, not
-retryable (redelivering the event does not create the missing row): the
-webhook logs and completes the claim, and `/checkout/return` redirects with
-`?topup=failed`, which `CheckoutUpgradeToast` turns into an error toast
-telling the buyer to contact support. Never let a paid-but-ungranted top-up
-redirect look like a successful one.
-
-## Free-tier enrollment at signup
-
-Every new Profile is auto-enrolled in a real, Stripe-backed $0/month
-subscription — not a synthetic local entitlement — the moment it's created,
-so a brand-new user has a `BillingAccount`/`Subscription`/starting
-`creditsBalance` from first contact instead of only gaining one at first
-paid checkout. `src/free-tier.ts`'s `enrollFreeTier(profileId, email)` is
-called from `apps/web/lib/auth.ts`'s Better Auth `user.create.before` hook
-(the one chokepoint every Profile — guest or real — is minted through),
-deferred into `after()` so Stripe's request latency never gates the page
-load that triggered the signup.
-
-The free tier is not a distinct concept in the data model: it's whichever
-active `PriceTier` has `unitAmountCents === 0` (`findActiveFreeTier` in
-`free-tier.ts`), flowing through the exact same `Subscription`/
-`BillingAccount`/`CreditTransaction` machinery as any paid tier. Enrollment
-creates a Stripe Customer, upserts `BillingAccount`, calls
-`stripe.subscriptions.create()` directly against that Price (no Checkout
-Session, no user-visible payment step — a $0 Price needs no payment method),
-and syncs the result through `syncNewSubscriptionWithInitialGrant` (the same
-"create subscription row + grant its tier's credits, exactly once" helper
-`handleCheckoutSessionCompleted` uses), synchronously in the signup path.
-`enrollFreeTier` never throws — every Stripe/DB call is wrapped, and a
-profile that fails enrollment is simply left with no `Subscription` yet,
-which every existing "is this profile paid / does it have credits" check
-already treats correctly.
-
-Because the write is synchronous but not transactional with the Stripe call
-itself, a crash between `stripe.subscriptions.create()` succeeding and the
-local sync landing would otherwise strand a Stripe subscription with no
-local credits grant. The webhook's `customer.subscription.created` handler
-(`apps/web/app/api/stripe/webhook/route.ts`) exists as the defensive
-reconciliation path for exactly that: it's the one event in
-`SUBSCRIPTION_SYNC_EVENTS` that goes through
-`syncNewSubscriptionByIdWithInitialGrant` rather than the plain
-`syncSubscriptionById` every other status-only event uses. It's idempotent
-with the synchronous write for free: `resolveAndUpsertSubscription`'s
-`previous` check makes the initial-grant a no-op on any replay once a
-`Subscription` row for that subscription id already exists, regardless of
-whether the signup path's own call or this webhook redelivery got there
-first (this also makes it safe for the same event on an ordinary paid
-Payment-Link signup, which Stripe also emits `customer.subscription.created`
-for — it just finds the row already synced and skips the grant).
-
-Bootstrapping the $0 `PriceTier` row itself is a one-time concern, not part
-of this flow: `catalog-sync.ts`'s webhook-driven sync is not retroactive, so
-a Price created (or tagged `app_tier`/given `credits` metadata) before the
-webhook endpoint was registered needs a manual backfill —
-`pnpm --filter @repo/billing bootstrap:price-tier <stripePriceId>`
-(`scripts/bootstrap-price-tier.ts`) reuses `syncPriceTierFromPrice` to upsert
-one `PriceTier` row directly from the Stripe API. Safe to re-run.
-
+@../../.agents/rules/billing/credit-grants.md
 
 ## Conventions
 
-Split into `.agents/rules/billing/conventions.md` — this section alone was over Antigravity's ~12,000-character nested-file limit combined with everything above (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/billing/**`.
+Split across three files under `.agents/rules/billing/` — entitlements/pricing, credit accounting, and Stripe webhook handling — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all three in below; Antigravity loads them on its own, glob-scoped to `packages/billing/**`.
 
 @../../.agents/rules/billing/conventions.md
+@../../.agents/rules/billing/credit-accounting.md
+@../../.agents/rules/billing/stripe-webhooks.md
