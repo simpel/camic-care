@@ -63,6 +63,8 @@ const EXERCISES: ExerciseSeed[] = [
 ];
 
 export async function seedExercises() {
+  let links = 0;
+
   for (const seed of EXERCISES) {
     const exerciseRecord = await prisma.exercise.upsert({
       where: { slug: seed.slug },
@@ -102,7 +104,14 @@ export async function seedExercises() {
             exerciseId: exerciseRecord.id,
           },
         });
+        links++;
       }
     }
   }
+
+  // Logged because this seeder had no callers for its entire existence and the
+  // silence is how that stayed invisible: `/library/exercises` was empty and
+  // `exercise_present` could never present anything, while every seed run looked
+  // completely normal. A seeder that says nothing cannot be noticed missing.
+  console.log(`Seeded ${EXERCISES.length} exercises with ${links} technique links.`);
 }
