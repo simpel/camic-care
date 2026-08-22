@@ -130,7 +130,10 @@ rise if that outweighs the gain — compare a run before and after rather than t
 - `admin_authored` — written at `/admin/cues`, never touched by the seed.
 - `llm_drafted` — **excluded from live search until `reviewedAt` is set**, so an unreviewed
   draft can never make matching worse than it already is. `SuggestionPolicy.useUnreviewedCues`
-  is the escape hatch when review falls behind.
+  is the escape hatch when review falls behind. Written by the weekly
+  `/api/cron/cue-drafting`, which drafts for the techniques §5's miss clusters say people
+  keep almost reaching — and writes them **unembedded**, so the `embedding IS NOT NULL`
+  requirement holds them out too until `approveCues` embeds one on approval.
 
 Cue ids are deterministic (`cueSeedId` = slug + kind + sha1 of the text), so reseeding keeps
 rows — and therefore their embeddings — instead of dropping every vector. Cleanup of
@@ -143,8 +146,9 @@ to a real miss survives a reseed.
 - **Not routed through `run-llm.ts`** — a sanctioned exception alongside `generateHeroImage`.
   It is catalogue curation, not a user-facing paid feature, so there is no `Profile` to charge.
   An `LlmUsage` row is written for cost visibility, with **no `profileId`**, so it never debits
-  anyone's credits. `scripts/draft-cues.ts` is *not* an exception — it is open-ended generation,
-  so it goes through `runGenerateObject` under the `technique_cue_draft` feature.
+  anyone's credits. `src/cue-drafting.ts` is *not* an exception — it is open-ended generation,
+  so it goes through `runGenerateObject` under the `technique_cue_draft` feature, metered
+  against `EVAL_USER_ID`.
 - Recompute is gated by `embeddingSourceHash` = sha256 of `modelId + text`. Folding the model
   id in means swapping the embedding model invalidates every stored hash on its own.
 - `embedStaleCues()` is the single entry point behind all three automated paths: the preview
@@ -483,7 +487,8 @@ shifted the score distribution upward relative to the single-centroid similarity
 | `techniques_search` tool + offer write | `packages/ai/src/chat/tools.ts` |
 | The directive text | `packages/ai/src/chat/system-prompt.ts` |
 | Policy cache | `packages/ai/src/suggestion-policy-cache.ts` |
-| Cue drafting aid (manual, metered, prints only) | `packages/ai/scripts/draft-cues.ts` |
+| Cue drafting — one function, two callers (CLI prints, cron queues) | `packages/ai/src/cue-drafting.ts`, `packages/ai/scripts/draft-cues.ts` |
+| Weekly drafting cron + its caps and dedup | `apps/web/app/api/cron/cue-drafting/`, `apps/web/src/features/api/cron/cue-drafting/plan.ts` |
 | The card | `packages/ui/src/chat-cards/technique-card.tsx` |
 | Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` |
 | Retrieval eval + calibration | `evals/src/retrieval/` |

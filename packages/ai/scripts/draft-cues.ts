@@ -6,8 +6,7 @@
  * authored and reviewed (see packages/db/prisma/seed/techniques/*.ts). This
  * script exists for the 27th: a new technique, or a register that turns out to
  * be under-covered once `/admin/cues`' performance view has real traffic on it.
- * It is an authoring aid whose output a human owns, not a step in any automated
- * path — nothing calls it, and the seed does not depend on it.
+ * It is an authoring aid whose output a human owns, and it writes nothing.
  *
  * **Why it prints instead of writing.** Its output is a draft, and the value of
  * a cue is entirely in whether it sounds like something a person would actually
@@ -16,6 +15,14 @@
  * output has to pass a human's eye before it goes near a seed file. Writing the
  * file directly would make skipping that the path of least resistance.
  *
+ * The generation itself lives in ../src/cue-drafting.ts, because it has a second
+ * caller now: `/api/cron/cue-drafting` drafts for the techniques
+ * `getMissClusters` says people keep almost reaching, and parks the result in
+ * `/admin/cues`' review queue (`origin: "llm_drafted"`, unembedded, invisible to
+ * live search until approved). This file is the by-hand path to the same
+ * function — same prompt, same schema, same kinds — and the only one whose
+ * output goes into a seed file.
+ *
  * **Why it's metered.** Unlike the embedding calls in
  * ../src/technique-embedding.ts, this is open-ended generation rather than a
  * bounded lookup, so it goes through `run-llm.ts`'s wrapper like everything
@@ -23,100 +30,16 @@
  * (`EVAL_USER_ID`, see packages/db/prisma/seed/eval-user.ts) is the intended
  * one. Reviewing the drafts costs nothing; generating them costs a little.
  *
+ * `--conditions react-server` is not optional: ../src/cue-drafting.ts starts
+ * with `import "server-only"`, whose default export throws under a bare `tsx`.
+ *
  * Usage:
  *   DATABASE_URL="<target>" EVAL_USER_ID="<id>" \
- *     pnpm --filter @repo/ai exec tsx scripts/draft-cues.ts <technique-slug>
+ *     pnpm --filter @repo/ai exec tsx --conditions react-server \
+ *     scripts/draft-cues.ts <technique-slug>
  */
-import { z } from "zod";
 import { prisma } from "@repo/db";
-import { runGenerateObject } from "../src/run-llm";
-
-/** Mirrors `CueKind` minus the two projected kinds — `indication` and `summary`
- * are derived mechanically from the technique's prose by `seedTechniques`, so
- * asking a model to write them would just be paraphrasing text we already have. */
-const DRAFTABLE_KINDS = ["utterance", "somatic", "behavior", "situation"] as const;
-
-/** Target spread per technique. Deliberately weighted toward `utterance` (the
- * commonest shape of a real turn) while guaranteeing the three registers the
- * original trigger examples had none of. */
-const TARGET_PER_KIND: Record<(typeof DRAFTABLE_KINDS)[number], number> = {
-  utterance: 4,
-  somatic: 3,
-  behavior: 3,
-  situation: 2,
-};
-
-const CueDraftSchema = z.object({
-  cues: z
-    .array(
-      z.object({
-        kind: z.enum(DRAFTABLE_KINDS).catch("utterance"),
-        text: z.string(),
-      }),
-    )
-    .catch([]),
-});
-
-const SYSTEM_PROMPT = [
-  "You write search cues for a therapy-technique catalogue. A cue is one thing a person",
-  "might actually type into a chat, or one state they might describe being in, that should",
-  "surface this technique.",
-  "",
-  "Cues are matched semantically against real messages, so they must sound like a person,",
-  "not like a clinician. Rules that matter more than fluency:",
-  "",
-  "- Never paraphrase the technique's own description or its clinical indications. A cue that",
-  "  reads like catalogue copy is worse than no cue: it matches other techniques' copy rather",
-  "  than anything a person says.",
-  "- Never name the technique, its school, or any therapy jargon. People don't.",
-  "- Vary length hard. Some cues are one clause and lowercase with no full stop. Real messages",
-  "  are often fragments.",
-  "- `utterance`: a whole sentence someone types about how they feel or what they think.",
-  "- `somatic`: body only, no emotion word at all. 'chest is tight, can't sit still'.",
-  "- `behavior`: what they did or stopped doing, no feeling named. 'been in bed since Thursday'.",
-  "- `situation`: the circumstance only, no feeling named. 'my sister said that thing again'.",
-  "- Stay inside what this technique is actually for. If a cue would fit a neighbouring",
-  "  technique equally well, it belongs to neither — make it specific or drop it.",
-].join("\n");
-
-function buildPrompt(t: {
-  name: string;
-  description: string;
-  indications: string | null;
-  contraindications: string | null;
-  bestForSummary: string | null;
-  differentiator: string | null;
-  existing: string[];
-  neighbours: { name: string; description: string }[];
-}): string {
-  const spread = DRAFTABLE_KINDS.map((k) => `${TARGET_PER_KIND[k]} ${k}`).join(", ");
-  return [
-    `Technique: ${t.name}`,
-    `What it does: ${t.description}`,
-    t.indications ? `When it fits: ${t.indications}` : "",
-    t.differentiator ? `Chosen over its neighbours when: ${t.differentiator}` : "",
-    t.bestForSummary ? `Best for: ${t.bestForSummary}` : "",
-    t.contraindications ? `Not a fit when: ${t.contraindications}` : "",
-    "",
-    // The neighbours are in the prompt to be avoided, not matched. The catalogue's
-    // real failure mode is a cue that pulls traffic to the wrong member of a
-    // cluster (TIPP vs STOPP vs breathing), and the model can only steer clear of
-    // that boundary if it knows where the boundary is.
-    t.neighbours.length
-      ? [
-          "Nearby techniques in the catalogue. Do NOT write cues that would fit these:",
-          ...t.neighbours.map((n) => `- ${n.name}: ${n.description}`),
-          "",
-        ].join("\n")
-      : "",
-    t.existing.length
-      ? ["Cues this technique already has. Do not repeat or lightly reword them:", ...t.existing.map((e) => `- ${e}`), ""].join("\n")
-      : "",
-    `Write roughly ${spread}.`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
+import { draftCuesForTechnique } from "../src/cue-drafting";
 
 /** Emits the draft as a pasteable `cues:` array. Long strings are left on one
  * line — prettier reflows them, and a script guessing at line breaks produces
@@ -136,7 +59,7 @@ function formatAsSeed(cues: { kind: string; text: string }[]): string {
 async function main() {
   const slug = process.argv[2];
   if (!slug) {
-    console.error("Usage: tsx scripts/draft-cues.ts <technique-slug>");
+    console.error("Usage: tsx --conditions react-server scripts/draft-cues.ts <technique-slug>");
     process.exit(1);
   }
   const userId = process.env.EVAL_USER_ID;
@@ -145,44 +68,19 @@ async function main() {
     process.exit(1);
   }
 
+  // The slug is this script's argument; everything below the CLI works in ids.
   const technique = await prisma.technique.findUnique({
     where: { slug },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      indications: true,
-      contraindications: true,
-      bestForSummary: true,
-      differentiator: true,
-      areaId: true,
-      cues: { select: { text: true, kind: true } },
-    },
+    select: { id: true, name: true },
   });
   if (!technique) {
     console.error(`No technique with slug "${slug}".`);
     process.exit(1);
   }
 
-  // Same area = the techniques this one is most likely to be confused with.
-  const neighbours = await prisma.technique.findMany({
-    where: { areaId: technique.areaId, id: { not: technique.id } },
-    select: { name: true, description: true },
-  });
-
-  const { cues } = await runGenerateObject({
-    userId,
-    feature: "technique_cue_draft",
-    schema: CueDraftSchema,
-    system: SYSTEM_PROMPT,
-    prompt: buildPrompt({
-      ...technique,
-      existing: technique.cues
-        .filter((c) => c.kind !== "indication" && c.kind !== "summary")
-        .map((c) => c.text),
-      neighbours,
-    }),
-  });
+  // No `count`: by hand, more candidates to reject is strictly better, since
+  // rejecting them is free and the whole point of printing them.
+  const cues = await draftCuesForTechnique({ techniqueId: technique.id, userId });
 
   if (cues.length === 0) {
     console.error("Model returned no cues.");
