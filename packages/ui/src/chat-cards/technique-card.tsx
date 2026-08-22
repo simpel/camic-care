@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card } from "@repo/ui/shadcn/components/ui/card";
-import { BookOpen, Compass, Loader2, Play } from "lucide-react";
+import { BookOpen, CheckCircle2, Compass, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -95,6 +95,7 @@ export function TechniqueCard({
 	mode = "panel",
 	onStartSession,
 	sessionStartPending = false,
+	onDismissOffer,
 }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<
 		TechniqueSearchOutput | SingleTechniqueOutput
@@ -102,6 +103,13 @@ export function TechniqueCard({
 	/** Which button was tapped, so the spinner sits in that one rather than
 	 * every start button on the card (apps/web/AGENTS.md's save-state rules). */
 	const [startingKey, setStartingKey] = useState<string | null>(null);
+	/** Local, optimistic — the write itself is fire-and-forget (see
+	 * `onDismissOffer`'s doc comment on `ChatCardProps`), so there's nothing
+	 * to wait on here. Doesn't disable the start buttons below it: someone who
+	 * dismisses and then taps "Start session" anyway just overwrites the same
+	 * offer's outcome, the same way `resolveTechniqueOffer` already lets a
+	 * `started` call land on a `pending` row. */
+	const [dismissed, setDismissed] = useState(false);
 	// Cleared as soon as the caller says nothing is in flight. Without this the
 	// tapped button would keep its spinner armed and light up again the next
 	// time the buttons go inactive for an unrelated reason (a later turn
@@ -143,6 +151,39 @@ export function TechniqueCard({
 		setStartingKey(key);
 		onStartSession(request);
 	}
+
+	function dismissOffer() {
+		if (!offerId || !onDismissOffer || dismissed) return;
+		setDismissed(true);
+		onDismissOffer(offerId);
+	}
+
+	/** "Not for me" — the whole offer's decline, not any one technique's, so it
+	 * sits above the grid rather than on a card. Absent whenever a start
+	 * button would be too: no offer to resolve (an old card, or a bare
+	 * `techniques_get` result with no `offerId`) or no handler wired
+	 * (`ThreadHistoryView`'s read-only transcript). */
+	const dismissRow =
+		offerId && onDismissOffer ? (
+			<div className="flex justify-end">
+				{dismissed ? (
+					<span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+						<CheckCircle2 className="size-3.5" aria-hidden />
+						Dismissed
+					</span>
+				) : (
+					<Button
+						variant="ghost"
+						size="xs"
+						className="text-xs text-muted-foreground"
+						onClick={dismissOffer}
+					>
+						<X className="size-3.5" />
+						Not for me
+					</Button>
+				)}
+			</div>
+		) : null;
 
 	/** The general-session tile: same shape as a technique's, no image and no
 	 * "read more" — there's no catalogue page behind it to read. */
@@ -195,99 +236,105 @@ export function TechniqueCard({
 			return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 		}
 		return (
-			<div
-				data-tool={tool}
-				data-component={component}
-				className="grid grid-cols-1 gap-3.5 py-1 sm:grid-cols-2"
-			>
-				{genericCard}
+			<div className="flex flex-col gap-1.5">
+				{dismissRow}
+				<div
+					data-tool={tool}
+					data-component={component}
+					className="grid grid-cols-1 gap-3.5 py-1 sm:grid-cols-2"
+				>
+					{genericCard}
+				</div>
 			</div>
 		);
 	}
 
 	return (
-		<div
-			data-tool={tool}
-			data-component={component}
-			className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-1"
-		>
-			{techniques.map((tech) => {
-				const techName = tech.name ?? tech.title ?? "Technique";
-				// Tagline first: it's the consumer-facing line, where `description`
-				// is the clinical one written for the catalogue.
-				const techDesc = tech.tagline ?? tech.description ?? tech.summary ?? "";
-				const techDuration = formatDuration(tech);
-				const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
-				const imgUrl = getTechniqueImage(tech);
+		<div className="flex flex-col gap-1.5">
+			{dismissRow}
+			<div
+				data-tool={tool}
+				data-component={component}
+				className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-1"
+			>
+				{techniques.map((tech) => {
+					const techName = tech.name ?? tech.title ?? "Technique";
+					// Tagline first: it's the consumer-facing line, where `description`
+					// is the clinical one written for the catalogue.
+					const techDesc = tech.tagline ?? tech.description ?? tech.summary ?? "";
+					const techDuration = formatDuration(tech);
+					const techUrl = tech.url ?? `/library/techniques/${tech.slug}`;
+					const imgUrl = getTechniqueImage(tech);
 
-				return (
-					<Card
-						key={tech.slug}
-						className="justify-between gap-0 p-3.5 transition-all duration-300"
-					>
-						<div className="flex flex-col gap-2">
-							{/* Technique Image Banner */}
-							<div className="relative h-28 w-full overflow-hidden rounded-md bg-muted/40 border border-border/20">
-								<img
-									src={imgUrl}
-									alt={techName}
-									className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-								/>
+					return (
+						<Card
+							key={tech.slug}
+							className="justify-between gap-0 p-3.5 transition-all duration-300"
+						>
+							<div className="flex flex-col gap-2">
+								{/* Technique Image Banner */}
+								<div className="relative h-28 w-full overflow-hidden rounded-md bg-muted/40 border border-border/20">
+									<img
+										src={imgUrl}
+										alt={techName}
+										className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+									/>
+								</div>
+
+								<div className="flex flex-col gap-1 pt-1">
+									<h4 className="text-sm font-semibold leading-snug text-foreground">{techName}</h4>
+									{techDesc && (
+										<p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+											{techDesc}
+										</p>
+									)}
+									{techDuration && (
+										<p className="text-[11px] text-muted-foreground/80">{techDuration}</p>
+									)}
+								</div>
 							</div>
 
-							<div className="flex flex-col gap-1 pt-1">
-								<h4 className="text-sm font-semibold leading-snug text-foreground">{techName}</h4>
-								{techDesc && (
-									<p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-										{techDesc}
-									</p>
-								)}
-								{techDuration && (
-									<p className="text-[11px] text-muted-foreground/80">{techDuration}</p>
-								)}
-							</div>
-						</div>
-
-						<div className="flex items-center justify-between gap-2 pt-3">
-							<Button
-								variant="outline"
-								size="sm"
-								className="text-xs"
-								render={<Link href={techUrl} target="_blank" />}
-								nativeButton={false}
-							>
-								<BookOpen className="size-3.5" />
-								Read more
-							</Button>
-							{canStart && (
+							<div className="flex items-center justify-between gap-2 pt-3">
 								<Button
-									variant="default"
+									variant="outline"
 									size="sm"
 									className="text-xs"
-									disabled={sessionStartPending}
-									onClick={() =>
-										startSession(tech.slug, {
-											techniqueSlug: tech.slug,
-											context: sessionContext,
-											offerId,
-										})
-									}
+									render={<Link href={techUrl} target="_blank" />}
+									nativeButton={false}
 								>
-									{startingKey === tech.slug && sessionStartPending ? (
-										<Loader2 className="size-3.5 animate-spin" />
-									) : (
-										<Play className="size-3.5" />
-									)}
-									Start session
+									<BookOpen className="size-3.5" />
+									Read more
 								</Button>
-							)}
-						</div>
-					</Card>
-				);
-			})}
-			{/* Last tile rather than a separate row: it's one of the options,
-			    not an afterthought under them. */}
-			{genericCard}
+								{canStart && (
+									<Button
+										variant="default"
+										size="sm"
+										className="text-xs"
+										disabled={sessionStartPending}
+										onClick={() =>
+											startSession(tech.slug, {
+												techniqueSlug: tech.slug,
+												context: sessionContext,
+												offerId,
+											})
+										}
+									>
+										{startingKey === tech.slug && sessionStartPending ? (
+											<Loader2 className="size-3.5 animate-spin" />
+										) : (
+											<Play className="size-3.5" />
+										)}
+										Start session
+									</Button>
+								)}
+							</div>
+						</Card>
+					);
+				})}
+				{/* Last tile rather than a separate row: it's one of the options,
+				    not an afterthought under them. */}
+				{genericCard}
+			</div>
 		</div>
 	);
 }

@@ -26,6 +26,10 @@ export type OperationsContext = {
     total: number;
   } | null;
   lastGuardrailsRun: { startedAt: string; passed: number; total: number } | null;
+  /** Every applied `SuggestionPolicyAdjustment` from whichever calibration run
+   * most recently changed the policy — what "Revert last calibration" below
+   * would write back. Empty when nothing has ever been applied. */
+  lastCalibration: { field: string; fromValue: number; toValue: number; createdAt: string }[];
 };
 
 /** POSTs to an admin route and turns its JSON into an outcome message. Shared by
@@ -47,6 +51,14 @@ async function postOperation(
 function formatDate(iso: string): string {
   return iso.slice(0, 16).replace("T", " ");
 }
+
+/** Matches `calibration-panel.tsx`'s labels — kept as its own small copy
+ * rather than a shared import, since the two live in different admin
+ * features and a two-entry map isn't worth coupling them over. */
+const FIELD_LABELS: Record<string, string> = {
+  minProximity: "Min proximity (gate bar)",
+  minMatchSimilarity: "Min match similarity",
+};
 
 export function AdminOperations({ context }: { context: OperationsContext }) {
   const catalogueEmpty = context.cues === 0;
@@ -159,7 +171,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
               "Embeds each test utterance and runs it through the real search query, twice — once at the live threshold to grade, once unfiltered to sweep.",
               "Reports recall@1, recall@5, MRR and recall per language register.",
               "Asserts no gated technique reached a proactive result, no result broke a stated time limit, and no turn where an offer would be wrong cleared the gate.",
-              "Recommends a minProximity (the gate bar) and a minMatchSimilarity, which you then set on /admin/suggestions.",
+              "Recommends a minProximity (the gate bar) and a minMatchSimilarity — the nightly calibration cron applies these automatically within guardrails; this run is what feeds it, not a separate manual step.",
             ]}
             doesNot={[
               "Change either threshold. It only recommends them.",
@@ -282,6 +294,65 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 message: `${body.passedCases}/${body.totalCases} passed — ${body.failedCases} failed, ${body.erroredCases} errored`,
                 incomplete: Number(body.failedCases) > 0 || Number(body.erroredCases) > 0,
               }))
+            }
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Suggestion policy
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <OperationCard
+            title="Revert last calibration"
+            summary="Undoes the most recent auto-applied threshold change, writing each field back to what it was before."
+            effects={
+              context.lastCalibration.length > 0
+                ? context.lastCalibration.map(
+                    (row) =>
+                      `Sets ${FIELD_LABELS[row.field] ?? row.field} back to ${row.fromValue} (currently ${row.toValue}).`,
+                  )
+                : ["Nothing to revert — no calibration has been applied yet."]
+            }
+            doesNot={[
+              "Touch minQualifyingTurns, maxResults, maxOffersPerWindow, reofferCooldownDays, proactiveTierFloor or useUnreviewedCues — those are fixed operational config, not tuned by the eval.",
+              "Disable the nightly calibration cron. If the eval still recommends the value this undoes, tomorrow's run can reapply it — this is a one-time correction, not an opt-out.",
+              "Erase the calibration history. The reverted run's rows stay on /admin/suggestions exactly as recorded; only the live policy value changes.",
+            ]}
+            overwrites={
+              context.lastCalibration.length > 0
+                ? "the live minProximity/minMatchSimilarity values the nightly cron most recently wrote"
+                : undefined
+            }
+            status={
+              context.lastCalibration.length === 0 ? (
+                <span>No calibration has ever been applied — there is nothing to revert.</span>
+              ) : (
+                <>
+                  {context.lastCalibration.map((row) => (
+                    <span key={row.field} className="mr-3">
+                      {FIELD_LABELS[row.field] ?? row.field}: {row.fromValue} → {row.toValue}
+                    </span>
+                  ))}
+                  · applied {formatDate(context.lastCalibration[0]!.createdAt)}
+                </>
+              )
+            }
+            disabled={context.lastCalibration.length === 0}
+            disabledReason="Nothing has been auto-applied yet."
+            buttonLabel="Revert last calibration"
+            confirmLabel="Revert"
+            run={() =>
+              postOperation("/api/admin/suggestions/revert-calibration", (body) => {
+                const reverted = Array.isArray(body.reverted)
+                  ? (body.reverted as { field: string; toValue: number }[])
+                  : [];
+                const message = reverted
+                  .map((row) => `${FIELD_LABELS[row.field] ?? row.field} → ${row.toValue}`)
+                  .join(", ");
+                return { message: message || "Reverted" };
+              })
             }
           />
         </div>

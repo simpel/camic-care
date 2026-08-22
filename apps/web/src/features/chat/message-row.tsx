@@ -491,6 +491,7 @@ export function ChatMessageRow({
 	onOpenSession,
 	onStartSession,
 	sessionStartPending,
+	onDismissOffer,
 }: {
 	message: UIMessage;
 	/** Whether this is the latest, not-yet-superseded turn — controls
@@ -513,6 +514,10 @@ export function ChatMessageRow({
 	 * offers no buttons, and `TechniqueCard` draws none without a handler. */
 	onStartSession?: ChatCardProps["onStartSession"];
 	sessionStartPending?: boolean;
+	/** Resolves the technique card's "Not for me" tap
+	 * (`POST /api/chat/offers/dismiss`). Same optionality as `onStartSession`
+	 * and for the same reason — a read-only transcript passes neither. */
+	onDismissOffer?: ChatCardProps["onDismissOffer"];
 }) {
 	const isUser = message.role === "user";
 	// A quick action's canned message (e.g. "Suggest a technique") — sent to
@@ -630,6 +635,7 @@ export function ChatMessageRow({
 								onDirectMessage={onDirectMessage}
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
+								onDismissOffer={onDismissOffer}
 							/>
 						</div>
 					);
@@ -643,6 +649,7 @@ export function ChatMessageRow({
 								onDirectMessage={onDirectMessage}
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
+								onDismissOffer={onDismissOffer}
 							/>
 						</div>
 					);

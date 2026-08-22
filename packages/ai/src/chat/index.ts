@@ -41,7 +41,7 @@ export {
   computeWindowSignalScore,
   clearsSuggestionGate,
   classifySuggestionRelevance,
-  suggestionAlreadyOfferedInWindow,
+  type ProximityProbe,
   type WindowSignalScore,
 } from "./suggestion-signal";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

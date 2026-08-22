@@ -1,7 +1,4 @@
-import { prisma } from "@repo/db";
-import { RETRIEVAL_CASES } from "evals/retrieval";
-import { runRetrievalCases } from "evals/retrieval/runner";
-import { retrievalRunCreateData, summariseRetrievalRun } from "evals/retrieval/persist";
+import { runAndPersistRetrievalEval } from "evals/retrieval/run-and-persist";
 import { requireAdmin } from "@/lib/require-admin";
 
 /**
@@ -19,10 +16,12 @@ import { requireAdmin } from "@/lib/require-admin";
  * spends no credits: `embedQuery` is a sanctioned exception to run-llm's
  * metering, so the only cost is one embedding call per case.
  *
- * Shares `runRetrievalCases`, the metric functions, the sweep candidate lists and
- * the persisted payload with the CLI, so the two cannot report different numbers
- * for the same database or store a run with different contents. The last two
- * used to be duplicated here and had already drifted.
+ * The run itself is `runAndPersistRetrievalEval` — shared with the nightly
+ * `/api/cron/retrieval-calibration` job, which auto-applies the two bars within
+ * guardrails. Same runner, same metrics, same stored payload, so the button an
+ * admin presses and the job that writes thresholds unattended can never be
+ * measuring different things. What stays here is only how *this* surface answers
+ * a refusal (the two 409s below) and which numbers it puts on the page.
  */
 /** One sequential embedding call per case — 53 today, so tens of seconds rather
  * than minutes —
@@ -41,18 +40,17 @@ export async function POST() {
     return Response.json({ error: "Internal server error" }, { status: 500 });
   }
 
+  const result = await runAndPersistRetrievalEval();
+
   // Refuse rather than report zeroes. Against an unembedded catalogue every case
   // returns nothing and every metric reads 0%, which looks like a retrieval
   // regression instead of a missing prerequisite — the same confusion that let
   // preview serve an unembedded catalogue for weeks.
-  const [cueCount, embeddedCount] = await Promise.all([
-    prisma.techniqueCue.count(),
-    prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
-  ]);
+  //
   // Two different problems needing two different answers. Conflating them sent a
   // real user to the "Embed stale" button on a database with nothing to embed,
   // where it correctly reported "0 embedded, 0 already current" and looked broken.
-  if (cueCount === 0) {
+  if (result.status === "no_cues") {
     return Response.json(
       {
         error:
@@ -66,36 +64,25 @@ export async function POST() {
       { status: 409 },
     );
   }
-  if (embeddedCount === 0) {
+  if (result.status === "no_embedded_cues") {
     return Response.json(
       {
         error:
-          `This database has ${cueCount} cues and none embedded, so every case would return ` +
+          `This database has ${result.cueCount} cues and none embedded, so every case would return ` +
           'nothing. Embed them with "Embed stale" on /admin/cues.',
       },
       { status: 409 },
     );
   }
 
-  const startedAt = new Date();
-  const { outcomes, policy } = await runRetrievalCases(RETRIEVAL_CASES);
-
-  // Metrics and both sweeps in one call, shared with the CLI — including the
-  // sweep candidate lists, which used to be a second copy living here. The
-  // sweeps cost nothing beyond the pass that just happened: every candidate is
-  // scored against the per-case scores already recorded at the floor.
-  const summary = summariseRetrievalRun(outcomes);
-  const { metrics, thresholdSweep, gateSweep, recommendedThreshold, recommendedGateBar } = summary;
-
-  const run = await prisma.retrievalEvalRun.create({
-    data: retrievalRunCreateData({ outcomes, summary, policy, startedAt }),
-    select: { id: true },
-  });
+  const { metrics, thresholdSweep, gateSweep, recommendedThreshold, recommendedGateBar } =
+    result.summary;
+  const { policy } = result;
 
   return Response.json({
-    runId: run.id,
-    embeddedCues: embeddedCount,
-    totalCues: cueCount,
+    runId: result.runId,
+    embeddedCues: result.embeddedCount,
+    totalCues: result.cueCount,
     totalCases: metrics.totalCases,
     passed: metrics.passed,
     recallAt1: metrics.recallAt1,

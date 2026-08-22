@@ -48,12 +48,14 @@ export function ChatCardGroup({
 	onDirectMessage,
 	onStartSession,
 	sessionStartPending,
+	onDismissOffer,
 }: {
 	parts: UIMessage["parts"][number][];
 	onAction?: (action: string) => void;
 	onDirectMessage?: (text: string) => void;
 	onStartSession?: ChatCardProps["onStartSession"];
 	sessionStartPending?: boolean;
+	onDismissOffer?: ChatCardProps["onDismissOffer"];
 }) {
 	const [active, setActive] = useState(0);
 
@@ -69,6 +71,7 @@ export function ChatCardGroup({
 				onDirectMessage={onDirectMessage}
 				onStartSession={onStartSession}
 				sessionStartPending={sessionStartPending}
+				onDismissOffer={onDismissOffer}
 			/>
 		) : null;
 	}
@@ -114,6 +117,7 @@ export function ChatCardGroup({
 						onDirectMessage={onDirectMessage}
 						onStartSession={onStartSession}
 						sessionStartPending={sessionStartPending}
+						onDismissOffer={onDismissOffer}
 					/>
 				) : null}
 			</div>

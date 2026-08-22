@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { countStaleCues } from "@repo/ai/technique-embedding";
+import { lastAppliedSuggestionPolicyCalibration } from "@repo/db/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -38,8 +39,12 @@ export const metadata: Metadata = {
  * effect you have to guess.
  *
  * Per-record editing stays with its entity — cue review on `/admin/cues`, model
- * presets on `/admin/models`, the suggestion policy on `/admin/suggestions`.
- * This page is for whole-catalogue operations only.
+ * presets on `/admin/models`. The suggestion policy is the exception: Phase 5
+ * removed its admin form entirely (an eval tunes two of its fields nightly, the
+ * rest are code-owned), so `/admin/suggestions` is read-only status and history
+ * and the one action that still writes the row — reverting the last applied
+ * calibration — lives here instead, alongside the other whole-catalogue
+ * operations.
  */
 export default async function AdminOperationsPage() {
   const [
@@ -53,6 +58,7 @@ export default async function AdminOperationsPage() {
     creditPacks,
     lastRetrievalRun,
     lastGuardrailsRun,
+    lastCalibration,
   ] = await Promise.all([
     prisma.techniqueCue.count(),
     prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
@@ -77,6 +83,7 @@ export default async function AdminOperationsPage() {
       orderBy: { startedAt: "desc" },
       select: { startedAt: true, passedCases: true, totalCases: true },
     }),
+    lastAppliedSuggestionPolicyCalibration(),
   ]);
 
   const context: OperationsContext = {
@@ -108,6 +115,12 @@ export default async function AdminOperationsPage() {
           total: lastGuardrailsRun.totalCases,
         }
       : null,
+    lastCalibration: lastCalibration.map((row) => ({
+      field: row.field,
+      fromValue: row.fromValue,
+      toValue: row.toValue,
+      createdAt: row.createdAt.toISOString(),
+    })),
   };
 
   return (
@@ -197,11 +210,12 @@ export default async function AdminOperationsPage() {
               </li>
               <li>
                 <Link href="/admin/suggestions" className="underline">
-                  Suggestion policy
+                  Suggestions
                 </Link>{" "}
                 <span className="text-muted-foreground">
-                  — where the threshold this page&rsquo;s retrieval eval recommends actually gets
-                  set.
+                  — status and calibration history only now; the threshold this page&rsquo;s
+                  retrieval eval recommends is applied by the nightly cron, and reverting it is the
+                  operation above.
                 </span>
               </li>
             </ul>

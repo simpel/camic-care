@@ -765,6 +765,24 @@ export function ChatClient({
 		}
 	}
 
+	/**
+	 * Resolves a technique offer as `dismissed` — the card's "Not for me" tap.
+	 * Deliberately not wired through the save-state toast/pending pattern the
+	 * rest of this file follows: the card already gives its own instant,
+	 * optimistic reaction (`TechniqueCard`'s local `dismissed` state), and
+	 * `resolveTechniqueOffer` behind this route swallows its own failures —
+	 * there is no error worth surfacing for a write nobody is waiting on.
+	 */
+	function dismissOffer(offerId: string) {
+		fetch("/api/chat/offers/dismiss", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ offerId }),
+		}).catch((err) => {
+			console.error("[chat] failed to dismiss technique offer", err);
+		});
+	}
+
 	// usage_limit errors never reach here — the effect above intercepts them
 	// (synthetic card + clearError) before this render settles, so only a
 	// genuine mid-stream failure shows the generic retry banner.
@@ -895,6 +913,7 @@ export function ChatClient({
 								// (`onOpenSession`), since that's a link, not a write.
 								onStartSession={startSession}
 								sessionStartPending={sessionStartPending || isBusy}
+								onDismissOffer={dismissOffer}
 							/>
 						</div>
 					))}
