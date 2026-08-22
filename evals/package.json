@@ -10,6 +10,7 @@
     "./runner": "./src/runner.ts",
     "./retrieval": "./src/retrieval/cases/index.ts",
     "./retrieval/runner": "./src/retrieval/runner.ts",
+    "./retrieval/run-and-persist": "./src/retrieval/run-and-persist.ts",
     "./retrieval/metrics": "./src/retrieval/metrics.ts",
     "./retrieval/persist": "./src/retrieval/persist.ts",
     "./retrieval/describe": "./src/retrieval/describe.ts",

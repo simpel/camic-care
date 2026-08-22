@@ -1049,6 +1049,12 @@ model SuggestionPolicy {
   useUnreviewedCues  Boolean       @default(false)
 
   updatedAt DateTime @updatedAt
+  /// Who last wrote this row. Free text, and **no longer always a `User.id`**:
+  /// the nightly `/api/cron/retrieval-calibration` job writes the sentinel
+  /// `"cron:retrieval-calibration"` when it auto-applies a threshold from the
+  /// retrieval eval. Treat anything with a `"cron:"` prefix as a system writer
+  /// and look the change up in `SuggestionPolicyAdjustment`, which records the
+  /// evidence; anything else is a user id from `/admin/suggestions`.
   updatedBy String?
 
   @@map("suggestion_policy")
@@ -1154,9 +1160,14 @@ model RetrievalEvalRun {
   thresholdSweep Json?
   gateSweep      Json?
 
-  startedAt  DateTime              @default(now())
-  finishedAt DateTime?
-  results    RetrievalCaseResult[]
+  startedAt   DateTime                      @default(now())
+  finishedAt  DateTime?
+  results     RetrievalCaseResult[]
+  /// Threshold changes this run drove, applied or held back — see
+  /// `SuggestionPolicyAdjustment`. `SetNull` there rather than `Cascade`: the
+  /// audit trail of what was written to `SuggestionPolicy` has to outlive the
+  /// eval run it was derived from.
+  adjustments SuggestionPolicyAdjustment[]
 
   @@index([startedAt])
   @@map("retrieval_eval_run")
@@ -1199,6 +1210,79 @@ model RetrievalCaseResult {
   @@index([runId])
   @@index([caseId])
   @@map("retrieval_case_result")
+}
+
+/// One threshold decision made by the nightly `/api/cron/retrieval-calibration`
+/// job — applied or not. This is the audit trail for the only code in the
+/// product that writes `SuggestionPolicy` unattended, and it is written on
+/// *every* decision the job reaches, not only the ones that changed something:
+/// "the eval said 0.42, the guardrails held it at 0.31" and "declined, the run
+/// had a tier violation" are exactly as important to see as "changed".
+///
+/// **Read `recommendedValue` against `toValue`.** `recommendedValue` is what the
+/// sweep actually said, before any guardrail touched it; `toValue` is what the
+/// job was willing to write. The gap between them *is* the guardrails working —
+/// clamped into the allowed band, and limited to one `MAX_STEP_PER_RUN` move per
+/// night — and it is the single number that tells a reviewer whether the eval is
+/// straining against its bounds (a large, same-signed gap several nights running
+/// means the band, not the policy, is what needs a human decision).
+///
+/// Its own table rather than columns on `SuggestionPolicy`, for the same reason
+/// `ModelRateAdjustment` is separate from `ModelRate`: the policy row is current
+/// state, and a held-back recommendation has no current state to live in.
+model SuggestionPolicyAdjustment {
+  id String @id @default(cuid())
+
+  /// The `RetrievalEvalRun` whose sweeps produced `recommendedValue`. Nullable
+  /// with `SetNull` rather than `Cascade`: pruning old eval runs must never
+  /// erase the record of a threshold that was actually written to production.
+  runId String?
+  run   RetrievalEvalRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  /// `"minProximity"` or `"minMatchSimilarity"` — which of the two bars this
+  /// row decided. A plain string, not an enum: the set is defined by
+  /// `decide.ts`'s guardrail table, and adding a third knob there should not
+  /// need a migration to record it.
+  field String
+
+  /// The value in force going in, and the value this job was prepared to write
+  /// (what `SuggestionPolicy` was set to when `applied` is true, or what it
+  /// *would* have been set to when false — a held-back decision is only
+  /// reviewable if the candidate value is visible).
+  fromValue Float
+  toValue   Float
+
+  /// What `recommendThreshold`/`recommendGateBar` returned for this run,
+  /// **before** clamping to the allowed band and before the per-run step limit.
+  /// See the "read this against `toValue`" note on the model above.
+  recommendedValue Float
+
+  /// Whether `SuggestionPolicy` was actually written, or this was recorded and
+  /// held back.
+  applied Boolean
+
+  /// Machine-written prose explaining the decision, e.g. "sweep says 0.42,
+  /// clamped to the 0.20-0.45 band and step-limited to 0.31 — auto-applied".
+  /// Free text and deliberately not a coded enum: it is read by the human
+  /// reviewing the change, never branched on in code (`applied` is the only
+  /// thing callers test).
+  reason String @db.Text
+
+  /// `SuggestionPolicy.version` before and after. Null `policyVersionAfter`
+  /// means nothing was written for *this* field — including in a run where the
+  /// sibling field did apply and therefore did bump the version. Both bars are
+  /// written in one `updateSuggestionPolicy` call precisely so a run bumps the
+  /// version at most once; two saves would look like a mid-window policy change
+  /// to `/admin/suggestions`' `SuggestionGateEvent.policyVersion` alert.
+  policyVersionBefore Int
+  policyVersionAfter  Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  /// The review query: "what did the job hold back, most recent first".
+  @@index([applied, createdAt])
+  @@map("suggestion_policy_adjustment")
 }
 
 model EvalCaseResult {
