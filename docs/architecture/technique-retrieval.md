@@ -568,14 +568,16 @@ Ten findings, from reading the subsystem end to end against its own stated inten
 verified in source; file references are exact — though a line number cited below is where the
 finding was true *at the time*, and several of these files have since changed.
 
-**Kept in full rather than trimmed to the open items.** Five findings (R1, R5, R6, R7, R10) have
-since been resolved, marked inline where each one is discussed; the code they describe has moved
-on and a line number may no longer point at what it once did. The other five (R2, R3, R4, R8, R9)
-are not claimed fixed here even where a later phase visibly improved the area — R3's clamp and
-R4's redaction, for two — because this section's job is to record what was actually decided and
-verified resolved, not to award partial credit for adjacent improvements. This is the record of
-*why* the Phase 1–5 changes happened, which is worth more than a tidy list that only shows today's
-gaps.
+**Kept in full rather than trimmed to the open items.** Nine of the ten have since been
+resolved, marked inline where each is discussed; the code they describe has moved on, so a line
+number cited below may no longer point at what it once did. **R8 is the one still open**, and
+deliberately recorded that way: `recordTechniqueOffer` now does one round-trip instead of three,
+but by a different mechanism than that row proposed — there is no clean way to mint a client-side
+id matching `@default(cuid())`, so the create stays inline and only the query-vector write moved
+into `defer`. Real progress, honestly short of the standard the row set for itself.
+
+The findings are kept in full rather than trimmed because this section is the record of *why* the
+Phase 1–5 changes happened, which is worth more than a tidy list showing only today's gaps.
 
 ### The findings
 
@@ -678,6 +680,11 @@ but this also runs in the preview build step, where it sits on the critical path
 becoming usable. A bounded-concurrency pass (say 8) would cut it by roughly an order of
 magnitude with no change to the failure semantics, which are already per-cue.
 
+> **Resolved (Phase 5).** `EMBED_CONCURRENCY = 8`, workers pulling from a shared cursor rather
+> than pre-partitioned slices so nobody idles behind a slow chunk. Staleness is settled up front,
+> which keeps `skipped` exact independently of scheduling; each task keeps its own try/catch, so
+> failure semantics are genuinely unchanged.
+
 **R10 — `SuggestionGateEvent.suppressedReason`'s schema comment is stale.** It documents
 `"cooldown"` and `"tier_floor"`; neither string is emitted anywhere. Anyone writing a query
 against that column from the schema will filter on values that never occur and conclude the gate
@@ -732,21 +739,19 @@ on one thing this week, act on R1; if you act on one thing today, act on R4.
 | Rank | # | Action | Where | Sev | Gain | **Avg** | Peak | Status |
 | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
 | 1 | R1 | Wire the cooldown: add an `excludeTechniqueIds` param to `searchTechniques`, call `recentlyDeclinedTechniqueIds` in `execute.ts`, pass it through `buildChatTools`. Or, if it is not wanted, delete the function and correct the ADR — the one unacceptable state is the current one | `technique-search.ts`, `execute.ts:58`, `tools.ts` | 4.50 | 4.50 | **4.50** | 8 | Done, Phase 2 |
-| 2 | R2 | Unit-test the safety property: export `intensityPenalty`, add `technique-search.test.ts` covering `allowedTiers` across all tier/proactive/`includeAllTiers` combinations and the penalty's clamp | `packages/db/src/queries/` | 4.00 | 4.33 | **4.17** | 9 | Open |
-| 3 | R3 | Decide what the threshold scale *is*. Either clamp `weight <= 1` so scores stay in 0–1, or rename the fields to `minWeightedScore`/`minProximityScore` and fix the schema comments and the eval's sweep labels | `schema.prisma`, `admin/cues/actions.ts`, `evals/src/retrieval/metrics.ts` | 3.50 | 4.00 | **3.75** | 8 | Open |
-| 4 | R4 | Apply `redactPii` inside `probeTurnProximity` before `embedQuery`, matching what `buildTranscript` already does for layer 3. One import, one call | `suggestion-signal.ts` | 3.50 | 3.83 | **3.67** | **9** | Open |
+| 2 | R2 | Unit-test the safety property: export `intensityPenalty`, add `technique-search.test.ts` covering `allowedTiers` across all tier/proactive/`includeAllTiers` combinations and the penalty's clamp | `packages/db/src/queries/` | 4.00 | 4.33 | **4.17** | 9 | Done, Phase 1 |
+| 3 | R3 | Decide what the threshold scale *is*. Either clamp `weight <= 1` so scores stay in 0–1, or rename the fields to `minWeightedScore`/`minProximityScore` and fix the schema comments and the eval's sweep labels | `schema.prisma`, `admin/cues/actions.ts`, `evals/src/retrieval/metrics.ts` | 3.50 | 4.00 | **3.75** | 8 | Done, Phase 1 — clamped |
+| 4 | R4 | Apply `redactPii` inside `probeTurnProximity` before `embedQuery`, matching what `buildTranscript` already does for layer 3. One import, one call | `suggestion-signal.ts` | 3.50 | 3.83 | **3.67** | **9** | Done, Phase 1 |
 | 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 | Done, before Phase 5 |
 | 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 | Done, Phase 5 |
 | 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 | Done, before Phase 5 |
 | 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Open |
-| 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 | Open |
+| 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 | Done, Phase 5 |
 | 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 | Done, before Phase 5 |
 
-Four rows say "Open" without a code fix behind them despite one existing (R8's `recordTechniqueOffer`
-now does a single round-trip instead of three, via a different mechanism than this row's literal
-suggestion — see R8's own paragraph). "Status" here tracks whether *this row's specific action* was
-taken, not whether the underlying finding improved by some other route; R8 is real progress recorded
-honestly as still open against the standard this table set for itself.
+"Status" tracks whether *this row's specific action* was taken, not whether the underlying area
+improved by some other route — which is why R8 reads Open despite a real fix existing for it (see
+its paragraph above).
 
 **Suggested sequencing.** R4 and R10 are single-line changes and should go in the next commit
 touching this area. R1 + R6 are one coherent piece of work (the cooldown is not worth wiring
