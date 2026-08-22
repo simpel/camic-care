@@ -78,6 +78,26 @@ export type ProximityProbePolicy = TechniqueSearchPolicy;
  * Gateway must cost a missed offer rather than the reply itself. */
 const PROXIMITY_TIMEOUT_MS = 3_000;
 
+/** What layer 1 measured: the proximity itself, and what it cost to get it. */
+export type ProximityProbe = {
+  /** How near this turn came to anything the catalogue can offer, or null when
+   * there was no usable signal. */
+  proximity: number | null;
+  /** Wall-clock milliseconds the probe took — one embedding round-trip plus a
+   * full sequential scan of every eligible cue vector.
+   *
+   * Timed here rather than at the call site because this is the only place that
+   * brackets exactly layer 1: `execute.ts` runs the probe alongside the window
+   * proximity read, so a stopwatch out there would measure the slower of two
+   * unrelated things. Null whenever nothing was measured — no text, a timeout,
+   * or a Gateway error — so the recorded number is always a completed scan
+   * rather than a partial one. */
+  probeMs: number | null;
+};
+
+/** A probe that never ran, so nothing about it was measured. */
+const NO_PROBE: ProximityProbe = { proximity: null, probeMs: null };
+
 /**
  * How near this turn's text comes to anything the catalogue can offer, or null
  * when there is no usable signal — empty text, no eligible cue, or a failure.
@@ -96,10 +116,11 @@ export async function probeTurnProximity(opts: {
   /** Held to the tier floor exactly as the following search will be, so the
    * gate cannot clear on evidence the offer is not allowed to use. */
   proactive: boolean;
-}): Promise<number | null> {
+}): Promise<ProximityProbe> {
   const text = opts.text.trim();
-  if (!text) return null;
+  if (!text) return NO_PROBE;
 
+  const startedAt = Date.now();
   try {
     return await Promise.race([
       (async () => {
@@ -109,17 +130,25 @@ export async function probeTurnProximity(opts: {
         // same scrub. Only strips emails/phone numbers, which is fine here:
         // that's noise for cue matching, not signal.
         const queryEmbedding = await embedQuery(redactPii(text));
-        return bestCueProximity({
+        const proximity = await bestCueProximity({
           queryEmbedding,
           policy: opts.policy,
           proactive: opts.proactive,
         });
+        return { proximity, probeMs: Date.now() - startedAt };
       })(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), PROXIMITY_TIMEOUT_MS)),
+      // The timeout branch reports no measurement at all rather than
+      // PROXIMITY_TIMEOUT_MS: a probe that was cut off did not measure the
+      // scan, and logging the ceiling as if it were an observation would put a
+      // hard 3,000ms wall into exactly the series that exists to show the scan
+      // getting slower.
+      new Promise<ProximityProbe>((resolve) =>
+        setTimeout(() => resolve(NO_PROBE), PROXIMITY_TIMEOUT_MS),
+      ),
     ]);
   } catch (err) {
     console.error("[chat] cue-proximity probe failed", err);
-    return null;
+    return NO_PROBE;
   }
 }
 
@@ -140,6 +169,11 @@ export type WindowSignalScore = {
   /** Fraction of measured window turns that reached the bar. Recorded for
    * analysis; the gate does not read it. */
   persistence: number;
+  /** What layer 1 cost this turn, in milliseconds, or null when it wasn't
+   * measured. Carried through here rather than plumbed separately because this
+   * struct is already the parcel the gate's inputs travel in to
+   * `SuggestionGateEvent`; it takes no part in any of the arithmetic below. */
+  probeMs: number | null;
 };
 
 /**
@@ -157,6 +191,10 @@ export function computeWindowSignalScore(input: {
   /** This turn's proximity, or null if it could not be measured. */
   turnProximity: number | null;
   minProximity: number;
+  /** Passed straight through to the result — see `WindowSignalScore.probeMs`.
+   * Nothing here reads it, which is why it's optional: a caller reasoning about
+   * the arithmetic alone (every test below) has no measurement to hand. */
+  probeMs?: number | null;
 }): WindowSignalScore {
   const measured = [
     ...input.priorProximities,
@@ -170,6 +208,7 @@ export function computeWindowSignalScore(input: {
     qualifyingTurns,
     windowTurns: measured.length,
     persistence: measured.length > 0 ? qualifyingTurns / measured.length : 0,
+    probeMs: input.probeMs ?? null,
   };
 }
 
@@ -327,60 +366,4 @@ export async function classifySuggestionRelevance(opts: {
     timeoutMs: SUGGESTION_TIMEOUT_MS,
   });
   return shouldSuggest;
-}
-
-type MessageLike = { role: string; parts: unknown };
-
-type ToolPart = { type: string; state?: unknown; output?: unknown };
-
-function isToolPart(part: unknown, toolType: string): part is ToolPart {
-  return (
-    part !== null &&
-    typeof part === "object" &&
-    "type" in part &&
-    (part as { type: unknown }).type === toolType
-  );
-}
-
-/** Whether a persisted `tool-techniques_search` part actually resolved. A
- * call still in flight in a stored partial turn (or one that errored) never
- * rendered a card, so it never offered anything. */
-function searchCompleted(part: ToolPart): boolean {
-  return part.state === "output-available";
-}
-
-function assistantPartsIn(m: MessageLike): unknown[] {
-  return m.role === "assistant" && Array.isArray(m.parts) ? m.parts : [];
-}
-
-/**
- * True when a suggestion has actually been *made* somewhere in this window,
- * i.e. a `techniques_search` card was rendered into it. This is the
- * hysteresis check that stops the classifier from re-firing every turn once
- * a topic has already gotten an offer ("one proactive offer per
- * window/topic," mirroring the proactive-suggestion-design research's
- * cooldown-after-offer rule).
- *
- * An empty-handed search counts, which it deliberately didn't before. Back
- * when the model could open a session itself, a search with no matches had
- * offered the user nothing they could act on, so the directive stayed free
- * to fire again. The search card now always carries a general-session option
- * alongside whatever matched (`tools.ts`), so *any* search puts a real,
- * tappable offer on screen — and asking again a turn later would be pushing
- * a second offer at someone who hasn't answered the first.
- *
- * A session start is no longer part of this check because a session is no
- * longer something a turn can do: it's a tap on the card this already
- * counts, so counting it again would only ever be counting the same offer
- * twice.
- *
- * Derived from data `execute.ts` already has loaded (the window's own
- * messages) rather than new state to track and keep in sync.
- */
-export function suggestionAlreadyOfferedInWindow(windowMessages: readonly MessageLike[]): boolean {
-  return windowMessages.some((m) =>
-    assistantPartsIn(m).some(
-      (part) => isToolPart(part, "tool-techniques_search") && searchCompleted(part),
-    ),
-  );
 }

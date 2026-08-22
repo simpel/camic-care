@@ -1,6 +1,7 @@
 import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import type { Defer } from "../run-llm";
 import { embedQuery } from "../technique-embedding";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
@@ -12,6 +13,7 @@ import {
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
   recordTechniqueOffer,
+  attachOfferQueryEmbedding,
   type TechniqueSearchPolicy,
   getTechnique,
   GENERIC_SESSION_FALLBACK_TITLE,
@@ -211,6 +213,10 @@ export const MAX_OUTCOME_SUMMARY_LENGTH = 400;
 
 export type BuildChatToolsOptions = {
   userId: string;
+  /** The caller's already-resolved `Profile.id`. `executeChatTurn` resolves it
+   * at the top of every turn, so an offer write here has no reason to look the
+   * same row up again on the critical path of the card. */
+  profileId: string;
   threadId: string;
   threadSlug: string | null;
   threadKind?: ChatThreadKindName;
@@ -235,24 +241,42 @@ export type BuildChatToolsOptions = {
    * solicited is a fact about the conversation, not something the model should
    * get to assert about itself. */
   proactive?: boolean;
+  /** Techniques the re-offer cooldown holds back this turn
+   * (`recentlyDeclinedTechniqueIds`, gated on
+   * `SuggestionPolicy.reofferCooldownDays`).
+   *
+   * Derived from the turn in `execute.ts`, exactly like `proactive` and for the
+   * same reason — it is only ever non-empty on a turn the gate produced, so
+   * someone explicitly asking for the technique they ignored last week still
+   * finds it. Empty is the normal case. */
+  excludeTechniqueIds?: string[];
   /** Correlation id for the turn, stamped onto any offer recorded. */
   turnId?: string;
   /** `createdAt` of the current topic window's boundary, so an offer can be
    * attributed to the window it was made in. Commonly null — a thread on its
    * first topic has no boundary. */
   topicBoundaryAt?: Date | null;
+  /** Where a tool puts work that must not sit between a search and its card —
+   * Next's `after()`, threaded down from the route. Required rather than
+   * optional: the only analytics write on this path that isn't deferred is the
+   * one that has to return an id, and a tool set built without somewhere to put
+   * the rest would quietly go back to blocking on them. */
+  defer: Defer;
 };
 
 export function buildChatTools({
   userId,
+  profileId,
   threadId,
   threadSlug,
   threadKind = "main",
   intakeOpen = false,
   searchPolicy,
   proactive = false,
+  excludeTechniqueIds = [],
   turnId,
   topicBoundaryAt = null,
+  defer,
 }: BuildChatToolsOptions): ToolSet {
   const tools: ToolSet = {
     techniques_search: tool({
@@ -349,6 +373,11 @@ export function buildChatTools({
           includeAllTiers,
           maxMinutes,
           intensity,
+          // Belt and braces on top of `execute.ts` only ever filling this in
+          // for a proactive turn: the cooldown must never narrow a search
+          // someone asked for by name, and stating that here means it holds
+          // however the flag is passed in.
+          excludeTechniqueIds: proactive ? excludeTechniqueIds : undefined,
         });
 
         // The offer is recorded here, in the tool's own execute, rather than
@@ -359,8 +388,14 @@ export function buildChatTools({
         // the odd offer to a failed turn would bias every conversion rate
         // computed over this table. Best-effort inside, so a logging failure
         // never costs the person their reply.
+        //
+        // One awaited round-trip, where this used to be three. The card can't
+        // be drawn without `offerId` — it posts it back to resolve the offer —
+        // and there is no way to mint a matching `cuid()` before the insert, so
+        // the create stays inline; `profileId` arrives already resolved, and
+        // the query vector is attached below, off the critical path.
         const offerId = await recordTechniqueOffer({
-          userId,
+          profileId,
           threadId,
           turnId,
           topicBoundaryAt,
@@ -368,13 +403,22 @@ export function buildChatTools({
           // `includeAllTiers` is recorded so a model over-using it to reach
           // gated techniques is auditable rather than invisible.
           filters: { maxMinutes, intensity, includeAllTiers, area, school },
-          queryEmbedding,
           candidates: results.map((r) => ({
             techniqueId: r.id,
             score: r.score,
             matchedCueId: r.matchedCueId,
           })),
         });
+
+        // Deferred, because nothing in the tool result depends on it: the
+        // vector is what makes near-misses clusterable weeks later, not
+        // anything the card or the model reads now. Same posture as every other
+        // analytics write on this path — `SuggestionGateEvent`, the crisis
+        // event, the assistant reply itself.
+        if (offerId && queryEmbedding) {
+          const embedding = queryEmbedding;
+          defer(() => attachOfferQueryEmbedding(offerId, embedding));
+        }
 
         return {
           // `id` and `matchedCueId` are internal — the offer row already holds

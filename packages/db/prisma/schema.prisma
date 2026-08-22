@@ -937,6 +937,22 @@ model SuggestionGateEvent {
   turnProximity   Float?
   qualifyingTurns Int
   windowTurns     Int
+  /// Wall-clock cost of layer 1 in milliseconds: one embedding round-trip plus
+  /// a full sequential scan of every eligible cue vector (`bestCueProximity`).
+  ///
+  /// Recorded because that scan grows with the catalogue and the catalogue is
+  /// meant to grow — the docs actively encourage cue authoring ("more cues are
+  /// monotonically better", and the retrieval eval's recommended fix for a miss
+  /// is to write another one), so this cost rises precisely as the system
+  /// succeeds. There is otherwise no signal anywhere that would say when an
+  /// `hnsw`/`ivfflat` index stops being slower than the exact scan; see
+  /// `technique-search.ts`'s module doc for where that tradeoff is expected to
+  /// flip.
+  ///
+  /// Nullable because it is a measurement, not a default: a turn whose probe
+  /// was skipped (suppressed before layer 1, empty text) or timed out has no
+  /// measurement, and a zero there would read as an instant scan.
+  probeMs         Int?
   /// `SuggestionPolicy.version` in force when this was judged.
   policyVersion   Int
 
