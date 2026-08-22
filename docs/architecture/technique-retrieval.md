@@ -4,6 +4,15 @@ How the catalogue is scored, and what has to happen before a technique card appe
 main-thread conversation. Every box and every constant below names the real file, so it can be
 opened rather than guessed at.
 
+> **Related, and deliberately different.** The glob-scoped rule files
+> [`.agents/rules/ai/suggestion-gate.md`](../../.agents/rules/ai/suggestion-gate.md),
+> [`.agents/rules/ai/technique-retrieval.md`](../../.agents/rules/ai/technique-retrieval.md) and
+> [`.agents/rules/db/technique-retrieval.md`](../../.agents/rules/db/technique-retrieval.md) are
+> the terse, load-bearing rules an agent must not break while editing those packages. This file
+> is the walkthrough: the same system explained end to end, with diagrams, for someone trying to
+> understand *why* it behaves the way it does. If the two ever disagree, the rule files win —
+> they sit next to the code they govern.
+
 ---
 
 ## 1. Executive summary
@@ -73,11 +82,12 @@ taken is the whole point of the table.
 
 ### 3.1 What is in the index
 
-`Technique` rows are **not** embedded. `TechniqueCue` rows are, one vector each, and a cue
-embeds **its own text verbatim** — no technique name, no kind label, no surrounding prose
-(`cueEmbeddingText`, [`technique-embedding.ts`](../../packages/ai/src/technique-embedding.ts)).
-Prefixing anything shared would pull all of one technique's cues toward each other, which is
-exactly the averaging this design removed.
+`Technique` rows are **not** embedded. `TechniqueCue` rows are, one vector each (~330 of them),
+and a cue embeds **its own text verbatim** — no technique name, no kind label, no surrounding
+prose (`cueEmbeddingText`,
+[`technique-embedding.ts`](../../packages/ai/src/technique-embedding.ts)). Prefixing anything
+shared would pull all of one technique's cues toward each other, which is exactly the averaging
+this design removed.
 
 This replaced a single per-technique vector over `name + description + triggerExamples`. That
 was a centroid, and a centroid of heterogeneous text sits near none of its parts: averaging
@@ -123,7 +133,9 @@ rise if that outweighs the gain — compare a run before and after rather than t
   is the escape hatch when review falls behind.
 
 Cue ids are deterministic (`cueSeedId` = slug + kind + sha1 of the text), so reseeding keeps
-rows — and therefore their embeddings — instead of dropping every vector.
+rows — and therefore their embeddings — instead of dropping every vector. Cleanup of
+no-longer-seeded rows is scoped to `SEED_OWNED_CUE_ORIGINS`, so a cue an admin added in response
+to a real miss survives a reseed.
 
 ### 3.2 Embedding
 
@@ -131,14 +143,18 @@ rows — and therefore their embeddings — instead of dropping every vector.
 - **Not routed through `run-llm.ts`** — a sanctioned exception alongside `generateHeroImage`.
   It is catalogue curation, not a user-facing paid feature, so there is no `Profile` to charge.
   An `LlmUsage` row is written for cost visibility, with **no `profileId`**, so it never debits
-  anyone's credits.
+  anyone's credits. `scripts/draft-cues.ts` is *not* an exception — it is open-ended generation,
+  so it goes through `runGenerateObject` under the `technique_cue_draft` feature.
 - Recompute is gated by `embeddingSourceHash` = sha256 of `modelId + text`. Folding the model
   id in means swapping the embedding model invalidates every stored hash on its own.
 - `embedStaleCues()` is the single entry point behind all three automated paths: the preview
-  build step, the nightly cron, and the admin "re-embed" action. **A seeded catalogue is not a
-  searchable one until this has run** — before it existed, every preview deployment came up with
-  `embedding = NULL` and semantic search silently returned nothing there. `/admin/cues` surfaces
-  `countStaleCues()` so that state is visible.
+  build step, the nightly `/api/cron/cue-embeddings`, and the admin "re-embed" action.
+  **A seeded catalogue is not a searchable one until this has run** — before it existed, every
+  preview deployment came up with `embedding = NULL` and semantic search silently returned
+  nothing there. For a complete catalogue in one command, `scripts/seed-content-and-embed.ts`
+  runs `seedContent()` then `embedStaleCues` and **exits non-zero if any cue ends up without a
+  vector or unreviewed**. `/admin/cues` surfaces `countStaleCues()` so the stale state is visible
+  rather than silent.
 
 ### 3.3 The scoring query
 
@@ -406,7 +422,7 @@ the largest bucket and every conversion rate reads flatteringly wrong.
 | `minMatchSimilarity` | `0.3` | bar for a candidate to be *shown*. Keeps "nothing matches" a real outcome — a vector KNN always returns neighbours |
 | `maxResults` | `10` | `LIMIT` on the search |
 | `maxOffersPerWindow` | `1` | ceiling per topic window |
-| `reofferCooldownDays` | `7` | days before re-offering the same technique — **see §7** |
+| `reofferCooldownDays` | `7` | days before re-offering the same technique — **inert, see R1 in §9** |
 | `proactiveTierFloor` | `freely` | most permissive tier a proactive search may return |
 | `useUnreviewedCues` | `false` | admits unreviewed `llm_drafted` cues into live search |
 
@@ -451,26 +467,7 @@ shifted the score distribution upward relative to the single-centroid similarity
 
 ---
 
-## 7. Known gaps, as of this writing
-
-Worth knowing before you reason about live behaviour from the schema alone:
-
-1. **The re-offer cooldown is not enforced.** `SuggestionPolicy.reofferCooldownDays` is
-   admin-editable and validated, and `recentlyDeclinedTechniqueIds()` implements it, but the
-   function is only *imported* by `execute.ts` — it is never called, and its result is never
-   passed to `searchTechniques` (which has no exclusion parameter). So cross-window repetition is
-   currently prevented only by `maxOffersPerWindow` and the in-window hysteresis. The schema
-   comment on `TechniqueOffer` and the privacy ADR both describe cross-window cooldown as live.
-2. **`OfferOutcome.dismissed` is never written.** Only `started`, `started_generic`, and the
-   sweep to `ignored` are. There is no dismiss action on the card. That also narrows what
-   `recentlyDeclinedTechniqueIds` would see if it were wired up, since it filters on
-   `dismissed | ignored`.
-3. **`SuggestionGateEvent.suppressedReason`'s schema comment is stale** — it documents
-   `"cooldown"` and `"tier_floor"`, neither of which any code path writes.
-
----
-
-## 8. File map
+## 7. File map
 
 | Concern | File |
 | --- | --- |
@@ -480,6 +477,7 @@ Worth knowing before you reason about live behaviour from the schema alone:
 | Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `TechniqueOffer`, `SuggestionPolicy`, `SuggestionGateEvent` | `packages/db/prisma/schema.prisma` |
 | Cue seeding + prose projection | `packages/db/prisma/seed/technique-cues.ts` |
 | Embedding, staleness, bulk re-embed | `packages/ai/src/technique-embedding.ts` |
+| Seed + embed in one command (non-zero exit on an incomplete catalogue) | `packages/ai/scripts/seed-content-and-embed.ts` |
 | The three-layer gate | `packages/ai/src/chat/suggestion-signal.ts` |
 | Turn orchestration, where the gate is wired | `packages/ai/src/chat/execute.ts` |
 | `techniques_search` tool + offer write | `packages/ai/src/chat/tools.ts` |
@@ -490,3 +488,171 @@ Worth knowing before you reason about live behaviour from the schema alone:
 | Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` |
 | Retrieval eval + calibration | `evals/src/retrieval/` |
 | Other `searchTechniques` callers | `packages/mcp/src/techniques-search.ts`, `apps/web/src/features/articles/article-cta.tsx`, `apps/web/src/features/api/cron/session-invites/resolve-technique.ts` |
+
+---
+
+## 8. What this subsystem gets right
+
+Stated first, because the review below is deliberately adversarial and the design is mostly
+sound. Four decisions are worth keeping and copying elsewhere:
+
+- **The turn's facts are derived, not asserted by the model.** `proactive` is computed in
+  `execute.ts` and passed into the tool factory, so the safety property that restricts
+  trauma-processing work cannot be argued away by a confused model.
+- **The gate and the search share `cueGate` and `allowedTiers`.** One index, one eligibility
+  rule, so the gate cannot clear on evidence the search would then discard.
+- **Every suppression path still writes a row.** The turns that *didn't* fire are the comparison
+  a threshold change needs, and most systems throw them away.
+- **The deterministic layer is pure and synchronous.** All the I/O lives one level up, which is
+  why layer 2 has twenty unit tests and needs no database.
+
+---
+
+## 9. Critical review
+
+Ten findings, from reading the subsystem end to end against its own stated intentions. Each was
+verified in source; file references are exact.
+
+### The findings
+
+**R1 — The re-offer cooldown is dead code.** `recentlyDeclinedTechniqueIds()`
+(`technique-offers.ts:186`) is fully implemented and correct. It is imported at `execute.ts:58`
+and **never called**, and `searchTechniques` has no parameter that could accept its result. So
+`reofferCooldownDays` is an admin knob that does nothing, and both the schema comment on
+`TechniqueOffer` and `docs/decisions/technique-offer-privacy.md` describe cross-window cooldown
+as a live mechanism — the ADR even uses it as a *justification for retaining the profile link*.
+Cross-window repetition is currently prevented by nothing at all. This is the exact failure the
+low gate threshold was predicted to cause: "radical acceptance five times in a week, each time in
+a technically fresh window."
+
+**R2 — The scoring and filtering layer has no unit tests.** Layer 2 is exemplary (20 cases in
+`suggestion-signal.test.ts`). But `intensityPenalty` is unexported and untested, `allowedTiers`
+is exported and untested, and the SQL in `technique-search.ts` is only exercised by the retrieval
+eval — which needs a live database with embedded cues *and* a Gateway key. The tier-floor
+restriction is the single safety property keeping a low gate acceptable, and there is no cheap,
+CI-runnable test that it holds. `allowedTiers` is a pure function over an enum; it is three
+assertions away from being covered.
+
+**R3 — Cue weight silently breaks the "0–1 cosine scale" the thresholds are documented on.**
+The score is `(1 - cos_dist) * weight` with `weight ∈ (0, 2]`. Both `minProximity` and
+`minMatchSimilarity` are documented in `schema.prisma` as being "on the same 0-1 cosine scale",
+and the eval's sweep candidates are chosen as if they were similarities. They are not — they are
+weighted scores. Three consequences: a weight-2 cue can score up to 2.0; every projected cue at
+0.8 faces an effective bar 25% higher than the nominal one; and the invariant that the gate bar
+sits *under* the match bar (0.28 < 0.3) only holds at weight 1. Nothing is broken today, but the
+thresholds mean something different from what they say, which is how a future recalibration gets
+it wrong.
+
+**R4 — Layer 1 sends unredacted user text to the Gateway; layer 3 redacts.** `execute.ts:591`
+passes `textFromUiMessage(message)` — raw, no `redactPii` — into `probeTurnProximity`, which
+embeds it via the AI Gateway. The classifier one layer down builds its prompt with
+`buildTranscript`, which applies `redactPii` to every turn (`summaries/index.ts:73`). Same
+cascade, same input, two different postures. `AGENTS.md` states the boundary without
+qualification: *"Never send PII (names, emails, user ids) to an LLM — only redacted free text …
+via `packages/ai/src/redact.ts`."* The probe's output is not stored, which bounds the exposure,
+but the inconsistency is the finding: one call in a three-layer cascade opted out of a boundary
+the other two observe. Redaction here is also close to free and probably *improves* the vector —
+an email address is noise for cue matching.
+
+**R5 — An explicitly requested search consumes the proactive budget.**
+`offersInTopicWindow()` counts every `TechniqueOffer` on the thread in the window with no
+`proactive` filter, and `suggestionAlreadyOfferedInWindow()` matches any resolved
+`techniques_search` card regardless of who asked for it. So a user who types "what could I try
+for this?" burns the window's single offer slot, and the gate stays shut for the remainder of the
+topic — including if the conversation later moves somewhere a proactive offer would genuinely
+fit. Asking for help should not cost you the system's ability to offer it.
+
+**R6 — `OfferOutcome.dismissed` is never written, and there is no dismiss affordance.** Only
+`started`, `started_generic` and the 7-day sweep to `ignored` are ever set — grep confirms no
+writer for `dismissed`. Two costs: conversion analysis cannot separate "actively declined" from
+"never looked at the screen", and `recentlyDeclinedTechniqueIds` filters on
+`outcome IN (dismissed, ignored)`, so even once R1 is wired up it will be running on half its
+intended signal.
+
+**R7 — Two full scans of the cue table per main-thread turn, growing with the encouraged
+activity.** `bestCueProximity` scans every eligible cue vector on every user turn; if the model
+then searches, `searchTechniques` scans them again. No ANN index — correctly judged fine at ~330
+vectors. The structural point is that the documentation actively encourages cue authoring ("more
+cues are monotonically better") and the retrieval eval's recommended fix for a miss is "write
+more cues", so this cost grows precisely as the system succeeds. There is no threshold anywhere
+that says when an `ivfflat`/`hnsw` index becomes worth it, and no metric tracking scan time.
+
+**R8 — `recordTechniqueOffer` blocks the tool result with three sequential round-trips.**
+Inside `techniques_search`'s `execute`: `resolveProfileId` → `create` (with nested candidates) →
+a second raw `UPDATE` for the vector column, all awaited before the tool returns. The card waits
+on analytics. This sits oddly against the codebase's own stated posture — "analytics must never
+cost someone their reply" — which every *other* write on this path honours via `defer`. The
+constraint is real (`offerId` must be in the tool output), but it is solved by generating the
+cuid up front and deferring the writes.
+
+**R9 — `embedStaleCues` embeds strictly sequentially.** A `for` loop with an awaited
+`embedAndSaveCue` per cue — ~330 serial Gateway round-trips. Irrelevant for the nightly cron,
+but this also runs in the preview build step, where it sits on the critical path of a deployment
+becoming usable. A bounded-concurrency pass (say 8) would cut it by roughly an order of
+magnitude with no change to the failure semantics, which are already per-cue.
+
+**R10 — `SuggestionGateEvent.suppressedReason`'s schema comment is stale.** It documents
+`"cooldown"` and `"tier_floor"`; neither string is emitted anywhere. Anyone writing a query
+against that column from the schema will filter on values that never occur and conclude the gate
+never suppresses for those reasons — which, for `cooldown`, is true but for the wrong reason
+(see R1).
+
+### Severity by effect (1–10, higher = worse today)
+
+| # | Finding | Correct. | Privacy | Speed | Cost | UX | Maint. | Mean |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R1 | Cooldown is dead code | 7 | 1 | 1 | 2 | 8 | 8 | **4.50** |
+| R2 | No tests on scoring/tier layer | 6 | 5 | 1 | 1 | 2 | 9 | **4.00** |
+| R3 | Weight breaks the documented scale | 7 | 1 | 1 | 2 | 4 | 6 | **3.50** |
+| R4 | Unredacted text to the Gateway | 4 | 8 | 1 | 1 | 1 | 6 | **3.50** |
+| R5 | Requested search burns the budget | 5 | 1 | 1 | 1 | 6 | 3 | **2.83** |
+| R6 | `dismissed` never written | 5 | 1 | 1 | 1 | 5 | 3 | **2.67** |
+| R7 | Two full scans per turn | 1 | 1 | 5 | 3 | 3 | 3 | **2.67** |
+| R8 | Offer write blocks the card | 1 | 1 | 5 | 1 | 4 | 2 | **2.33** |
+| R9 | Sequential re-embed | 1 | 1 | 4 | 1 | 2 | 2 | **1.83** |
+| R10 | Stale `suppressedReason` comment | 2 | 1 | 1 | 1 | 1 | 5 | **1.83** |
+
+### Gain by effect (1–10, higher = more won by fixing)
+
+| # | Finding | Correct. | Privacy | Speed | Cost | UX | Maint. | Mean |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R1 | Cooldown is dead code | 7 | 1 | 1 | 2 | 8 | 8 | **4.50** |
+| R2 | No tests on scoring/tier layer | 7 | 6 | 1 | 1 | 2 | 9 | **4.33** |
+| R3 | Weight breaks the documented scale | 8 | 1 | 1 | 2 | 5 | 7 | **4.00** |
+| R4 | Unredacted text to the Gateway | 4 | 9 | 1 | 1 | 1 | 7 | **3.83** |
+| R5 | Requested search burns the budget | 6 | 1 | 1 | 1 | 7 | 3 | **3.17** |
+| R6 | `dismissed` never written | 6 | 1 | 1 | 1 | 6 | 4 | **3.17** |
+| R7 | Two full scans per turn | 1 | 1 | 6 | 4 | 3 | 3 | **3.00** |
+| R8 | Offer write blocks the card | 1 | 1 | 6 | 1 | 5 | 2 | **2.67** |
+| R9 | Sequential re-embed | 1 | 1 | 5 | 1 | 2 | 2 | **2.00** |
+| R10 | Stale `suppressedReason` comment | 2 | 1 | 1 | 1 | 1 | 6 | **2.00** |
+
+Six effects rather than the obvious four: **Correctness** and **Cost** earn their place because
+several findings are purely "the system does something other than what it says" (R3, R10) or
+purely about spend (R7), and folding those into Maintainability would hide them.
+
+### Action table
+
+Sorted by the average of the two means. **Read the Peak column alongside it** — averaging across
+six effects structurally penalises a finding that is severe on exactly one axis, which is why
+R4 sorts fourth despite being the only item that touches a stated privacy boundary. If you act
+on one thing this week, act on R1; if you act on one thing today, act on R4.
+
+| Rank | # | Action | Where | Sev | Gain | **Avg** | Peak |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | R1 | Wire the cooldown: add an `excludeTechniqueIds` param to `searchTechniques`, call `recentlyDeclinedTechniqueIds` in `execute.ts`, pass it through `buildChatTools`. Or, if it is not wanted, delete the function and correct the ADR — the one unacceptable state is the current one | `technique-search.ts`, `execute.ts:58`, `tools.ts` | 4.50 | 4.50 | **4.50** | 8 |
+| 2 | R2 | Unit-test the safety property: export `intensityPenalty`, add `technique-search.test.ts` covering `allowedTiers` across all tier/proactive/`includeAllTiers` combinations and the penalty's clamp | `packages/db/src/queries/` | 4.00 | 4.33 | **4.17** | 9 |
+| 3 | R3 | Decide what the threshold scale *is*. Either clamp `weight <= 1` so scores stay in 0–1, or rename the fields to `minWeightedScore`/`minProximityScore` and fix the schema comments and the eval's sweep labels | `schema.prisma`, `admin/cues/actions.ts`, `evals/src/retrieval/metrics.ts` | 3.50 | 4.00 | **3.75** | 8 |
+| 4 | R4 | Apply `redactPii` inside `probeTurnProximity` before `embedQuery`, matching what `buildTranscript` already does for layer 3. One import, one call | `suggestion-signal.ts` | 3.50 | 3.83 | **3.67** | **9** |
+| 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 |
+| 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 |
+| 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 |
+| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 |
+| 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 |
+| 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 |
+
+**Suggested sequencing.** R4 and R10 are single-line changes and should go in the next commit
+touching this area. R1 + R6 are one coherent piece of work (the cooldown is not worth wiring
+until there is a dismiss signal to feed it) and are the largest product win here. R3 should be
+settled before the next threshold recalibration, not after. R2 is the one that makes all of the
+above safe to change — arguably it should go first.
