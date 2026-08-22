@@ -190,6 +190,14 @@ export type ChatCardProps = {
 	/** Whether a start button is still live. False for a card whose fetch is
 	 * already in flight, so a double tap can't open two sessions. */
 	sessionStartPending?: boolean;
+	/** Resolves a `TechniqueOffer` as `dismissed` (`POST
+	 * /api/chat/offers/dismiss`, wired in `chat-client.tsx`) — the card's "Not
+	 * for me" control. Fire-and-forget like `onStartSession`, but unlike it
+	 * this is a best-effort analytics write with nothing for the tapper to
+	 * wait on: the route swallows its own failures, so there is no error state
+	 * to surface here either. Only `TechniqueCard` draws a control from this;
+	 * every other card ignores it. */
+	onDismissOffer?: (offerId: string) => void;
 };
 
 /**

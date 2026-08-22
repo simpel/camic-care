@@ -1,5 +1,10 @@
 import { prisma } from "../index";
-import type { OfferOutcome, ProactiveTier, SuggestionPolicy } from "../index";
+import type {
+  OfferOutcome,
+  ProactiveTier,
+  SuggestionPolicy,
+  SuggestionPolicyAdjustment,
+} from "../index";
 import { resolveProfileId } from "./profile";
 
 /**
@@ -50,6 +55,50 @@ export async function updateSuggestionPolicy(
   return prisma.suggestionPolicy.update({
     where: { id: "default" },
     data: { ...input, updatedBy, version: { increment: 1 } },
+  });
+}
+
+/**
+ * Newest-first calibration history — what `/api/cron/retrieval-calibration`
+ * wrote for every field it decided on, applied or not. `/admin/suggestions`'
+ * calibration history panel reads this directly rather than re-deriving
+ * anything: unlike the recommendation shown on a `RetrievalEvalRun` (computed
+ * on read, since the scoring logic can change), an adjustment row is what
+ * actually happened, and that has to stay exactly what was written.
+ */
+export async function listSuggestionPolicyAdjustments(
+  limit = 25,
+): Promise<SuggestionPolicyAdjustment[]> {
+  return prisma.suggestionPolicyAdjustment.findMany({
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+}
+
+/**
+ * Every applied adjustment from whichever calibration run most recently
+ * changed the policy — the group `/admin/operations`' "Revert last
+ * calibration" reads and reverts together.
+ *
+ * Grouped by `runId` rather than reverting one row at a time: both bars from
+ * one run are written in a single `updateSuggestionPolicy` call (see
+ * `/api/cron/retrieval-calibration`'s doc comment — that function bumps
+ * `version`, and two saves in one run would trip `/admin/suggestions`' "policy
+ * changed mid-period" alert), so undoing that run means writing both back in
+ * one call too. Returns `[]` when nothing has ever been applied — there is
+ * nothing to revert to, not an error.
+ */
+export async function lastAppliedSuggestionPolicyCalibration(): Promise<
+  SuggestionPolicyAdjustment[]
+> {
+  const latest = await prisma.suggestionPolicyAdjustment.findFirst({
+    where: { applied: true },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!latest) return [];
+  if (!latest.runId) return [latest];
+  return prisma.suggestionPolicyAdjustment.findMany({
+    where: { runId: latest.runId, applied: true },
   });
 }
 

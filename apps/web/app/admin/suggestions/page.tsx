@@ -7,13 +7,8 @@ import {
   getMissClusters,
   getOfferMetrics,
   getSuggestionPolicy,
+  listSuggestionPolicyAdjustments,
 } from "@repo/db/queries";
-import {
-  recommendGateBar,
-  recommendThreshold,
-  type CalibrationPoint,
-} from "evals/retrieval/metrics";
-import type { GateBarPoint } from "evals/retrieval/types";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -75,47 +70,33 @@ export default async function AdminSuggestionsPage() {
 
   const policy = await getSuggestionPolicy();
 
-  const [gate, prevGate, offers, prevOffers, misses, lastRetrievalRun] = await Promise.all([
-    getGateMetrics(from, to),
-    getGateMetrics(prevFrom, prevTo),
-    getOfferMetrics(from, to),
-    getOfferMetrics(prevFrom, prevTo),
-    getMissClusters(from, to, policy.minMatchSimilarity),
-    prisma.retrievalEvalRun.findFirst({
-      orderBy: { startedAt: "desc" },
-      select: {
-        id: true,
-        startedAt: true,
-        totalCases: true,
-        passedCases: true,
-        recallAt5: true,
-        thresholdSweep: true,
-        gateSweep: true,
-      },
-    }),
-  ]);
+  const [gate, prevGate, offers, prevOffers, misses, adjustments, updatedByUser] =
+    await Promise.all([
+      getGateMetrics(from, to),
+      getGateMetrics(prevFrom, prevTo),
+      getOfferMetrics(from, to),
+      getOfferMetrics(prevFrom, prevTo),
+      getMissClusters(from, to, policy.minMatchSimilarity),
+      listSuggestionPolicyAdjustments(),
+      // A user id means nothing on its own — resolved here rather than in the
+      // editor so that component stays a pure prop consumer. Skipped for the
+      // cron's sentinel, which isn't a row in `User` at all.
+      policy.updatedBy && !policy.updatedBy.startsWith("cron:")
+        ? prisma.user.findUnique({ where: { id: policy.updatedBy }, select: { email: true } })
+        : null,
+    ]);
 
-  // Derived here rather than read from a column: the recommendation is a
-  // function of the sweep and of how the trade-off is currently judged, so
-  // deriving it on read means a change to that judgement applies to runs already
-  // recorded instead of only to the next one.
-  const gateSweep = Array.isArray(lastRetrievalRun?.gateSweep)
-    ? (lastRetrievalRun.gateSweep as unknown as GateBarPoint[])
-    : [];
-  const thresholdSweep = Array.isArray(lastRetrievalRun?.thresholdSweep)
-    ? (lastRetrievalRun.thresholdSweep as unknown as CalibrationPoint[])
-    : [];
-  const calibration = lastRetrievalRun
-    ? {
-        id: lastRetrievalRun.id,
-        startedAt: lastRetrievalRun.startedAt.toISOString(),
-        totalCases: lastRetrievalRun.totalCases,
-        passedCases: lastRetrievalRun.passedCases,
-        recallAt5: lastRetrievalRun.recallAt5,
-        recommendedGateBar: recommendGateBar(gateSweep)?.bar ?? null,
-        recommendedMatchBar: recommendThreshold(thresholdSweep)?.threshold ?? null,
-      }
-    : null;
+  const calibrationHistory = adjustments.map((row) => ({
+    id: row.id,
+    runId: row.runId,
+    field: row.field,
+    fromValue: row.fromValue,
+    toValue: row.toValue,
+    recommendedValue: row.recommendedValue,
+    applied: row.applied,
+    reason: row.reason,
+    createdAt: row.createdAt.toISOString(),
+  }));
 
   const fireRate = ratio(gate.classifierRan, gate.evaluated);
   const prevFireRate = ratio(prevGate.classifierRan, prevGate.evaluated);
@@ -260,8 +241,13 @@ export default async function AdminSuggestionsPage() {
         <Section>
           <Section.Heading>Policy</Section.Heading>
           <Section.Intro>
-            Takes effect on the next turn — the cache is refreshed on save rather than expiring on a
-            TTL, because tuning this means changing a number and watching what happens.
+            Read-only since Phase 5 — the nightly calibration cron tunes the two thresholds
+            against the retrieval eval, and a form next to a tuner that can overwrite it on its
+            own schedule was worse than no form. See{" "}
+            <Link href="/admin/operations" className="underline">
+              /admin/operations
+            </Link>{" "}
+            to revert the last applied change.
           </Section.Intro>
           <Section.Content className="flex flex-col gap-8">
             {/* The measured proximity sits with the bar it is used to set, not up
@@ -276,8 +262,8 @@ export default async function AdminSuggestionsPage() {
                 className="shrink-0 sm:w-56"
               />
               <p className="text-xs text-muted-foreground">
-                What to tune the bar against: how near real turns actually come to the catalogue, so
-                a bar far above this never fires and one far below it fires on everything.
+                What the bar is tuned against: how near real turns actually come to the catalogue,
+                so a bar far above this never fires and one far below it fires on everything.
                 {unmeasured > 0 ? (
                   <>
                     {" "}
@@ -289,19 +275,20 @@ export default async function AdminSuggestionsPage() {
               </p>
             </div>
 
-            {/* Sits with the measured proximity above it and the fields it
-                recommends below it. The eval's recommendation used to exist only
-                as a toast on /admin/operations, which meant carrying a number
-                between two pages by hand. */}
-            <CalibrationPanel
-              policy={{
-                minProximity: policy.minProximity,
-                minMatchSimilarity: policy.minMatchSimilarity,
-              }}
-              run={calibration}
+            <SuggestionPolicyEditor
+              policy={policy}
+              updatedByLabel={updatedByUser?.email ?? null}
             />
 
-            <SuggestionPolicyEditor policy={policy} />
+            {/* Below the current values rather than above: read the state
+                first, then the evidence for how it got there. */}
+            <div className="flex flex-col gap-3">
+              <GroupHeading>Calibration history</GroupHeading>
+              <p className="text-sm text-muted-foreground">
+                Every decision the nightly job has made, applied or not.
+              </p>
+              <CalibrationPanel adjustments={calibrationHistory} />
+            </div>
           </Section.Content>
         </Section>
 

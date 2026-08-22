@@ -69,10 +69,10 @@ taken is the whole point of the table.
 | Term | What it is | Where |
 | --- | --- | --- |
 | **Cue** | One thing a person might say or one state they might be in, that should surface a technique. **The unit that gets embedded.** | `TechniqueCue` |
-| **Cue weight** | Author's precision dial, `0 < w <= 2`, multiplied into that cue's similarity before the max | `TechniqueCue.weight` |
+| **Cue weight** | Author's precision dial, `0 < w <= 1`, multiplied into that cue's similarity before the max — clamped to this scale (was `0 < w <= 2`) so a cue's weighted score can never exceed 1 and drift off the same 0-1 scale `minProximity`/`minMatchSimilarity` are compared against (R3 in §9) | `TechniqueCue.weight` |
 | **Proactive tier** | Whether a technique is safe to surface unprompted at all | `Technique.proactiveTier` |
 | **Facets** | `intensityMin/Max`, `durationMinutesMin/Max`, `effort`, `modality`, `requires` | `Technique` |
-| **Policy** | The admin-editable thresholds — one row, id `"default"` | `SuggestionPolicy` |
+| **Policy** | The suggestion thresholds — one row, id `"default"`. No admin form since Phase 5; two fields are auto-tuned nightly, the rest are code-owned (§6) | `SuggestionPolicy` |
 | **Gate** | The three-layer cascade deciding whether the model is told to search | `suggestion-signal.ts` |
 | **Offer** | One rendered card that actually reached a person, plus what they did | `TechniqueOffer` |
 
@@ -408,30 +408,51 @@ anyone typed. It is nulled after `OFFER_EMBEDDING_RETENTION_DAYS = 30` by
 [`docs/decisions/technique-offer-privacy.md`](../decisions/technique-offer-privacy.md).
 
 Outcomes: `POST /api/chat/sessions` calls `resolveTechniqueOffer` when someone taps
-(`started` / `started_generic`, and flags `wasChosen` on the candidate); `sweepStaleOffers` moves
-anything untouched for 7 days from `pending` to `ignored`, because otherwise `pending` becomes
-the largest bucket and every conversion rate reads flatteringly wrong.
+(`started` / `started_generic`, and flags `wasChosen` on the candidate); `POST
+/api/chat/offers/dismiss` calls it with `dismissed` when someone taps the card's "Not for me"
+control (`TechniqueCard`'s `onDismissOffer`, wired in `chat-client.tsx` — R6 in §9, fixed in
+Phase 5); `sweepStaleOffers` moves anything untouched for 7 days from `pending` to `ignored`,
+because otherwise `pending` becomes the largest bucket and every conversion rate reads
+flatteringly wrong. `dismissed` and `ignored` together are also what
+`recentlyDeclinedTechniqueIds` filters on for the re-offer cooldown (§6) — before the dismiss
+control existed, that filter only ever saw half its intended signal.
 
 ---
 
 ## 6. Every knob, and where it lives
 
-**Admin-editable, no deploy** — `SuggestionPolicy`, one row id `"default"`, edited at
-`/admin/suggestions`, cached in-process for 60s with a force-refresh on save:
+**`SuggestionPolicy`, one row id `"default"` — no admin form.** Through Phase 4 this was eight
+fields an admin edited at `/admin/suggestions`, save-on-blur. Phase 5 removed that form entirely:
+these are advanced settings on a weighted-cosine scale nobody has intuition for, and once a
+nightly job could measure the tradeoff and move the bar itself, a form sitting next to a tuner
+that can silently overwrite it was worse than no form at all — either the admin's edit is gone by
+morning, or it fights the tuner indefinitely. `/admin/suggestions` now shows every field as
+read-only status (current value, who set it last, when) plus the calibration history below;
+`/admin/operations` has the one action left that writes the row (see "Revert last calibration"
+further down this section). Recovery from a bad value is now a deploy, or, for the two tuned
+fields, that revert — a tradeoff made on purpose, not an oversight. The policy cache is unchanged:
+60s TTL, force-refreshed by whichever writer just changed the row.
 
-| Field | Default | What it does |
-| --- | --- | --- |
-| `minProximity` | `0.28` | bar for *considering* an offer. Deliberately a shade **under** `minMatchSimilarity` — considering must not be a higher bar than showing |
-| `minQualifyingTurns` | `1` | how many window turns must reach that bar |
-| `minMatchSimilarity` | `0.3` | bar for a candidate to be *shown*. Keeps "nothing matches" a real outcome — a vector KNN always returns neighbours |
-| `maxResults` | `10` | `LIMIT` on the search |
-| `maxOffersPerWindow` | `1` | ceiling per topic window |
-| `reofferCooldownDays` | `7` | days before re-offering the same technique — **inert, see R1 in §9** |
-| `proactiveTierFloor` | `freely` | most permissive tier a proactive search may return |
-| `useUnreviewedCues` | `false` | admits unreviewed `llm_drafted` cues into live search |
+| Field | Default | What it does | How it changes now |
+| --- | --- | --- | --- |
+| `minProximity` | `0.28` | bar for *considering* an offer. Deliberately a shade **under** `minMatchSimilarity` — considering must not be a higher bar than showing | **auto-tuned nightly**, within guardrails |
+| `minMatchSimilarity` | `0.3` | bar for a candidate to be *shown*. Keeps "nothing matches" a real outcome — a vector KNN always returns neighbours | **auto-tuned nightly**, within guardrails |
+| `minQualifyingTurns` | `1` | how many window turns must reach the proximity bar | migration only |
+| `maxResults` | `10` | `LIMIT` on the search | migration only |
+| `maxOffersPerWindow` | `1` | ceiling per topic window | migration only |
+| `reofferCooldownDays` | `7` | days before re-offering the same technique — wired since Phase 2 (R1 in §9, now fixed); no longer inert | migration only |
+| `proactiveTierFloor` | `freely` | most permissive tier a proactive search may return — **safety, not tuning**; the calibration job never touches it | code-owned, migration only |
+| `useUnreviewedCues` | `false` | admits unreviewed `llm_drafted` cues into live search — **safety, not tuning**; the calibration job never touches it | code-owned, migration only |
+
+`SuggestionPolicy.updatedBy` records who last wrote the row: a `User.id` for a manual revert from
+`/admin/operations`, or the sentinel `"cron:retrieval-calibration"` for an auto-applied change —
+see `SuggestionPolicyAdjustment` just below for the evidence behind either one.
 
 **Per-cue, admin-editable** — `TechniqueCue.weight` at `/admin/cues` or the technique edit form,
-bounded `0 < w <= 2`. Applied at query time, so changing it needs **no re-embed**.
+bounded `0 < w <= 1` (tightened from `(0, 2]` — R3 in §9). Applied at query time, so changing it
+needs **no re-embed**. This is still the one knob a person edits by hand: it's catalogue
+judgement ("this phrasing is a better or worse signal than that one"), not a threshold with an
+eval to tune it against.
 
 **Code constants** (change = deploy):
 
@@ -446,6 +467,8 @@ bounded `0 < w <= 2`. Applied at query time, so changing it needs **no re-embed*
 | projected chunk size | 40–260 chars | `seed/technique-cues.ts` |
 | `TECHNIQUE_EMBEDDING_MODEL_ID` | `openai/text-embedding-3-small` | `technique-embedding.ts` |
 | `OFFER_EMBEDDING_RETENTION_DAYS` / pending sweep | `30` / `7` days | `technique-offers.ts` |
+| `MAX_STEP_PER_RUN` / `MIN_GRADED_CASES` | `0.03` / `40` | `retrieval-calibration/decide.ts` |
+| `FIELD_BOUNDS` (auto-apply band) | `minProximity` `[0.20, 0.45]`, `minMatchSimilarity` `[0.25, 0.55]` | `retrieval-calibration/decide.ts` |
 
 ### Calibrating rather than guessing
 
@@ -469,6 +492,30 @@ breaks ties toward the stricter setting. **Recalibrate against this, not by eye*
 shifted the score distribution upward relative to the single-centroid similarity the shipped
 `0.3` was originally chosen for.
 
+**Nightly, and unattended, since Phase 3.** `/api/cron/retrieval-calibration` (04:30 UTC daily,
+after `cue-embeddings` at 03:15 so it measures a fully embedded catalogue) runs this same eval via
+`runAndPersistRetrievalEval` — the exact function `/admin/evals`' manual run button calls, so the
+button and the unattended job can never measure different things — and applies
+`minProximity`/`minMatchSimilarity` automatically, inside guardrails that are pure and
+unit-tested in `apps/web/src/features/api/cron/retrieval-calibration/decide.ts`: a per-field band
+(`FIELD_BOUNDS`, above), a step limit per run (`MAX_STEP_PER_RUN`), a minimum-graded-cases floor
+(`MIN_GRADED_CASES`), an outright decline on any tier violation or a rise in `forbiddenHits`, and
+the `minProximity < minMatchSimilarity` invariant checked *after* stepping. Both bars are always
+written in **one** `updateSuggestionPolicy` call — that function bumps `version`, and two saves in
+one run would trip `/admin/suggestions`' "policy changed mid-period" alert for what is really one
+logical change.
+
+Every decision writes a `SuggestionPolicyAdjustment` row **whether or not it applied** — this is
+the audit table `ModelRateAdjustment` should have been: an existing table in this repo that
+nothing in `apps/web` ever reads, kept unfixed as the cautionary example rather than the pattern.
+`recommendedValue` (what the sweep actually said, before any guardrail touched it) against
+`toValue` (what got written, or would have been) is how a human sees the guardrails working —
+`/admin/suggestions`' calibration history panel reads this table directly, newest first, and
+"Revert last calibration" on `/admin/operations` undoes the most recent **applied** row(s) for
+one run, writing every field back to its `fromValue` in the same one-call, cache-refreshing
+shape. See [`.agents/rules/web/crons-retrieval.md`](../../.agents/rules/web/crons-retrieval.md)
+for the full contract.
+
 ---
 
 ## 7. File map
@@ -476,9 +523,9 @@ shifted the score distribution upward relative to the single-centroid similarity
 | Concern | File |
 | --- | --- |
 | Scoring query, tier logic, intensity penalty, gate probe | `packages/db/src/queries/technique-search.ts` |
-| Offers, policy read/write, window proximities, retention | `packages/db/src/queries/technique-offers.ts` |
+| Offers, policy read/write, calibration history, window proximities, retention | `packages/db/src/queries/technique-offers.ts` |
 | Admin aggregations (gate metrics, cue performance, near-misses) | `packages/db/src/queries/admin-retrieval-metrics.ts` |
-| Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `TechniqueOffer`, `SuggestionPolicy`, `SuggestionGateEvent` | `packages/db/prisma/schema.prisma` |
+| Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `TechniqueOffer`, `SuggestionPolicy`, `SuggestionPolicyAdjustment`, `SuggestionGateEvent` | `packages/db/prisma/schema.prisma` |
 | Cue seeding + prose projection | `packages/db/prisma/seed/technique-cues.ts` |
 | Embedding, staleness, bulk re-embed | `packages/ai/src/technique-embedding.ts` |
 | Seed + embed in one command (non-zero exit on an incomplete catalogue) | `packages/ai/scripts/seed-content-and-embed.ts` |
@@ -488,9 +535,11 @@ shifted the score distribution upward relative to the single-centroid similarity
 | The directive text | `packages/ai/src/chat/system-prompt.ts` |
 | Policy cache | `packages/ai/src/suggestion-policy-cache.ts` |
 | Cue drafting — one function, two callers (CLI prints, cron queues) | `packages/ai/src/cue-drafting.ts`, `packages/ai/scripts/draft-cues.ts` |
-| Weekly drafting cron + its caps and dedup | `apps/web/app/api/cron/cue-drafting/`, `apps/web/src/features/api/cron/cue-drafting/plan.ts` |
-| The card | `packages/ui/src/chat-cards/technique-card.tsx` |
-| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` |
+| Weekly cue-drafting cron + its caps and dedup | `apps/web/app/api/cron/cue-drafting/`, `apps/web/src/features/api/cron/cue-drafting/plan.ts` |
+| Nightly threshold-calibration cron + its guardrails | `apps/web/app/api/cron/retrieval-calibration/`, `apps/web/src/features/api/cron/retrieval-calibration/decide.ts` |
+| Policy revert (`/admin/operations`' "Revert last calibration") | `apps/web/app/api/admin/suggestions/revert-calibration/route.ts` |
+| The card, and its dismiss control | `packages/ui/src/chat-cards/technique-card.tsx`, resolved by `apps/web/app/api/chat/offers/dismiss/route.ts` |
+| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` (status + calibration history, no editing), `apps/web/app/admin/operations/` (the revert action) |
 | Retrieval eval + calibration | `evals/src/retrieval/` |
 | Other `searchTechniques` callers | `packages/mcp/src/techniques-search.ts`, `apps/web/src/features/articles/article-cta.tsx`, `apps/web/src/features/api/cron/session-invites/resolve-technique.ts` |
 
@@ -516,7 +565,17 @@ sound. Four decisions are worth keeping and copying elsewhere:
 ## 9. Critical review
 
 Ten findings, from reading the subsystem end to end against its own stated intentions. Each was
-verified in source; file references are exact.
+verified in source; file references are exact — though a line number cited below is where the
+finding was true *at the time*, and several of these files have since changed.
+
+**Kept in full rather than trimmed to the open items.** Five findings (R1, R5, R6, R7, R10) have
+since been resolved, marked inline where each one is discussed; the code they describe has moved
+on and a line number may no longer point at what it once did. The other five (R2, R3, R4, R8, R9)
+are not claimed fixed here even where a later phase visibly improved the area — R3's clamp and
+R4's redaction, for two — because this section's job is to record what was actually decided and
+verified resolved, not to award partial credit for adjacent improvements. This is the record of
+*why* the Phase 1–5 changes happened, which is worth more than a tidy list that only shows today's
+gaps.
 
 ### The findings
 
@@ -529,6 +588,12 @@ as a live mechanism — the ADR even uses it as a *justification for retaining t
 Cross-window repetition is currently prevented by nothing at all. This is the exact failure the
 low gate threshold was predicted to cause: "radical acceptance five times in a week, each time in
 a technically fresh window."
+
+> **Resolved, Phase 2.** `execute.ts` now awaits `recentlyDeclinedTechniqueIds` alongside the
+> classifier and passes it to `buildChatTools` as `excludeTechniqueIds`, which `searchTechniques`
+> filters on for proactive searches only (§6, §9's R6 note below). Fails open, unlike the gate's
+> other reads: a cooldown lookup that throws searches without the exclusion rather than costing
+> someone the offer entirely.
 
 **R2 — The scoring and filtering layer has no unit tests.** Layer 2 is exemplary (20 cases in
 `suggestion-signal.test.ts`). But `intensityPenalty` is unexported and untested, `allowedTiers`
@@ -567,12 +632,23 @@ for this?" burns the window's single offer slot, and the gate stays shut for the
 topic — including if the conversation later moves somewhere a proactive offer would genuinely
 fit. Asking for help should not cost you the system's ability to offer it.
 
+> **Resolved, before Phase 5.** `offersInTopicWindow()` now filters on `proactive: true`, and the
+> free scan of the window's stored assistant parts it used to run alongside was folded into that
+> one indexed count (§4.2's Layer 0 walkthrough). A requested search still draws a card; it no
+> longer spends the window's one proactive slot to do it.
+
 **R6 — `OfferOutcome.dismissed` is never written, and there is no dismiss affordance.** Only
 `started`, `started_generic` and the 7-day sweep to `ignored` are ever set — grep confirms no
 writer for `dismissed`. Two costs: conversion analysis cannot separate "actively declined" from
 "never looked at the screen", and `recentlyDeclinedTechniqueIds` filters on
 `outcome IN (dismissed, ignored)`, so even once R1 is wired up it will be running on half its
 intended signal.
+
+> **Resolved, Phase 5.** `TechniqueCard` draws a "Not for me" control whenever an offer id is
+> present; it posts to `POST /api/chat/offers/dismiss`, which resolves the offer via
+> `resolveTechniqueOffer({ outcome: "dismissed" })` — same auth/ownership shape as
+> `POST /api/chat/sessions`, best-effort like every other write on this path. `recentlyDeclinedTechniqueIds`
+> now sees both halves of the signal it was designed for.
 
 **R7 — Two full scans of the cue table per main-thread turn, growing with the encouraged
 activity.** `bestCueProximity` scans every eligible cue vector on every user turn; if the model
@@ -581,6 +657,12 @@ vectors. The structural point is that the documentation actively encourages cue 
 cues are monotonically better") and the retrieval eval's recommended fix for a miss is "write
 more cues", so this cost grows precisely as the system succeeds. There is no threshold anywhere
 that says when an `ivfflat`/`hnsw` index becomes worth it, and no metric tracking scan time.
+
+> **Resolved, before Phase 5.** `SuggestionGateEvent.probeMs` records the gate probe's own scan
+> time on every turn, and `technique-search.ts`'s doc comment now names the number to watch it
+> against: revisit an `hnsw`/`ivfflat` index at ~2,000 eligible cue vectors, not before — below
+> that a sequential exact scan beats an approximate index outright. The threshold this finding
+> asked for now exists in the one file that would need to change.
 
 **R8 — `recordTechniqueOffer` blocks the tool result with three sequential round-trips.**
 Inside `techniques_search`'s `execute`: `resolveProfileId` → `create` (with nested candidates) →
@@ -601,6 +683,10 @@ magnitude with no change to the failure semantics, which are already per-cue.
 against that column from the schema will filter on values that never occur and conclude the gate
 never suppresses for those reasons — which, for `cooldown`, is true but for the wrong reason
 (see R1).
+
+> **Resolved, before Phase 5.** The schema comment on `suppressedReason` now lists exactly the
+> three values `execute.ts` emits (`already_offered_in_window`, `below_proximity_bar`,
+> `classifier_declined`) and nothing else.
 
 ### Severity by effect (1–10, higher = worse today)
 
@@ -643,21 +729,31 @@ six effects structurally penalises a finding that is severe on exactly one axis,
 R4 sorts fourth despite being the only item that touches a stated privacy boundary. If you act
 on one thing this week, act on R1; if you act on one thing today, act on R4.
 
-| Rank | # | Action | Where | Sev | Gain | **Avg** | Peak |
-| ---: | --- | --- | --- | ---: | ---: | ---: | ---: |
-| 1 | R1 | Wire the cooldown: add an `excludeTechniqueIds` param to `searchTechniques`, call `recentlyDeclinedTechniqueIds` in `execute.ts`, pass it through `buildChatTools`. Or, if it is not wanted, delete the function and correct the ADR — the one unacceptable state is the current one | `technique-search.ts`, `execute.ts:58`, `tools.ts` | 4.50 | 4.50 | **4.50** | 8 |
-| 2 | R2 | Unit-test the safety property: export `intensityPenalty`, add `technique-search.test.ts` covering `allowedTiers` across all tier/proactive/`includeAllTiers` combinations and the penalty's clamp | `packages/db/src/queries/` | 4.00 | 4.33 | **4.17** | 9 |
-| 3 | R3 | Decide what the threshold scale *is*. Either clamp `weight <= 1` so scores stay in 0–1, or rename the fields to `minWeightedScore`/`minProximityScore` and fix the schema comments and the eval's sweep labels | `schema.prisma`, `admin/cues/actions.ts`, `evals/src/retrieval/metrics.ts` | 3.50 | 4.00 | **3.75** | 8 |
-| 4 | R4 | Apply `redactPii` inside `probeTurnProximity` before `embedQuery`, matching what `buildTranscript` already does for layer 3. One import, one call | `suggestion-signal.ts` | 3.50 | 3.83 | **3.67** | **9** |
-| 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 |
-| 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 |
-| 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 |
-| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 |
-| 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 |
-| 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 |
+| Rank | # | Action | Where | Sev | Gain | **Avg** | Peak | Status |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | R1 | Wire the cooldown: add an `excludeTechniqueIds` param to `searchTechniques`, call `recentlyDeclinedTechniqueIds` in `execute.ts`, pass it through `buildChatTools`. Or, if it is not wanted, delete the function and correct the ADR — the one unacceptable state is the current one | `technique-search.ts`, `execute.ts:58`, `tools.ts` | 4.50 | 4.50 | **4.50** | 8 | Done, Phase 2 |
+| 2 | R2 | Unit-test the safety property: export `intensityPenalty`, add `technique-search.test.ts` covering `allowedTiers` across all tier/proactive/`includeAllTiers` combinations and the penalty's clamp | `packages/db/src/queries/` | 4.00 | 4.33 | **4.17** | 9 | Open |
+| 3 | R3 | Decide what the threshold scale *is*. Either clamp `weight <= 1` so scores stay in 0–1, or rename the fields to `minWeightedScore`/`minProximityScore` and fix the schema comments and the eval's sweep labels | `schema.prisma`, `admin/cues/actions.ts`, `evals/src/retrieval/metrics.ts` | 3.50 | 4.00 | **3.75** | 8 | Open |
+| 4 | R4 | Apply `redactPii` inside `probeTurnProximity` before `embedQuery`, matching what `buildTranscript` already does for layer 3. One import, one call | `suggestion-signal.ts` | 3.50 | 3.83 | **3.67** | **9** | Open |
+| 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 | Done, before Phase 5 |
+| 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 | Done, Phase 5 |
+| 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 | Done, before Phase 5 |
+| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Open |
+| 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 | Open |
+| 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 | Done, before Phase 5 |
+
+Four rows say "Open" without a code fix behind them despite one existing (R8's `recordTechniqueOffer`
+now does a single round-trip instead of three, via a different mechanism than this row's literal
+suggestion — see R8's own paragraph). "Status" here tracks whether *this row's specific action* was
+taken, not whether the underlying finding improved by some other route; R8 is real progress recorded
+honestly as still open against the standard this table set for itself.
 
 **Suggested sequencing.** R4 and R10 are single-line changes and should go in the next commit
 touching this area. R1 + R6 are one coherent piece of work (the cooldown is not worth wiring
-until there is a dismiss signal to feed it) and are the largest product win here. R3 should be
-settled before the next threshold recalibration, not after. R2 is the one that makes all of the
-above safe to change — arguably it should go first.
+until there is a dismiss signal to feed it) and are the largest product win here — followed as
+written, R1 landed in Phase 2 and R6 in Phase 5, three phases apart, which is the one place this
+plan diverged from its own advice; the cooldown shipped and ran for two phases on half its
+intended signal before R6 closed the gap. R3 should be settled before the next threshold
+recalibration, not after — still open, so read `docs/architecture/technique-retrieval.md`'s §6
+current-scale note (`0 < w <= 1`) alongside this row rather than in place of it. R2 is the one
+that makes all of the above safe to change — arguably it should go first, and still hasn't.

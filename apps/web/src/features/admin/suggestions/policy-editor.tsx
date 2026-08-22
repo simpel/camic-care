@@ -1,17 +1,5 @@
-"use client";
-
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { ProactiveTier, SuggestionPolicy } from "@repo/db";
-import { Input } from "@repo/ui/shadcn/components/ui/input";
-import { Switch } from "@repo/ui/shadcn/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/shadcn/components/ui/select";
 import {
   Table,
   TableBody,
@@ -20,88 +8,58 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
-import { Shimmer } from "@repo/ui/components/shimmer";
+import { Badge } from "@repo/ui/shadcn/components/ui/badge";
+import { shortDate } from "@repo/ui/chat-cards";
 import { GroupHeading } from "./group-heading";
-import { savePolicyPatch } from "./save-policy";
-import type { PolicyPatch } from "./schema";
 
-type NumericField =
-  | "minProximity"
-  | "minQualifyingTurns"
-  | "minMatchSimilarity"
-  | "maxResults"
-  | "maxOffersPerWindow"
-  | "reofferCooldownDays";
-
-type NumericFieldSpec = {
-  key: NumericField;
+type StatusField = {
+  key: keyof SuggestionPolicy;
   label: string;
   help: string;
-  step: string;
 };
 
 /**
- * The numeric settings, in the two groups you reach for separately.
- *
- * What each one does stays written out beside it — these are the things you need
- * to know to tune this safely, and a tooltip nobody opens is not where they
- * belong. But eight of them in one undifferentiated list is a wall, which is why
- * the thresholds (tuned against a measurement, changed often) now sit apart from
- * the volume caps (set once and left alone).
+ * The three numeric fields the nightly calibration cron is allowed to move —
+ * everything else on the row is fixed. Kept apart from `FIXED_FIELDS` below
+ * for the same reason the old editor grouped thresholds apart from volume:
+ * these are the ones worth reading against the measured proximity above them,
+ * the rest are read once and forgotten.
  */
-const NUMERIC_GROUPS: {
-  label: string;
-  intro: string;
-  fields: NumericFieldSpec[];
-}[] = [
+const TUNED_FIELDS: StatusField[] = [
   {
-    label: "Thresholds",
-    intro:
-      "Where the bar sits. Tune these against the measured proximity above — it is the same 0-1 scale, and the only evidence for where the bar belongs.",
-    fields: [
-      {
-        key: "minProximity",
-        label: "Min proximity",
-        help: "How near a turn must come to some cue in the catalogue before an offer is even considered. Same 0-1 scale as min match similarity, and it should sit a shade below it — considering an offer must not be a higher bar than showing one. This replaced a list of affect words, which could only ever recognise phrasings someone had written down.",
-        step: "0.01",
-      },
-      {
-        key: "minMatchSimilarity",
-        label: "Min match similarity",
-        help: "Score a cue must reach to count as a hit. Raising it makes empty searches more common; empty is a real answer, and the card still offers a general session.",
-        step: "0.01",
-      },
-      {
-        key: "minQualifyingTurns",
-        label: "Min qualifying turns",
-        help: "How many of the window's turns must reach that proximity. At 1 the gate reads “something here came close”; raising it waits for the signal to recur.",
-        step: "1",
-      },
-    ],
+    key: "minProximity",
+    label: "Min proximity",
+    help: "How near a turn must come to some cue in the catalogue before an offer is even considered. Same 0-1 scale as min match similarity, and it sits a shade below it — considering an offer must not be a higher bar than showing one.",
   },
   {
-    label: "Volume",
-    intro: "How much a search returns, and how often the same offer can come back around.",
-    fields: [
-      {
-        key: "maxResults",
-        label: "Max results",
-        help: "Techniques returned per search, before the card trims for display.",
-        step: "1",
-      },
-      {
-        key: "maxOffersPerWindow",
-        label: "Max offers per window",
-        help: "Offers allowed inside one topic window. The in-window hysteresis check.",
-        step: "1",
-      },
-      {
-        key: "reofferCooldownDays",
-        label: "Re-offer cooldown (days)",
-        help: "Days before a technique someone dismissed or ignored can be offered again. Window hysteresis alone won't stop repetition across days.",
-        step: "1",
-      },
-    ],
+    key: "minMatchSimilarity",
+    label: "Min match similarity",
+    help: "Score a cue must reach to count as a hit. A vector KNN always returns neighbours, so this is what keeps “nothing in the catalogue matches” a real, distinguishable outcome.",
+  },
+];
+
+/** Fixed operational config — no eval answers these numerically, so nothing
+ * auto-tunes them and nothing here should invite typing over them either. */
+const FIXED_FIELDS: StatusField[] = [
+  {
+    key: "minQualifyingTurns",
+    label: "Min qualifying turns",
+    help: "How many of the window's turns must reach the proximity bar. At 1 the gate reads “something here came close”.",
+  },
+  {
+    key: "maxResults",
+    label: "Max results",
+    help: "Techniques returned per search, before the card trims for display.",
+  },
+  {
+    key: "maxOffersPerWindow",
+    label: "Max offers per window",
+    help: "Offers allowed inside one topic window. The in-window hysteresis check.",
+  },
+  {
+    key: "reofferCooldownDays",
+    label: "Re-offer cooldown (days)",
+    help: "Days before a technique someone dismissed or ignored can be offered again. Window hysteresis alone doesn't stop repetition across days.",
   },
 ];
 
@@ -111,155 +69,136 @@ const TIER_LABELS: Record<ProactiveTier, string> = {
   on_request_only: "on_request_only — everything, including trauma-processing work",
 };
 
+/** `"cron:retrieval-calibration"` today; the prefix is the contract
+ * (`SuggestionPolicy.updatedBy`'s doc comment), so this checks that rather
+ * than the exact string in case a second automated writer is ever added. */
+function isSystemWriter(updatedBy: string | null): boolean {
+  return updatedBy?.startsWith("cron:") ?? false;
+}
+
 /**
- * The suggestion policy, edited in place.
+ * The suggestion policy, as status rather than a form.
  *
- * Save-on-change with no submit button, matching `FeatureAssignmentsTable`: this
- * is operational config that gets tuned one number at a time while watching what
- * the next few conversations do, and a form you have to submit adds a step to
- * every iteration of that loop.
- *
- * Numeric fields save on blur rather than on change, so typing "0.35" doesn't
- * fire three writes on the way there.
- *
- * Grouped thresholds / volume / safety rather than one flat table. The two safety
- * settings are cards instead of table rows because a select and a switch in a
- * numeric table's value column needed `colSpan` hacks to fit at all — and
- * because these two decide what can reach someone who never asked, so they
- * should not look like two more numbers.
+ * This used to be eight save-on-blur fields — advanced settings an admin
+ * could type a number into without necessarily understanding what it traded
+ * off. Now that `/api/cron/retrieval-calibration` tunes `minProximity` and
+ * `minMatchSimilarity` against a real eval every night (§6 of
+ * `docs/architecture/technique-retrieval.md`), a form sitting next to a tuner
+ * that can overwrite it on its own schedule is worse than no form: either it
+ * silently loses an admin's edit by morning, or it fights the tuner
+ * indefinitely. The other six fields never had an eval to tune them against
+ * in the first place — they're either fixed operational config or (for the
+ * two "Safety" fields below) settings that decide what can reach someone who
+ * never asked, and those are deliberately code-owned rather than a click
+ * away. Recovery from a bad value is now a deploy, or — for the two tuned
+ * fields — the "Revert last calibration" operation on `/admin/operations`.
+ * That tradeoff was made on purpose.
  */
-export function SuggestionPolicyEditor({ policy }: { policy: SuggestionPolicy }) {
-  const router = useRouter();
-  const [pending, setPending] = useState<string | null>(null);
-
-  async function save(patch: PolicyPatch, label: string) {
-    const field = Object.keys(patch)[0] ?? label;
-    setPending(field);
-    try {
-      // Shared with the calibration panel, which writes the same two bars from
-      // the other side of the page — one write path, one toast id.
-      await savePolicyPatch(patch, label);
-      // Refreshed either way: on success to pick up the new version, and on
-      // failure so a rejected value doesn't linger in the input as though it had
-      // been accepted.
-      router.refresh();
-    } finally {
-      setPending(null);
-    }
-  }
-
+export function SuggestionPolicyEditor({
+  policy,
+  updatedByLabel,
+}: {
+  policy: SuggestionPolicy;
+  /** A human-readable form of `policy.updatedBy` when it names a person —
+   * resolved server-side (a user id means nothing on its own) — or `null`
+   * when there's nothing to resolve (no `updatedBy`, or the cron sentinel,
+   * which is rendered as its own badge instead). */
+  updatedByLabel: string | null;
+}) {
   return (
     <div className="flex flex-col gap-8">
-      {NUMERIC_GROUPS.map((group) => (
-        <div key={group.label} className="flex flex-col gap-3">
-          <GroupHeading>{group.label}</GroupHeading>
-          <p className="text-sm text-muted-foreground">{group.intro}</p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-56">Setting</TableHead>
-                <TableHead className="w-32">Value</TableHead>
-                <TableHead>What it does</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {group.fields.map((field) => (
-                <TableRow key={field.key}>
-                  <TableCell className="text-sm font-medium">
-                    {pending === field.key ? <Shimmer>{field.label}</Shimmer> : field.label}
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      step={field.step}
-                      defaultValue={String(policy[field.key])}
-                      disabled={pending !== null}
-                      onBlur={(event) => {
-                        const next = Number(event.target.value);
-                        if (!Number.isFinite(next) || next === policy[field.key]) return;
-                        void save({ [field.key]: next } as PolicyPatch, field.label);
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{field.help}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ))}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
+        <span className="text-muted-foreground">Last changed by</span>
+        {isSystemWriter(policy.updatedBy) ? (
+          <Badge variant="secondary">nightly calibration</Badge>
+        ) : (
+          <span className="font-medium text-foreground">
+            {updatedByLabel ?? policy.updatedBy ?? "—"}
+          </span>
+        )}
+        <span className="text-muted-foreground">
+          · {shortDate(policy.updatedAt.toISOString())} · version {policy.version}
+        </span>
+      </div>
 
       <div className="flex flex-col gap-3">
-        <GroupHeading>Safety</GroupHeading>
+        <GroupHeading>Thresholds — auto-tuned nightly</GroupHeading>
         <p className="text-sm text-muted-foreground">
-          What makes a low threshold safe rather than reckless. Both of these change what can reach
-          someone who never asked for it, so they are the two settings on this page worth being
-          careful with.
+          Moved by the nightly calibration job within guardrails (a bounded band, a per-run step
+          limit, a minimum-evidence floor), never by hand. The calibration history below is the
+          evidence; &ldquo;Revert last calibration&rdquo; on{" "}
+          <Link href="/admin/operations" className="underline">
+            /admin/operations
+          </Link>{" "}
+          is the way back.
+        </p>
+        <StatusTable fields={TUNED_FIELDS} policy={policy} />
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <GroupHeading>Fixed — code-owned</GroupHeading>
+        <p className="text-sm text-muted-foreground">
+          No eval answers these numerically, so nothing tunes them automatically either. Changes
+          by migration only.
+        </p>
+        <StatusTable fields={FIXED_FIELDS} policy={policy} />
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <GroupHeading>Safety — code-owned</GroupHeading>
+        <p className="text-sm text-muted-foreground">
+          What makes a low threshold safe rather than reckless, not a tuning knob. Both decide
+          what can reach someone who never asked for it, so both change by migration only — the
+          calibration cron never touches either.
         </p>
         <div className="grid gap-3 lg:grid-cols-2">
           <div className="flex flex-col gap-2 rounded-2xl border bg-card px-4 py-3">
-            <span className="text-sm font-medium">
-              {pending === "proactiveTierFloor" ? (
-                <Shimmer>Proactive tier floor</Shimmer>
-              ) : (
-                "Proactive tier floor"
-              )}
-            </span>
-            <Select
-              value={policy.proactiveTierFloor}
-              disabled={pending !== null}
-              onValueChange={(value) =>
-                void save({ proactiveTierFloor: value as ProactiveTier }, "Proactive tier floor")
-              }
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(TIER_LABELS) as ProactiveTier[]).map((tier) => (
-                  <SelectItem key={tier} value={tier}>
-                    {TIER_LABELS[tier]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <span className="text-sm font-medium">Proactive tier floor</span>
+            <p className="text-sm text-foreground">{TIER_LABELS[policy.proactiveTierFloor]}</p>
             <p className="text-xs text-muted-foreground">
-              The most permissive tier an <em>unprompted</em> offer may reach. This is what makes a
-              low threshold safe rather than reckless — raise it and thin-signal turns can start
-              surfacing work that should only ever be asked for by name.
+              The most permissive tier an <em>unprompted</em> offer may reach. This is what makes
+              a low threshold safe rather than reckless — raising it would let thin-signal turns
+              start surfacing work that should only ever be asked for by name.
             </p>
           </div>
 
           <div className="flex flex-col gap-2 rounded-2xl border bg-card px-4 py-3">
             <div className="flex items-center justify-between gap-4">
-              <span className="text-sm font-medium">
-                {pending === "useUnreviewedCues" ? (
-                  <Shimmer>Use unreviewed cues</Shimmer>
-                ) : (
-                  "Use unreviewed cues"
-                )}
-              </span>
-              <Switch
-                checked={policy.useUnreviewedCues}
-                disabled={pending !== null}
-                onCheckedChange={(checked) =>
-                  void save({ useUnreviewedCues: checked }, "Use unreviewed cues")
-                }
-              />
+              <span className="text-sm font-medium">Use unreviewed cues</span>
+              <Badge variant={policy.useUnreviewedCues ? "default" : "secondary"}>
+                {policy.useUnreviewedCues ? "on" : "off"}
+              </Badge>
             </div>
             <p className="text-xs text-muted-foreground">
-              Admits drafted cues into live search before anyone has read them. Off by default: at a
-              low threshold, a bad cue&rsquo;s consequence lands in front of someone.
+              Admits drafted cues into live search before anyone has read them. Off by default:
+              at a low threshold, a bad cue&rsquo;s consequence lands in front of someone.
             </p>
           </div>
         </div>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        Version {policy.version} · every save bumps it and stamps it onto subsequent gate events, so
-        a before/after comparison is a filter on a version rather than a guess at which day the
-        change landed.
-      </p>
     </div>
+  );
+}
+
+function StatusTable({ fields, policy }: { fields: StatusField[]; policy: SuggestionPolicy }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-56">Setting</TableHead>
+          <TableHead className="w-32">Value</TableHead>
+          <TableHead>What it does</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {fields.map((field) => (
+          <TableRow key={field.key}>
+            <TableCell className="text-sm font-medium">{field.label}</TableCell>
+            <TableCell className="text-sm tabular-nums">{String(policy[field.key])}</TableCell>
+            <TableCell className="text-xs text-muted-foreground">{field.help}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
