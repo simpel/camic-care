@@ -4,6 +4,7 @@ import type { SuggestionPolicy } from "@repo/db";
 import { bestCueProximity, type TechniqueSearchPolicy } from "@repo/db/queries";
 import { buildTranscript, type TranscriptMessage } from "../summaries";
 import { runGenerateObject, type Defer } from "../run-llm";
+import { redactPii } from "../redact";
 import { embedQuery } from "../technique-embedding";
 
 /**
@@ -102,7 +103,12 @@ export async function probeTurnProximity(opts: {
   try {
     return await Promise.race([
       (async () => {
-        const queryEmbedding = await embedQuery(text);
+        // Same boundary layer 3 already observes (`classifySuggestionRelevance`
+        // builds its prompt via `buildTranscript`, which redacts every turn) —
+        // this is a Gateway call over the same raw turn text, so it needs the
+        // same scrub. Only strips emails/phone numbers, which is fine here:
+        // that's noise for cue matching, not signal.
+        const queryEmbedding = await embedQuery(redactPii(text));
         return bestCueProximity({
           queryEmbedding,
           policy: opts.policy,

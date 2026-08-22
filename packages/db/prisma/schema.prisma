@@ -484,7 +484,11 @@ model TechniqueCue {
   text   String    @db.Text
   /// Author's precision dial, multiplied into this cue's similarity before the
   /// max. Lets a peripheral cue stay in the index without outranking a
-  /// canonical one.
+  /// canonical one. Bounded `(0, 1]` — never above 1 — because the resulting
+  /// score is compared against `SuggestionPolicy.minProximity` and
+  /// `minMatchSimilarity`, both documented as living on the same 0-1 cosine
+  /// scale; a weight above 1 would push a cue's score off that scale and make
+  /// those thresholds mean something other than what they say.
   weight Float     @default(1.0)
   origin CueOrigin
 
@@ -940,9 +944,9 @@ model SuggestionGateEvent {
   /// spends it once the free gate clears, so this is the cost of the threshold.
   classifierRan     Boolean
   classifierVerdict Boolean?
-  /// Why no offer was made despite the gate clearing:
-  /// "already_offered_in_window" | "cooldown" | "tier_floor". Null when
-  /// nothing suppressed it.
+  /// Why no offer was made: "already_offered_in_window" (window hysteresis or
+  /// the maxOffersPerWindow ceiling) | "below_proximity_bar" |
+  /// "classifier_declined". Null when nothing suppressed it.
   suppressedReason  String?
 
   complied           Boolean

@@ -1,0 +1,11 @@
+-- TechniqueCue.weight is multiplied straight into a cue's cosine similarity
+-- (searchTechniques, bestCueProximity), and both SuggestionPolicy.minProximity
+-- and minMatchSimilarity are documented as living on that same 0-1 cosine
+-- scale. A weight above 1 pushes a cue's score off that scale, so the app-level
+-- guard (updateCueWeight) now rejects anything above 1 — this backfills the
+-- handful of rows that predate it.
+--
+-- No seed file has ever authored a weight above 1 (they all take the default
+-- 1, and projected cues are seeded at 0.8), so this is expected to be a no-op
+-- everywhere except a row an admin hand-edited before the guard tightened.
+UPDATE "technique_cue" SET "weight" = 1 WHERE "weight" > 1;

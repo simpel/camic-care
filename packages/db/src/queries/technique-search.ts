@@ -104,7 +104,12 @@ export type TechniqueSearchResult = TechniqueSearchRow & {
 const INTENSITY_PENALTY_SPAN = 4;
 const MAX_INTENSITY_PENALTY = 0.08;
 
-function intensityPenalty(row: TechniqueSearchRow, intensity: number): number {
+/** What `intensityPenalty` needs from a row — narrowed rather than the full
+ * (unexported) `TechniqueSearchRow` so the pure scoring math stays testable
+ * without constructing an entire search result. */
+export type IntensityBand = Pick<TechniqueSearchRow, "intensityMin" | "intensityMax">;
+
+export function intensityPenalty(row: IntensityBand, intensity: number): number {
   const distance =
     intensity < row.intensityMin
       ? row.intensityMin - intensity
