@@ -32,13 +32,27 @@ export type AppAccessResult =
 export async function checkAppAccess(): Promise<AppAccessResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { status: "no-session" };
+  return checkAccessForSession(session);
+}
 
+/**
+ * The same gate as `checkAppAccess`, split out for a caller that has already
+ * fetched the session itself (e.g. to kick off other session-dependent work
+ * — `getMainThread`, etc. — in parallel with this check rather than waiting
+ * on it first). Never returns `"no-session"`, since the caller already has
+ * one.
+ */
+export async function checkAccessForSession(
+  session: Session,
+): Promise<Exclude<AppAccessResult, { status: "no-session" }>> {
   const email = session.user.email;
-  if (!(await hasAccess(email))) {
+  // Independent of each other — `resolveProfileId` doesn't depend on the
+  // invite-access outcome, just on `session.user.id`.
+  const [accessOk, profileId] = await Promise.all([hasAccess(email), resolveProfileId(session.user.id)]);
+  if (!accessOk) {
     return { status: "no-access", email };
   }
 
-  const profileId = await resolveProfileId(session.user.id);
   const billingAccount = await prisma.billingAccount.findUnique({
     where: { profileId },
     select: { id: true },
