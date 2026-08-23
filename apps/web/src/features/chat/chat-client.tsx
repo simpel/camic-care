@@ -54,6 +54,7 @@ import { AppName } from "@/src/components/app-name";
 
 type ChatErrorInfo =
 	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
+	| { kind: "duplicate" }
 	| { kind: "generic"; message: string };
 
 function parseError(error: Error): ChatErrorInfo {
@@ -69,6 +70,14 @@ function parseError(error: Error): ChatErrorInfo {
 				periodEnd: data.periodEnd ?? null,
 				currentPlanCredits: data.currentPlanCredits ?? null,
 			};
+		// `/api/chat` 409s when the message id this send carries is already on
+		// the thread — a double-tap, a second tab, or (the common case) "Try
+		// again" resending a turn whose user half was durably persisted before
+		// its reply failed to start. There is nothing to retry: `regenerate()`
+		// would resend the same id and hit this same response forever. Handled
+		// below, not returned as `generic` — the raw `{"error":"duplicate",...}`
+		// body has no business rendering as the error text a person reads.
+		if (data.error === "duplicate") return { kind: "duplicate" };
 	} catch {
 		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
@@ -102,6 +111,11 @@ const SESSION_COMPLETE_TOAST = "session-complete";
 /** Its counterpart at the other end: one id for the start flow, so tapping
  * two start buttons in a row replaces the toast instead of stacking two. */
 const SESSION_START_TOAST = "session-start";
+
+/** Fired when a send turns out to be a duplicate of an already-persisted
+ * turn (see `parseError`'s `"duplicate"` case) — stable so a second 409 in
+ * a row (e.g. a stuck "Try again") replaces the toast rather than stacking. */
+const DUPLICATE_TURN_TOAST = "duplicate-turn";
 
 /**
  * How many further user messages have to go by before a *declined* new-topic
@@ -426,6 +440,21 @@ export function ChatClient({
 		// same 402.
 		clearError();
 	}, [error, clearError, setMessages, pathname, messages]);
+
+	// The 409 duplicate case (see `parseError`): the turn this send collided
+	// with is already durable, so there's nothing local state can patch its
+	// way to — a stale `messages` array is the actual problem. A full reload
+	// re-fetches the thread's true state (a reply that did land, or an
+	// orphaned user turn with none, if that's genuinely what happened) rather
+	// than leaving the "Try again" banner up to loop the same 409 forever.
+	useEffect(() => {
+		if (!error) return;
+		if (parseError(error).kind !== "duplicate") return;
+		toast.error("That message already went through — refreshing to show it.", {
+			id: DUPLICATE_TURN_TOAST,
+		});
+		window.location.reload();
+	}, [error]);
 
 	// Auto-resume after a successful upgrade (#106 follow-up): `/checkout/return`
 	// sends the browser back here with `?upgraded=1` once the subscription is
@@ -783,9 +812,10 @@ export function ChatClient({
 		});
 	}
 
-	// usage_limit errors never reach here — the effect above intercepts them
-	// (synthetic card + clearError) before this render settles, so only a
-	// genuine mid-stream failure shows the generic retry banner.
+	// usage_limit and duplicate errors never reach here — the two effects
+	// above intercept them (synthetic card + clearError; toast + reload)
+	// before this render settles, so only a genuine mid-stream failure shows
+	// the generic retry banner.
 	const errorInfo = error ? parseError(error) : null;
 	const genericError = errorInfo?.kind === "generic" ? errorInfo : null;
 

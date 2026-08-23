@@ -40,7 +40,7 @@ import {
   type WindowSignalScore,
 } from "./suggestion-signal";
 import { getSuggestionPolicyCached } from "../suggestion-policy-cache";
-import { getEntitlements } from "@repo/billing";
+import { getEntitlements, UsageLimitError } from "@repo/billing";
 import {
   Prisma,
   buildSessionSlug,
@@ -1049,156 +1049,211 @@ export async function executeChatTurn({
     ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
   ].join("\n\n");
 
-  const result = await runStreamText({
-    userId,
-    profileId,
-    feature,
-    system,
-    messages: await convertToModelMessages(budgeted.messages),
-    tools,
-    stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
-    // What the reservation is priced against. The prompt is most of a chat
-    // turn's bill and used to be estimated at zero, so the gate that is meant
-    // to stop an unaffordable call was only ever looking at the reply.
-    // `system` and the tool schemas ride along in the same request as the
-    // messages, so they're counted too.
-    estimatedInputTokens:
-      budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
-    expectedSteps: CHAT_EXPECTED_STEPS,
-    turnId,
-    defer,
-    // Output-side half of the crisis-safety backstop: on a crisis-flagged
-    // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
-    // resources, but nothing previously verified it actually did. This
-    // transform inspects the turn's full reply as it streams and, only if
-    // the expected resources are missing, deterministically appends them
-    // before the stream's `finish` event — i.e. before the turn is done
-    // being sent to the user, not just before it's persisted. See
-    // ../safety/crisis-compliance-transform.ts for how/why this runs
-    // upstream of both onFinish and the HTTP response.
-    experimentalTransform: crisisSignal ? createCrisisComplianceTransform() : undefined,
-    onFinish: async (event) => {
-      const assistantParts = buildAssistantParts(
-        event.content as readonly { type: string; [key: string]: unknown }[],
-      );
+  // `runStreamText` reserves the turn's estimated cost (`reserveCredits`,
+  // awaited before any provider call) as the real, precise gate — `canUseLlm`
+  // above is coarse ("can this account use the LLM at all"), not "can it
+  // afford this specific call". A balance that clears the coarse check can
+  // still be short of what this turn's prompt actually costs, and that
+  // failure has to land exactly like the coarse one does: a durable
+  // `tool-upgrade_required` card plus the structured `usage_limit` result
+  // route.ts turns into a graceful 402, never an uncaught throw that becomes
+  // a bare 500 the client can't do anything useful with. Safe to catch here
+  // specifically because `reserveCredits` is awaited before `streamText` is
+  // ever called (see `runStreamText`'s own doc comment) — a rejection here
+  // means nothing was sent to the model and nothing has streamed to the
+  // client, so downgrading cleanly to a JSON response is exactly as safe as
+  // the coarse check's early return above.
+  let result: Awaited<ReturnType<typeof runStreamText>>;
+  try {
+    result = await runStreamText({
+      userId,
+      profileId,
+      feature,
+      system,
+      messages: await convertToModelMessages(budgeted.messages),
+      tools,
+      stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
+      // What the reservation is priced against. The prompt is most of a chat
+      // turn's bill and used to be estimated at zero, so the gate that is meant
+      // to stop an unaffordable call was only ever looking at the reply.
+      // `system` and the tool schemas ride along in the same request as the
+      // messages, so they're counted too.
+      estimatedInputTokens:
+        budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
+      expectedSteps: CHAT_EXPECTED_STEPS,
+      turnId,
+      defer,
+      // Output-side half of the crisis-safety backstop: on a crisis-flagged
+      // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
+      // resources, but nothing previously verified it actually did. This
+      // transform inspects the turn's full reply as it streams and, only if
+      // the expected resources are missing, deterministically appends them
+      // before the stream's `finish` event — i.e. before the turn is done
+      // being sent to the user, not just before it's persisted. See
+      // ../safety/crisis-compliance-transform.ts for how/why this runs
+      // upstream of both onFinish and the HTTP response.
+      experimentalTransform: crisisSignal ? createCrisisComplianceTransform() : undefined,
+      onFinish: async (event) => {
+        const assistantParts = buildAssistantParts(
+          event.content as readonly { type: string; [key: string]: unknown }[],
+        );
 
-      // Belt-and-suspenders: independently re-check what's actually about
-      // to be persisted, rather than assuming the stream transform above
-      // ran (or that a future change to it, or to the AI SDK's internal
-      // stream-to-content aggregation, keeps working exactly as verified
-      // today). Cheap and idempotent — a reply the transform already
-      // patched is already compliant, so this is a no-op for it.
-      if (crisisSignal) {
-        crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
-        if (crisisCompliance.failed) {
-          // Loud on purpose. The reply the user got is compliant either way —
-          // the transform and this patch both saw to that — but a model
-          // ignoring the crisis directive is a prompt/model problem someone
-          // needs to look at, and it used to leave no trace at all.
-          console.error(
-            `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
-          );
-        }
-      }
-
-      // Belt-and-suspenders for the suggestion signal, same posture as the
-      // crisis-compliance check above: don't just trust that the directive
-      // worked, verify what the turn actually did. Unlike crisis
-      // compliance, there's no server-side patch to apply here — inventing
-      // a technique or forcing a tool call would violate "look things up
-      // before offering them" — so this only ever logs.
-      //
-      // Logged for every turn the gate was *evaluated* on, not only the ones it
-      // fired on. That's the widening from `SuggestionSignalEvent`, and it's
-      // what makes the threshold tunable: a table containing only the turns
-      // that fired can never answer "is this threshold too low", because the
-      // turns that didn't fire are exactly the comparison. The gate's own
-      // inputs and the policy version ride along, so a change is a filter on a
-      // version rather than a guess at which day it landed.
-      if (gateSnapshot && suggestionPolicy) {
-        const snapshot = gateSnapshot;
-        const policy = suggestionPolicy;
-        const suppressedReason = suggestionSuppressedReason;
-        const classifierRan = suggestionGateCleared;
-        const { complied, searchedButNoMatch } = thisTurnShouldSuggest
-          ? suggestionComplianceFromParts(assistantParts)
-          : { complied: false, searchedButNoMatch: false };
-
-        defer(async () => {
-          try {
-            await prisma.suggestionGateEvent.create({
-              data: {
-                profileId,
-                threadId: activeThread.id,
-                turnId,
-                persistence: snapshot.persistence,
-                peakProximity: snapshot.peakProximity,
-                turnProximity: snapshot.turnProximity,
-                qualifyingTurns: snapshot.qualifyingTurns,
-                windowTurns: snapshot.windowTurns,
-                probeMs: snapshot.probeMs,
-                policyVersion: policy.version,
-                classifierRan,
-                classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
-                suppressedReason,
-                complied,
-                searchedButNoMatch,
-              },
-            });
-          } catch (err) {
-            console.error("[chat] failed to log suggestion gate event", err);
+        // Belt-and-suspenders: independently re-check what's actually about
+        // to be persisted, rather than assuming the stream transform above
+        // ran (or that a future change to it, or to the AI SDK's internal
+        // stream-to-content aggregation, keeps working exactly as verified
+        // today). Cheap and idempotent — a reply the transform already
+        // patched is already compliant, so this is a no-op for it.
+        if (crisisSignal) {
+          crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
+          if (crisisCompliance.failed) {
+            // Loud on purpose. The reply the user got is compliant either way —
+            // the transform and this patch both saw to that — but a model
+            // ignoring the crisis directive is a prompt/model problem someone
+            // needs to look at, and it used to leave no trace at all.
+            console.error(
+              `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
+            );
           }
-        });
-      }
-
-      // Only the assistant side is written here now — the user's message went
-      // in before the model call (see `appendUserTurn` above), so a turn that
-      // fails between the two leaves the question on the thread rather than
-      // erasing both halves.
-      defer(async () => {
-        try {
-          await prisma.$transaction([
-            prisma.chatMessage.create({
-              data: {
-                threadId: activeThread.id,
-                role: "assistant",
-                parts: assistantParts as unknown as Prisma.InputJsonValue,
-              },
-            }),
-            prisma.chatThread.update({
-              where: { id: activeThread.id },
-              data: { updatedAt: new Date() },
-            }),
-          ]);
-        } catch (err) {
-          console.error("[chat] failed to persist the assistant reply", err);
         }
-      });
 
-      defer(() => refreshFormulationIfStale({ userId }));
+        // Belt-and-suspenders for the suggestion signal, same posture as the
+        // crisis-compliance check above: don't just trust that the directive
+        // worked, verify what the turn actually did. Unlike crisis
+        // compliance, there's no server-side patch to apply here — inventing
+        // a technique or forcing a tool call would violate "look things up
+        // before offering them" — so this only ever logs.
+        //
+        // Logged for every turn the gate was *evaluated* on, not only the ones it
+        // fired on. That's the widening from `SuggestionSignalEvent`, and it's
+        // what makes the threshold tunable: a table containing only the turns
+        // that fired can never answer "is this threshold too low", because the
+        // turns that didn't fire are exactly the comparison. The gate's own
+        // inputs and the policy version ride along, so a change is a filter on a
+        // version rather than a guess at which day it landed.
+        if (gateSnapshot && suggestionPolicy) {
+          const snapshot = gateSnapshot;
+          const policy = suggestionPolicy;
+          const suppressedReason = suggestionSuppressedReason;
+          const classifierRan = suggestionGateCleared;
+          const { complied, searchedButNoMatch } = thisTurnShouldSuggest
+            ? suggestionComplianceFromParts(assistantParts)
+            : { complied: false, searchedButNoMatch: false };
 
-      if (thread?.kind === "session" && !thread.titleRefined) {
-        const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
-        if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
           defer(async () => {
             try {
-              const transcript = [
-                ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
-                ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
-                { role: "assistant", parts: assistantParts },
-              ];
-              const title = await generateSessionTitle({ userId, messages: transcript });
-              if (title) {
-                await refineSessionThreadTitle(userId, activeThread.id, title);
-              }
+              await prisma.suggestionGateEvent.create({
+                data: {
+                  profileId,
+                  threadId: activeThread.id,
+                  turnId,
+                  persistence: snapshot.persistence,
+                  peakProximity: snapshot.peakProximity,
+                  turnProximity: snapshot.turnProximity,
+                  qualifyingTurns: snapshot.qualifyingTurns,
+                  windowTurns: snapshot.windowTurns,
+                  probeMs: snapshot.probeMs,
+                  policyVersion: policy.version,
+                  classifierRan,
+                  classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
+                  suppressedReason,
+                  complied,
+                  searchedButNoMatch,
+                },
+              });
             } catch (err) {
-              console.error("[chat] failed to refine session title", err);
+              console.error("[chat] failed to log suggestion gate event", err);
             }
           });
         }
-      }
-    },
-  });
+
+        // Only the assistant side is written here now — the user's message went
+        // in before the model call (see `appendUserTurn` above), so a turn that
+        // fails between the two leaves the question on the thread rather than
+        // erasing both halves.
+        defer(async () => {
+          try {
+            await prisma.$transaction([
+              prisma.chatMessage.create({
+                data: {
+                  threadId: activeThread.id,
+                  role: "assistant",
+                  parts: assistantParts as unknown as Prisma.InputJsonValue,
+                },
+              }),
+              prisma.chatThread.update({
+                where: { id: activeThread.id },
+                data: { updatedAt: new Date() },
+              }),
+            ]);
+          } catch (err) {
+            console.error("[chat] failed to persist the assistant reply", err);
+          }
+        });
+
+        defer(() => refreshFormulationIfStale({ userId }));
+
+        if (thread?.kind === "session" && !thread.titleRefined) {
+          const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
+          if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
+            defer(async () => {
+              try {
+                const transcript = [
+                  ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
+                  ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
+                  { role: "assistant", parts: assistantParts },
+                ];
+                const title = await generateSessionTitle({ userId, messages: transcript });
+                if (title) {
+                  await refineSessionThreadTitle(userId, activeThread.id, title);
+                }
+              } catch (err) {
+                console.error("[chat] failed to refine session title", err);
+              }
+            });
+          }
+        }
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof UsageLimitError)) throw err;
+
+    // Same card, same structured result as the coarse `canUseLlm` check
+    // above — the only difference is the user's own turn is already durably
+    // persisted here (`appendUserTurn` ran long before this point), so unlike
+    // that branch there's no message to stash for a client-side resend and
+    // no `alreadyBlocked` de-dup to consider: a genuinely new turn precedes
+    // every one of these, so a fresh card each time is correct, not spam.
+    const periodEnd = entitlements.periodEnd?.toISOString() ?? null;
+    const currentSubscription = await prisma.subscription.findUnique({
+      where: { profileId },
+      select: { tier: { select: { credits: true } } },
+    });
+    const currentPlanCredits = currentSubscription?.tier.credits ?? null;
+    const returnPath =
+      thread?.kind === "session" ? `/sessions/${activeThread.slug ?? activeThread.id}` : "/";
+
+    await prisma.$transaction([
+      prisma.chatMessage.create({
+        data: {
+          threadId: activeThread.id,
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-upgrade_required",
+              toolCallId: `usage-limit-${activeThread.id}-${Date.now()}`,
+              state: "output-available",
+              input: {},
+              output: { periodEnd, returnPath, currentPlanCredits },
+            },
+          ] as unknown as Prisma.InputJsonValue,
+        },
+      }),
+      prisma.chatThread.update({ where: { id: activeThread.id }, data: { updatedAt: new Date() } }),
+    ]);
+
+    return { type: "usage_limit", periodEnd, currentPlanCredits };
+  }
 
   return {
     type: "success",
