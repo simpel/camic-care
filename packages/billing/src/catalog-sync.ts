@@ -319,6 +319,23 @@ export async function getBasePriceUsdCents(): Promise<number> {
   return tier.unitAmountCents;
 }
 
+/**
+ * Same lookup as `getBasePriceUsdCents`, but for a caller whose primary job
+ * isn't billing — an admin page that shows margin as one detail among many
+ * shouldn't 500 in full just because a Preview/sandbox Stripe mode hasn't
+ * had its price catalog set up yet (see
+ * docs/plans/credits-billing-stripe-setup.md). Logs and returns `null`
+ * instead of throwing.
+ */
+export async function getBasePriceUsdCentsOrNull(): Promise<number | null> {
+  try {
+    return await getBasePriceUsdCents();
+  } catch (error) {
+    console.error("[billing] getBasePriceUsdCentsOrNull:", error);
+    return null;
+  }
+}
+
 export type CatalogSyncSummary = {
   productsScanned: number;
   activeTiers: number;

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { getUsageCostByProfile, listInviteStatusByEmail } from "@repo/db/queries";
 import { formatUsageUsd } from "@repo/billing/plans";
-import { PAID_STATUSES, getBasePriceUsdCents } from "@repo/billing";
+import { PAID_STATUSES, getBasePriceUsdCentsOrNull } from "@repo/billing";
 import { getCompStatusByProfileId } from "@/src/features/admin/users/comp-status";
 import {
   Breadcrumb,
@@ -50,13 +50,19 @@ export default async function AdminUsersPage() {
       orderBy: { createdAt: "desc" },
     }),
     getUsageCostByProfile({ from: monthStart(now), to: now }),
-    getBasePriceUsdCents(),
+    getBasePriceUsdCentsOrNull(),
   ]);
 
   const costByProfileId = new Map(
     costByProfile.map((row) => [row.profileId, row.costMicroUsd]),
   );
-  const planPriceMicroUsd = basePriceUsdCents * 10_000;
+  // `null` when the price catalog hasn't synced for this Stripe mode yet
+  // (e.g. a Preview environment whose sandbox mode has no Products/Prices
+  // set up — see docs/plans/credits-billing-stripe-setup.md). The user list
+  // itself doesn't depend on it, so it degrades to "can't tell" rather than
+  // taking the whole page down.
+  const planPriceMicroUsd =
+    basePriceUsdCents === null ? null : basePriceUsdCents * 10_000;
 
   // Account creation no longer rejects an uninvited sign-in attempt (see
   // lib/auth.tsx) — this is what makes those attempts visible here instead
@@ -85,7 +91,8 @@ export default async function AdminUsersPage() {
       isPaid,
       isComp,
       costLabel: formatUsageUsd(costMicroUsd),
-      losingMoney: isPaid && costMicroUsd > planPriceMicroUsd,
+      losingMoney:
+        isPaid && planPriceMicroUsd !== null && costMicroUsd > planPriceMicroUsd,
       inviteStatus: inviteStatusByEmail.get(user.email.toLowerCase()) ?? "never-invited",
     };
   });
