@@ -68,23 +68,27 @@ export default async function AdminSuggestionsPage() {
   const period = parseStatsPeriod(cookieStore.get(STATS_PERIOD_COOKIE)?.value);
   const { from, to, prevFrom, prevTo } = getStatsPeriodRange(period);
 
-  const policy = await getSuggestionPolicy();
+  // Only `misses` and `updatedByUser` below actually need `policy` (its
+  // `minMatchSimilarity`/`updatedBy` fields) — the rest are independent of
+  // it, so `policy` runs alongside them instead of gating all six.
+  const [policy, gate, prevGate, offers, prevOffers, adjustments] = await Promise.all([
+    getSuggestionPolicy(),
+    getGateMetrics(from, to),
+    getGateMetrics(prevFrom, prevTo),
+    getOfferMetrics(from, to),
+    getOfferMetrics(prevFrom, prevTo),
+    listSuggestionPolicyAdjustments(),
+  ]);
 
-  const [gate, prevGate, offers, prevOffers, misses, adjustments, updatedByUser] =
-    await Promise.all([
-      getGateMetrics(from, to),
-      getGateMetrics(prevFrom, prevTo),
-      getOfferMetrics(from, to),
-      getOfferMetrics(prevFrom, prevTo),
-      getMissClusters(from, to, policy.minMatchSimilarity),
-      listSuggestionPolicyAdjustments(),
-      // A user id means nothing on its own — resolved here rather than in the
-      // editor so that component stays a pure prop consumer. Skipped for the
-      // cron's sentinel, which isn't a row in `User` at all.
-      policy.updatedBy && !policy.updatedBy.startsWith("cron:")
-        ? prisma.user.findUnique({ where: { id: policy.updatedBy }, select: { email: true } })
-        : null,
-    ]);
+  const [misses, updatedByUser] = await Promise.all([
+    getMissClusters(from, to, policy.minMatchSimilarity),
+    // A user id means nothing on its own — resolved here rather than in the
+    // editor so that component stays a pure prop consumer. Skipped for the
+    // cron's sentinel, which isn't a row in `User` at all.
+    policy.updatedBy && !policy.updatedBy.startsWith("cron:")
+      ? prisma.user.findUnique({ where: { id: policy.updatedBy }, select: { email: true } })
+      : Promise.resolve(null),
+  ]);
 
   const calibrationHistory = adjustments.map((row) => ({
     id: row.id,
