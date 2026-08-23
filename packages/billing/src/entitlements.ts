@@ -40,13 +40,28 @@ export type Entitlements = {
    * can't actually spend (`MIN_CHARGE_MILLICREDITS` is a full credit, so any
    * real charge needs at least one whole credit's worth of millicredits).
    * See `CREDIT_COST_MICRO_USD` for what one credit costs us at provider
-   * rates. */
+   * rates.
+   *
+   * **Clamped at zero.** `reserveCredits` (see its doc comment) lets the
+   * call that empties an account's balance actually run rather than
+   * refusing it for want of a few more millicredits, which can leave the
+   * raw milli balance negative until the next grant/renewal. That raw
+   * number is real and lives on `BillingAccount`/`CreditTransaction` for
+   * anyone who needs it (e.g. an admin support view) — every user-facing
+   * surface reads it through here instead, and here it never reads below
+   * zero. `canUseLlm` below is unaffected: it still gates on the raw
+   * (unclamped) millicredit total, so a negative balance still blocks the
+   * next call even though this field just shows 0. */
   creditsBalance: number;
   /** `creditsBalance` split by source — this period's subscription grant vs.
    * persistent top-up credits (see `BillingAccount`'s schema doc comment).
    * Always sums to `creditsBalance` (modulo each bucket's own floor). For UI
    * that wants to show the split (e.g. /account/billing); `canUseLlm` and
-   * every debit path only ever care about the combined total. */
+   * every debit path only ever care about the combined total. Also clamped
+   * at zero, same reasoning as `creditsBalance` — `subscriptionMilliBalance`
+   * itself can never go negative (`reserveCredits` always caps what it draws
+   * from that bucket at what's there), so only `topupCreditsBalance` can
+   * actually be pulled up to 0 by the clamp in practice. */
   subscriptionCreditsBalance: number;
   topupCreditsBalance: number;
   canUseLlm: boolean;
@@ -98,15 +113,19 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   // BillingAccount for the split and why a debit draws subscription first,
   // topup second.
   const creditMilliBalance = subscriptionMilliBalance + topupMilliBalance;
-  // Gate on the raw millicredit balance, not the floored whole-credit display
-  // number: a balance of, say, 400 millicredits floors to "0 credits" for
-  // display, but the two must agree on whether *any* spend is possible. They
-  // do here, because MIN_CHARGE_MILLICREDITS (a full credit) means no real
-  // call can ever be charged less than CREDIT_SUBUNITS millicredits — so
-  // `creditMilliBalance > 0` and `creditsBalance > 0` only disagree on a
-  // sub-credit remainder that no call could spend anyway.
+  // Gate on the raw millicredit balance, not the floored/clamped whole-credit
+  // display number: `reserveCredits` (see its doc comment) lets the call
+  // that empties the balance actually run, which can leave this raw total
+  // negative until the next grant/renewal — `canUseLlm` has to see that real
+  // negative number to keep blocking further spend, even though the display
+  // fields below floor a negative balance to "0 credits" rather than a
+  // confusing negative one.
   const canUseLlm = creditMilliBalance > 0;
-  const creditsBalance = Math.floor(creditMilliBalance / CREDIT_SUBUNITS);
+  // Floored down, then clamped up at zero for display — see `creditsBalance`
+  // and `topupCreditsBalance`'s doc comments on `Entitlements` for why a
+  // negative raw balance is real (and gates `canUseLlm` above) but never
+  // shown as one.
+  const creditsBalance = Math.max(0, Math.floor(creditMilliBalance / CREDIT_SUBUNITS));
   const limitReason: Entitlements["limitReason"] = canUseLlm ? "none" : "no_credits";
 
   return {
@@ -116,8 +135,11 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     creditsBalance,
     // Whole-credit split, for surfaces that want to show "X this period + Y
     // top-up" (e.g. /account/billing) rather than just the combined total.
-    subscriptionCreditsBalance: Math.floor(subscriptionMilliBalance / CREDIT_SUBUNITS),
-    topupCreditsBalance: Math.floor(topupMilliBalance / CREDIT_SUBUNITS),
+    // `subscriptionMilliBalance` structurally never goes negative (see
+    // `reserveCredits`), so its clamp is a no-op in practice; kept for the
+    // same "never show the user a negative number" invariant regardless.
+    subscriptionCreditsBalance: Math.max(0, Math.floor(subscriptionMilliBalance / CREDIT_SUBUNITS)),
+    topupCreditsBalance: Math.max(0, Math.floor(topupMilliBalance / CREDIT_SUBUNITS)),
     canUseLlm,
     limitReason,
     isAdmin,
@@ -246,31 +268,76 @@ async function debitLocked(
   tx: Prisma.TransactionClient,
   profileId: string,
   milliCredits: number,
+  /**
+   * `allowNegative` picks between two variants of the same locked
+   * read-then-write. Default (`false`) is everything described above: the
+   * combined total is floored at zero, never driven below it. `true` is for
+   * `settleHold`'s extra-draw branch only — that draw is truing up the exact
+   * cost of a call `reserveCredits` already let through (see that function's
+   * doc comment on why a positive-but-insufficient balance no longer refuses
+   * a call), so it has to be able to collect the *whole* shortfall, even
+   * past zero, or the ledger would record a call as costing less than it
+   * did. Skips both the `GREATEST`/floor and the `LEAST("topupBefore", …)`
+   * cap on `fromTopup` for exactly that reason — `topupBefore` can already
+   * be negative going in (a prior overdraft), and capping a draw at a
+   * negative "at most this much available" would compute a negative
+   * `fromTopup`, i.e. silently *refund* the profile instead of debiting it.
+   * `fromSub` needs no equivalent change: `subscriptionMilliBalance` can
+   * never go negative by construction (`reserveCredits` caps what it draws
+   * from that bucket at what's actually there), so `LEAST("subBefore", …)`
+   * stays correct either way.
+   */
+  { allowNegative = false }: { allowNegative?: boolean } = {},
 ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
-  const [row] = await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
-    WITH before AS (
-      SELECT "subscriptionMilliBalance" AS "subBefore", "topupMilliBalance" AS "topupBefore"
-      FROM "billing_account"
-      WHERE "profileId" = ${profileId}
-      FOR UPDATE
-    ),
-    calc AS (
-      SELECT
-        "subBefore", "topupBefore",
-        LEAST("subBefore", ${milliCredits}) AS "fromSub",
-        LEAST("topupBefore", GREATEST(${milliCredits} - LEAST("subBefore", ${milliCredits}), 0)) AS "fromTopup"
-      FROM before
-    )
-    UPDATE "billing_account" AS b
-    SET
-      "subscriptionMilliBalance" = calc."subBefore" - calc."fromSub",
-      "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
-    FROM calc
-    WHERE b."profileId" = ${profileId}
-    RETURNING
-      (calc."subBefore" + calc."topupBefore") AS "balanceBefore",
-      (b."subscriptionMilliBalance" + b."topupMilliBalance") AS "balanceAfter"
-  `;
+  const [row] = allowNegative
+    ? await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+        WITH before AS (
+          SELECT "subscriptionMilliBalance" AS "subBefore", "topupMilliBalance" AS "topupBefore"
+          FROM "billing_account"
+          WHERE "profileId" = ${profileId}
+          FOR UPDATE
+        ),
+        calc AS (
+          SELECT
+            "subBefore", "topupBefore",
+            LEAST("subBefore", ${milliCredits}) AS "fromSub",
+            ${milliCredits} - LEAST("subBefore", ${milliCredits}) AS "fromTopup"
+          FROM before
+        )
+        UPDATE "billing_account" AS b
+        SET
+          "subscriptionMilliBalance" = calc."subBefore" - calc."fromSub",
+          "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
+        FROM calc
+        WHERE b."profileId" = ${profileId}
+        RETURNING
+          (calc."subBefore" + calc."topupBefore") AS "balanceBefore",
+          (b."subscriptionMilliBalance" + b."topupMilliBalance") AS "balanceAfter"
+      `
+    : await tx.$queryRaw<{ balanceBefore: number; balanceAfter: number }[]>`
+        WITH before AS (
+          SELECT "subscriptionMilliBalance" AS "subBefore", "topupMilliBalance" AS "topupBefore"
+          FROM "billing_account"
+          WHERE "profileId" = ${profileId}
+          FOR UPDATE
+        ),
+        calc AS (
+          SELECT
+            "subBefore", "topupBefore",
+            LEAST("subBefore", ${milliCredits}) AS "fromSub",
+            LEAST("topupBefore", GREATEST(${milliCredits} - LEAST("subBefore", ${milliCredits}), 0)) AS "fromTopup"
+          FROM before
+        )
+        UPDATE "billing_account" AS b
+        SET
+          "subscriptionMilliBalance" = calc."subBefore" - calc."fromSub",
+          "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
+        FROM calc
+        WHERE b."profileId" = ${profileId}
+        RETURNING
+          (calc."subBefore" + calc."topupBefore") AS "balanceBefore",
+          (b."subscriptionMilliBalance" + b."topupMilliBalance") AS "balanceAfter"
+      `;
   return row ?? null;
 }
 
@@ -278,19 +345,32 @@ async function debitLocked(
  * Reserve `estimate` credits against a profile's balance before an LLM call
  * is made — the real gate as of Phase 5 (see D4/D6 in
  * docs/plans/credit-metering-hardening.md), replacing `assertLlmAllowed`'s
- * loose `balance > 0` check at the three `run-llm.ts` call sites. The old
- * check let one credit authorize a call costing fifty; this can't, because
- * the estimate itself has to fit the balance before the call is allowed to
- * start.
+ * loose `balance > 0` check at the three `run-llm.ts` call sites.
  *
- * Same subscription-first split as `debitLocked`, but conditional rather
- * than clamping: the `WHERE ... (subBefore + topupBefore) >= estimate` guard
- * means the `UPDATE` matches zero rows (and the balance is left untouched)
- * when the combined balance can't cover the estimate, instead of driving it
- * negative. The `FOR UPDATE` CTE takes the row lock up front so two
+ * **The gate is `balance > 0`, not `balance >= estimate`.** It used to
+ * require the whole estimate to fit before letting a call start — correct
+ * as a spending cap, but it meant an account sitting on a few real, nonzero
+ * credits (which every user-facing balance display reports as "you have
+ * credits") could still have its next turn refused outright, with no
+ * message ever reaching the model. That's confusing in a way a hard zero
+ * isn't: the account *looks* fundable right up until the reservation that
+ * needs to prove otherwise. The gate that matters is the same one
+ * `canUseLlm`/`getEntitlements` already show the user — is there anything
+ * left at all — so this checks the same thing: any positive balance reserves
+ * the *full* estimate and lets the call run, even past what's actually
+ * there. The balance the call leaves behind can be negative; the next call
+ * after it can't get in (this same `> 0` check refuses it), so a
+ * negative balance always self-corrects to "blocked" rather than compounding
+ * across turns. See `Entitlements.creditsBalance`'s doc comment for how that
+ * negative number gets clamped to zero everywhere a user sees it.
+ *
+ * Same subscription-first split as `debitLocked`, but the `FOR UPDATE` CTE's
+ * row lock is what makes this safe now, not the `WHERE` guard: two
  * concurrent reservations on the same profile can't both read the same
- * pre-reservation balance and both succeed past what the account can
- * actually cover.
+ * pre-reservation balance and both let a call through the instant after the
+ * one that actually zeroed the account — the second one blocks until the
+ * first commits, then sees the (possibly already non-positive) balance it
+ * left behind.
  *
  * The exact split (`fromSub`/`fromTopup`) is recorded on the `CreditHold`
  * row, not just applied to the balance and forgotten — `settleHold`/
@@ -304,9 +384,10 @@ async function debitLocked(
  * package has no dependency on `@repo/ai`.
  *
  * Throws `UsageLimitError` both when there's no `BillingAccount` row at all
- * and when the balance is simply short — `reserveCredits` (unlike
- * `debitCredits`) has no already-spent call to account for either way, so
- * there's no reason to distinguish the two failure modes for the caller.
+ * and when the balance is already at or below zero — `reserveCredits`
+ * (unlike `debitCredits`) has no already-spent call to account for either
+ * way, so there's no reason to distinguish the two failure modes for the
+ * caller.
  */
 export async function reserveCredits(
   profileId: string,
@@ -336,7 +417,7 @@ export async function reserveCredits(
         "topupMilliBalance" = calc."topupBefore" - calc."fromTopup"
       FROM calc
       WHERE b."profileId" = ${profileId}
-        AND (calc."subBefore" + calc."topupBefore") >= ${estimateMilliCredits}
+        AND (calc."subBefore" + calc."topupBefore") > 0
       RETURNING
         calc."fromSub" AS "fromSubscriptionMilli",
         calc."fromTopup" AS "fromTopupMilli",
@@ -364,19 +445,27 @@ export async function reserveCredits(
 
 /**
  * Reconcile a hold against the call's actual cost: refund the difference if
- * the estimate held more than the call cost, or draw more (floored at zero
- * on the combined total, same as `debitLocked`) if it cost more than the
- * estimate — then write the one `CreditTransaction` debit row for this call,
- * for the *actual* amount, and delete the hold. `reserveCredits`
+ * the estimate held more than the call cost, or draw more — **unclamped**,
+ * unlike `debitCredits`'s standalone use of `debitLocked` — if it cost more
+ * than the estimate, then write the one `CreditTransaction` debit row for
+ * this call, for the *actual* amount, and delete the hold. `reserveCredits`
  * intentionally writes no ledger row of its own (an estimate isn't a
  * spend), so this is the only ledger entry a held call ever produces.
  *
+ * The extra-draw branch is unclamped on purpose: `reserveCredits` already
+ * decided this call gets to run the moment the balance was any positive
+ * number (see that function's doc comment), so truing it up to its real
+ * cost here has to be able to collect the *whole* difference, including the
+ * part past zero — clamping it would silently write off exactly the
+ * overdraft `reserveCredits` chose to allow, understating what the account
+ * actually owes.
+ *
  * `adjustment = hold.credits - actualCredits` is signed both ways on
- * purpose: positive means refund, negative means an extra draw is needed
- * (where the zero floor can engage) — but unlike the single-balance
- * version this replaced, the two directions are no longer symmetric enough
- * to share one SQL statement, because they refund/draw from the two buckets
- * in *opposite* priority order (see `BillingAccount`'s schema doc comment):
+ * purpose: positive means refund, negative means an extra draw is needed —
+ * but unlike the single-balance version this replaced, the two directions
+ * are no longer symmetric enough to share one SQL statement, because they
+ * refund/draw from the two buckets in *opposite* priority order (see
+ * `BillingAccount`'s schema doc comment):
  *
  * - **Refund** (adjustment > 0): goes to `topupMilliBalance` first, then
  *   `subscriptionMilliBalance` — i.e. exactly reversing reservation's
@@ -389,7 +478,9 @@ export async function reserveCredits(
  *   addition can't race unsafely.
  * - **Extra draw** (adjustment < 0): a fresh subscription-first debit for
  *   the shortfall, via the same locked `debitLocked` helper `debitCredits`
- *   uses — deliberately NOT drawn preferentially from whichever bucket the
+ *   uses — but with `allowNegative: true` (see that parameter's doc comment)
+ *   so it can push the balance past zero instead of clamping there.
+ *   Deliberately NOT drawn preferentially from whichever bucket the
  *   original estimate came from, since this is a new debit decision, not an
  *   unwind of the old one.
  *
@@ -397,10 +488,11 @@ export async function reserveCredits(
  * this call (`reserveCredits`'s debit plus this settle's adjustment) —
  * `hold.credits - (balanceAfter - balanceBefore)` — not `actualCredits`
  * itself, for the same reason `debitCredits` logs `balanceBefore -
- * balanceAfter` rather than the requested amount: on an unclamped settle the
- * two are equal, but a draw clamped by an exhausted balance must record
- * what was actually taken, or `balanceAfter` stops reconciling against
- * `SUM(amount)`.
+ * balanceAfter` rather than the requested amount: the two are always equal
+ * on this unclamped path now (nothing caps what the extra draw collects), so
+ * `shortfall` below should never actually fire out of this branch — it's
+ * kept as the same defensive computation `debitCredits` uses, in case a
+ * future caller of `debitLocked` reintroduces a clamp.
  *
  * A hold that no longer exists (already settled, or already swept by
  * `sweepStaleHolds`) is treated as a no-op rather than an error — a caller
@@ -433,7 +525,7 @@ export async function settleHold(holdId: string, actualMilliCredits: number): Pr
       balanceAfter = updated.subscriptionMilliBalance + updated.topupMilliBalance;
       balanceBefore = balanceAfter - adjustment;
     } else {
-      const locked = await debitLocked(tx, hold.profileId, -adjustment);
+      const locked = await debitLocked(tx, hold.profileId, -adjustment, { allowNegative: true });
       if (!locked) {
         // The hold exists but its BillingAccount doesn't — shouldn't happen
         // (a hold can only have been created against a real account), but

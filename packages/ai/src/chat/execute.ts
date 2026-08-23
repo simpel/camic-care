@@ -1050,19 +1050,23 @@ export async function executeChatTurn({
   ].join("\n\n");
 
   // `runStreamText` reserves the turn's estimated cost (`reserveCredits`,
-  // awaited before any provider call) as the real, precise gate — `canUseLlm`
-  // above is coarse ("can this account use the LLM at all"), not "can it
-  // afford this specific call". A balance that clears the coarse check can
-  // still be short of what this turn's prompt actually costs, and that
-  // failure has to land exactly like the coarse one does: a durable
-  // `tool-upgrade_required` card plus the structured `usage_limit` result
-  // route.ts turns into a graceful 402, never an uncaught throw that becomes
-  // a bare 500 the client can't do anything useful with. Safe to catch here
-  // specifically because `reserveCredits` is awaited before `streamText` is
-  // ever called (see `runStreamText`'s own doc comment) — a rejection here
-  // means nothing was sent to the model and nothing has streamed to the
-  // client, so downgrading cleanly to a JSON response is exactly as safe as
-  // the coarse check's early return above.
+  // awaited before any provider call) before touching the provider —
+  // `canUseLlm` above and `reserveCredits` now gate on the exact same thing
+  // (any positive balance, see `reserveCredits`'s doc comment), so in the
+  // common single-request case this reservation can't fail here: the coarse
+  // check above already proved the balance was positive moments earlier.
+  // What it still guards against is the race the coarse check can't see —
+  // another request from the same profile spending the last of the balance
+  // in between the two checks — and that failure has to land exactly like
+  // the coarse one does: a durable `tool-upgrade_required` card plus the
+  // structured `usage_limit` result route.ts turns into a graceful 402,
+  // never an uncaught throw that becomes a bare 500 the client can't do
+  // anything useful with. Safe to catch here specifically because
+  // `reserveCredits` is awaited before `streamText` is ever called (see
+  // `runStreamText`'s own doc comment) — a rejection here means nothing was
+  // sent to the model and nothing has streamed to the client, so downgrading
+  // cleanly to a JSON response is exactly as safe as the coarse check's
+  // early return above.
   let result: Awaited<ReturnType<typeof runStreamText>>;
   try {
     result = await runStreamText({

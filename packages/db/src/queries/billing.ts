@@ -20,7 +20,12 @@ export async function getDailyCreditBalance(profileId: string, days: number = 30
 		orderBy: { createdAt: "desc" },
 	});
 
-	let currentBalance = initialTx ? initialTx.milliBalanceAfter / 1000 : 0;
+	// Clamped at zero — `BillingAccount`'s raw millicredit balance can go
+	// negative (the call that empties it is let through rather than refused,
+	// see `@repo/billing`'s `reserveCredits` doc comment), but this chart is
+	// user-facing and every other display of a user's balance floors a
+	// negative number to "0 credits" rather than showing it as negative.
+	let currentBalance = initialTx ? Math.max(0, initialTx.milliBalanceAfter / 1000) : 0;
 
 	const transactions = await prisma.creditTransaction.findMany({
 		where: {
@@ -33,7 +38,7 @@ export async function getDailyCreditBalance(profileId: string, days: number = 30
 	const txByDay = new Map<string, number>();
 	for (const tx of transactions) {
 		const dayStr = tx.createdAt.toISOString().split("T")[0]!;
-		txByDay.set(dayStr, tx.milliBalanceAfter / 1000);
+		txByDay.set(dayStr, Math.max(0, tx.milliBalanceAfter / 1000));
 	}
 
 	const result: DailyCreditBalance[] = [];

@@ -170,6 +170,34 @@ describe("getEntitlements", () => {
     expect(result.topupCreditsBalance).toBe(100);
     expect(result.canUseLlm).toBe(true);
   });
+
+  /**
+   * Regression test for the overdraft fix: `reserveCredits` can leave the
+   * raw millicredit balance negative (the call that empties an account is
+   * let through rather than refused — see that function's doc comment).
+   * Every user-facing display must floor that at zero rather than showing a
+   * negative credit count, while `canUseLlm` still reads the real negative
+   * number so the next call stays blocked.
+   */
+  it("clamps a negative raw balance to zero for display, while still blocking further use", async () => {
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: "active",
+      currentPeriodStart: new Date("2026-07-01T00:00:00Z"),
+      currentPeriodEnd: new Date("2026-08-01T00:00:00Z"),
+    });
+    prisma.billingAccount.findUnique.mockResolvedValue({
+      subscriptionMilliBalance: 0,
+      topupMilliBalance: -4_000,
+    });
+
+    const result = await getEntitlements("user_1");
+
+    expect(result.creditsBalance).toBe(0);
+    expect(result.subscriptionCreditsBalance).toBe(0);
+    expect(result.topupCreditsBalance).toBe(0);
+    expect(result.canUseLlm).toBe(false);
+    expect(result.limitReason).toBe("no_credits");
+  });
 });
 
 describe("milliCreditsForCostMicroUsd", () => {
@@ -353,8 +381,12 @@ describe("debitCredits ledger", () => {
 
 /**
  * Phase 5: `reserveCredits` is the reserve->call->settle gate's entry point
- * (docs/plans/credit-metering-hardening.md, D4) — a hold's estimate has to
- * fit the balance before it's allowed to hold anything.
+ * (docs/plans/credit-metering-hardening.md, D4). Its gate is `balance > 0` —
+ * the same threshold `canUseLlm` uses — not `balance >= estimate`: a
+ * positive balance that's short of the estimate still reserves the full
+ * estimate and lets the call run, which can leave the balance negative. Only
+ * a balance already at or below zero refuses the reservation. See
+ * `reserveCredits`'s doc comment in `entitlements.ts` for why.
  */
 describe("reserveCredits", () => {
   it("holds the estimate and returns a hold id when the balance can cover it", async () => {
@@ -404,12 +436,39 @@ describe("reserveCredits", () => {
   });
 
   /**
-   * Regression test for the structural fix this phase makes: the old gate
-   * (`balance > 0`) let one remaining credit authorize a call estimated at
-   * any size. The reservation itself must refuse when the estimate doesn't
-   * fit — not just clamp afterward like `debitCredits` does post-call.
+   * Regression test for the overdraft fix: a positive balance that's short
+   * of the estimate must still reserve the *full* estimate and let the call
+   * run — refusing it here is what produced the original bug, an account
+   * showing a small positive balance everywhere in the UI ("you have
+   * credits") that then got silently refused on the one call that mattered.
+   * Balance is 3 (all topup), estimate is 50: the reservation still draws
+   * the full 50 from topup, driving it to -47.
    */
-  it("refuses to reserve when the balance can't cover the estimate, and creates no hold", async () => {
+  it("reserves the full estimate even when the balance can't cover it, driving the balance negative", async () => {
+    tx.$queryRaw.mockResolvedValue([
+      { fromSubscriptionMilli: 0, fromTopupMilli: 50, balanceBefore: 3, balanceAfter: -47 },
+    ]);
+    tx.creditHold.create.mockResolvedValue({ id: "hold_3" });
+
+    await expect(reserveCredits("prof_1", "chat", 50)).resolves.toBe("hold_3");
+
+    expect(tx.creditHold.create).toHaveBeenCalledWith({
+      data: {
+        profileId: "prof_1",
+        feature: "chat",
+        milliCredits: 50,
+        fromSubscriptionMilli: 0,
+        fromTopupMilli: 50,
+      },
+    });
+  });
+
+  /**
+   * The gate that still refuses a call: once the balance itself is at or
+   * below zero, `balance > 0` in the SQL's `WHERE` matches zero rows, same
+   * shape as the old "no BillingAccount row" case below.
+   */
+  it("refuses to reserve when the balance is already at or below zero, and creates no hold", async () => {
     tx.$queryRaw.mockResolvedValue([]);
 
     await expect(reserveCredits("prof_1", "chat", 50)).rejects.toBeInstanceOf(UsageLimitError);
@@ -556,7 +615,15 @@ describe("settleHold", () => {
     expect(tx.billingAccount.update).not.toHaveBeenCalled();
   });
 
-  it("clamps the top-up at zero and logs the shortfall when the balance can't cover the actual cost", async () => {
+  /**
+   * Regression test for the overdraft fix: the extra-draw branch used to
+   * clamp at zero and log a shortfall when the balance couldn't cover the
+   * real cost. It no longer does — `reserveCredits` already let this call
+   * run on a balance it knew might be insufficient, so settling it has to
+   * collect the *whole* difference, even past zero, or the ledger would
+   * understate what the call actually cost.
+   */
+  it("collects the full extra draw uncapped, driving the balance negative, when the balance can't cover the actual cost", async () => {
     tx.creditHold.findUnique.mockResolvedValue({
       id: "hold_1",
       profileId: "prof_1",
@@ -564,23 +631,21 @@ describe("settleHold", () => {
       fromSubscriptionMilli: 5,
       fromTopupMilli: 0,
     });
-    // Wanted balanceBefore(2) + adjustment(-7) = -5, clamped to 0.
-    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 2, balanceAfter: 0 }]);
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Wanted balanceBefore(2) + adjustment(-7) = -5, uncapped.
+    tx.$queryRaw.mockResolvedValue([{ balanceBefore: 2, balanceAfter: -5 }]);
 
     await settleHold("hold_1", 12);
 
-    // actualDebit = hold.milliCredits(5) + balanceBefore(2) - balanceAfter(0) = 7
+    // actualDebit = hold.milliCredits(5) + balanceBefore(2) - balanceAfter(-5) = 12 — the full actual cost, no shortfall.
     expect(tx.creditTransaction.create).toHaveBeenCalledWith({
       data: {
         profileId: "prof_1",
         type: "debit",
-        milliAmount: -7,
-        milliBalanceAfter: 0,
-        note: expect.stringContaining("call cost 12, only 7 could be collected (short 5)"),
+        milliAmount: -12,
+        milliBalanceAfter: -5,
+        note: null,
       },
     });
-    error.mockRestore();
   });
 
   it("is a no-op when the hold no longer exists (already settled or swept)", async () => {
