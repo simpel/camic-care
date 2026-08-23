@@ -21,6 +21,93 @@ export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | 
   });
 }
 
+/** The technique facts a session surface shows about the exercise it's
+ * running — everything `session-technique.tsx` (apps/web) draws in the
+ * dialog header and in the strip above the transcript.
+ *
+ * Deliberately not `TechniqueDetail`: that one bumps `usageCount` and logs a
+ * `TechniqueUsage` row, which opening a session already did once — and it
+ * carries the clinical `prompt`, which is for the model, never the screen.
+ */
+export type SessionTechniqueSummary = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  bestForSummary: string | null;
+  /** Provenance ("CBT", "DBT", "ACT") — the one thing that tells someone
+   * *what kind* of thing they're about to do, and the first chip drawn. */
+  school: string;
+  area: string;
+  durationMinutesMin: number;
+  durationMinutesMax: number;
+  effort: string;
+  modality: string;
+};
+
+const SESSION_TECHNIQUE_SUMMARY_SELECT = {
+  slug: true,
+  name: true,
+  tagline: true,
+  bestForSummary: true,
+  school: { select: { name: true } },
+  area: { select: { name: true } },
+  durationMinutesMin: true,
+  durationMinutesMax: true,
+  effort: true,
+  modality: true,
+} as const;
+
+type SessionTechniqueSummaryRow = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  bestForSummary: string | null;
+  school: { name: string };
+  area: { name: string };
+  durationMinutesMin: number;
+  durationMinutesMax: number;
+  effort: string;
+  modality: string;
+};
+
+function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): SessionTechniqueSummary {
+  const { school, area, ...rest } = row;
+  return { ...rest, school: school.name, area: area.name };
+}
+
+/**
+ * The brief for one technique, by slug — what a session opened from a card
+ * tap or a technique page hands its own UI, and what
+ * `GET /api/techniques/[slug]/session-brief` re-fetches for a session
+ * reopened from a start row persisted before this existed (that row only
+ * ever stored the technique's *name*).
+ *
+ * Read-only and usage-free, same contract as `resolveTechniqueRef` above:
+ * drawing a header is not using a technique.
+ */
+export async function getSessionTechniqueSummary(
+  slug: string,
+): Promise<SessionTechniqueSummary | null> {
+  const row = await prisma.technique.findUnique({
+    where: { slug },
+    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
+  });
+  return row ? toSessionTechniqueSummary(row) : null;
+}
+
+/** The same brief by technique id, for the paths that already resolved the
+ * technique for a foreign-key write (`ChatThread.techniqueId`) and would
+ * otherwise have to carry a slug around just to look it up again. */
+export async function getSessionTechniqueSummaryById(
+  id: string,
+): Promise<SessionTechniqueSummary | null> {
+  const row = await prisma.technique.findUnique({
+    where: { id },
+    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
+  });
+  return row ? toSessionTechniqueSummary(row) : null;
+}
+
 /**
  * The line a session opens on when nobody (human or model) has typed
  * anything into it yet — shared by every entry point that starts a fresh

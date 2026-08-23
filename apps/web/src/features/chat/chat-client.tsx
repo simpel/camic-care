@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
@@ -30,6 +30,7 @@ import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
 import { NewTopicPrompt } from "./new-topic-prompt";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
+import { SESSION_KICKOFF_MESSAGE } from "./session-kickoff";
 import {
 	ChatHistory,
 	HistoryTop,
@@ -143,6 +144,8 @@ export function ChatClient({
 	autoSendPendingMessage = false,
 	trackVisit = false,
 	isSession = false,
+	autoKickoff = false,
+	transcriptLead,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -192,6 +195,17 @@ export function ChatClient({
 	 * this same component with no completion callback to hand it, since
 	 * nothing there needs telling. Defaults to false (the main-thread row). */
 	isSession?: boolean;
+	/** Whether this surface should start the conversation itself when the
+	 * thread is still nothing but its opener — see `SESSION_KICKOFF_MESSAGE`
+	 * and the effect below. Only the session hosts pass it; the main thread
+	 * opens on a greeting that is genuinely waiting for the user. */
+	autoKickoff?: boolean;
+	/** Rendered at the very top of the transcript, above any scrollback — the
+	 * session sheet's technique strip (`session-technique.tsx`). Part of the
+	 * scrolling column on purpose: it's orientation for the first moments of a
+	 * session and should scroll away once the exercise is under way, unlike
+	 * the header's chips, which don't. */
+	transcriptLead?: ReactNode;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
@@ -577,6 +591,27 @@ export function ChatClient({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendInitialInput, initialInput, sendMessage]);
 
+	// Kicks the session off (#session-start UX): a fresh session's transcript
+	// is one persisted assistant message and nothing else, and the next move
+	// belonged to a user who had just tapped a button — so the app takes the
+	// first turn on their behalf and the model answers with the session's real
+	// opening, streamed under a thinking indicator like any other reply.
+	//
+	// Conditioned on the *whole* transcript (`older` too, which is where a
+	// resumed session's scrollback lands) having no user message: an opened-
+	// but-never-answered session reopened a week later still deserves its
+	// kickoff, and one with a single reply in it must never get a second.
+	// Gated on history having settled for the same reason — mid-load, `older`
+	// is empty and every resumed session looks untouched.
+	const kickedOff = useRef(false);
+	useEffect(() => {
+		if (!autoKickoff || kickedOff.current || isBusy || loadingHistory) return;
+		if (messages.length === 0) return;
+		if ([...older, ...messages].some((message) => message.role === "user")) return;
+		kickedOff.current = true;
+		sendMessage({ text: SESSION_KICKOFF_MESSAGE, metadata: { hidden: true } });
+	}, [autoKickoff, older, messages, isBusy, loadingHistory, sendMessage]);
+
 	// Report a session the model just closed to whoever is hosting this chat
 	// (the session sheet). Keyed on the tool call id so a re-render, or the
 	// same completed call still sitting at the end of the transcript, only
@@ -900,6 +935,7 @@ export function ChatClient({
 				    always runs full height, and this padding is what lets the
 				    transcript scroll under whatever's above it. */}
 				<ConversationContent className="gap-4 pt-16 pb-8 container-narrow mx-auto">
+					{transcriptLead}
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
@@ -920,6 +956,7 @@ export function ChatClient({
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
 								onOpenSession={setSessionToShow}
+								isSession={isSession}
 							/>
 						</div>
 					))}
@@ -944,6 +981,7 @@ export function ChatClient({
 								onStartSession={startSession}
 								sessionStartPending={sessionStartPending || isBusy}
 								onDismissOffer={dismissOffer}
+								isSession={isSession}
 							/>
 						</div>
 					))}

@@ -14,6 +14,11 @@ import {
 import { SessionWrapUp } from "@repo/ui/chat-cards";
 import { ChatClient } from "./chat-client";
 import type { SessionOutcome, SessionStart } from "./message-row";
+import {
+	SessionTechniqueChips,
+	SessionTechniqueStrip,
+	useSessionTechnique,
+} from "./session-technique";
 
 // A session lives in a fully distinct screen (#105): technique name, an
 // in-progress indicator, and its own accent — a near-fullscreen dialog (not a
@@ -42,11 +47,20 @@ import type { SessionOutcome, SessionStart } from "./message-row";
 export function SessionSheet({ session, onDismiss }: { session: SessionStart; onDismiss: (outcome?: SessionOutcome) => void }) {
 	const [outcome, setOutcome] = useState<SessionOutcome | null>(null);
 	const [drawWrapUp, setDrawWrapUp] = useState(false);
+	// What this session is actually running (#session-start UX): the name in
+	// the title said which technique, and nothing said what kind of thing it
+	// is, how long it takes, or where to read about it. Handed over by both
+	// live start paths, looked up by slug when this sheet was opened from a
+	// start row in the main thread instead — see `useSessionTechnique`.
+	const technique = useSessionTechnique(session.techniqueSlug, session.technique);
 
 	// A fresh session's opener is already persisted as the thread's first
 	// message server-side (createSessionThread) — seeding it here too means
-	// the dialog opens on it immediately, no fetch, and the composer starts
-	// empty and waiting rather than auto-sending a fake user turn.
+	// the dialog opens on it immediately, with no fetch to wait through. It's
+	// the floor the session stands on, not the whole start: `autoKickoff`
+	// below has the model take the first turn off the back of it, so the
+	// opener is a line the conversation begins from rather than a message
+	// sitting there waiting to be answered.
 	const openerMessages: UIMessage[] =
 		!session.resumed && session.opener
 			? [
@@ -66,9 +80,18 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 			}}
 		>
 			<DialogContent className="top-4 right-4 bottom-4 left-4 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none">
+				{/* The one part of the session that never scrolls away, so it
+				    carries what has to stay true for the whole exercise: what
+				    it is, and where it's up to. The rest of the technique goes
+				    in the strip below, inside the transcript. */}
 				<DialogHeader className="border-b-2 border-accent p-4 sm:p-6">
-					<DialogTitle>{session.techniqueName}</DialogTitle>
-					<DialogDescription>{outcome ? "Completed" : "In progress"}</DialogDescription>
+					<div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+						<div className="flex flex-col gap-1">
+							<DialogTitle>{session.techniqueName}</DialogTitle>
+							<DialogDescription>{outcome ? "Completed" : "In progress"}</DialogDescription>
+						</div>
+						{technique && <SessionTechniqueChips technique={technique} />}
+					</div>
 				</DialogHeader>
 				<div className="flex flex-1 flex-col overflow-y-auto">
 					<ChatClient
@@ -79,6 +102,13 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 						// first, nothing is auto-sent as if the user typed it.
 						initialMessages={openerMessages}
 						isSession
+						// The session takes its own first turn rather than
+						// leaving a persisted opener sitting there with the
+						// next move on the person who just tapped a button —
+						// see `SESSION_KICKOFF_MESSAGE`. A no-op on a session
+						// that already has a reply in it.
+						autoKickoff
+						transcriptLead={technique ? <SessionTechniqueStrip technique={technique} /> : null}
 						history={session.resumed ? { auto: true } : undefined}
 						basePath="/sessions"
 						onSessionComplete={(completed) => {

@@ -82,6 +82,7 @@ export async function GET(request: Request) {
         sessionThreadId: started.id,
         slug: started.slug,
         techniqueName: inviteSession.techniqueName,
+        techniqueSlug: inviteSession.techniqueSlug,
         resumed: started.resumed,
         opener: started.resumed ? null : (inviteSession.opener ?? null),
         url,

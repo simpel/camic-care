@@ -903,6 +903,13 @@ export async function executeChatTurn({
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     threadKind: thread?.kind === "session" ? "session" : "main",
+    // The session's opening turn: a session thread whose stored transcript is
+    // still nothing but the assistant's opener, so the message being answered
+    // is the app's own kickoff rather than anything the user typed
+    // (`SESSION_KICKOFF_MESSAGE`, apps/web). `storedMessages` is the snapshot
+    // read before `appendUserTurn` above wrote this turn's row, so it stays
+    // false from the user's very first real reply onwards.
+    sessionOpening: isSessionThread && !storedMessages.some((m) => m.role === "user"),
     intakeOpen,
     searchPolicy,
     // `proactive` is the turn's fact about itself, not the model's claim: an

@@ -24,9 +24,15 @@ import { ChatMessageRow, pickedChoicesIn } from "./message-row";
 export function ThreadHistoryView({
 	threadId,
 	anchorId,
+	isSession = false,
 }: {
 	threadId: string;
 	anchorId: string | null;
+	/** Whether this is a session's scrollback — the one place the kickoff turn
+	 * (session-kickoff.ts) appears, and so has to be hidden here too. Its only
+	 * caller today is a completed session, but the default keeps a main-thread
+	 * scrollback rendering every message it holds. */
+	isSession?: boolean;
 }) {
 	const bottomRef = useRef<HTMLDivElement>(null);
 	// Not an overflow-scrolling element on purpose — this is a plain page,
@@ -56,6 +62,7 @@ export function ThreadHistoryView({
 						onSelectOption={() => {}}
 						onDirectMessage={() => {}}
 						onOpenSession={() => {}}
+						isSession={isSession}
 					/>
 				</div>
 			))}
