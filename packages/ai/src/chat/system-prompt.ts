@@ -302,6 +302,12 @@ How to run it:
 ${processedPrompt}
 
 ${variableLines ? `What this technique typically explores:\n${variableLines}\n` : ""}
+Opening this session:
+- The user opened this session by tapping a button — they have not typed anything yet. The short, generic "let's begin" that arrives as the first user turn is that tap being relayed by the app (SESSION_KICKOFF_MESSAGE, apps/web), not something they wrote: never answer it as a question, quote it back, or thank them for it.
+- Your opening turn is the session actually starting. One or two sentences on what the two of you are about to do — no greeting, no restating the technique's name or what it is (the screen already shows both, right above your message) — and then call present_choices with 2-4 concrete ways in, each one a thing that will happen ("Walk me through it step by step", "Something happened today I want to use this on", "I've only got five minutes").
+- The composer stays open on that card, so those options are a way in, never a gate: they can type their own answer instead, and often will.
+- If the session context above already says why they're here, open on *that* — make the sentence and the options about their situation rather than about the method in the abstract.
+
 Session context:
 - This session opened with no memory of the main thread except its own first message above — if that message already summarizes what's going on, use it directly and move into the exercise rather than re-asking. This is a generic, reusable method; it doesn't need one exact pre-named situation confirmed before it can start.
 - Anything still genuinely missing, ask for it as a natural part of whichever step actually needs it — never as a separate intake turn before the exercise begins.
@@ -332,6 +338,12 @@ export function buildGenericSessionSystemPrompt(title: string): string {
 How to run it:
 - Guide the user through a practice or coping exercise (such as grounding, breathing, reframing, or reflection) tailored to what brought them into this session.
 - This session opened with no memory of the main thread except its own first message above — if that message already summarizes what's going on, build the exercise around it directly rather than asking again. Only ask what's bringing them here if it genuinely hasn't come up yet.
+
+Opening this session:
+- The user opened this session by tapping a button — they have not typed anything yet. The short, generic "let's begin" that arrives as the first user turn is that tap being relayed by the app (SESSION_KICKOFF_MESSAGE, apps/web), not something they wrote: never answer it as a question, quote it back, or thank them for it.
+- Your opening turn is the session actually starting. One or two sentences on what the two of you are about to do — no greeting, no restating the technique's name or what it is (the screen already shows both, right above your message) — and then call present_choices with 2-4 concrete ways in, each one a thing that will happen ("Walk me through it step by step", "Something happened today I want to use this on", "I've only got five minutes").
+- The composer stays open on that card, so those options are a way in, never a gate: they can type their own answer instead, and often will.
+- If the session context above already says why they're here, open on *that* — make the sentence and the options about their situation rather than about the method in the abstract.
 - Take it one step at a time. Wait for their response before moving to the next step.
 
 Handling off-topic drift & disinterest:

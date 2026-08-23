@@ -14,6 +14,7 @@ import {
 import { SessionWrapUp } from "@repo/ui/chat-cards";
 import { ChatClient } from "./chat-client";
 import { ThreadHistoryView } from "./thread-history-view";
+import { SessionTechniqueChips, SessionTechniqueStrip } from "./session-technique";
 import { relativeTime } from "@/lib/relative-time";
 
 /** Whether the model's own session_complete card is already sitting in this
@@ -36,7 +37,21 @@ export type SessionDetailModalData =
 				kind: string;
 				status: string | null;
 				outcomeSummary: string | null;
-				technique: { name: string } | null;
+				/** The technique's facets, selected by `resolveSessionOrSummary`
+				 * — the same `SessionTechniqueSummary` the live sheet is handed
+				 * at start, still nested as Prisma returns it. */
+				technique: {
+					slug: string;
+					name: string;
+					tagline: string | null;
+					bestForSummary: string | null;
+					school: { name: string };
+					area: { name: string };
+					durationMinutesMin: number;
+					durationMinutesMax: number;
+					effort: string;
+					modality: string;
+				} | null;
 				messages: { id: string; role: string; parts: unknown; createdAt: Date }[];
 			};
 	  }
@@ -89,6 +104,16 @@ export function SessionDetailModal({
 	const isSession = thread.kind === "session";
 	const isCompletedSession = isSession && thread.status === "completed";
 	const latestMessageId = thread.messages.at(-1)?.id ?? null;
+	// Flattened to the shape the session-technique components take, which is
+	// the same shape the live start paths return over the wire — the two hosts
+	// of a session draw the identical header and strip.
+	const technique = thread.technique
+		? {
+			...thread.technique,
+			school: thread.technique.school.name,
+			area: thread.technique.area.name,
+		}
+		: null;
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onDismiss()}>
@@ -103,23 +128,37 @@ export function SessionDetailModal({
 								</Badge>
 							)}
 						</DialogTitle>
-						{isSession && thread.technique && <DialogDescription>{thread.technique.name}</DialogDescription>}
+						{isSession && technique && <DialogDescription>{technique.name}</DialogDescription>}
 					</div>
+					{isSession && technique && <SessionTechniqueChips technique={technique} className="pt-3" />}
 				</DialogHeader>
 				<div className="mx-auto flex w-full container-narrow flex-1 flex-col overflow-y-auto">
 					{isCompletedSession ? (
 						latestMessageId ? (
-							<ThreadHistoryView threadId={thread.id} anchorId={latestMessageId} />
+							<ThreadHistoryView threadId={thread.id} anchorId={latestMessageId} isSession />
 						) : (
 							<p className="py-8 text-center text-sm text-muted-foreground">Nothing here yet.</p>
 						)
 					) : (
-						<ChatClient threadId={thread.id} initialMessages={initialMessages} isSession={isSession} />
+						<ChatClient
+							threadId={thread.id}
+							initialMessages={initialMessages}
+							isSession={isSession}
+							// A session reached by its permalink before anyone
+							// replied in it is as unstarted as one just opened
+							// from a card, and gets the same first turn
+							// (`SESSION_KICKOFF_MESSAGE`). A no-op on every
+							// session with a reply already in it, which is most.
+							autoKickoff={isSession}
+							transcriptLead={
+								isSession && technique ? <SessionTechniqueStrip technique={technique} /> : null
+							}
+						/>
 					)}
 					{isCompletedSession && !hasCompletionCard(thread.messages) && (
 						<div className="pb-8">
 							<SessionWrapUp
-								techniqueName={thread.technique?.name}
+								techniqueName={technique?.name}
 								outcomeSummary={thread.outcomeSummary}
 								backHref={null}
 							/>

@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import {
 	appendSessionStartNotice,
+	getSessionTechniqueSummaryById,
 	resolveTechniqueRef,
 	launchSession,
 	sessionStartPartId,
@@ -49,6 +50,12 @@ export async function startSessionForTechnique(
 
 	const opener = techniqueSessionOpener(technique.name, technique.tagline, technique.bestForSummary);
 
+	// The facets the session dialog draws around the conversation
+	// (`session-technique.tsx`) — resolved here, like the chat route does, so
+	// the technique is fully on screen the moment the dialog opens rather than
+	// filling in a fetch later.
+	const summary = await getSessionTechniqueSummaryById(technique.id);
+
 	const started = await launchSession(session.user.id, {
 		techniqueId: technique.id,
 		techniqueName: technique.name,
@@ -66,6 +73,7 @@ export async function startSessionForTechnique(
 			sessionThreadId: started.id,
 			slug: started.slug,
 			techniqueName: technique.name,
+			techniqueSlug: technique.slug,
 			resumed: started.resumed,
 			opener: started.resumed ? null : opener,
 			url,
@@ -91,6 +99,8 @@ export async function startSessionForTechnique(
 			threadId: started.id,
 			slug: started.slug,
 			techniqueName: technique.name,
+			techniqueSlug: technique.slug,
+			technique: summary,
 			url,
 			resumed: started.resumed,
 			opener: started.resumed ? null : opener,

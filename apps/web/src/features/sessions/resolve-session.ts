@@ -17,7 +17,24 @@ async function loadThread(profileId: string, slug: string) {
 		where: { profileId, OR: [{ slug }, { id: slug }] },
 		include: {
 			messages: { orderBy: { createdAt: "asc" } },
-			technique: { select: { name: true } },
+			// The same facets the live session sheet gets handed at start
+			// (`SessionTechniqueSummary`) — a session reached by its permalink
+			// shows the same header chips and technique strip as one opened
+			// from a card, rather than a bare name.
+			technique: {
+				select: {
+					slug: true,
+					name: true,
+					tagline: true,
+					bestForSummary: true,
+					school: { select: { name: true } },
+					area: { select: { name: true } },
+					durationMinutesMin: true,
+					durationMinutesMax: true,
+					effort: true,
+					modality: true,
+				},
+			},
 		},
 	});
 }

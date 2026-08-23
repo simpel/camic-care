@@ -241,6 +241,18 @@ export type BuildChatToolsOptions = {
    * solicited is a fact about the conversation, not something the model should
    * get to assert about itself. */
   proactive?: boolean;
+  /** Whether this turn is a session's *opening* turn — the one the app kicks
+   * off itself the moment the session sheet opens, before the user has typed
+   * anything (`SESSION_KICKOFF_MESSAGE`, apps/web). It makes that turn's
+   * `present_choices` card non-blocking (`optional`, see the tool below).
+   *
+   * Derived from the turn in `execute.ts` — no stored user message on a
+   * session thread — rather than exposed as a tool argument, exactly like
+   * `proactive` above and for the same reason: whether a question is the
+   * session's own opening is a fact about the conversation, not something the
+   * model should get to assert to unlock a card the composer doesn't lock
+   * behind. */
+  sessionOpening?: boolean;
   /** Techniques the re-offer cooldown holds back this turn
    * (`recentlyDeclinedTechniqueIds`, gated on
    * `SuggestionPolicy.reofferCooldownDays`).
@@ -273,6 +285,7 @@ export function buildChatTools({
   intakeOpen = false,
   searchPolicy,
   proactive = false,
+  sessionOpening = false,
   excludeTechniqueIds = [],
   turnId,
   topicBoundaryAt = null,
@@ -847,7 +860,16 @@ export function buildChatTools({
           .max(4)
           .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
       }),
-      execute: async ({ question, options }) => ({ question: question ?? null, options }),
+      // `optional` is the turn's own fact, never the model's claim (see
+      // `sessionOpening`): a session's opening card is an invitation with the
+      // composer left open, so it neither locks the composer nor draws the
+      // opt-out row that exists to release that lock (PresentChoicesCard).
+      // Every other card is a real question and keeps the lock.
+      execute: async ({ question, options }) => ({
+        question: question ?? null,
+        options,
+        optional: sessionOpening,
+      }),
     }),
 
     request_mood_rating: tool({
