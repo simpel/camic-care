@@ -56,9 +56,11 @@ export default async function ExercisePage({
 }) {
   const { slug } = await params;
   const h = await headers();
-  await requireAppAccess(h.get(PATHNAME_HEADER));
-
-  const exercise = await getExerciseBySlug(slug);
+  // The access gate and the exercise lookup are independent — the lookup
+  // only needs the route `slug`, not the gate's verdict — so they run
+  // concurrently instead of the gate blocking a query that doesn't depend
+  // on it (same fix as `app/you/page.tsx`).
+  const [, exercise] = await Promise.all([requireAppAccess(h.get(PATHNAME_HEADER)), getExerciseBySlug(slug)]);
   const Widget = exercise ? EXERCISE_COMPONENTS[exercise.slug] : undefined;
   if (!exercise || !Widget) {
     notFound();
