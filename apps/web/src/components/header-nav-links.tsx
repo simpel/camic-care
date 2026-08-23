@@ -109,14 +109,20 @@ export function HeaderNavMenu({ account }: { account: AccountData | null }) {
 
 /**
  * The far-right `SiteHeader.MenuTrigger` (#124) — the avatar menu when
- * logged in, or the sign-in/get-started buttons when logged out. Always
- * visible, at every breakpoint.
+ * logged in, or the sign-in/get-started buttons when logged out. The
+ * "Sign in" button is hidden below `sm`: on mobile it's reached via the
+ * text link in `SiteFooter` instead, to keep the header uncluttered.
  */
 export function HeaderNavTrigger({ account }: { account: AccountData | null }) {
 	if (!account) {
 		return (
 			<div className="gap-3 flex">
-				<Button variant="secondary" render={<Link href="/sign-in" />} nativeButton={false}>
+				<Button
+					variant="secondary"
+					render={<Link href="/sign-in" />}
+					nativeButton={false}
+					className="hidden sm:inline-flex"
+				>
 					Sign in
 				</Button>
 				<Button render={<Link href="/waitlist" />} nativeButton={false}>

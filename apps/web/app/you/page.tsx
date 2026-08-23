@@ -1,10 +1,12 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 
 import { listThreadMessagesPage, getMainThread } from "@repo/db/queries";
 import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
-import { checkAppAccess } from "@/lib/require-app-access";
+import { auth } from "@/lib/auth";
+import { checkAccessForSession } from "@/lib/require-app-access";
 import { privatePageMetadata } from "@/lib/metadata";
 import { greetingForHour } from "@/lib/greeting";
 import { ChatClient } from "@/src/features/chat/chat-client";
@@ -24,11 +26,16 @@ export default async function YouPage({
 }: {
 	searchParams: Promise<{ invite?: string; input?: string; message?: string }>;
 }) {
-	const access = await checkAppAccess();
-	const { invite: inviteId, input: queryInput, message: queryMessage } = await searchParams;
+	// Session + query params are independent of each other, so they're
+	// fetched together rather than one blocking the other — the session
+	// lookup is a DB round-trip, `searchParams` isn't.
+	const [session, { invite: inviteId, input: queryInput, message: queryMessage }] = await Promise.all([
+		headers().then((h) => auth.api.getSession({ headers: h })),
+		searchParams,
+	]);
 	const requestedInput = queryInput || queryMessage || undefined;
 
-	if (access.status === "no-session") {
+	if (!session) {
 		// An invite deep link reaches `/you` directly regardless of auth state
 		// (see the session-invite click route) — a logged-out visitor is sent
 		// back to the landing composer with the same query string, which
@@ -39,28 +46,31 @@ export default async function YouPage({
 		const query = params.toString();
 		redirect(query ? `/?${query}` : "/");
 	}
+
+	const userId = session.user.id;
+	const firstName = (session.user.name || session.user.email).split(" ")[0] ?? session.user.email;
+
+	// The invite-access gate and the main thread lookup touch unrelated
+	// tables (Profile/BillingAccount/InviteCode vs. ChatThread), so they run
+	// concurrently instead of the gate's sequential checks (hasAccess,
+	// resolveProfileId, the billing-account lookup, and — for a brand-new
+	// profile — activateProfileAccess) sitting in front of a thread lookup
+	// that doesn't depend on any of them. A no-access visitor still gets an
+	// unused thread lookup this way, which is cheap and simpler than
+	// threading a cancellation through Promise.all.
+	const [access, mainThread] = await Promise.all([checkAccessForSession(session), getMainThread(userId)]);
 	if (access.status === "no-access") {
 		redirect(`/waitlist?email=${encodeURIComponent(access.email)}`);
 	}
-
-	const session = access.session;
-	const userId = session.user.id;
-	const firstName = (session.user.name || session.user.email).split(" ")[0] ?? session.user.email;
 
 	// No thread is created here — /api/chat still owns thread+slug creation
 	// on the first user message (see docs/decisions/checkin-vs-session.md).
 	// A clicked session invite only ever supplies this one line's *content* —
 	// what *is* resolved here is the existing main thread, so this turn
 	// continues it instead of spawning a second one (#114 gives every profile
-	// exactly one).
-	const mainThread = await getMainThread(userId);
-	const inviteOpener = inviteId ? await resolveInviteOpener(userId, inviteId) : null;
-
-	// An invite click carries its own single opener line plus its own
-	// quick-start options — a deliberate, contextual entry rather than the
-	// plain greeting.
-	const contextualOpener = inviteOpener ?? null;
-	const contextualOptions = inviteOpener ? INVITE_OPENING_OPTIONS : [];
+	// exactly one). Runs alongside the thread's message page below — neither
+	// depends on the other's result.
+	const inviteOpenerPromise = inviteId ? resolveInviteOpener(userId, inviteId) : Promise.resolve(null);
 
 	// The newest fixed-size page of the thread, not "everything since the last
 	// idle gap". A time-based cutoff meant the same thread rendered differently
@@ -72,9 +82,17 @@ export default async function YouPage({
 	// uses) for anything older. Visits are still *marked* — `visitStartIdsIn`
 	// draws a "New visit" divider on the same idle gaps — they just no longer
 	// truncate anything.
-	const recent = mainThread
-		? await listThreadMessagesPage(userId, { threadId: mainThread.id })
-		: { messages: [], nextCursor: null, hasMore: false };
+	const recentPromise = mainThread
+		? listThreadMessagesPage(userId, { threadId: mainThread.id })
+		: Promise.resolve({ messages: [], nextCursor: null, hasMore: false });
+
+	const [recent, inviteOpener] = await Promise.all([recentPromise, inviteOpenerPromise]);
+
+	// An invite click carries its own single opener line plus its own
+	// quick-start options — a deliberate, contextual entry rather than the
+	// plain greeting.
+	const contextualOpener = inviteOpener ?? null;
+	const contextualOptions = inviteOpener ? INVITE_OPENING_OPTIONS : [];
 
 	// The greeting/opener line rides along as present_choices' own `question`
 	// rather than a separate text part — one card, not a text bubble stacked

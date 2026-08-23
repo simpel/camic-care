@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
-import { requireAppAccess } from "@/lib/require-app-access";
-import { PATHNAME_HEADER } from "@/lib/redirect";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { checkAccessForSession } from "@/lib/require-app-access";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { resolveSessionOrSummary } from "@/src/features/sessions/resolve-session";
 import { SessionDetailModalClient } from "@/src/features/chat/session-detail-modal-client";
 import type { SessionDetailModalData } from "@/src/features/chat/session-detail-modal";
@@ -21,11 +22,23 @@ export default async function InterceptedSessionModal({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
-  const h = await headers();
-  const session = await requireAppAccess(h.get(PATHNAME_HEADER));
+  const [{ slug }, h] = await Promise.all([params, headers()]);
+  const session = await auth.api.getSession({ headers: h });
+  if (!session) {
+    redirect(signInUrl(h.get(PATHNAME_HEADER)));
+  }
 
-  const resolved = await resolveSessionOrSummary(session.user.id, slug);
+  // The access gate and the session/summary lookup are independent of each
+  // other — the lookup only needs `session.user.id`, not the gate's
+  // verdict — so they run concurrently instead of the gate blocking a query
+  // that doesn't depend on it (same fix as `app/you/page.tsx`).
+  const [access, resolved] = await Promise.all([
+    checkAccessForSession(session),
+    resolveSessionOrSummary(session.user.id, slug),
+  ]);
+  if (access.status === "no-access") {
+    redirect(`/waitlist?email=${encodeURIComponent(access.email)}`);
+  }
   if (resolved.kind === "not_found") {
     notFound();
   }
