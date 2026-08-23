@@ -164,14 +164,21 @@ export function getProviderOptions(modelId: string): Record<string, Record<strin
  * this system), then applies the margin via `chargeableMicroUsd`.
  *
  * **`inputTokens` matters, and used to be hardcoded to zero.** This estimate
- * is the enforcement short-circuit — a balance that can't cover it never
- * reaches the provider — so pricing only the output side meant the gate was
- * blind to the half of the bill that actually dominates a chat turn: the
- * prompt. On a long thread the real cost came out a multiple of what was
- * held, and `settleHold` can only collect what the balance still has,
- * writing the rest off as an uncollectable shortfall. Callers that know the
- * prompt they're about to send (`runStreamText` from `executeChatTurn`,
- * which has just trimmed the history to a budget) pass it.
+ * is what `reserveCredits` holds against the balance before the call starts
+ * (a *zero*-or-below balance is the actual short-circuit now — see that
+ * function's doc comment for why a merely-insufficient-for-the-estimate
+ * balance no longer refuses the call) — so pricing only the output side
+ * meant the hold, and therefore the ledger, was blind to the half of the
+ * bill that actually dominates a chat turn: the prompt. On a long thread the
+ * real cost came out a multiple of what was held, and while `settleHold`
+ * always collects the true difference now (it's unclamped on the
+ * extra-draw side), a hold that starts far short of the real prompt cost
+ * still means the account's displayed balance doesn't reflect what a turn
+ * is about to cost until settlement catches up after the fact. Callers that
+ * know the prompt they're about to send (`runStreamText` from
+ * `executeChatTurn`, which has just trimmed the history to a budget) pass
+ * it so the estimate — and the balance check it feeds — stays close to
+ * reality.
  *
  * `steps` covers a tool loop: every step re-sends the whole prompt and can
  * produce its own output, so an n-step turn costs roughly n times a

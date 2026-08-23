@@ -21,10 +21,13 @@ generation.
   Each wrapper resolves `getModel(feature)` — async, see below — exactly
   once at the top, before `reserveCredits(profileId, feature,
   estimateMilliCreditsForResolution(feature, modelId, marginPercent))` (the
-  enforcement short-circuit, as of Phase 5 — a caller whose balance can't
-  cover the feature's estimate never reaches the provider), then the model
-  call with `MAX_OUTPUT_TOKENS[feature]`, then an `LlmUsage` row carrying
-  the call's modeled cost *and* the resolved `modelPresetId`/
+  enforcement short-circuit, as of Phase 5 — a caller whose balance is
+  already at or below zero never reaches the provider; a positive balance
+  that's merely short of the estimate is let through instead of refused, so
+  the call that empties the account still runs — see
+  `packages/billing/AGENTS.md`'s credit-accounting doc for why), then the
+  model call with `MAX_OUTPUT_TOKENS[feature]`, then an `LlmUsage` row
+  carrying the call's modeled cost *and* the resolved `modelPresetId`/
   `marginPercentAtCall` audit snapshot, then `settleHold` against the
   reservation (or `releaseHold` on a failure path that spent nothing — see
   packages/billing/AGENTS.md and docs/plans/credit-metering-hardening.md).
