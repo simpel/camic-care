@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { UIMessage } from "ai";
-import { formatDistanceToNow } from "date-fns";
+import { differenceInCalendarDays, formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
@@ -243,4 +243,9 @@ export function relativeTime(iso: string | null | undefined): string {
 
 export function shortDate(iso: string): string {
 	return relativeTime(iso);
+}
+
+/** Whole calendar days from now until `iso`, floored at 0 for a date already passed. */
+export function daysUntil(iso: string): number {
+	return Math.max(0, differenceInCalendarDays(new Date(iso), new Date()));
 }

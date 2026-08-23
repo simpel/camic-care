@@ -2,6 +2,7 @@
 
 import {
 	ChatCard,
+	daysUntil,
 	readToolOutput,
 	shortDate,
 	toolNameFromPart,
@@ -64,10 +65,15 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 	}
 
 	const returnPath = output?.returnPath || "/";
+	const resetDays = output?.periodEnd ? daysUntil(output.periodEnd) : null;
+	const heading =
+		resetDays != null
+			? `Out of credits - resets in ${resetDays} ${resetDays === 1 ? "day" : "days"}`
+			: "Out of credits";
 
 	return (
 		<ChatCard tool={tool} component={component}>
-			<ChatCard.Header title="Out of credits" />
+			<ChatCard.Header title={heading} />
 			<ChatCard.Body>
 				<p className="text-balance">
 					This account is out of credits for the current billing period, so chat
