@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
+import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["ts", "tsx", "md", "mdx"],
@@ -52,4 +53,27 @@ const nextConfig: NextConfig = {
 
 const withMDX = createMDX({});
 
-export default withMDX(nextConfig);
+export default withSentryConfig(withMDX(nextConfig), {
+	org: "camic-health",
+	project: "camic",
+
+	// Source map upload auth token — a build-time secret, not set anywhere in
+	// the repo. Unset in an environment (e.g. a contributor's local build)
+	// just skips the upload; set it in Vercel's project env vars to get
+	// readable production stack traces.
+	authToken: process.env.SENTRY_AUTH_TOKEN,
+
+	// Upload a wider set of client source files for better stack traces.
+	widenClientFileUpload: true,
+
+	// Proxies Sentry ingest through this app's own domain so ad-blockers
+	// don't silently drop error/tracing requests.
+	tunnelRoute: "/monitoring",
+
+	// Suppress the plugin's build output outside CI.
+	silent: !process.env.CI,
+
+	// Tree-shaking is webpack-only; this app builds with Turbopack
+	// (next.config.ts's own `turbopack` block above), so it's left out
+	// rather than set to a no-op.
+});
