@@ -51,28 +51,36 @@ import {
 } from "./message-row";
 import type { SessionStartRequest } from "@repo/ui/chat-cards";
 import { AppName } from "@/src/components/app-name";
+import { chatError, parseChatErrorBody } from "./chat-errors";
 
 type ChatErrorInfo =
 	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
-	| { kind: "generic"; message: string };
+	| { kind: "generic"; message: string; retryable: boolean };
 
+/**
+ * Turn whatever `useChat` failed with into something worth reading.
+ *
+ * `error.message` is never it: for any non-OK response the AI SDK puts the
+ * raw response body in there, and for a broken stream it puts the server's
+ * `errorText`. Rendering that echoed `/api/chat`'s JSON at users
+ * (`{"error":"unauthorized"}`), and for a stream failure it printed the SDK's
+ * default `"An error occurred."` — no sentence, no next step, and one
+ * misconfigured `onError` away from leaking a provider error. So the message
+ * is only ever read for a code, and the copy always comes from
+ * `chat-errors.ts`.
+ */
 function parseError(error: Error): ChatErrorInfo {
-	try {
-		const data = JSON.parse(error.message) as {
-			error?: string;
-			periodEnd?: string | null;
-			currentPlanCredits?: number | null;
+	const { code, body } = parseChatErrorBody(error.message);
+	if (code === "usage_limit") {
+		const periodEnd = body?.periodEnd;
+		const currentPlanCredits = body?.currentPlanCredits;
+		return {
+			kind: "usage_limit",
+			periodEnd: typeof periodEnd === "string" ? periodEnd : null,
+			currentPlanCredits: typeof currentPlanCredits === "number" ? currentPlanCredits : null,
 		};
-		if (data.error === "usage_limit")
-			return {
-				kind: "usage_limit",
-				periodEnd: data.periodEnd ?? null,
-				currentPlanCredits: data.currentPlanCredits ?? null,
-			};
-	} catch {
-		// Not a JSON error body (e.g. a network failure) — fall through.
 	}
-	return { kind: "generic", message: error.message || "Something went wrong." };
+	return { kind: "generic", ...chatError(code) };
 }
 
 const INPUT_PLACEHOLDERS = [
@@ -916,19 +924,28 @@ export function ChatClient({
 
 			<div className="mx-auto w-full container-narrow px-4">
 				{genericError && (
-					<div className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300">
+					<div
+						role="alert"
+						className="mb-4 flex animate-in fade-in-0 slide-in-from-top-1 items-center justify-between gap-4 bg-destructive/5 px-4 py-3 text-sm duration-300"
+					>
 						<p className="text-balance">{genericError.message}</p>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								clearError();
-								regenerate();
-							}}
-						>
-							Try again
-						</Button>
+						{/* Only where resending can actually work. The signed-out and
+						    already-sent cases each name their own next step in the copy,
+						    and a button that reruns the same doomed request beside it
+						    just reads as the app not knowing what went wrong. */}
+						{genericError.retryable && (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									clearError();
+									regenerate();
+								}}
+							>
+								Try again
+							</Button>
+						)}
 					</div>
 				)}
 
