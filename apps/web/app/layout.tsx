@@ -3,12 +3,12 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
-import { Inter } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
+import { inter } from "@/lib/fonts";
 import { isProduction } from "@/lib/is-production";
 import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
 import { getHeaderAccountData } from "@/src/components/header-nav";
@@ -19,11 +19,6 @@ import "./globals.css";
 import { Logo } from "@/src/components/logo";
 import { FeedbackFloatingButton } from "@/src/components/feedback-floating-button";
 import { SpeedInsights } from "@vercel/speed-insights/next"
-const inter = Inter({
-	subsets: ["latin"],
-	weight: ["100", "200", "400", "500", "600", "700"],
-	variable: "--font-sans",
-});
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 const SITE_DESCRIPTION =
