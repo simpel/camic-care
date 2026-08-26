@@ -34,9 +34,10 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 
 ## Paid-tier, admin, and main-thread routing
 
-Split into separate files under `.agents/rules/web/` — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all four in below; Antigravity loads them on its own, glob-scoped to the paths named in each.
+Split into separate files under `.agents/rules/web/` — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all five in below; Antigravity loads them on its own, glob-scoped to the paths named in each.
 
 @../../.agents/rules/web/paid-tier-routes.md
 @../../.agents/rules/web/crons.md
+@../../.agents/rules/web/crons-retrieval.md
 @../../.agents/rules/web/main-thread-content.md
 @../../.agents/rules/web/admin-cms.md

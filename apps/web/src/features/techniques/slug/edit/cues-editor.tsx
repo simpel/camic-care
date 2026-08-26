@@ -126,7 +126,7 @@ export function CuesEditor({
                   type="number"
                   step="0.1"
                   min="0.1"
-                  max="2"
+                  max="1"
                   aria-label="Weight"
                   className="w-28"
                   defaultValue={String(Number(cue.weight))}

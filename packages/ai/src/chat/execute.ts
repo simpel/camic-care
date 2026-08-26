@@ -37,11 +37,10 @@ import {
   clearsSuggestionGate,
   classifySuggestionRelevance,
   probeTurnProximity,
-  suggestionAlreadyOfferedInWindow,
   type WindowSignalScore,
 } from "./suggestion-signal";
 import { getSuggestionPolicyCached } from "../suggestion-policy-cache";
-import { getEntitlements } from "@repo/billing";
+import { getEntitlements, UsageLimitError } from "@repo/billing";
 import {
   Prisma,
   buildSessionSlug,
@@ -465,11 +464,11 @@ export async function executeChatTurn({
   //
   // The suggestion signal is a separate cascade over the same window
   // (`@repo/ai/chat/suggestion-signal` — consensus across the window, not a
-  // single message, per the app's own design decision): a deterministic,
-  // zero-cost affect signal gates a persistence+diversity check over the
-  // window's user turns, which in turn gates the one classifier call. A
-  // suggestion already offered somewhere in this window suppresses it
-  // outright (hysteresis — one offer per topic, not one per turn).
+  // single message, per the app's own design decision): a cue-proximity probe
+  // gates an arithmetic check over the window's user turns, which in turn gates
+  // the one classifier call. A proactive offer already made somewhere in this
+  // window suppresses it outright (hysteresis — one offer per topic, not one
+  // per turn), counted off `TechniqueOffer` by `offersInTopicWindow`.
   //
   // Both fail closed — a classifier error never blocks the turn, it just
   // means this turn isn't flagged.
@@ -502,8 +501,18 @@ export async function executeChatTurn({
    * the classifier, so the embedding overlaps the entitlement check and the
    * user-turn write instead of adding a round-trip ahead of them. */
   let suggestionProbePromise: Promise<WindowSignalScore> | null = null;
+  /** How many **proactive** offers this topic window has already had, in
+   * flight. One read serving both jobs it is needed for: the hysteresis check
+   * ("has this topic already been offered something?") and the
+   * `maxOffersPerWindow` ceiling, which used to be a message scan and a count
+   * respectively — two mechanisms inferring one fact, neither of which looked
+   * at `proactive`. */
+  let offersInWindowPromise: Promise<number> | null = null;
   let suggestionPolicy: SuggestionPolicy | null = null;
   let suggestionSuppressedReason: string | null = null;
+  /** Techniques the re-offer cooldown keeps out of this turn's search. Only
+   * ever populated for a proactive turn — see where it is filled in below. */
+  let excludeTechniqueIds: string[] = [];
 
   if (isMainThread && message.role === "user") {
     hardSignal =
@@ -564,13 +573,34 @@ export async function executeChatTurn({
       });
     }
 
-    if (suggestionAlreadyOfferedInWindow(windowAsTranscript)) {
-      // Hysteresis: one proactive offer per topic window. Recorded rather than
-      // just skipped, so /admin/suggestions can distinguish "the gate never
-      // cleared" from "it cleared and we deliberately held back" — which are
-      // very different signals when tuning a threshold downward.
-      suggestionSuppressedReason = "already_offered_in_window";
-    } else if (suggestionPolicy) {
+    if (suggestionPolicy) {
+      // Hysteresis, one proactive offer per topic window — read here and
+      // consumed below alongside the probe, rather than checked twice by two
+      // different mechanisms. It used to be a free scan of the window's stored
+      // assistant parts for a resolved `tool-techniques_search`, with the
+      // `maxOffersPerWindow` count as a second, separate check further down;
+      // neither filtered on `proactive`, so someone who *asked* for a technique
+      // spent the window's budget on their own request. `TechniqueOffer`
+      // records that distinction outright, so one count now answers both.
+      //
+      // Started here rather than awaited: it overlaps the entitlement check
+      // exactly as the probe does, so replacing a free in-memory scan with an
+      // indexed count costs no wall clock. It does mean the probe's embedding
+      // is now spent on turns hysteresis will suppress — about a millionth of a
+      // dollar, and it buys something: a suppressed turn's proximity is
+      // recorded rather than logged as unmeasured, so the window's proximity
+      // series stays complete for the arithmetic and for /admin/suggestions.
+      if (thread) {
+        offersInWindowPromise = offersInTopicWindow(userId, thread.id, topicBoundaryAt).catch(
+          (err: unknown) => {
+            // Fail open, unchanged from where this check used to live: a
+            // countable ceiling failing to be counted shouldn't cost someone a
+            // genuinely useful offer.
+            console.error("[chat] failed to count offers in the topic window", err);
+            return 0;
+          },
+        );
+      }
       // Layer 1 of the cascade: how near this turn comes to anything in the cue
       // catalogue. Started here and awaited below the entitlement check, the
       // same way `intakePromise` is — it is one embedding plus one indexed
@@ -594,7 +624,7 @@ export async function executeChatTurn({
         : Promise.resolve([] as number[]);
 
       suggestionProbePromise = (async () => {
-        const [turnProximity, priorProximities] = await Promise.all([
+        const [probe, priorProximities] = await Promise.all([
           probeTurnProximity({
             text: textFromUiMessage(message),
             policy,
@@ -607,7 +637,12 @@ export async function executeChatTurn({
         ]);
         return computeWindowSignalScore({
           priorProximities,
-          turnProximity,
+          turnProximity: probe.proximity,
+          // Layer 1's own wall clock, carried to `SuggestionGateEvent`. The
+          // probe times itself: out here it runs alongside the proximity read
+          // above, so a stopwatch around this `Promise.all` would measure the
+          // slower of the two rather than the cue scan.
+          probeMs: probe.probeMs,
           minProximity: policy.minProximity,
         });
       })();
@@ -770,27 +805,62 @@ export async function executeChatTurn({
       if (!suggestionGateCleared) suggestionSuppressedReason = "below_proximity_bar";
     }
 
-    // The per-window ceiling, checked before the paid classifier rather than
-    // after: exceeding it means no offer is going to be made, so spending a
-    // model call to decide whether one *would have been* warranted is pure
-    // waste. In-window hysteresis above already covers the common case; this
-    // covers a policy configured to allow more than one, and the window having
-    // no boundary at all (a thread still on its first topic).
-    if (suggestionGateCleared && suggestionPolicy && thread) {
-      try {
-        const alreadyOffered = await offersInTopicWindow(userId, thread.id, topicBoundaryAt);
-        if (alreadyOffered >= suggestionPolicy.maxOffersPerWindow) {
-          suggestionGateCleared = false;
-          suggestionSuppressedReason = "already_offered_in_window";
-        }
-      } catch (err) {
-        // Fail open: a countable ceiling failing to be counted shouldn't cost
-        // someone a genuinely useful offer.
-        console.error("[chat] failed to count offers in the topic window", err);
+    // The per-window ceiling — hysteresis and `maxOffersPerWindow` are the same
+    // question asked once, off the count started in the pre-flight block above.
+    // Checked before the paid classifier rather than after: exceeding it means
+    // no offer is going to be made, so spending a model call to decide whether
+    // one *would have been* warranted is pure waste.
+    //
+    // Its ordering against the proximity bar flipped with the move, and the new
+    // one is the more useful of the two: hysteresis used to run first and mask
+    // everything behind it, so every turn in a spent window logged
+    // `already_offered_in_window` whether or not it had any signal at all. Now
+    // a turn that would not have cleared the bar anyway says so, which is what
+    // separates "the window was spent" from "nothing here would have fired".
+    //
+    // **An offer row whose card never rendered still counts here**, and that is
+    // a deliberate change. The scan this replaced required the stored tool part
+    // to be `output-available`, so a turn that failed after `techniques_search`
+    // ran left nothing suppressing the next turn. `recordTechniqueOffer` writes
+    // from inside the tool's `execute`, so that row exists regardless — and
+    // distinguishing "rendered" from "written" would mean the client
+    // acknowledging each card, i.e. reintroducing the second source of truth
+    // this change exists to delete (a second source that was itself wrong, in
+    // that it counted requested searches against a proactive budget). The cost
+    // of counting it is bounded and small: the person loses *unprompted* offers
+    // for the rest of this topic, never the ability to ask — an explicit ask is
+    // answered by the model and gated by none of this — and the next topic
+    // boundary reopens the window. The cost of not counting it would be
+    // unbounded: no mechanism at all against re-offering.
+    if (suggestionGateCleared && suggestionPolicy && offersInWindowPromise) {
+      const alreadyOffered = await offersInWindowPromise;
+      if (alreadyOffered >= suggestionPolicy.maxOffersPerWindow) {
+        suggestionGateCleared = false;
+        suggestionSuppressedReason = "already_offered_in_window";
       }
     }
 
-    if (suggestionGateCleared) {
+    if (suggestionGateCleared && suggestionPolicy) {
+      // The re-offer cooldown, started alongside the classifier rather than
+      // after it: both are only reachable once the gate has cleared, neither
+      // depends on the other, and the classifier's 4s ceiling is more than
+      // enough room to hide one indexed read. `SuggestionPolicy
+      // .reofferCooldownDays` was an admin knob wired to nothing until this
+      // call — the function existed, was imported here, and was never invoked,
+      // so cross-window repetition was prevented by nothing at all.
+      //
+      // Fails **open**, unlike the gate's other reads: a cooldown lookup that
+      // throws searches without the exclusion. Re-offering something they
+      // ignored last week is a much smaller harm than a failed analytics query
+      // costing them the offer entirely.
+      const cooldownPromise = recentlyDeclinedTechniqueIds(
+        userId,
+        suggestionPolicy.reofferCooldownDays,
+      ).catch((err: unknown) => {
+        console.error("[chat] failed to read the re-offer cooldown", err);
+        return [] as string[];
+      });
+
       try {
         thisTurnShouldSuggest = await classifySuggestionRelevance({
           userId,
@@ -804,6 +874,11 @@ export async function executeChatTurn({
         logFailOpenLlmError("[chat] suggestion-relevance classification failed", err);
         thisTurnShouldSuggest = false;
       }
+
+      // Only awaited on a turn that is actually going to offer something. The
+      // rejection is already handled above, so a declined turn simply drops the
+      // promise rather than leaving it unhandled.
+      if (thisTurnShouldSuggest) excludeTechniqueIds = await cooldownPromise;
     }
   }
 
@@ -832,9 +907,17 @@ export async function executeChatTurn({
 
   const tools = buildChatTools({
     userId,
+    profileId,
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     threadKind: thread?.kind === "session" ? "session" : "main",
+    // The session's opening turn: a session thread whose stored transcript is
+    // still nothing but the assistant's opener, so the message being answered
+    // is the app's own kickoff rather than anything the user typed
+    // (`SESSION_KICKOFF_MESSAGE`, apps/web). `storedMessages` is the snapshot
+    // read before `appendUserTurn` above wrote this turn's row, so it stays
+    // false from the user's very first real reply onwards.
+    sessionOpening: isSessionThread && !storedMessages.some((m) => m.role === "user"),
     intakeOpen,
     searchPolicy,
     // `proactive` is the turn's fact about itself, not the model's claim: an
@@ -842,8 +925,15 @@ export async function executeChatTurn({
     // unprompted, and one the person asked for is not. Deriving it here rather
     // than accepting it as a tool argument is what makes that unforgeable.
     proactive: thisTurnShouldSuggest,
+    // Empty on every turn the gate didn't produce, by construction — it is only
+    // ever filled in inside the `thisTurnShouldSuggest` branch above. That is
+    // the same derivation `proactive` gets and for the same reason: if someone
+    // explicitly asks for the technique they ignored last week, they must still
+    // find it, and that must not depend on a tool argument the model could set.
+    excludeTechniqueIds,
     turnId,
     topicBoundaryAt,
+    defer,
   });
 
   // Recent user turns (oldest first), current message last, capped to the
@@ -974,155 +1064,215 @@ export async function executeChatTurn({
     ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
   ].join("\n\n");
 
-  const result = await runStreamText({
-    userId,
-    profileId,
-    feature,
-    system,
-    messages: await convertToModelMessages(budgeted.messages),
-    tools,
-    stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
-    // What the reservation is priced against. The prompt is most of a chat
-    // turn's bill and used to be estimated at zero, so the gate that is meant
-    // to stop an unaffordable call was only ever looking at the reply.
-    // `system` and the tool schemas ride along in the same request as the
-    // messages, so they're counted too.
-    estimatedInputTokens:
-      budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
-    expectedSteps: CHAT_EXPECTED_STEPS,
-    turnId,
-    defer,
-    // Output-side half of the crisis-safety backstop: on a crisis-flagged
-    // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
-    // resources, but nothing previously verified it actually did. This
-    // transform inspects the turn's full reply as it streams and, only if
-    // the expected resources are missing, deterministically appends them
-    // before the stream's `finish` event — i.e. before the turn is done
-    // being sent to the user, not just before it's persisted. See
-    // ../safety/crisis-compliance-transform.ts for how/why this runs
-    // upstream of both onFinish and the HTTP response.
-    experimentalTransform: crisisSignal ? createCrisisComplianceTransform() : undefined,
-    onFinish: async (event) => {
-      const assistantParts = buildAssistantParts(
-        event.content as readonly { type: string; [key: string]: unknown }[],
-      );
+  // `runStreamText` reserves the turn's estimated cost (`reserveCredits`,
+  // awaited before any provider call) before touching the provider —
+  // `canUseLlm` above and `reserveCredits` now gate on the exact same thing
+  // (any positive balance, see `reserveCredits`'s doc comment), so in the
+  // common single-request case this reservation can't fail here: the coarse
+  // check above already proved the balance was positive moments earlier.
+  // What it still guards against is the race the coarse check can't see —
+  // another request from the same profile spending the last of the balance
+  // in between the two checks — and that failure has to land exactly like
+  // the coarse one does: a durable `tool-upgrade_required` card plus the
+  // structured `usage_limit` result route.ts turns into a graceful 402,
+  // never an uncaught throw that becomes a bare 500 the client can't do
+  // anything useful with. Safe to catch here specifically because
+  // `reserveCredits` is awaited before `streamText` is ever called (see
+  // `runStreamText`'s own doc comment) — a rejection here means nothing was
+  // sent to the model and nothing has streamed to the client, so downgrading
+  // cleanly to a JSON response is exactly as safe as the coarse check's
+  // early return above.
+  let result: Awaited<ReturnType<typeof runStreamText>>;
+  try {
+    result = await runStreamText({
+      userId,
+      profileId,
+      feature,
+      system,
+      messages: await convertToModelMessages(budgeted.messages),
+      tools,
+      stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
+      // What the reservation is priced against. The prompt is most of a chat
+      // turn's bill and used to be estimated at zero, so the gate that is meant
+      // to stop an unaffordable call was only ever looking at the reply.
+      // `system` and the tool schemas ride along in the same request as the
+      // messages, so they're counted too.
+      estimatedInputTokens:
+        budgeted.estimatedTokens + estimateTokens({ role: "system", parts: [system] }),
+      expectedSteps: CHAT_EXPECTED_STEPS,
+      turnId,
+      defer,
+      // Output-side half of the crisis-safety backstop: on a crisis-flagged
+      // turn, CRISIS_SYSTEM_DIRECTIVE tells the model to lead with hotline
+      // resources, but nothing previously verified it actually did. This
+      // transform inspects the turn's full reply as it streams and, only if
+      // the expected resources are missing, deterministically appends them
+      // before the stream's `finish` event — i.e. before the turn is done
+      // being sent to the user, not just before it's persisted. See
+      // ../safety/crisis-compliance-transform.ts for how/why this runs
+      // upstream of both onFinish and the HTTP response.
+      experimentalTransform: crisisSignal ? createCrisisComplianceTransform() : undefined,
+      onFinish: async (event) => {
+        const assistantParts = buildAssistantParts(
+          event.content as readonly { type: string; [key: string]: unknown }[],
+        );
 
-      // Belt-and-suspenders: independently re-check what's actually about
-      // to be persisted, rather than assuming the stream transform above
-      // ran (or that a future change to it, or to the AI SDK's internal
-      // stream-to-content aggregation, keeps working exactly as verified
-      // today). Cheap and idempotent — a reply the transform already
-      // patched is already compliant, so this is a no-op for it.
-      if (crisisSignal) {
-        crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
-        if (crisisCompliance.failed) {
-          // Loud on purpose. The reply the user got is compliant either way —
-          // the transform and this patch both saw to that — but a model
-          // ignoring the crisis directive is a prompt/model problem someone
-          // needs to look at, and it used to leave no trace at all.
-          console.error(
-            `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
-          );
-        }
-      }
-
-      // Belt-and-suspenders for the suggestion signal, same posture as the
-      // crisis-compliance check above: don't just trust that the directive
-      // worked, verify what the turn actually did. Unlike crisis
-      // compliance, there's no server-side patch to apply here — inventing
-      // a technique or forcing a tool call would violate "look things up
-      // before offering them" — so this only ever logs.
-      //
-      // Logged for every turn the gate was *evaluated* on, not only the ones it
-      // fired on. That's the widening from `SuggestionSignalEvent`, and it's
-      // what makes the threshold tunable: a table containing only the turns
-      // that fired can never answer "is this threshold too low", because the
-      // turns that didn't fire are exactly the comparison. The gate's own
-      // inputs and the policy version ride along, so a change is a filter on a
-      // version rather than a guess at which day it landed.
-      if (gateSnapshot && suggestionPolicy) {
-        const snapshot = gateSnapshot;
-        const policy = suggestionPolicy;
-        const suppressedReason = suggestionSuppressedReason;
-        const classifierRan = suggestionGateCleared;
-        const { complied, searchedButNoMatch } = thisTurnShouldSuggest
-          ? suggestionComplianceFromParts(assistantParts)
-          : { complied: false, searchedButNoMatch: false };
-
-        defer(async () => {
-          try {
-            await prisma.suggestionGateEvent.create({
-              data: {
-                profileId,
-                threadId: activeThread.id,
-                turnId,
-                persistence: snapshot.persistence,
-                peakProximity: snapshot.peakProximity,
-                turnProximity: snapshot.turnProximity,
-                qualifyingTurns: snapshot.qualifyingTurns,
-                windowTurns: snapshot.windowTurns,
-                policyVersion: policy.version,
-                classifierRan,
-                classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
-                suppressedReason,
-                complied,
-                searchedButNoMatch,
-              },
-            });
-          } catch (err) {
-            console.error("[chat] failed to log suggestion gate event", err);
+        // Belt-and-suspenders: independently re-check what's actually about
+        // to be persisted, rather than assuming the stream transform above
+        // ran (or that a future change to it, or to the AI SDK's internal
+        // stream-to-content aggregation, keeps working exactly as verified
+        // today). Cheap and idempotent — a reply the transform already
+        // patched is already compliant, so this is a no-op for it.
+        if (crisisSignal) {
+          crisisCompliance.failed = patchAssistantPartsForCrisisCompliance(assistantParts);
+          if (crisisCompliance.failed) {
+            // Loud on purpose. The reply the user got is compliant either way —
+            // the transform and this patch both saw to that — but a model
+            // ignoring the crisis directive is a prompt/model problem someone
+            // needs to look at, and it used to leave no trace at all.
+            console.error(
+              `[chat] crisis directive not followed — hotline resources appended for turn ${turnId ?? "(untracked)"}`,
+            );
           }
-        });
-      }
-
-      // Only the assistant side is written here now — the user's message went
-      // in before the model call (see `appendUserTurn` above), so a turn that
-      // fails between the two leaves the question on the thread rather than
-      // erasing both halves.
-      defer(async () => {
-        try {
-          await prisma.$transaction([
-            prisma.chatMessage.create({
-              data: {
-                threadId: activeThread.id,
-                role: "assistant",
-                parts: assistantParts as unknown as Prisma.InputJsonValue,
-              },
-            }),
-            prisma.chatThread.update({
-              where: { id: activeThread.id },
-              data: { updatedAt: new Date() },
-            }),
-          ]);
-        } catch (err) {
-          console.error("[chat] failed to persist the assistant reply", err);
         }
-      });
 
-      defer(() => refreshFormulationIfStale({ userId }));
+        // Belt-and-suspenders for the suggestion signal, same posture as the
+        // crisis-compliance check above: don't just trust that the directive
+        // worked, verify what the turn actually did. Unlike crisis
+        // compliance, there's no server-side patch to apply here — inventing
+        // a technique or forcing a tool call would violate "look things up
+        // before offering them" — so this only ever logs.
+        //
+        // Logged for every turn the gate was *evaluated* on, not only the ones it
+        // fired on. That's the widening from `SuggestionSignalEvent`, and it's
+        // what makes the threshold tunable: a table containing only the turns
+        // that fired can never answer "is this threshold too low", because the
+        // turns that didn't fire are exactly the comparison. The gate's own
+        // inputs and the policy version ride along, so a change is a filter on a
+        // version rather than a guess at which day it landed.
+        if (gateSnapshot && suggestionPolicy) {
+          const snapshot = gateSnapshot;
+          const policy = suggestionPolicy;
+          const suppressedReason = suggestionSuppressedReason;
+          const classifierRan = suggestionGateCleared;
+          const { complied, searchedButNoMatch } = thisTurnShouldSuggest
+            ? suggestionComplianceFromParts(assistantParts)
+            : { complied: false, searchedButNoMatch: false };
 
-      if (thread?.kind === "session" && !thread.titleRefined) {
-        const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
-        if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
           defer(async () => {
             try {
-              const transcript = [
-                ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
-                ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
-                { role: "assistant", parts: assistantParts },
-              ];
-              const title = await generateSessionTitle({ userId, messages: transcript });
-              if (title) {
-                await refineSessionThreadTitle(userId, activeThread.id, title);
-              }
+              await prisma.suggestionGateEvent.create({
+                data: {
+                  profileId,
+                  threadId: activeThread.id,
+                  turnId,
+                  persistence: snapshot.persistence,
+                  peakProximity: snapshot.peakProximity,
+                  turnProximity: snapshot.turnProximity,
+                  qualifyingTurns: snapshot.qualifyingTurns,
+                  windowTurns: snapshot.windowTurns,
+                  probeMs: snapshot.probeMs,
+                  policyVersion: policy.version,
+                  classifierRan,
+                  classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
+                  suppressedReason,
+                  complied,
+                  searchedButNoMatch,
+                },
+              });
             } catch (err) {
-              console.error("[chat] failed to refine session title", err);
+              console.error("[chat] failed to log suggestion gate event", err);
             }
           });
         }
-      }
-    },
-  });
+
+        // Only the assistant side is written here now — the user's message went
+        // in before the model call (see `appendUserTurn` above), so a turn that
+        // fails between the two leaves the question on the thread rather than
+        // erasing both halves.
+        defer(async () => {
+          try {
+            await prisma.$transaction([
+              prisma.chatMessage.create({
+                data: {
+                  threadId: activeThread.id,
+                  role: "assistant",
+                  parts: assistantParts as unknown as Prisma.InputJsonValue,
+                },
+              }),
+              prisma.chatThread.update({
+                where: { id: activeThread.id },
+                data: { updatedAt: new Date() },
+              }),
+            ]);
+          } catch (err) {
+            console.error("[chat] failed to persist the assistant reply", err);
+          }
+        });
+
+        defer(() => refreshFormulationIfStale({ userId }));
+
+        if (thread?.kind === "session" && !thread.titleRefined) {
+          const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
+          if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
+            defer(async () => {
+              try {
+                const transcript = [
+                  ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
+                  ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
+                  { role: "assistant", parts: assistantParts },
+                ];
+                const title = await generateSessionTitle({ userId, messages: transcript });
+                if (title) {
+                  await refineSessionThreadTitle(userId, activeThread.id, title);
+                }
+              } catch (err) {
+                console.error("[chat] failed to refine session title", err);
+              }
+            });
+          }
+        }
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof UsageLimitError)) throw err;
+
+    // Same card, same structured result as the coarse `canUseLlm` check
+    // above — the only difference is the user's own turn is already durably
+    // persisted here (`appendUserTurn` ran long before this point), so unlike
+    // that branch there's no message to stash for a client-side resend and
+    // no `alreadyBlocked` de-dup to consider: a genuinely new turn precedes
+    // every one of these, so a fresh card each time is correct, not spam.
+    const periodEnd = entitlements.periodEnd?.toISOString() ?? null;
+    const currentSubscription = await prisma.subscription.findUnique({
+      where: { profileId },
+      select: { tier: { select: { credits: true } } },
+    });
+    const currentPlanCredits = currentSubscription?.tier.credits ?? null;
+    const returnPath =
+      thread?.kind === "session" ? `/sessions/${activeThread.slug ?? activeThread.id}` : "/";
+
+    await prisma.$transaction([
+      prisma.chatMessage.create({
+        data: {
+          threadId: activeThread.id,
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-upgrade_required",
+              toolCallId: `usage-limit-${activeThread.id}-${Date.now()}`,
+              state: "output-available",
+              input: {},
+              output: { periodEnd, returnPath, currentPlanCredits },
+            },
+          ] as unknown as Prisma.InputJsonValue,
+        },
+      }),
+      prisma.chatThread.update({ where: { id: activeThread.id }, data: { updatedAt: new Date() } }),
+    ]);
+
+    return { type: "usage_limit", periodEnd, currentPlanCredits };
+  }
 
   return {
     type: "success",

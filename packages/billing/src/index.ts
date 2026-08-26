@@ -29,6 +29,7 @@ export type { CatalogSyncSummary, CreditPackSyncSummary } from "./catalog-sync";
 export {
   CATALOG_SYNC_EVENTS,
   getBasePriceUsdCents,
+  getBasePriceUsdCentsOrNull,
   handleCatalogEvent,
   syncAllPriceTiers,
   syncAllCreditPacks,

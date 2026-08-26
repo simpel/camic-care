@@ -16,6 +16,18 @@ import type { ProactiveTier, RelationKind, TechniqueEffort } from "../index";
  * are raw SQL — `<=>` is pgvector's cosine-distance operator. No approximate
  * index backs this: a few hundred cue vectors is a size where a plain
  * sequential exact-KNN scan is both exact and fast.
+ *
+ * **When that stops being true.** An `hnsw`/`ivfflat` index is not free: it
+ * trades exactness for speed, and below roughly a few thousand vectors the
+ * planner's own sequential scan beats it outright — building one at today's
+ * ~330 cues would make this slower *and* approximate. The crossover is in the
+ * **low thousands** of eligible cue vectors; pgvector's own guidance puts
+ * `ivfflat`'s useful floor at about a thousand rows per list, and an `hnsw`
+ * build only starts paying for its index-maintenance cost around there too.
+ * So: revisit at ~2,000 cues, not before. The number to watch is
+ * `SuggestionGateEvent.probeMs` — `bestCueProximity` below scans the same rows
+ * this search does, on every main-thread turn, so its measured wall clock is
+ * the earliest warning that the catalogue has outgrown an exact scan.
  */
 
 /** Filters and knobs that come from `SuggestionPolicy` rather than the caller,
@@ -57,6 +69,21 @@ export type SearchTechniquesInput = {
    * penalty after ranking, never a filter, because this is the model's read of
    * a conversation and it can be wrong. */
   intensity?: number;
+
+  /** Techniques to keep out of this search entirely — the re-offer cooldown
+   * (`recentlyDeclinedTechniqueIds`, `SuggestionPolicy.reofferCooldownDays`).
+   *
+   * A **hard** filter rather than a penalty: the point is that someone who
+   * ignored or dismissed a technique this week shouldn't be shown it again
+   * unprompted, and a re-rank would still surface it whenever nothing else
+   * scored. Only ever populated for a proactive search (`execute.ts`) — if
+   * someone explicitly asks for the very technique they ignored last week,
+   * they must still find it.
+   *
+   * An empty array is the normal case and means "exclude nothing"; it is
+   * skipped rather than emitted, since an empty `IN`/`ANY` list is a SQL
+   * hazard rather than a no-op. */
+  excludeTechniqueIds?: string[];
 };
 
 type TechniqueSearchRow = {
@@ -104,7 +131,12 @@ export type TechniqueSearchResult = TechniqueSearchRow & {
 const INTENSITY_PENALTY_SPAN = 4;
 const MAX_INTENSITY_PENALTY = 0.08;
 
-function intensityPenalty(row: TechniqueSearchRow, intensity: number): number {
+/** What `intensityPenalty` needs from a row — narrowed rather than the full
+ * (unexported) `TechniqueSearchRow` so the pure scoring math stays testable
+ * without constructing an entire search result. */
+export type IntensityBand = Pick<TechniqueSearchRow, "intensityMin" | "intensityMax">;
+
+export function intensityPenalty(row: IntensityBand, intensity: number): number {
   const distance =
     intensity < row.intensityMin
       ? row.intensityMin - intensity
@@ -253,6 +285,18 @@ export async function searchTechniques(
   // exceeds the time available doesn't fit, however wide its range.
   if (input.maxMinutes !== undefined) {
     filters.push(Prisma.sql`t."durationMinutesMin" <= ${input.maxMinutes}`);
+  }
+  // Built into the shared `filters` list on purpose, so the cooldown applies to
+  // the unranked browse below as much as to the ranked search — a filter that
+  // held on one branch and not the other would be a cooldown that leaks
+  // whenever the model searches by area alone.
+  //
+  // Guarded on length rather than passed through empty: `<> ALL('{}')` is
+  // harmless in Postgres, but an empty exclusion list is the overwhelmingly
+  // common case and emitting a predicate that can never exclude anything only
+  // costs the planner work and makes the logged SQL harder to read.
+  if (input.excludeTechniqueIds && input.excludeTechniqueIds.length > 0) {
+    filters.push(Prisma.sql`t.id <> ALL(${input.excludeTechniqueIds}::text[])`);
   }
 
   // Unranked browse: no query, so there is nothing to score and the facet

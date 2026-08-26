@@ -12,13 +12,16 @@ export const metadata = {
 };
 
 export default async function AdminFeedbackPage() {
-  const h = await headers();
+  // The admin-session check and the feedback fetch are independent —
+  // `getFeedbacks()` doesn't depend on the session at all — so they run
+  // together; a non-admin visitor still triggers an unused fetch this way,
+  // which is cheap and simpler than threading a cancellation through
+  // Promise.all (same trade-off as `app/you/page.tsx`'s access gate).
+  const [h, feedbacks] = await Promise.all([headers(), getFeedbacks()]);
   const session = await auth.api.getSession({ headers: h });
   if (!session || !isAdminSession(session)) {
     redirect("/");
   }
-
-  const feedbacks = await getFeedbacks();
 
   return (
     <div className="flex flex-col">

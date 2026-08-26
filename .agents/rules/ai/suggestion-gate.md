@@ -30,8 +30,13 @@ feature's worst bug.
   names that kind of work themselves — and its use is recorded on the offer so
   over-use is auditable rather than invisible.
 - The suggestion gate's thresholds live in the `SuggestionPolicy` row, not in
-  module constants. When a change belongs in the threshold rather than in prompt
-  wording, it's a policy edit at `/admin/suggestions`, not a redeploy.
+  module constants — but nothing edits that row by hand anymore. `minProximity`
+  and `minMatchSimilarity` are auto-tuned nightly, within guardrails, by
+  `/api/cron/retrieval-calibration`; the rest of the row is code-owned and
+  changes only by migration. `/admin/suggestions` is read-only status plus
+  calibration history, and `/admin/operations` can revert the most recent
+  applied change. When a threshold needs to move outside what the tuner would
+  do on its own, that's a migration or a revert, not a form.
 - **The gate decides by proximity to the cue index, never by a list of words.**
   `probeTurnProximity` embeds the turn and scores it against the same
   `technique_cue` vectors that answer the search, gated on

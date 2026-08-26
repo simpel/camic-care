@@ -96,8 +96,8 @@ export async function updateCueText(cueId: string, text: string) {
 
 export async function updateCueWeight(cueId: string, weight: number) {
   await requireAdmin();
-  if (!Number.isFinite(weight) || weight <= 0 || weight > 2) {
-    throw new Error("Weight must be between 0 and 2");
+  if (!Number.isFinite(weight) || weight <= 0 || weight > 1) {
+    throw new Error("Weight must be between 0 and 1");
   }
   // No re-embed: weight is applied at query time, multiplied into the cue's
   // similarity, and is not part of the embedded text.

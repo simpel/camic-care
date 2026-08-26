@@ -29,6 +29,10 @@ export type InviteSessionStart = {
 	opener: string;
 	techniqueId: string;
 	techniqueName: string;
+	/** The technique's slug, stored on the main thread's start row so
+	 * reopening this session from there can look its facets up
+	 * (`SessionStartNoticeInput.techniqueSlug`). */
+	techniqueSlug: string;
 	/** The context brief the session-invites cron composed at send time, ready
 	 * to be written with the session row — see `SessionInvite.contextBrief`.
 	 * Null when the composition failed or the recipient had no main-thread
@@ -56,7 +60,7 @@ export async function resolveInviteSession(userId: string, inviteId: string): Pr
 			sessionOpener: true,
 			contextBrief: true,
 			contextBriefTopicAt: true,
-			technique: { select: { id: true, name: true } },
+			technique: { select: { id: true, slug: true, name: true } },
 		},
 	});
 	if (!invite || invite.profileId !== profileId || !invite.technique) return null;
@@ -64,6 +68,7 @@ export async function resolveInviteSession(userId: string, inviteId: string): Pr
 		opener: invite.sessionOpener,
 		techniqueId: invite.technique.id,
 		techniqueName: invite.technique.name,
+		techniqueSlug: invite.technique.slug,
 		// Both or neither: the cron writes the pair together, and a brief with
 		// no topic date behind it would be framed off a guessed age.
 		contextBrief:

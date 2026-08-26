@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  clearsSuggestionGate,
-  computeWindowSignalScore,
-  suggestionAlreadyOfferedInWindow,
-} from "./suggestion-signal";
+import { clearsSuggestionGate, computeWindowSignalScore } from "./suggestion-signal";
 
 /** The seeded `SuggestionPolicy` defaults. */
 const LOW = { minProximity: 0.28, minQualifyingTurns: 1 };
@@ -23,6 +19,7 @@ describe("computeWindowSignalScore", () => {
       qualifyingTurns: 0,
       windowTurns: 0,
       persistence: 0,
+      probeMs: null,
     });
   });
 
@@ -98,6 +95,8 @@ describe("clearsSuggestionGate", () => {
     qualifyingTurns: qualifying,
     windowTurns: Math.max(qualifying, 1),
     persistence: qualifying > 0 ? 1 : 0,
+    // Present only to satisfy `WindowSignalScore`; the gate never reads it.
+    probeMs: null,
   });
 
   it("clears as soon as one turn comes near a cue", () => {
@@ -143,76 +142,44 @@ describe("clearsSuggestionGate", () => {
   });
 });
 
-describe("suggestionAlreadyOfferedInWindow", () => {
-  it("returns false for a window with no assistant tool calls", () => {
+/**
+ * `probeMs` takes no part in the gate's arithmetic — it rides along in
+ * `WindowSignalScore` because that struct is already the parcel layer 1's
+ * inputs travel in to `SuggestionGateEvent`. So what's worth pinning is
+ * exactly that it survives the trip unaltered, and that "not measured" stays
+ * null rather than becoming a fabricated zero: a 0 would read as an instant
+ * cue scan and drag down the very average the column exists to watch.
+ */
+describe("computeWindowSignalScore — probeMs passthrough", () => {
+  it("carries a measurement through untouched", () => {
     expect(
-      suggestionAlreadyOfferedInWindow([
-        { role: "user", parts: [{ type: "text", text: "hi" }] },
-        { role: "assistant", parts: [{ type: "text", text: "hello" }] },
-      ]),
-    ).toBe(false);
+      computeWindowSignalScore({
+        priorProximities: [],
+        turnProximity: 0.4,
+        minProximity: 0.28,
+        probeMs: 214,
+      }).probeMs,
+    ).toBe(214);
   });
 
-  it("returns true once techniques_search found a real match", () => {
+  it("reports null when the probe measured nothing, never zero", () => {
     expect(
-      suggestionAlreadyOfferedInWindow([
-        { role: "user", parts: [{ type: "text", text: "hi" }] },
-        {
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-techniques_search",
-              toolCallId: "1",
-              state: "output-available",
-              output: [{ slug: "cognitive-restructuring" }],
-            },
-          ],
-        },
-      ]),
-    ).toBe(true);
+      computeWindowSignalScore({
+        priorProximities: [],
+        turnProximity: null,
+        minProximity: 0.28,
+        probeMs: null,
+      }).probeMs,
+    ).toBeNull();
   });
 
-  it("returns true for an empty-handed techniques_search — its card still offers a general session", () => {
+  it("defaults to null when the caller has no measurement to hand", () => {
     expect(
-      suggestionAlreadyOfferedInWindow([
-        { role: "user", parts: [{ type: "text", text: "hi" }] },
-        {
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-techniques_search",
-              toolCallId: "1",
-              state: "output-available",
-              output: { results: [], sessionContext: null, generic: { title: "Practice session" } },
-            },
-          ],
-        },
-      ]),
-    ).toBe(true);
-  });
-
-  it("returns false for a search that never resolved — no card was ever rendered", () => {
-    expect(
-      suggestionAlreadyOfferedInWindow([
-        {
-          role: "assistant",
-          parts: [{ type: "tool-techniques_search", toolCallId: "1", state: "input-available" }],
-        },
-      ]),
-    ).toBe(false);
-  });
-
-  it("ignores a tool call on a user-role message (malformed input, defensive)", () => {
-    expect(
-      suggestionAlreadyOfferedInWindow([
-        { role: "user", parts: [{ type: "tool-techniques_search" }] },
-      ]),
-    ).toBe(false);
-  });
-
-  it("returns false for non-array parts", () => {
-    expect(suggestionAlreadyOfferedInWindow([{ role: "assistant", parts: "not-an-array" }])).toBe(
-      false,
-    );
+      computeWindowSignalScore({
+        priorProximities: [0.31],
+        turnProximity: 0.29,
+        minProximity: 0.28,
+      }).probeMs,
+    ).toBeNull();
   });
 });

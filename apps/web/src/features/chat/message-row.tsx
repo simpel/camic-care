@@ -19,6 +19,8 @@ import {
 } from "@repo/ui/chat-cards";
 import { UpgradeRequiredCard } from "./upgrade-required-card";
 import { SessionReferenceCard } from "./session-reference-card";
+import { isSessionKickoff } from "./session-kickoff";
+import type { SessionTechniqueSummary } from "@repo/db/queries";
 
 // Same card-id → component map as `@repo/ui`'s `CHAT_CARDS`, with two
 // synthetic, app-local additions: `upgrade-required` (its CTA is a dialog
@@ -166,6 +168,16 @@ export type SessionStart = {
 	threadId: string;
 	slug: string | null;
 	techniqueName: string;
+	/** The catalogue technique's slug, or null for a generic session. What
+	 * the session surface looks its facets up by when it wasn't handed them
+	 * (`SessionTechniquePanel`) — a start row persisted before this existed
+	 * carries only the name, and the panel degrades to exactly that. */
+	techniqueSlug?: string | null;
+	/** The technique's facets, when whoever opened this session already had
+	 * them in hand: both live start paths resolve the technique server-side
+	 * anyway, so the header, strip and badge are on screen in the first paint
+	 * rather than a fetch later. */
+	technique?: SessionTechniqueSummary | null;
 	url: string;
 	/** Whether this handed back an unfinished session rather than creating one
 	 * (#101). The sheet loads that session's transcript instead
@@ -194,6 +206,7 @@ export function sessionStartFrom(message: UIMessage | undefined): SessionStart |
 				threadId?: string;
 				slug?: string | null;
 				techniqueName?: string;
+				techniqueSlug?: string | null;
 				url?: string;
 				resumed?: boolean;
 				opener?: string | null;
@@ -205,6 +218,7 @@ export function sessionStartFrom(message: UIMessage | undefined): SessionStart |
 			threadId: output.threadId,
 			slug: output.slug ?? null,
 			techniqueName: output.techniqueName,
+			techniqueSlug: output.techniqueSlug ?? null,
 			url: output.url,
 			resumed: output.resumed === true,
 			opener: output.opener ?? null,
@@ -342,6 +356,7 @@ function SessionStartRow({
 			threadId?: string;
 			slug?: string | null;
 			techniqueName?: string;
+			techniqueSlug?: string | null;
 			url?: string;
 			resumed?: boolean;
 			opener?: string | null;
@@ -364,6 +379,7 @@ function SessionStartRow({
 		threadId: output.threadId,
 		slug: output.slug ?? null,
 		techniqueName: output.techniqueName,
+		techniqueSlug: output.techniqueSlug ?? null,
 		url: output.url ?? "",
 		resumed: output.resumed === true,
 		opener: output.opener ?? null,
@@ -491,6 +507,8 @@ export function ChatMessageRow({
 	onOpenSession,
 	onStartSession,
 	sessionStartPending,
+	onDismissOffer,
+	isSession = false,
 }: {
 	message: UIMessage;
 	/** Whether this is the latest, not-yet-superseded turn — controls
@@ -513,6 +531,14 @@ export function ChatMessageRow({
 	 * offers no buttons, and `TechniqueCard` draws none without a handler. */
 	onStartSession?: ChatCardProps["onStartSession"];
 	sessionStartPending?: boolean;
+	/** Resolves the technique card's "Not for me" tap
+	 * (`POST /api/chat/offers/dismiss`). Same optionality as `onStartSession`
+	 * and for the same reason — a read-only transcript passes neither. */
+	onDismissOffer?: ChatCardProps["onDismissOffer"];
+	/** Whether this row belongs to a session thread — the one place the
+	 * kickoff turn (session-kickoff.ts) can appear, and so the only place it
+	 * is hidden. */
+	isSession?: boolean;
 }) {
 	const isUser = message.role === "user";
 	// A quick action's canned message (e.g. "Suggest a technique") — sent to
@@ -523,6 +549,13 @@ export function ChatMessageRow({
 	// session — a reloaded thread shows the plain text instead, same
 	// trade-off the truncated-notice metadata already makes.
 	if (isUser && (message.metadata as { hidden?: boolean } | undefined)?.hidden) {
+		return null;
+	}
+	// The session kickoff (session-kickoff.ts) — the same "never typed, never
+	// drawn" case as the metadata check above, but matched on the persisted
+	// text so it still holds on a session reopened long after the tab that
+	// sent it. Only inside a session, where it's the one message it can be.
+	if (isSession && isSessionKickoff(message)) {
 		return null;
 	}
 	// Rendered in original order (not grouped by role) so a tool call that
@@ -630,6 +663,7 @@ export function ChatMessageRow({
 								onDirectMessage={onDirectMessage}
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
+								onDismissOffer={onDismissOffer}
 							/>
 						</div>
 					);
@@ -643,6 +677,7 @@ export function ChatMessageRow({
 								onDirectMessage={onDirectMessage}
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
+								onDismissOffer={onDismissOffer}
 							/>
 						</div>
 					);

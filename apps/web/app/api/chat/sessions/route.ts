@@ -5,6 +5,7 @@ import {
   MAX_SESSION_CONTEXT_LENGTH,
   appendSessionStartNotice,
   genericSessionOpener,
+  getSessionTechniqueSummaryById,
   launchSession,
   resolveTechniqueRef,
   resolveTechniqueOffer,
@@ -86,19 +87,26 @@ export async function POST(req: Request) {
   let techniqueId: string | null = null;
   let techniqueName: string;
   let opener: string;
+  // The facets the session sheet draws in its header and strip
+  // (`session-technique.tsx`). Resolved here rather than fetched by the
+  // client afterwards: this path already has the technique, so the sheet can
+  // open with the whole thing on screen in one paint. Null for a generic
+  // session, which has no catalogue technique behind it to describe.
+  let technique: Awaited<ReturnType<typeof getSessionTechniqueSummaryById>> = null;
   if (techniqueSlug) {
-    const technique = await resolveTechniqueRef(techniqueSlug);
-    if (!technique) {
+    const resolved = await resolveTechniqueRef(techniqueSlug);
+    if (!resolved) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }
-    techniqueId = technique.id;
-    techniqueName = technique.name;
+    techniqueId = resolved.id;
+    techniqueName = resolved.name;
     opener = techniqueSessionOpener(
-      technique.name,
-      technique.tagline,
-      technique.bestForSummary,
+      resolved.name,
+      resolved.tagline,
+      resolved.bestForSummary,
       context,
     );
+    technique = await getSessionTechniqueSummaryById(resolved.id);
   } else {
     techniqueName = rawTitle || GENERIC_SESSION_FALLBACK_TITLE;
     opener = genericSessionOpener(techniqueName, context);
@@ -138,6 +146,7 @@ export async function POST(req: Request) {
       sessionThreadId: started.id,
       slug: started.slug,
       techniqueName,
+      techniqueSlug: technique?.slug ?? null,
       resumed: started.resumed,
       opener: started.resumed ? null : opener,
       url,
@@ -170,6 +179,8 @@ export async function POST(req: Request) {
     threadId: started.id,
     slug: started.slug,
     techniqueName,
+    techniqueSlug: technique?.slug ?? null,
+    technique,
     url,
     resumed: started.resumed,
     opener: started.resumed ? null : opener,

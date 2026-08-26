@@ -26,7 +26,7 @@ import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { formatCents } from "@repo/billing/plans";
-import { getBasePriceUsdCents } from "@repo/billing";
+import { getBasePriceUsdCentsOrNull } from "@repo/billing";
 
 export const metadata: Metadata = {
   title: "Admin: User",
@@ -52,11 +52,20 @@ export default async function AdminUserDetailPage({
 }: {
   params: Promise<{ userId: string }>;
 }) {
-  const { userId } = await params;
-
-  const basePriceUsdCents = await getBasePriceUsdCents();
+  // `params` and the base price are independent of each other, so they run
+  // together rather than the price lookup sitting in front of a param read
+  // that doesn't need it. `basePriceUsdCents` is `null` when the price
+  // catalog hasn't synced for this Stripe mode yet (e.g. a Preview
+  // environment whose sandbox mode has no Products/Prices set up — see
+  // docs/plans/credits-billing-stripe-setup.md); this page still needs to
+  // work for everything that doesn't depend on it.
+  const [{ userId }, basePriceUsdCents] = await Promise.all([
+    params,
+    getBasePriceUsdCentsOrNull(),
+  ]);
   // Plan price in micro-USD, for comparing directly against `costMicroUsd`.
-  const paidPlanPriceMicroUsd = basePriceUsdCents * 10_000;
+  const paidPlanPriceMicroUsd =
+    basePriceUsdCents === null ? null : basePriceUsdCents * 10_000;
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -92,8 +101,6 @@ export default async function AdminUserDetailPage({
   const isPaid =
     !!user.profile.subscription &&
     PAID_STATUSES.includes(user.profile.subscription.status);
-  const compByProfileId = await getCompStatusByProfileId([user]);
-  const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
 
   const now = new Date();
   const MONTHS = 6;
@@ -102,14 +109,21 @@ export default async function AdminUserDetailPage({
     to: monthStart(now, MONTHS - 2 - i),
   }));
 
-  const monthlyCosts = await Promise.all(
-    monthWindows.map(({ from, to }) =>
-      prisma.llmUsage.aggregate({
-        _sum: { costMicroUsd: true },
-        where: { profileId, createdAt: { gte: from, lt: to } },
-      }),
+  // Neither depends on the other's result — both just depend on `user`,
+  // resolved above — so they run together instead of the comp-status check
+  // sitting in front of the monthly-cost aggregates.
+  const [compByProfileId, monthlyCosts] = await Promise.all([
+    getCompStatusByProfileId([user]),
+    Promise.all(
+      monthWindows.map(({ from, to }) =>
+        prisma.llmUsage.aggregate({
+          _sum: { costMicroUsd: true },
+          where: { profileId, createdAt: { gte: from, lt: to } },
+        }),
+      ),
     ),
-  );
+  ]);
+  const isComp = isPaid && (compByProfileId.get(user.profile.id) ?? false);
 
   const trend = monthWindows.map(({ from }, i) => ({
     month: formatMonth(from),
@@ -118,7 +132,9 @@ export default async function AdminUserDetailPage({
 
   const thisMonthCostMicroUsd = trend[trend.length - 1]!.costMicroUsd;
   const losingMoney =
-    isPaid && thisMonthCostMicroUsd > paidPlanPriceMicroUsd;
+    isPaid &&
+    paidPlanPriceMicroUsd !== null &&
+    thisMonthCostMicroUsd > paidPlanPriceMicroUsd;
 
   return (
     <div className="flex flex-col">
@@ -190,7 +206,9 @@ export default async function AdminUserDetailPage({
               )}
             >
               {formatMicroUsd(thisMonthCostMicroUsd)}
-              {isPaid && ` / ${formatCents(basePriceUsdCents)} paid`}
+              {isPaid &&
+                basePriceUsdCents !== null &&
+                ` / ${formatCents(basePriceUsdCents)} paid`}
             </span>
             {losingMoney && (
               <p className="text-sm text-destructive">
@@ -217,6 +235,7 @@ export default async function AdminUserDetailPage({
                           className={cn(
                             "text-right tabular-nums",
                             isPaid &&
+                              paidPlanPriceMicroUsd !== null &&
                               row.costMicroUsd > paidPlanPriceMicroUsd &&
                               "text-destructive",
                           )}

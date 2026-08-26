@@ -1124,6 +1124,12 @@ export type SessionStartNoticeInput = {
   sessionThreadId: string;
   slug: string | null;
   techniqueName: string;
+  /** The catalogue technique's slug, or null for a generic session. Stored
+   * so reopening this session from the row months later can look its facets
+   * back up (`getSessionTechniqueSummary`) and draw the same header the live
+   * start drew. Rows written before this existed have no slug and fall back
+   * to the name alone, exactly as they did then. */
+  techniqueSlug: string | null;
   resumed: boolean;
   opener: string | null;
   /** Pre-built link into the session, same convention (and same reason) as
@@ -1157,7 +1163,7 @@ export type SessionStartNoticeInput = {
  */
 export async function appendSessionStartNotice(
   userId: string,
-  { sessionThreadId, slug, techniqueName, resumed, opener, url }: SessionStartNoticeInput,
+  { sessionThreadId, slug, techniqueName, techniqueSlug, resumed, opener, url }: SessionStartNoticeInput,
 ): Promise<void> {
   const mainThread = await getMainThread(userId);
   if (!mainThread || mainThread.id === sessionThreadId) return;
@@ -1173,6 +1179,7 @@ export async function appendSessionStartNotice(
         threadId: sessionThreadId,
         slug,
         techniqueName,
+        techniqueSlug,
         url,
         resumed,
         opener,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
@@ -30,6 +30,7 @@ import { touchVisit } from "@/lib/visit-session";
 import { SessionSheet } from "./session-sheet";
 import { NewTopicPrompt } from "./new-topic-prompt";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
+import { SESSION_KICKOFF_MESSAGE } from "./session-kickoff";
 import {
 	ChatHistory,
 	HistoryTop,
@@ -55,6 +56,7 @@ import { chatError, parseChatErrorBody } from "./chat-errors";
 
 type ChatErrorInfo =
 	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
+	| { kind: "duplicate" }
 	| { kind: "generic"; message: string; retryable: boolean };
 
 /**
@@ -80,6 +82,15 @@ function parseError(error: Error): ChatErrorInfo {
 			currentPlanCredits: typeof currentPlanCredits === "number" ? currentPlanCredits : null,
 		};
 	}
+	// `/api/chat` 409s when the message id this send carries is already on the
+	// thread — a double-tap, a second tab, or (the common case) "Try again"
+	// resending a turn whose user half was durably persisted before its reply
+	// failed to start. Its own kind rather than `generic`, even though
+	// `chat-errors.ts` does carry copy for a `duplicate` banner: there is
+	// nothing to retry (`regenerate()` would resend the same id and hit this
+	// same response forever), and the effect below recovers by reloading to
+	// show the turn that did land — strictly better than any sentence.
+	if (code === "duplicate") return { kind: "duplicate" };
 	return { kind: "generic", ...chatError(code) };
 }
 
@@ -111,6 +122,11 @@ const SESSION_COMPLETE_TOAST = "session-complete";
  * two start buttons in a row replaces the toast instead of stacking two. */
 const SESSION_START_TOAST = "session-start";
 
+/** Fired when a send turns out to be a duplicate of an already-persisted
+ * turn (see `parseError`'s `"duplicate"` case) — stable so a second 409 in
+ * a row (e.g. a stuck "Try again") replaces the toast rather than stacking. */
+const DUPLICATE_TURN_TOAST = "duplicate-turn";
+
 /**
  * How many further user messages have to go by before a *declined* new-topic
  * proposal can be raised again.
@@ -137,6 +153,8 @@ export function ChatClient({
 	autoSendPendingMessage = false,
 	trackVisit = false,
 	isSession = false,
+	autoKickoff = false,
+	transcriptLead,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -186,6 +204,17 @@ export function ChatClient({
 	 * this same component with no completion callback to hand it, since
 	 * nothing there needs telling. Defaults to false (the main-thread row). */
 	isSession?: boolean;
+	/** Whether this surface should start the conversation itself when the
+	 * thread is still nothing but its opener — see `SESSION_KICKOFF_MESSAGE`
+	 * and the effect below. Only the session hosts pass it; the main thread
+	 * opens on a greeting that is genuinely waiting for the user. */
+	autoKickoff?: boolean;
+	/** Rendered at the very top of the transcript, above any scrollback — the
+	 * session sheet's technique strip (`session-technique.tsx`). Part of the
+	 * scrolling column on purpose: it's orientation for the first moments of a
+	 * session and should scroll away once the exercise is under way, unlike
+	 * the header's chips, which don't. */
+	transcriptLead?: ReactNode;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
@@ -435,6 +464,21 @@ export function ChatClient({
 		clearError();
 	}, [error, clearError, setMessages, pathname, messages]);
 
+	// The 409 duplicate case (see `parseError`): the turn this send collided
+	// with is already durable, so there's nothing local state can patch its
+	// way to — a stale `messages` array is the actual problem. A full reload
+	// re-fetches the thread's true state (a reply that did land, or an
+	// orphaned user turn with none, if that's genuinely what happened) rather
+	// than leaving the "Try again" banner up to loop the same 409 forever.
+	useEffect(() => {
+		if (!error) return;
+		if (parseError(error).kind !== "duplicate") return;
+		toast.error("That message already went through — refreshing to show it.", {
+			id: DUPLICATE_TURN_TOAST,
+		});
+		window.location.reload();
+	}, [error]);
+
 	// Auto-resume after a successful upgrade (#106 follow-up): `/checkout/return`
 	// sends the browser back here with `?upgraded=1` once the subscription is
 	// synced. If the thread was blocked on a `tool-upgrade_required` card,
@@ -555,6 +599,27 @@ export function ChatClient({
 		sendMessage({ text: initialInput });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSendInitialInput, initialInput, sendMessage]);
+
+	// Kicks the session off (#session-start UX): a fresh session's transcript
+	// is one persisted assistant message and nothing else, and the next move
+	// belonged to a user who had just tapped a button — so the app takes the
+	// first turn on their behalf and the model answers with the session's real
+	// opening, streamed under a thinking indicator like any other reply.
+	//
+	// Conditioned on the *whole* transcript (`older` too, which is where a
+	// resumed session's scrollback lands) having no user message: an opened-
+	// but-never-answered session reopened a week later still deserves its
+	// kickoff, and one with a single reply in it must never get a second.
+	// Gated on history having settled for the same reason — mid-load, `older`
+	// is empty and every resumed session looks untouched.
+	const kickedOff = useRef(false);
+	useEffect(() => {
+		if (!autoKickoff || kickedOff.current || isBusy || loadingHistory) return;
+		if (messages.length === 0) return;
+		if ([...older, ...messages].some((message) => message.role === "user")) return;
+		kickedOff.current = true;
+		sendMessage({ text: SESSION_KICKOFF_MESSAGE, metadata: { hidden: true } });
+	}, [autoKickoff, older, messages, isBusy, loadingHistory, sendMessage]);
 
 	// Report a session the model just closed to whoever is hosting this chat
 	// (the session sheet). Keyed on the tool call id so a re-render, or the
@@ -773,9 +838,28 @@ export function ChatClient({
 		}
 	}
 
-	// usage_limit errors never reach here — the effect above intercepts them
-	// (synthetic card + clearError) before this render settles, so only a
-	// genuine mid-stream failure shows the generic retry banner.
+	/**
+	 * Resolves a technique offer as `dismissed` — the card's "Not for me" tap.
+	 * Deliberately not wired through the save-state toast/pending pattern the
+	 * rest of this file follows: the card already gives its own instant,
+	 * optimistic reaction (`TechniqueCard`'s local `dismissed` state), and
+	 * `resolveTechniqueOffer` behind this route swallows its own failures —
+	 * there is no error worth surfacing for a write nobody is waiting on.
+	 */
+	function dismissOffer(offerId: string) {
+		fetch("/api/chat/offers/dismiss", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ offerId }),
+		}).catch((err) => {
+			console.error("[chat] failed to dismiss technique offer", err);
+		});
+	}
+
+	// usage_limit and duplicate errors never reach here — the two effects
+	// above intercept them (synthetic card + clearError; toast + reload)
+	// before this render settles, so only a genuine mid-stream failure shows
+	// the generic retry banner.
 	const errorInfo = error ? parseError(error) : null;
 	const genericError = errorInfo?.kind === "generic" ? errorInfo : null;
 
@@ -860,6 +944,7 @@ export function ChatClient({
 				    always runs full height, and this padding is what lets the
 				    transcript scroll under whatever's above it. */}
 				<ConversationContent className="gap-4 pt-16 pb-8 container-narrow mx-auto">
+					{transcriptLead}
 					{history && threadId && (
 						<HistoryTop
 							loading={loadingHistory}
@@ -880,6 +965,7 @@ export function ChatClient({
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
 								onOpenSession={setSessionToShow}
+								isSession={isSession}
 							/>
 						</div>
 					))}
@@ -903,6 +989,8 @@ export function ChatClient({
 								// (`onOpenSession`), since that's a link, not a write.
 								onStartSession={startSession}
 								sessionStartPending={sessionStartPending || isBusy}
+								onDismissOffer={dismissOffer}
+								isSession={isSession}
 							/>
 						</div>
 					))}

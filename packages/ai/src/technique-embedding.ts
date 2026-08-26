@@ -140,6 +140,15 @@ export async function embedAndSaveCue(cue: EmbeddableCue): Promise<void> {
   );
 }
 
+/** How many cues are embedded at once by `embedStaleCues`.
+ *
+ * Chosen to cut a cold catalogue's wall-clock by roughly an order of magnitude
+ * without becoming a thundering herd: this runs unattended (a nightly cron, a
+ * preview build) against a shared Gateway account that user-facing chat traffic
+ * is also spending, so the ceiling matters more than the throughput. Raise it
+ * only with a rate-limit story. */
+const EMBED_CONCURRENCY = 8;
+
 export type EmbedStaleCuesResult = {
   embedded: number;
   skipped: number;
@@ -162,6 +171,15 @@ export type EmbedStaleCuesResult = {
  * Per-cue failures are counted and logged rather than thrown: one bad row
  * shouldn't cost the rest of the batch, and a partially embedded catalogue
  * still searches (max-over-cues simply has fewer cues to consider).
+ *
+ * Stale cues are embedded `EMBED_CONCURRENCY` at a time rather than one after
+ * another. This used to be a plain `for` loop with an awaited call in it, which
+ * is ~330 serial Gateway round-trips on a cold catalogue — tolerable for the
+ * nightly cron, but this same function runs in the preview build step, where it
+ * sits on the critical path of a deployment becoming usable at all (an
+ * unembedded catalogue returns nothing from search). Failure semantics are
+ * unchanged because they were already per-cue: each task owns its own
+ * try/catch, so a bad row still costs only itself.
  */
 export async function embedStaleCues(
   opts: { force?: boolean; onProgress?: (message: string) => void } = {},
@@ -180,20 +198,36 @@ export async function embedStaleCues(
   let skipped = 0;
   let failed = 0;
 
-  for (const cue of cues) {
-    if (!opts.force && cue.embeddingSourceHash === cueEmbeddingSourceHash(cue)) {
-      skipped++;
-      continue;
-    }
-    try {
-      await embedAndSaveCue(cue);
-      embedded++;
-      opts.onProgress?.(`embedded: ${cue.technique.name} — ${cue.text.slice(0, 60)}`);
-    } catch (err) {
-      failed++;
-      console.error(`[ai] failed to embed cue ${cue.id}`, err);
+  // Staleness is a pure comparison against text already in hand, so it is
+  // settled up front rather than inside the workers — that keeps `skipped`
+  // exact regardless of how the remaining work is scheduled.
+  const stale = cues.filter(
+    (cue) => opts.force || cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue),
+  );
+  skipped = cues.length - stale.length;
+
+  // A shared cursor rather than fixed slices: cues differ in length and the
+  // Gateway differs in mood, so pre-partitioning would leave workers idle
+  // behind whichever chunk drew the slow calls.
+  let cursor = 0;
+  async function worker(): Promise<void> {
+    for (;;) {
+      const cue = stale[cursor++];
+      if (!cue) return;
+      try {
+        await embedAndSaveCue(cue);
+        embedded++;
+        opts.onProgress?.(`embedded: ${cue.technique.name} — ${cue.text.slice(0, 60)}`);
+      } catch (err) {
+        failed++;
+        console.error(`[ai] failed to embed cue ${cue.id}`, err);
+      }
     }
   }
+
+  await Promise.all(
+    Array.from({ length: Math.min(EMBED_CONCURRENCY, stale.length) }, () => worker()),
+  );
 
   return { embedded, skipped, failed };
 }
