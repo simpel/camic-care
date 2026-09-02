@@ -3,6 +3,7 @@ import { NextResponse, after } from "next/server";
 import { type UIMessage } from "ai";
 import { executeChatTurn } from "@repo/ai/chat";
 import { checkAppAccess } from "@/lib/require-app-access";
+import type { ChatErrorCode } from "@/src/features/chat/chat-errors";
 
 export const maxDuration = 120;
 
@@ -44,7 +45,11 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("[chat] failed to start model stream", err);
-    return new NextResponse("Something went wrong sending that message. Please try again.", { status: 500 });
+    // A code, not a sentence, and never `err`: `useChat` turns the body of
+    // any non-OK response into `error.message`, so anything written here is
+    // one render away from being on screen. The copy lives client-side in
+    // `chat-errors.ts`.
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 
   if (turnResult.type === "not_found") {
@@ -87,6 +92,15 @@ export async function POST(req: Request) {
   // finished anyway. Read at the finish part, the classifier has had the
   // entire reply's duration to answer, and `false` if it still hasn't.
   return result.toUIMessageStreamResponse({
+    // The SDK's default for this hook returns the literal string "An error
+    // occurred." — which is what a user saw when a stream broke, and is both
+    // useless to them and the only thing standing between a raw provider
+    // error and the screen. Mask it to a code (`runStreamText`'s own
+    // `onError` has already logged the real one, with the feature name) and
+    // let `chat-errors.ts` turn that into a sentence. Every `error`,
+    // `tool-error`, and `tool-input-error` part goes through here, so this
+    // must stay opaque: a tool's failure is never the user's to read.
+    onError: () => JSON.stringify({ error: "turn_failed" satisfies ChatErrorCode }),
     messageMetadata: ({ part }) => ({
       threadId: activeThreadId,
       slug: activeThreadSlug,

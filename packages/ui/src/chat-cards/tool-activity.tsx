@@ -172,12 +172,17 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
  * better as a row of pills than inside a sentence. */
 type ToolDetail = { lines: string[]; chips?: string[] };
 
+/** What a failed call says, for every tool and every failure. The tool's own
+ * name sits directly above it, which is the only detail worth having here —
+ * anything more specific would have to come from the server's masked
+ * `errorText`, and that is exactly what must not be rendered. */
+const FAILED_CALL_MESSAGE = "That didn't go through.";
+
 type ToolCallInfo = {
 	toolName: string;
 	state?: string;
 	input?: unknown;
 	output?: unknown;
-	errorText?: string;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -375,16 +380,21 @@ function toolCallInfo(part: UIMessage["parts"][number]): ToolCallInfo {
 		state?: string;
 		input?: unknown;
 		output?: unknown;
-		errorText?: string;
 	};
 	const toolName =
 		part.type === "dynamic-tool" ? (toolPart.toolName ?? "tool") : part.type.slice("tool-".length);
+	// `errorText` is deliberately dropped rather than carried through. On a
+	// failed part it holds whatever the server's `toUIMessageStreamResponse`
+	// `onError` returned — masked by design (see apps/web's
+	// `src/features/chat/chat-errors.ts`), so there is nothing in it for a
+	// user, and echoing it is the one way a provider or database error could
+	// reach the screen. The tool's name plus FAILED_CALL_MESSAGE says
+	// everything this surface should say.
 	return {
 		toolName,
 		state: toolPart.state,
 		input: toolPart.input,
 		output: toolPart.output,
-		errorText: toolPart.errorText,
 	};
 }
 
@@ -544,9 +554,7 @@ export function ToolActivity({ parts }: { parts: UIMessage["parts"][number][] })
 									</div>
 								)}
 								{failed ? (
-									<p className={cn("text-destructive/80", indent)}>
-										{info.errorText ?? "That didn't go through."}
-									</p>
+									<p className={cn("text-destructive/80", indent)}>{FAILED_CALL_MESSAGE}</p>
 								) : (
 									<div className={cn("space-y-1", indent)}>
 										{detail?.lines.map((line, j) => (

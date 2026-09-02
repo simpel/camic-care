@@ -246,7 +246,15 @@ function buildAssistantParts(
               toolCallId,
               state: "output-error",
               input: item.input,
-              errorText: String(item.error ?? "Tool call failed"),
+              // A fixed marker, never `String(item.error)`. A persisted part
+              // is durable, is re-served to the browser on every history
+              // load, and is read back into the next turn's context — so a
+              // raw provider/Prisma message here would outlive the failure it
+              // described and reach both a screen and a prompt. The failed
+              // state plus the tool's name is what the UI renders
+              // (`ToolActivity`'s FAILED_CALL_MESSAGE); the real error is in
+              // the server logs, where it belongs.
+              errorText: "tool_failed",
             };
       const index = indexByCallId.get(toolCallId);
       if (index !== undefined) {

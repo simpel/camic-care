@@ -29,13 +29,14 @@ function toolPart(
 }
 
 /** Same idea for `ToolActivity`, which needs more of the part than the cards
- * do: it reads `input` as well as `output` (so a call can describe itself
- * while still in flight) and `errorText` (which is all a failed call leaves
- * behind — there's no `output` on that path; see execute.ts's
- * `buildAssistantParts`). */
+ * do: it reads `input` as well as `output`, so a call can describe itself
+ * while still in flight. A failed part carries no `output` at all (see
+ * execute.ts's `buildAssistantParts`) and its `errorText` is deliberately
+ * unread — the failure copy is fixed, so `input` and the tool's name are all
+ * a failed story needs. */
 function activityPart(
 	type: string,
-	fields: { input?: unknown; output?: unknown; errorText?: string },
+	fields: { input?: unknown; output?: unknown },
 	state: "output-available" | "output-error" | "input-available" | "input-streaming" = "output-available"
 ): ToolPart {
 	return { type, state, ...fields } as unknown as ToolPart;
@@ -451,10 +452,7 @@ export const ActivityFailed: Story = {
 				parts={[
 					activityPart(
 						"tool-goals_manage",
-						{
-							input: { action: "save", label: "Run twice a week" },
-							errorText: "Could not save that just now.",
-						},
+						{ input: { action: "save", label: "Run twice a week" } },
 						"output-error"
 					),
 				]}

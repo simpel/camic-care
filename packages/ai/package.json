@@ -13,6 +13,7 @@
     "./chat/intake-topics": "./src/chat/intake-topics.ts",
     "./intake": "./src/intake/index.ts",
     "./safety": "./src/safety/index.ts",
+    "./safety/hotlines": "./src/safety/hotlines.ts",
     "./reports": "./src/reports/index.ts",
     "./summaries": "./src/summaries/index.ts",
     "./admin-image": "./src/admin-image.ts",
