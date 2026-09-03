@@ -128,6 +128,10 @@ export async function runPolicyTraining(now = new Date()): Promise<TrainingRunRe
   const opeConfig: OpeConfig = {
     propensityFloor: config.propensityFloor,
     propensityCeiling: config.propensityCeiling,
+    // The estimate has to be of the policy as it would actually be served —
+    // the exploration setting included, since the same parameters served with
+    // a wider draw are a different policy with a different value.
+    explorationTemper: config.explorationTemper,
   };
   const activeParams = readPolicyParams(activePolicy.params, FEATURE_COUNT);
 

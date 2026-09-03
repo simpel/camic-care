@@ -42,7 +42,10 @@ schema enforces and why.
   interrupt someone is a decision, not an optimum, so it changes by migration —
   the one exception being `learningEnabled`, which is a switch rather than a
   number and exists because an unexpectedly bad policy has to be stoppable in
-  the time it takes to click. Preferences are in neither: they are learned into
+  the time it takes to click. Migration-only is not the same as arbitrary:
+  `explorationTemper`'s default came from the policy simulator, because what
+  *exploration* costs is measurable even in a world where what interruption
+  costs is a judgement. Preferences are in neither: they are learned into
   a `PolicyVersion`. The single row these replaced mixed two auto-tuned floats
   in with six knobs only a deploy could move, and that asymmetry was the most
   load-bearing shape mistake in the old tuning loop.

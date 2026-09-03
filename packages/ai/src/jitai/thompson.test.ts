@@ -100,7 +100,7 @@ describe("sampleAction", () => {
 
   it("never assigns an arm zero probability", () => {
     // A confident model plus a hard argmax is how an arm disappears. The
-    // weights here strongly favour one arm; the floor has to survive that.
+    // weights here strongly favour one arm; every arm has to survive that.
     const confident = {
       mean: [0, 0, 10],
       stddev: [0.01, 0.01, 0.01],
@@ -109,8 +109,57 @@ describe("sampleAction", () => {
     };
     const result = sampleAction(arms, confident, lcg(3));
     for (const entry of result.distribution) {
-      expect(entry.p).toBeGreaterThanOrEqual(0.05 - 1e-9);
+      expect(entry.p).toBeGreaterThan(0);
     }
+  });
+
+  it("bounds offering-at-all rather than each arm's share of it", () => {
+    // The floor applies to the decision — offer or stay quiet — and then again
+    // to the choice among offers, conditionally. A flat floor across every arm
+    // would give the offer block `n - 1` shares of it against the null arm's
+    // one, so the probability of offering *something* would rise with however
+    // many candidates retrieval returned, whatever the policy preferred.
+    // A model that has learned to stay quiet, and a full candidate list.
+    const prefersQuiet = {
+      mean: [10, -10, 0],
+      stddev: [0.01, 0.01, 0.01],
+      propensityFloor: 0.05,
+      propensityCeiling: 0.95,
+    };
+    const many = [
+      { id: "none", features: [1, 0, 0] },
+      ...Array.from({ length: 10 }, (_, index) => ({
+        id: `tech${index}`,
+        features: [1, 1, index / 10],
+      })),
+    ];
+    const result = sampleAction(many, prefersQuiet, lcg(5));
+    const quiet = result.distribution.find((entry) => entry.id === "none")!.p;
+    // Under a flat clip this would have been at most 1 - 10 × 0.05 = 0.5, so a
+    // policy certain that silence is right could not have chosen it more often
+    // than a coin flip. The bound belongs on the decision, not on each arm's
+    // share of it.
+    expect(quiet).toBeGreaterThan(0.5);
+    expect(quiet).toBeCloseTo(0.95, 9);
+    for (const entry of result.distribution) expect(entry.p).toBeGreaterThan(0);
+    const total = result.distribution.reduce((sum, entry) => sum + entry.p, 0);
+    expect(total).toBeCloseTo(1, 9);
+  });
+
+  it("keeps offering reachable when the model is certain about staying quiet", () => {
+    // The ceiling, from the other side. A policy that has decided never to
+    // offer would stop observing every offer arm, and its estimate of them
+    // could never be corrected.
+    const certain = {
+      mean: [10, -10, -10],
+      stddev: [0.01, 0.01, 0.01],
+      propensityFloor: 0.05,
+      propensityCeiling: 0.95,
+    };
+    const result = sampleAction(arms, certain, lcg(9));
+    const quiet = result.distribution.find((entry) => entry.id === "none")!.p;
+    expect(quiet).toBeLessThanOrEqual(0.95 + 1e-9);
+    for (const entry of result.distribution) expect(entry.p).toBeGreaterThan(0);
   });
 
   it("is reproducible under a seeded generator", () => {

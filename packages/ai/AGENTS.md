@@ -85,11 +85,12 @@ generation.
 
 ## Chat tools & prompt
 
-Split across three files under `.agents/rules/ai/` — the reply-shape and tool-design contract, session-thread confinement, and the decision layer — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all three in below; Antigravity loads them on its own, glob-scoped to `packages/ai/src/chat/**`.
+Split across four files under `.agents/rules/ai/` — the reply-shape and tool-design contract, session-thread confinement, the decision layer, and the decision layer's learning half — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all four in below; Antigravity loads them on its own, glob-scoped to `packages/ai/src/chat/**` and `packages/ai/src/jitai/**`.
 
 @../../.agents/rules/ai/chat-tools.md
 @../../.agents/rules/ai/session-context.md
 @../../.agents/rules/ai/jitai.md
+@../../.agents/rules/ai/jitai-learning.md
 
 ## Subpath exports
 

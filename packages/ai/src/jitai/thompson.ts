@@ -31,7 +31,12 @@
  *
  * The clip is deliberately part of the *policy*, not a post-hoc adjustment: the
  * distribution the draw is taken from is the distribution that gets logged.
+ *
+ * It is applied in **two stages** — offer-versus-quiet, then which offer — and
+ * that is load-bearing rather than tidy. See `clipDecisionThenChoice`.
  */
+
+import { NONE_ARM } from "./features";
 
 /** A deterministic source of randomness, injected so tests are reproducible
  * and so nothing here reaches for a global. */
@@ -58,6 +63,42 @@ export type SamplingConfig = {
   stddev: number[];
   propensityFloor: number;
   propensityCeiling: number;
+  /**
+   * Scales the posterior spread the draw is taken from, 0 to 1.
+   *
+   * ## Why exploration needs a scale at all
+   *
+   * Textbook Thompson sampling explores exactly as much as the posterior is
+   * wide, and that is the right amount when an action is free. Here it is not:
+   * `maxOffersPerDay` ships at 2, so a slot spent on an arm the policy did not
+   * prefer is not merely a worse action — it is a slot the best moment later
+   * that day cannot use. The cost of exploring is the value of the *forgone*
+   * offer, which is far larger than the cost of one mediocre one.
+   *
+   * The simulator measured this. On a scripted world the fitted parameters
+   * were worth about three standard errors of welfare over staying quiet, and
+   * serving them through an untempered draw gave back all of it — the served
+   * policy was indistinguishable from offering on every eligible turn, while
+   * the same parameters taken greedily beat every baseline comfortably. The
+   * posterior stays wide for a long time, too: mean spread fell from 0.08 to
+   * 0.047 over four thousand decisions and shrinks with the square root of
+   * that, so this is months of the cold start rather than a first week.
+   *
+   * ## Why tempering is safe, and what it is not
+   *
+   * It is **not** a step toward argmax. The propensity clip is what guarantees
+   * every arm stays observable, and the clip is downstream of this: at a
+   * temper of zero the distribution collapses onto the preferred arm and is
+   * then projected back into `[floor, ceiling]`, so the null arm still gets its
+   * floor and every offer arm still gets a strictly positive share. What
+   * tempering removes is the *unbudgeted* exploration on top of that. The
+   * effect is to make the exploration rate something specified — by the floor —
+   * rather than a side effect of how wide a fit happened to come out.
+   *
+   * Defaults to 1 when absent, so a caller that does not know about this gets
+   * ordinary Thompson sampling.
+   */
+  explorationTemper?: number;
   /** Posterior draws used to estimate the distribution. A hundred is enough for
    * probabilities we then clip to two decimal places anyway. */
   draws?: number;
@@ -152,6 +193,77 @@ export function clipDistribution(
 }
 
 /**
+ * Projects a distribution while keeping the offer-versus-quiet split inside the
+ * bounds, rather than every arm's share of it.
+ *
+ * ## Why the clip is applied in two stages
+ *
+ * A flat clip across every arm biases the policy toward offering, and the bias
+ * grows with how many candidates retrieval happened to return. With `n` arms
+ * and a floor of `f`, the null arm gets one share of the floor and the offer
+ * arms get `n - 1` between them, so the probability of offering *something* is
+ * at least `(n - 1) · f` whatever the policy prefers. At the floor of 0.05 and
+ * `RetrievalConfig.maxResults` of 10 that is 0.55: a turn with a full candidate
+ * list would have to offer more than half the time, and a policy that had
+ * learned to stay quiet could not act on it. The premise of the whole reward
+ * design is that staying quiet is an action with a reward; a sampler that
+ * cannot choose it is a sampler that makes the premise unreachable.
+ *
+ * So the decision is clipped where the decision is: **offer or not** gets the
+ * floor and the ceiling, and the offer block's mass is then divided among the
+ * offer arms under the same bounds *conditionally*. `P(quiet)` lands in
+ * `[floor, ceiling]` exactly, independent of the candidate count, and every
+ * offer arm still keeps a strictly positive share — `floor · P(offer)` at
+ * worst — so nothing becomes unobservable. That lower bound is looser than the
+ * flat clip's, which is a real cost: an arm at 0.0025 can produce an
+ * importance weight of 400. `OpeConfig.maxWeight` bounds that and reports how
+ * often it bit, which is a trade that can be inspected — whereas a structural
+ * bias toward offering is one that would never have shown up in any diagnostic.
+ *
+ * The simulator is what found this. A learned policy taken greedily beat every
+ * baseline on the world's own welfare; the same parameters served through a
+ * flat clip did not, because the floor was spending the day's offer budget on
+ * turns the policy had not chosen.
+ */
+function clipDecisionThenChoice(
+  raw: number[],
+  nullIndex: number,
+  floor: number,
+  ceiling: number,
+): number[] {
+  const n = raw.length;
+  if (n === 1) return [1];
+
+  const rawQuiet = raw[nullIndex] ?? 0;
+  const rawOffer = 1 - rawQuiet;
+
+  // Stage one: the decision. A two-element clip, so the bounds apply to the
+  // quantity a person actually experiences — whether anything arrived.
+  const [quiet, offer] = clipDistribution([rawQuiet, rawOffer], floor, ceiling) as [
+    number,
+    number,
+  ];
+
+  // Stage two: the choice among offers, conditional on offering. A uniform
+  // conditional when the posterior gave the whole block no mass — there is
+  // nothing to preserve the ordering of, and uniform is the most exploratory
+  // answer available.
+  const offerIndices: number[] = [];
+  for (let i = 0; i < n; i += 1) if (i !== nullIndex) offerIndices.push(i);
+  const conditionalRaw = offerIndices.map((index) =>
+    rawOffer > 0 ? (raw[index] ?? 0) / rawOffer : 1 / offerIndices.length,
+  );
+  const conditional = clipDistribution(conditionalRaw, floor, ceiling);
+
+  const result = new Array<number>(n).fill(0);
+  result[nullIndex] = quiet;
+  offerIndices.forEach((index, position) => {
+    result[index] = offer * (conditional[position] ?? 0);
+  });
+  return result;
+}
+
+/**
  * The probability this policy assigns to each arm.
  *
  * Split out from `sampleAction` for one reason, and it is the reason
@@ -176,6 +288,9 @@ export function actionDistribution(
   }
 
   const draws = config.draws ?? DEFAULT_DRAWS;
+  // Clamped rather than trusted: a temper above 1 would widen the posterior
+  // beyond what the data supports, and a negative one is meaningless.
+  const temper = Math.min(Math.max(config.explorationTemper ?? 1, 0), 1);
   const wins = new Array<number>(arms.length).fill(0);
 
   for (let draw = 0; draw < draws; draw += 1) {
@@ -183,7 +298,7 @@ export function actionDistribution(
     // draw. Sampling per arm instead would compare each against a different
     // model, which is not what "which arm does this model prefer" means.
     const sampled = config.mean.map(
-      (m, i) => m + (config.stddev[i] ?? 0) * standardNormal(rng),
+      (m, i) => m + (config.stddev[i] ?? 0) * temper * standardNormal(rng),
     );
 
     let bestIndex = 0;
@@ -199,7 +314,21 @@ export function actionDistribution(
   }
 
   const raw = wins.map((count) => count / draws);
-  return clipDistribution(raw, config.propensityFloor, config.propensityCeiling);
+
+  // The null arm, if it is in this set. A caller that assembled an action space
+  // without it — no production path does, and the simulator's baselines that
+  // do are not served — falls back to the flat clip, which is the right
+  // behaviour for a set where there is no offer-versus-quiet split to protect.
+  const nullIndex = arms.findIndex((arm) => arm.id === NONE_ARM);
+  if (nullIndex < 0) {
+    return clipDistribution(raw, config.propensityFloor, config.propensityCeiling);
+  }
+  return clipDecisionThenChoice(
+    raw,
+    nullIndex,
+    config.propensityFloor,
+    config.propensityCeiling,
+  );
 }
 
 /**

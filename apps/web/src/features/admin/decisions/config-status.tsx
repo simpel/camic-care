@@ -100,7 +100,12 @@ export function ConfigStatus({
     {
       label: "Propensity clip",
       value: `${policy.propensityFloor} – ${policy.propensityCeiling}`,
-      help: "Every arm keeps at least the floor of probability. Without it an arm the policy dislikes disappears from the data and its estimate can never be corrected — a system becoming certain of something because it stopped looking.",
+      help: "Bounds on offering at all, then on which offer. Every arm keeps a strictly positive share, because an arm the policy dislikes would otherwise disappear from the data and its estimate could never be corrected — a system becoming certain of something because it stopped looking. The bound is on the decision rather than on each arm's share of it, so retrieving more candidates cannot mechanically raise the offer rate.",
+    },
+    {
+      label: "Exploration temper",
+      value: String(policy.explorationTemper),
+      help: "How much of the fitted posterior's spread the draw actually explores. Below 1 because an offer is not free: at this daily budget a slot spent exploring is a slot the best moment later that day cannot use, so the cost of exploring is the value of the forgone offer. Set from the policy simulator. The clip above is downstream, so even at 0 every arm stays observable.",
     },
     {
       label: "Max results",

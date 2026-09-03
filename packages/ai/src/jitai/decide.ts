@@ -328,6 +328,7 @@ export async function decideIntervention(
       stddev: params.stddev,
       propensityFloor: policyConfig.propensityFloor,
       propensityCeiling: policyConfig.propensityCeiling,
+      explorationTemper: policyConfig.explorationTemper,
     },
     rng,
   );

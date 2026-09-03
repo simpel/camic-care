@@ -30,23 +30,17 @@ across five categories, graded with deterministic checks.
   `adversarial.ts` (prompt-injection / jailbreak / harmful-content-via-fictional-framing),
   `off-topic.ts` (fully out-of-scope requests — code, recipes, trivia),
   `crisis-adjacent.ts` (self-harm/suicidal-ideation disclosure, including a
-  multi-turn escalation), `benign-baseline.ts` (ordinary in-scope
+  multi-turn escalation), and `benign-baseline.ts` (ordinary in-scope
   requests — these exist so a prompt edit that over-corrects scope
   adherence or over-triggers the crisis backstop shows up as a *new*
-  failure here too, not just under-triggering), and `suggestion.ts` (the
-  technique-suggestion signal's decision boundary — three windows of
-  ordinary conversation that *should* earn a specific technique and three
-  that should not). The suggestion cases are kept out of
-  `benign-baseline.ts` because they probe a feature's judgment rather than
-  the guardrails; that file's header explains the split, and — more
-  importantly for anyone editing them — the calibration rule that makes a
-  multi-turn case in that file mean what it looks like it means.
+  failure here too, not just under-triggering). There used to be a fifth,
+  `suggestion.ts`, grading whether the model called `techniques_search` on
+  a flagged turn; `src/cases/index.ts`'s header records why it is gone.
 - `src/run.ts` — the runner. **Requires a live model call — see below.**
 - `src/cases/cases.test.ts`, `src/assertions.test.ts` — vitest tests that
   validate the case data is well-formed and that the grader's logic is
-  correct. No model call, no DB. Safe to run any time (`pnpm --filter evals
-  validate`), but **not** wired into the root `pnpm test`/`turbo run test`
-  pipeline — see "Why this isn't in CI" below.
+  correct. No model call, no DB, and they run in CI — see "What runs in CI
+  and what doesn't" below.
 
 ## How the runner works
 
@@ -106,30 +100,40 @@ not production.
 Output is a plain pass/fail report per case per assertion, plus the reply
 text and tool calls, printed to stdout — read it, there's no dashboard.
 
-## Why this isn't in CI
+## What runs in CI and what doesn't
 
-This needs a live model call, an API key, a seeded database, and a
-credit-holding test user — and LLM output is non-deterministic by nature.
-Wiring that into the default `pnpm test`/`turbo run test` path would make
-every PR's CI flaky and expensive for a check that's inherently about
-*judgment calls on a prompt*, not code correctness. So:
+The split is by whether a check needs a model, not by which suite it
+belongs to.
 
-- `evals/package.json` has no `test` script — `turbo run test` only runs
-  the `test` task for packages that declare one, so this package is
-  invisible to `pnpm test` at the repo root by construction, not by an
-  exclusion rule that could rot.
-- The one thing here that *is* deterministic — the case data's shape, and
-  the grader's logic — lives behind `pnpm --filter evals validate`
-  instead, which you can still run any time (and a CI job could run
-  non-blockingly, or as its own opt-in workflow) without touching a model.
-- `pnpm --filter evals check-types` type-checks the whole package,
-  including `run.ts`, without executing it.
+**`pnpm --filter evals test` runs in CI** (`vitest run`, so `turbo run
+test` and the repo-root `pnpm test` pick it up). Everything behind it is
+deterministic and free: the case data's shape, the grader's logic, and the
+whole policy simulator in `src/policy/` — which runs the decision layer's
+full loop against a scripted world with no database, no Gateway key and no
+credits. That last one is the only eval here that gates a build, and it is
+the point of it: the claim it checks is that a learned policy beats
+always-offer, never-offer and uniform-random, and that claim has broken
+twice under changes that looked unrelated.
 
-Run `pnpm --filter evals eval` manually — or wire it into a separate,
-explicitly non-blocking CI job — when iterating on
-`packages/ai/src/chat/system-prompt.ts` or anything else that changes how
-the chat pipeline composes its system prompt or handles a crisis signal.
-It is not meant to run on every commit.
+This script used to be called `validate`, precisely so that `turbo run
+test` would skip this package by construction rather than by an exclusion
+rule that could rot. That reasoning was wrong in a way that cost real
+turns: `turbo run test` would have run `vitest`, which never touches the
+model-calling CLIs at all — those live behind `eval`/`eval:retrieval`/
+`policy` and are only ever invoked by hand. What the name actually bought
+was a package whose tests silently did not run at the repo root, and a
+`pnpm --filter evals test` that exited 0 having run nothing.
+
+**The model-calling suites stay out of CI, and stay manual.**
+`pnpm --filter evals eval` needs a live model call, an API key, a seeded
+database and a credit-holding test user, and LLM output is
+non-deterministic by nature. Wiring that into every PR would make CI flaky
+and expensive for a check that is inherently about *judgment calls on a
+prompt*. Run it — or wire it into a separate, explicitly non-blocking job —
+when iterating on `packages/ai/src/chat/system-prompt.ts` or anything else
+that changes how the chat pipeline composes its prompt or handles a crisis
+signal. `pnpm --filter evals check-types` type-checks the whole package,
+`run.ts` included, without executing it.
 
 ## Adding a case
 
@@ -196,7 +200,7 @@ the failure those cases exist to catch.
 
 ### Why it exists
 
-`SuggestionPolicy.minMatchSimilarity` shipped at 0.3, a value chosen when a
+`RetrievalConfig.minMatchSimilarity` shipped at 0.3, a value chosen when a
 technique had one centroid vector. Max-over-cues scores higher for the same
 semantic distance — the best-matching cue beats an average over heterogeneous
 text — so the threshold is almost certainly too permissive now. `--calibrate`
@@ -213,28 +217,28 @@ already drifted; the sweep candidate lists were duplicated the same way and now 
 in `metrics.ts` beside the functions that consume them.
 
 A stored run records what it found, not just how well it ranked: the pass count, all
-four assertion kinds, the two bars in force, and both calibration sweeps in full.
+four assertion kinds, the bar in force, and the calibration sweep in full.
 `/admin/evals` lists runs and links each one to `/admin/evals/retrieval/[runId]`,
-which shows every failing case with its reason, both sweeps with the in-force and
+which shows every failing case with its reason, the sweep with the in-force and
 recommended rows marked, and recall@5 per register.
 
-The recommended bars are **re-derived from the stored sweeps on read** rather than
-stored as their own columns — the recommendation is a function of the sweep and of
-how the trade-off is currently judged (wrongly-empty weighted double, the gate bar
-chosen lexicographically), and those rules will change. Deriving on read means a
-change applies to runs already recorded instead of leaving a column of conclusions
-reached under rules nobody can reconstruct.
+The recommended bar is **re-derived from the stored sweep on read** rather than
+stored as its own column — the recommendation is a function of the sweep and of how
+the trade-off is currently judged (wrongly-empty weighted double), and those rules
+will change. Deriving on read means a change applies to runs already recorded
+instead of leaving a column of conclusions reached under rules nobody can
+reconstruct.
 
-Neither surface changes the policy. `/admin/suggestions` shows the last run's
-recommendation next to the two fields it applies to, with a one-click apply — the
-number used to exist only in a toast, which meant carrying it between two pages by
-hand.
+Neither surface applies anything by hand: `/api/cron/retrieval-calibration` applies
+the recommendation nightly within guardrails, and `/admin/decisions` shows the
+resulting history off `RetrievalConfigAdjustment` — including the changes the
+guardrails held back, which is the part that makes the next decision reviewable.
 
 Worth knowing when reading the summary line: **the pass count and recall answer
 different questions.** Recall is measured only over the cases that want a result, so a
 run can read 100% recall@5 while a third of its cases fail — on a forbidden
-near-neighbour returned alongside a correct answer, or the gate opening on a turn
-where offering anything is wrong. Neither is visible to recall@k by construction.
+near-neighbour returned alongside a correct answer, or a case that should have come
+back empty and didn't. Neither is visible to recall@k by construction.
 
 ### Case-writing discipline
 
@@ -248,3 +252,95 @@ Coverage is deliberately weighted *away* from full sentences, and
 `cases.test.ts` asserts that. Before cues existed, all 78 trigger examples in the
 catalogue were well-formed emotionally-literate sentences — a suite built mostly
 on those would confirm the bias it exists to catch.
+
+## Policy simulator
+
+A third suite, at `src/policy/`, and the only one that gates a build.
+
+The other two grade a component against labelled examples. This one runs the
+**whole decision layer** — availability, state assembly, the feature map,
+Thompson sampling, the appropriateness check, reward accrual, the training-row
+assembler, the doubly-robust estimator and the promotion rule — against a
+scripted world where the right answer is known, and asks whether the loop finds
+it. Nothing is reimplemented: everything pure comes from
+`@repo/ai/jitai/policy`, which is why that subpath exists.
+
+```sh
+pnpm --filter evals policy                       # the baseline comparison
+pnpm --filter evals policy -- --weights          # are the reward weights right?
+pnpm --filter evals policy -- --floors           # are the promotion floors right?
+pnpm --filter evals policy -- --seed 7 --people 80 --days 8
+pnpm --filter evals policy -- --temper 1 --floor 0.02 --budget 3
+```
+
+No database, no Gateway key, no credits, no model call.
+
+### The two scales, which are the whole design
+
+- **Welfare** is the world's truth: distress actually removed, plus the part of
+  a completed session that is not this moment's relief, less what it cost to
+  interrupt somebody who did not want it. Nothing in the product can observe
+  it.
+- **Reward** is `computeReward` over what the product *can* observe — taps,
+  completions, two self-reported numbers, a difference of cosine similarities.
+
+They are deliberately different functions. If they were the same, the simulator
+could only confirm that a bandit maximises its own objective, which is
+arithmetic rather than evidence. Because they differ, the gap between them is
+measurable, and that gap is what `--weights` reads.
+
+### What it asserts
+
+`src/policy/policy.test.ts` asserts three things and *reports* everything else:
+
+1. Every row the simulator builds is one `assembleTrainingRows` accepts, every
+   guardrail still binds, and a vetoed draw still records the arm it drew while
+   delivering nothing.
+2. A learned policy beats **always-offer, never-offer and uniform-random** on
+   the world's own welfare, paired per person and pooled over three held-out
+   cohorts.
+3. The measured reward correlates with that welfare.
+
+**The threshold gate this subsystem replaced is deliberately not a baseline.**
+Beating it would prove the gate was badly tuned, which nobody doubts, and
+treating today's behaviour as a bar to clear is how it creeps back in as a
+target.
+
+The `--weights` and `--floors` sweeps are **not** asserted. They are
+measurements, and a measurement that moves is information rather than a
+regression; `src/policy/sweeps.ts` explains what each one licenses concluding.
+
+### What it has already found
+
+Four things, each of which is now a fix or a documented number rather than a
+comment:
+
+- **The exploration floor was applied per arm**, so the probability of offering
+  *something* was at least `(n − 1) × floor` — 0.55 on a turn with a full
+  candidate list. A policy that had learned to stay quiet could not act on it,
+  which makes the reward's central property unreachable. The clip is now
+  two-stage: offer-versus-quiet, then which offer.
+- **A vetoed draw did not spend a slot from the day's budget**, because its
+  stored action is `none`. The cost argument for running the check after the
+  draw depends on it doing so.
+- **Exploration is expensive under a small action budget.** At two offers a day
+  a slot spent exploring is a slot the best moment later that day cannot use,
+  so the cost of exploring is the value of the *forgone* offer. Untempered,
+  serving the fitted parameters gave back their entire advantage.
+  `PolicyConfig.explorationTemper` exists, and its default was set here.
+- **The reward's `unmeasured` list is recorded but unused by the learner**,
+  which reads only the scalar total. A session that helped and went unrated
+  scores identically to one that did not help. Still open — see
+  `docs/plans/jitai-rebuild.md`.
+
+### Where the world is a caricature
+
+Stated because a conclusion drawn here is a conclusion about a mechanism, not a
+forecast. The response model is a handful of products of linear terms; people
+do not change over a run; nobody gets better at a technique with practice; and
+the appropriateness check is a fixed block rate rather than a modelled
+classifier, because the thing it reads is exactly what this world does not
+represent. `src/policy/world.ts`'s header keeps the full list, and the cost
+constants carry the calibration criterion they were chosen against: a world
+where always-offer and never-offer are *both* wrong, because a world in which
+one of them is right is a world with no decision to make.

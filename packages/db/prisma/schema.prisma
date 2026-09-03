@@ -2609,6 +2609,27 @@ model PolicyConfig {
   propensityFloor   Float @default(0.05)
   propensityCeiling Float @default(0.95)
 
+  /// How much of the fitted posterior's spread the draw actually explores,
+  /// 0 to 1.
+  ///
+  /// Textbook Thompson sampling uses the whole of it, which is right when an
+  /// action is free. Here it is not: `maxOffersPerDay` is 2, so a slot spent on
+  /// an arm the policy did not prefer is a slot the best moment later that day
+  /// cannot use, and the cost of exploring is the value of the *forgone* offer
+  /// rather than of the mediocre one taken.
+  ///
+  /// Set from the policy simulator (`evals/src/policy/`), which is the only
+  /// place the two can be weighed: on a scripted world the fitted parameters
+  /// were worth about three standard errors of welfare over staying quiet, and
+  /// serving them untempered gave back all of it — the served policy was
+  /// indistinguishable from offering on every eligible turn. At 0.25 it beats
+  /// all three baselines on every seed tried.
+  ///
+  /// Not a step toward argmax: the propensity clip is downstream of this and is
+  /// what keeps every arm observable, so even at 0 the null arm still gets its
+  /// floor. What this removes is the exploration nobody budgeted for.
+  explorationTemper Float @default(0.25)
+
   /// The cost bound. Any decision that reaches the appropriateness check
   /// consumes one of the day's slots, vetoed or not, so this caps both offers
   /// *and* paid calls per person per day. Starts deliberately low.

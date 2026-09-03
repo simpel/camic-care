@@ -82,6 +82,12 @@ export type OpeRow = {
 export type OpeConfig = {
   propensityFloor: number;
   propensityCeiling: number;
+  /** Passed straight to `actionDistribution`, and load-bearing: an estimate of
+   * a policy served at one exploration setting says nothing about the same
+   * parameters served at another. Omitted means 1, which is the sampler's own
+   * default and therefore also the honest reading of a caller that has not
+   * heard of tempering. */
+  explorationTemper?: number;
   /** Posterior draws per arm set. Higher than the serving default: an
    * evaluation runs once a night over a few thousand rows, so the granularity
    * of the estimated distribution is worth more here than the microseconds. */
@@ -333,6 +339,7 @@ export function fitAndEvaluate(input: EvaluateInput): EvaluateResult | null {
     const clip = {
       propensityFloor: config.propensityFloor,
       propensityCeiling: config.propensityCeiling,
+      explorationTemper: config.explorationTemper,
       draws,
     };
 

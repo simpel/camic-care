@@ -39,6 +39,24 @@ attributed to timing rather than to somebody already reaching for help.
   whose clamped sum is 1; do not "simplify" it to clip-then-renormalise, which
   does not converge (it oscillates forever on `[1, 0, 0]` with a ceiling of
   0.8, and a test pins that down).
+- **The clip bounds the *decision*, not each arm's share of it.** Applied flat
+  across `n` arms, the null arm gets one share of the floor and the offer arms
+  get `n − 1`, so `P(offer)` is at least `(n − 1) × floor` — 0.55 at
+  `maxResults` of 10 — and a policy that had learned to stay quiet could not
+  act on it, which makes the reward's central property unreachable.
+  `clipDecisionThenChoice` clips offer-versus-quiet, then the choice among
+  offers conditionally. An offer arm's floor is therefore `floor × P(offer)`
+  rather than `floor`; it stays strictly positive, and `OpeConfig.maxWeight`
+  bounds what that does to an importance weight.
+- **Exploration is scaled, because an offer is not free.**
+  `PolicyConfig.explorationTemper` multiplies the posterior spread the draw is
+  taken from. At two offers a day a slot spent exploring is a slot the best
+  moment later that day cannot use, so the cost of exploring is the value of
+  the *forgone* offer — the simulator measured the fitted parameters' whole
+  advantage being given back at full spread. It is not a step toward argmax:
+  the clip is downstream, so even at 0 every arm keeps a share. Whatever value
+  it takes must reach `OpeConfig` too, or the estimate is of a policy nobody
+  serves.
 - **The reward must be defined for staying quiet.** This is the property that
   makes the whole thing a JITAI rather than an engagement optimiser. A
   conversion rate is only defined on turns where an offer was made, so it can
@@ -95,39 +113,11 @@ attributed to timing rather than to somebody already reaching for help.
   `PolicyConfig` or in `availability.ts`, and nothing fitted ever widens them.
   A policy that could learn to offer a breathing exercise instead of a hotline
   is a policy with the wrong action space.
-- **A policy is fitted from the arm that was *drawn*, not the offer delivered.**
-  A vetoed decision drew a technique and delivered nothing; scoring the
-  delivered action would make its probability unidentifiable, because
-  P(nothing delivered) includes every arm the veto would have blocked and the
-  veto only ever ran on the one that came up. The check is deterministic given
-  state and arm and sits downstream of the choice, so it belongs to the
-  environment. `training.ts` deliberately does not read
-  `DecisionCandidate.wasChosen` for this — that column records what was
-  *delivered*, and is false on every row a veto touched.
-- **Nuisance models are cross-fitted, and the folds are split by person.** The
-  candidate policy and the reward model are both fitted from the rows the
-  estimate is computed on, so an in-sample estimate would credit them for
-  fitting their own noise — and the bias runs toward promoting. Two decisions
-  from one conversation are also not independent draws, so folds split on
-  `profileId` and the standard error is clustered the same way. Do not
-  "simplify" either: an unclustered error bar shrinks with the turn count and
-  reports precision that describes correlated turns rather than people.
-- **The promotion margin is a paired contrast, not two error bars added.** Both
-  policies are scored on the same rows, so their estimates are strongly
-  correlated and the shared variation cancels in the difference. Combining
-  `candidateStdErr` and `activeStdErr` in quadrature would inflate the error bar
-  on the one quantity the rule reads, and a promotion rule that can never fire
-  is a learner that never learns. `differenceStdErr` is stored for this reason
-  and is not recoverable from the other two columns.
-- **`learningEnabled` is read last in the promotion rule.** A run that says "the
-  candidate cleared 2.4 standard errors but learning is off" tells an operator
-  there is a decision waiting for them; one that short-circuits on the switch
-  tells them nothing. Every refusal that could not have been fixed by flipping
-  the switch fires before it.
-- **Every training run is recorded, promotion or not**, and the database
-  enforces that a non-promoting one carries a reason. The question this table
-  exists to answer is "why has the policy not moved in three weeks", and an
-  absence cannot answer it.
+- **The learning half — fitting, off-policy evaluation, promotion — is split
+  into [`.agents/rules/ai/jitai-learning.md`](./jitai-learning.md)**; this file
+  was past the ~10,000-character re-split threshold in root `AGENTS.md` with it
+  inline. `packages/ai/AGENTS.md` imports both for Claude Code; Antigravity
+  loads them glob-scoped to `packages/ai/src/jitai/**`.
 - **Delivery is the server's, not the model's.** An offer card is written into
   the stream by `apps/web/app/api/chat/route.ts`. It used to be a tool the model
   was told to call, and it could simply not call it — a tracked, non-zero

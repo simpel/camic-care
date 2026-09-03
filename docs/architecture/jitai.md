@@ -121,6 +121,28 @@ arm the policy dislikes stops appearing in the data and its estimate can never
 be corrected — a system becoming certain of something because it stopped
 looking.
 
+It is applied in two stages, and the reason is a defect the simulator caught. A
+flat clip across every arm gives the null arm one share of the floor and the
+offer arms `n - 1` between them, so the probability of offering *something* is
+at least `(n - 1) × floor` — 0.55 on a turn with a full candidate list, which
+means a policy that had learned to stay quiet could not act on it. The premise
+of the whole reward design is that silence is an action with a reward; a sampler
+that cannot choose it makes that premise unreachable. So offer-versus-quiet gets
+the bounds, and the offer block's mass is then divided among the offer arms
+under the same bounds conditionally.
+
+**And exploration is scaled, because an offer is not free.**
+`PolicyConfig.explorationTemper` multiplies the posterior spread the draw is
+taken from. Textbook Thompson sampling uses all of it, which is right when an
+action costs nothing; here `maxOffersPerDay` is 2, so a slot spent on an arm the
+policy did not prefer is a slot the best moment later that day cannot use, and
+the cost of exploring is the value of the *forgone* offer rather than of the
+mediocre one taken. The simulator measured it: fitted parameters worth about
+three standard errors of welfare over staying quiet, giving back all of it when
+served at full spread. Tempering is not a step toward argmax — the clip is
+downstream and is what keeps every arm observable, so even at zero the null arm
+keeps its floor. What it removes is the exploration nobody budgeted for.
+
 ### Features, not arms
 
 The model is linear over *action features* — retrieval score, effort, duration,
@@ -227,7 +249,10 @@ plainly:
 - **Safety and cost** have no numeric optimum. How many times a day it is
   acceptable to interrupt someone is a decision. Migration-only, except
   `learningEnabled`, which is a switch because a bad policy must be stoppable in
-  the time it takes to click.
+  the time it takes to click. Migration-only is not the same as arbitrary:
+  `explorationTemper` lives here and its value came from the simulator, because
+  what exploration *costs* is measurable even where what interruption costs is
+  not.
 - **Preferences** are neither, and are not configured at all. Which technique
   suits which moment is learned from what happened afterwards.
 
@@ -320,11 +345,24 @@ Honest about the boundary:
   replaced, since reproducing them would spend the cold start confirming the
   behaviour being replaced. Training runs, evaluates and records what it would
   have done; nothing it produces reaches anyone until the switch is on.
-- **No simulator.** Reward weights are a considered first guess. They are the
-  thing a simulator exists to correct, and until one exists they should be read
-  as a hypothesis rather than a calibration. This is also what would test the
-  learning loop end to end — the promotion rule is unit-tested against numbers,
-  not against a world where the right answer is known.
+- **The reward's `unmeasured` list is recorded and the learner does not read
+  it.** `computeReward` is careful to distinguish "distress did not move" from
+  "no closing reading was taken", and names the second in `unmeasured` — but
+  `assembleTrainingRows` reads only the scalar total, so from the model's point
+  of view a session that helped and went unrated scores identically to one that
+  did not help. The simulator found the cost: deleting the relief term
+  altogether scored no worse than keeping it, because relief is measured on
+  little over half of completed sessions and a zero-for-missing dilutes it into
+  noise. Fixing it properly means the reward stops being one scalar — a
+  measurement-weighted fit, or a separate model for the relief channel — which
+  is a modelling change rather than a weight change.
+- **Reward weights are still a considered first guess.** The simulator's weight
+  sweep runs and reports, but at one learning run per candidate the spread
+  between candidates includes the run-to-run variation of the whole loop, so
+  nothing it has found yet clears that. What it *has* established is that the
+  benefit terms are not decorative and that the burden term's magnitude is
+  entangled with `maxOffersPerDay` — `dosage` is normalised against the daily
+  ceiling, so at a ceiling of 2 the term saturates after two offers.
 - **Full pooling only.** One model for everybody, no per-person random effects.
   At hundreds of decisions a day that is the right call, and the clustered
   standard errors are the part of a mixed-effects treatment that actually
@@ -333,3 +371,26 @@ Honest about the boundary:
 - **The `opportunity` family has no cues yet.** The column and the query are
   there; the authoring is not, so that proximity reads as unmeasured — which is
   the honest value for an index with none.
+
+## 8. How any of this is checked
+
+Every piece is unit-tested against numbers. None of that answers the question
+the subsystem turns on — *does maximising this reward actually help anybody?* —
+and production cannot answer it either, because a system whose learner is off
+produces no evidence about its learner, and the counterfactuals involved (what a
+refused candidate would have done, what different weights would have bought) are
+not observable from logged data at any sample size.
+
+So the whole loop runs against a scripted world in `evals/src/policy/`, with two
+scales kept deliberately separate: **welfare**, the world's own accounting of
+what happened to the person, which nothing in the product can observe, and
+**reward**, `computeReward` over the proxies it can. The claim it gates is that
+a learned policy beats always-offer, never-offer and uniform-random on welfare —
+and pointedly *not* that it beats the threshold gate this replaced, since that
+would only establish the gate was badly tuned and would make today's behaviour a
+target.
+
+It imports `@repo/ai/jitai/policy`, so the availability check, the sampler, the
+accrual, the estimator and the promotion rule are the ones that ship rather than
+copies. `evals/README.md` has the full description, including what it has
+already found and where the world is a caricature.
