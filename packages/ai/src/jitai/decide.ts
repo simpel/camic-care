@@ -13,9 +13,16 @@ import { embedQuery } from "../technique-embedding";
 import { redactPii } from "../redact";
 import type { TranscriptMessage } from "../summaries";
 import { checkAvailability } from "./availability";
-import { buildFeatures, FEATURE_COUNT, type Action, type ActionTechnique } from "./features";
+import {
+  buildFeatures,
+  FEATURE_COUNT,
+  GENERIC_ARM,
+  NONE_ARM,
+  type Action,
+  type ActionTechnique,
+} from "./features";
 import { assembleState, FEATURE_SPEC_VERSION, type DecisionState } from "./state";
-import { sampleAction, uninformativePrior, type ArmInput, type Rng } from "./thompson";
+import { readPolicyParams, sampleAction, type ArmInput, type Rng } from "./thompson";
 import { checkAppropriateness } from "./veto";
 
 /**
@@ -34,10 +41,9 @@ import { checkAppropriateness } from "./veto";
  * never learn whether the bar was set correctly.
  */
 
-/** Action ids, used as arm identifiers in the sampled distribution and stored
- * on the decision. Technique arms use the technique's own id. */
-export const NONE_ARM = "none";
-export const GENERIC_ARM = "generic";
+/** Arm identifiers, re-exported from the feature map that defines the action
+ * space — see the note there for why they are not declared here. */
+export { GENERIC_ARM, NONE_ARM } from "./features";
 
 export type DecisionOutcome = {
   available: boolean;
@@ -142,20 +148,6 @@ function unavailable(reason: UnavailableReason): DecisionOutcome {
     vetoReason: null,
     queryEmbedding: null,
   };
-}
-
-/** A policy's stored parameters, read defensively: a row written by a
- * different build must degrade to the prior rather than throw on a hot path. */
-function readParams(params: unknown): { mean: number[]; stddev: number[] } {
-  const prior = uninformativePrior(FEATURE_COUNT);
-  if (typeof params !== "object" || params === null) return prior;
-  const { mean, stddev } = params as { mean?: unknown; stddev?: unknown };
-  if (!Array.isArray(mean) || !Array.isArray(stddev)) return prior;
-  if (mean.length !== FEATURE_COUNT || stddev.length !== FEATURE_COUNT) return prior;
-  if (!mean.every((v) => typeof v === "number") || !stddev.every((v) => typeof v === "number")) {
-    return prior;
-  }
-  return { mean: mean as number[], stddev: stddev as number[] };
 }
 
 /** The facets an arm is scored on, narrowed from a search result. */
@@ -328,7 +320,7 @@ export async function decideIntervention(
   }
 
   // ── The draw ────────────────────────────────────────────────────────────
-  const params = readParams(input.activePolicy.params);
+  const params = readPolicyParams(input.activePolicy.params, FEATURE_COUNT);
   const sampled = sampleAction(
     arms,
     {

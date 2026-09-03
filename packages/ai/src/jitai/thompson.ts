@@ -248,6 +248,40 @@ export function sampleAction(
 }
 
 /**
+ * Reads a policy's stored parameters, degrading to the prior rather than
+ * throwing.
+ *
+ * A `PolicyVersion.params` row is JSON written by some build of this code, and
+ * it is read on a hot path — a row written under a different feature
+ * specification, or half-written by a bug, must not take a person's reply down
+ * with it. Falling back to the prior means the turn still gets a decision, and
+ * a near-uniform one, which is the safe direction: the daily budget and the
+ * tier floor bound what a maximally uncertain policy can actually do.
+ *
+ * Shared with the training path, which reads the *active* policy's parameters
+ * back for exactly the same reason and must interpret them identically — a
+ * second reader that disagreed about what a stored policy means would evaluate
+ * something nobody was serving.
+ */
+export function readPolicyParams(
+  params: unknown,
+  featureCount: number,
+): { mean: number[]; stddev: number[] } {
+  const prior = uninformativePrior(featureCount);
+  if (typeof params !== "object" || params === null) return prior;
+  const { mean, stddev } = params as { mean?: unknown; stddev?: unknown };
+  if (!Array.isArray(mean) || !Array.isArray(stddev)) return prior;
+  if (mean.length !== featureCount || stddev.length !== featureCount) return prior;
+  if (
+    !mean.every((v) => typeof v === "number" && Number.isFinite(v)) ||
+    !stddev.every((v) => typeof v === "number" && Number.isFinite(v))
+  ) {
+    return prior;
+  }
+  return { mean: mean as number[], stddev: stddev as number[] };
+}
+
+/**
  * The uninformative starting policy: zero weights, unit spread.
  *
  * Zero mean makes every arm score identically, so the win counts come out near

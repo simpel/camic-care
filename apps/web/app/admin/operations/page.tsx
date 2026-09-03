@@ -2,7 +2,12 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { countStaleCues } from "@repo/ai/technique-embedding";
-import { lastAppliedRetrievalCalibration } from "@repo/db/queries";
+import {
+  countTrainingDecisions,
+  getActivePolicy,
+  getPolicyConfig,
+  lastAppliedRetrievalCalibration,
+} from "@repo/db/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -59,6 +64,10 @@ export default async function AdminOperationsPage() {
     lastRetrievalRun,
     lastGuardrailsRun,
     lastCalibration,
+    policyConfig,
+    activePolicy,
+    lastTrainingRun,
+    retiredVersions,
   ] = await Promise.all([
     prisma.techniqueCue.count(),
     prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
@@ -84,7 +93,37 @@ export default async function AdminOperationsPage() {
       select: { startedAt: true, passedCases: true, totalCases: true },
     }),
     lastAppliedRetrievalCalibration(),
+    getPolicyConfig(),
+    getActivePolicy(),
+    prisma.policyTrainingRun.findFirst({
+      orderBy: { startedAt: "desc" },
+      select: {
+        startedAt: true,
+        rowsUsed: true,
+        promoted: true,
+        marginStdErrs: true,
+        blockingReason: true,
+      },
+    }),
+    prisma.policyVersion.count({ where: { status: "retired" } }),
   ]);
+
+  // Deliberately after the batch above rather than in it: the count needs the
+  // config's versions, since a decision recorded under a different feature
+  // spec is not a training row and counting it would overstate what the next
+  // run has to work with.
+  const maturedDecisions = await countTrainingDecisions({
+    featureSpecVersion: policyConfig.featureSpecVersion,
+    rewardVersion: policyConfig.rewardVersion,
+    now: new Date(),
+  });
+
+  const activeVersionDetail = activePolicy
+    ? await prisma.policyVersion.findUnique({
+        where: { id: activePolicy.id },
+        select: { trainedRows: true, activatedAt: true },
+      })
+    : null;
 
   const context: OperationsContext = {
     cues,
@@ -121,6 +160,24 @@ export default async function AdminOperationsPage() {
       toValue: row.toValue,
       createdAt: row.createdAt.toISOString(),
     })),
+    policy: {
+      learningEnabled: policyConfig.learningEnabled,
+      activeKind: activePolicy?.kind ?? null,
+      activeTrainedRows: activeVersionDetail?.trainedRows ?? 0,
+      activeActivatedAt: activeVersionDetail?.activatedAt?.toISOString() ?? null,
+      hasRetired: retiredVersions > 0,
+      maturedDecisions,
+      minTrainingRows: policyConfig.minTrainingRows,
+      lastTrainingRun: lastTrainingRun
+        ? {
+            startedAt: lastTrainingRun.startedAt.toISOString(),
+            rowsUsed: lastTrainingRun.rowsUsed,
+            promoted: lastTrainingRun.promoted,
+            marginStdErrs: lastTrainingRun.marginStdErrs,
+            blockingReason: lastTrainingRun.blockingReason,
+          }
+        : null,
+    },
   };
 
   return (

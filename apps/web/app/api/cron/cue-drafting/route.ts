@@ -72,7 +72,7 @@ import {
 export const maxDuration = 300;
 
 /** How far back the near-miss clusters are read. Matches
- * `OFFER_EMBEDDING_RETENTION_DAYS` (`technique-offers.ts`), because that is how
+ * `OFFER_EMBEDDING_RETENTION_DAYS` (`interventions.ts`), because that is how
  * long an offer keeps the query embedding this analysis is built on — asking for
  * a longer window would silently narrow to the same 30 days while looking like
  * it had more evidence behind it. */

@@ -10,6 +10,7 @@ import {
   getPolicyConfig,
   listPolicyVersions,
   listRetrievalConfigAdjustments,
+  listTrainingRuns,
 } from "@repo/db/queries";
 import {
   Breadcrumb,
@@ -28,6 +29,7 @@ import { CalibrationPanel } from "@/src/features/admin/decisions/calibration-pan
 import { DecisionDiagnostics } from "@/src/features/admin/decisions/diagnostics";
 import { GroupHeading } from "@/src/features/admin/decisions/group-heading";
 import { ConfigStatus } from "@/src/features/admin/decisions/config-status";
+import { TrainingPanel } from "@/src/features/admin/decisions/training-panel";
 import {
   computeTrend,
   getStatsPeriodRange,
@@ -85,17 +87,27 @@ export default async function AdminDecisionsPage() {
 
   // Only `misses` and `updatedByUser` need the retrieval config, so it runs
   // alongside the rest rather than gating all seven.
-  const [retrieval, policyConfig, decisions, prevDecisions, offers, prevOffers, versions, adjustments] =
-    await Promise.all([
-      getRetrievalConfig(),
-      getPolicyConfig(),
-      getDecisionMetrics(from, to),
-      getDecisionMetrics(prevFrom, prevTo),
-      getOfferMetrics(from, to),
-      getOfferMetrics(prevFrom, prevTo),
-      listPolicyVersions(10),
-      listRetrievalConfigAdjustments(),
-    ]);
+  const [
+    retrieval,
+    policyConfig,
+    decisions,
+    prevDecisions,
+    offers,
+    prevOffers,
+    versions,
+    adjustments,
+    trainingRuns,
+  ] = await Promise.all([
+    getRetrievalConfig(),
+    getPolicyConfig(),
+    getDecisionMetrics(from, to),
+    getDecisionMetrics(prevFrom, prevTo),
+    getOfferMetrics(from, to),
+    getOfferMetrics(prevFrom, prevTo),
+    listPolicyVersions(10),
+    listRetrievalConfigAdjustments(),
+    listTrainingRuns(10),
+  ]);
 
   const [misses, updatedByUser] = await Promise.all([
     getMissClusters(from, to, retrieval.minMatchSimilarity),
@@ -117,6 +129,37 @@ export default async function AdminDecisionsPage() {
     applied: row.applied,
     reason: row.reason,
     createdAt: row.createdAt.toISOString(),
+  }));
+
+  const trainingHistory = trainingRuns.map((run) => ({
+    id: run.id,
+    startedAt: run.startedAt.toISOString(),
+    rowsConsidered: run.rowsConsidered,
+    rowsUsed: run.rowsUsed,
+    rowsSkipped: run.rowsSkipped,
+    clusters: run.clusters,
+    candidateEstimate: run.candidateEstimate,
+    activeEstimate: run.activeEstimate,
+    differenceEstimate: run.differenceEstimate,
+    differenceStdErr: run.differenceStdErr,
+    marginStdErrs: run.marginStdErrs,
+    learningEnabled: run.learningEnabled,
+    promoted: run.promoted,
+    blockingReason: run.blockingReason,
+  }));
+
+  const policyVersionRows = versions.map((version) => ({
+    id: version.id,
+    kind: version.kind,
+    status: version.status,
+    featureSpecVersion: version.featureSpecVersion,
+    rewardVersion: version.rewardVersion,
+    trainedRows: version.trainedRows,
+    opeEstimate: version.opeEstimate,
+    opeStdErr: version.opeStdErr,
+    activatedAt: version.activatedAt?.toISOString() ?? null,
+    createdAt: version.createdAt.toISOString(),
+    notes: version.notes,
   }));
 
   const eligibleRate = ratio(decisions.available, decisions.evaluated);
@@ -339,6 +382,19 @@ export default async function AdminDecisionsPage() {
               </p>
               <CalibrationPanel adjustments={calibrationHistory} />
             </div>
+          </Section.Content>
+        </Section>
+
+        <Section>
+          <Section.Heading>Learning</Section.Heading>
+          <Section.Intro>
+            Nightly, a candidate policy is fitted on matured decisions and estimated against the one
+            in service, using the propensity each decision was drawn with. It is promoted only if it
+            beats that baseline by a margin — and a run is recorded either way, because the reason a
+            policy has <em>not</em> moved is the thing an absence cannot tell you.
+          </Section.Intro>
+          <Section.Content>
+            <TrainingPanel runs={trainingHistory} versions={policyVersionRows} />
           </Section.Content>
         </Section>
 

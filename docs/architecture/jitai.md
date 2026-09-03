@@ -210,6 +210,7 @@ checks is how a system ends up optimising something adjacent to what it meant.
 | `DecisionCandidate` | The action set, with each arm's feature vector |
 | `InterventionOffer` | Delivery and outcome; the query embedding on a 30-day clock |
 | `PolicyVersion` | Parameters, provenance, OPE estimate, status |
+| `PolicyTrainingRun` | One nightly attempt: rows, people, both estimates, the margin, and why it promoted or did not |
 | `PolicyConfig` / `RetrievalConfig` | Safety and cost; retrieval quality |
 
 Four invariants are `CHECK` constraints rather than conventions — see the db
@@ -234,19 +235,101 @@ The row these replaced mixed two auto-tuned floats in with six knobs only a
 deploy could move — and the two halves answered questions of completely
 different kinds.
 
-## 6. What is not built yet
+## 6. How a policy is learned
+
+Nightly, `/api/cron/policy-training` at 05:15 — after the reward accrual at
+04:45, because a decision without a settled reward is invisible to training.
+
+**The fit.** Conjugate Bayesian linear regression over the feature vector of
+the arm that was drawn (`bayes.ts`). Closed form, so there is no learning rate,
+no epoch count, and no run that quietly produces different weights than
+yesterday's on the same data. The posterior mean is what the policy prefers;
+the per-feature spread is how much it explores. A ridge prior is what lets a
+feature that never varied — `isGeneric` before the generic arm has ever been
+drawn — resolve to "no idea" rather than leaving the matrix singular, and a
+floor on the estimated noise stops a tidy-looking early fit from claiming
+certainty and switching exploration off.
+
+**The action is the arm drawn, not the offer delivered.** A vetoed decision
+drew a technique and delivered nothing. Scoring the delivered action would make
+its probability unidentifiable: the probability of delivering nothing includes
+every arm the veto would have blocked, and the veto only ever ran on the one
+that came up. The check is deterministic given state and arm and sits
+downstream of the choice, so it belongs to the environment — and a vetoed row
+stays informative, because drawing that arm there spent a slot and delivered
+nothing, and the reward says so.
+
+**The estimate.** Cross-fitted doubly-robust off-policy evaluation (`ope.ts`).
+Doubly robust because the two honest alternatives fail in opposite directions —
+inverse propensity scoring is unbiased with exploding variance, a fitted reward
+model is stable and wrong by however wrong it is — and DR is consistent if
+either is right. Cross-fitted because the candidate policy and the reward model
+are both fitted from the rows the estimate is computed on, and an in-sample
+estimate would credit them for fitting their own noise, with the bias running
+toward promoting.
+
+**Folds are split by person**, and the standard error is clustered the same
+way. Two decisions from one conversation are not independent draws, and a model
+that has seen someone's other turns predicts their held-out ones too well.
+Clustering closes that leak and makes the error bar describe hundreds of people
+rather than thousands of correlated turns.
+
+**The margin is a paired contrast.** Both policies are scored on the same rows,
+so their estimates are strongly correlated and the shared variation cancels in
+the difference. Adding the two standard errors in quadrature would inflate the
+error bar on the one quantity the rule reads — and a promotion rule that can
+never fire is a learner that never learns.
+
+### The refusals, in order
+
+`decide.ts`, pure and unit-tested. Hard blocks first, the margin next, and the
+switch last:
+
+| Refusal | Why it is separate from the others |
+|---|---|
+| No estimate | Too few usable decisions to fit and hold any out. |
+| Version mismatch | A coefficient means nothing against a vector of a different shape. |
+| Below `minTrainingRows` | The operator's evidence floor. |
+| Fewer than 20 people | The floor `minTrainingRows` cannot express — a thousand rows from six people clears that one comfortably, and the error bar is made of between-person variation. |
+| Effective sample size under a tenth of the rows | The candidate wants to act in ways the logged policy rarely did, so the reweighting rests on a handful of rows whatever the count says. |
+| No error bar | A standard error of zero means no between-person variation was observed, not that the difference is certain. |
+| Inside the margin | Serving it would be acting on noise. |
+| `learningEnabled` off | **Read last on purpose.** "Cleared 2.4 standard errors but learning is off" tells an operator there is a decision waiting for them; a run that short-circuits on the switch tells them nothing. |
+
+A run is recorded either way, and the database refuses a non-promoting row with
+no reason — the question this table exists to answer is why the policy has not
+moved, and an absence cannot answer it. The promotion and that row are one
+transaction, because both orders of two separate writes lose something
+unrecoverable.
+
+**Stopping it** takes one of two clicks, and they answer different questions.
+`learningEnabled: false` freezes promotion without changing what is being
+served. `/admin/operations` → "Revert policy version" puts the previous version
+back, marking the current one `reverted` rather than `retired` — a human
+stopping something and something being superseded are different facts, and only
+one is a reason to distrust the next candidate that looks like it. The active
+policy is read per turn, so a revert lands on the next turn with no cache to
+wait out.
+
+## 7. What is not built yet
 
 Honest about the boundary:
 
-- **Nothing trains a policy.** The active version is a hand-specified
+- **`learningEnabled` is off.** The active version is a hand-specified
   uninformative prior — deliberately not a reconstruction of the thresholds this
   replaced, since reproducing them would spend the cold start confirming the
-  behaviour being replaced. `learningEnabled` is off.
-- **No off-policy evaluation.** The propensities that make it possible are being
-  recorded from day one, which is the part that cannot be added retroactively.
+  behaviour being replaced. Training runs, evaluates and records what it would
+  have done; nothing it produces reaches anyone until the switch is on.
 - **No simulator.** Reward weights are a considered first guess. They are the
   thing a simulator exists to correct, and until one exists they should be read
-  as a hypothesis rather than a calibration.
+  as a hypothesis rather than a calibration. This is also what would test the
+  learning loop end to end — the promotion rule is unit-tested against numbers,
+  not against a world where the right answer is known.
+- **Full pooling only.** One model for everybody, no per-person random effects.
+  At hundreds of decisions a day that is the right call, and the clustered
+  standard errors are the part of a mixed-effects treatment that actually
+  matters for the promotion decision. Worth revisiting when there is enough data
+  per person to estimate anything about them individually.
 - **The `opportunity` family has no cues yet.** The column and the query are
   there; the authoring is not, so that proximity reads as unmeasured — which is
   the honest value for an index with none.

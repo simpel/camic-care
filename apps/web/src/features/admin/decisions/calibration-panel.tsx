@@ -10,8 +10,10 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { shortDate } from "@repo/ui/chat-cards";
 
+/** One entry, because one field is auto-tuned. Kept as a map rather than
+ * inlined so the table renders a historic row for a retired field as its raw
+ * column name instead of pretending it was this one. */
 const FIELD_LABELS: Record<string, string> = {
-  minProximity: "Min proximity (gate bar)",
   minMatchSimilarity: "Min match similarity",
 };
 
@@ -55,7 +57,7 @@ export function CalibrationPanel({ adjustments }: { adjustments: CalibrationAdju
         <span className="text-sm font-medium">No calibration runs recorded yet</span>
         <p className="text-xs text-muted-foreground">
           The nightly calibration cron writes a row here whether or not it changes anything —
-          until the first run lands, both thresholds above are untested guesses.
+          until the first run lands, the threshold above is an untested guess.
         </p>
       </div>
     );

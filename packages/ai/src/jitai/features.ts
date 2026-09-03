@@ -63,6 +63,17 @@ export type Action =
   | { kind: "offer_generic" }
   | { kind: "offer_technique"; technique: ActionTechnique };
 
+/** Arm identifiers for the two actions that are not a technique.
+ *
+ * They live here rather than beside the decision they are used in because a
+ * stored decision is read back by things that must not reach a database — the
+ * training assembler and the simulator both need to know which id means
+ * "stayed quiet", and neither should have to import a server-only module to
+ * find out. A technique arm uses the technique's own id, so these two names are
+ * the only reserved values. */
+export const NONE_ARM = "none";
+export const GENERIC_ARM = "generic";
+
 /** Names in a fixed order. The order *is* the vector layout: a stored
  * coefficient array is meaningless without it, so this array is the schema and
  * changing it is a spec-version bump. */

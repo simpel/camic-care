@@ -30,6 +30,29 @@ export type OperationsContext = {
    * most recently changed the policy — what "Revert last calibration" below
    * would write back. Empty when nothing has ever been applied. */
   lastCalibration: { field: string; fromValue: number; toValue: number; createdAt: string }[];
+  /** The decision layer's learning state, for the two cards that act on it. */
+  policy: {
+    learningEnabled: boolean;
+    /** What is in service now, and what a revert would restore. */
+    activeKind: string | null;
+    activeTrainedRows: number;
+    activeActivatedAt: string | null;
+    /** Whether there is anything to roll back to. A retired version is what a
+     * revert restores; without one the button has nothing to do. */
+    hasRetired: boolean;
+    /** Matured decisions available to train on, against the floor a promotion
+     * needs. Both, because the gap is the whole answer to "why has nothing
+     * been promoted". */
+    maturedDecisions: number;
+    minTrainingRows: number;
+    lastTrainingRun: {
+      startedAt: string;
+      rowsUsed: number;
+      promoted: boolean;
+      marginStdErrs: number | null;
+      blockingReason: string | null;
+    } | null;
+  };
 };
 
 /** POSTs to an admin route and turns its JSON into an outcome message. Shared by
@@ -54,9 +77,8 @@ function formatDate(iso: string): string {
 
 /** Matches `calibration-panel.tsx`'s labels — kept as its own small copy
  * rather than a shared import, since the two live in different admin
- * features and a two-entry map isn't worth coupling them over. */
+ * features and a one-entry map isn't worth coupling them over. */
 const FIELD_LABELS: Record<string, string> = {
-  minProximity: "Min proximity (gate bar)",
   minMatchSimilarity: "Min match similarity",
 };
 
@@ -171,7 +193,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
               "Embeds each test utterance and runs it through the real search query, twice — once at the live threshold to grade, once unfiltered to sweep.",
               "Reports recall@1, recall@5, MRR and recall per language register.",
               "Asserts no gated technique reached a proactive result, no result broke a stated time limit, and no turn where an offer would be wrong cleared the gate.",
-              "Recommends a minProximity (the gate bar) and a minMatchSimilarity — the nightly calibration cron applies these automatically within guardrails; this run is what feeds it, not a separate manual step.",
+              "Recommends a minMatchSimilarity — the nightly calibration cron applies it automatically within guardrails; this run is what feeds it, not a separate manual step.",
             ]}
             doesNot={[
               "Change either threshold. It only recommends them.",
@@ -301,7 +323,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
 
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Suggestion policy
+          Decision layer
         </h2>
         <div className="grid gap-3 lg:grid-cols-2">
           <OperationCard
@@ -316,13 +338,13 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 : ["Nothing to revert — no calibration has been applied yet."]
             }
             doesNot={[
-              "Touch minQualifyingTurns, maxResults, maxOffersPerWindow, reofferCooldownDays, proactiveTierFloor or useUnreviewedCues — those are fixed operational config, not tuned by the eval.",
+              "Touch maxResults or useUnreviewedCues, or anything on PolicyConfig — the daily budget, the turn spacing, the tier floor. Those are decisions with no numeric optimum, and no eval tunes them.",
               "Disable the nightly calibration cron. If the eval still recommends the value this undoes, tomorrow's run can reapply it — this is a one-time correction, not an opt-out.",
               "Erase the calibration history. The reverted run's rows stay on /admin/decisions exactly as recorded; only the live policy value changes.",
             ]}
             overwrites={
               context.lastCalibration.length > 0
-                ? "the live minProximity/minMatchSimilarity values the nightly cron most recently wrote"
+                ? "the live minMatchSimilarity value the nightly cron most recently wrote"
                 : undefined
             }
             status={
@@ -353,6 +375,113 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                   .join(", ");
                 return { message: message || "Reverted" };
               })
+            }
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Learning
+        </h2>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <OperationCard
+            title="Train policy now"
+            summary="Fits a candidate policy on matured decisions, estimates it against the one in service, and promotes it only if it clears the margin."
+            effects={[
+              "Fits a Bayesian linear model of the reward on every matured decision in the last 90 days.",
+              "Estimates both policies with cross-fitted doubly-robust off-policy evaluation, using the propensity each decision was drawn with.",
+              "Writes a shadow PolicyVersion and a PolicyTrainingRun row — whether or not anything is promoted.",
+              context.policy.learningEnabled
+                ? "May put the candidate into service if it beats the active policy by the required margin. Learning is ON."
+                : "Cannot put anything into service: learning is OFF, so a candidate that clears the margin is recorded and held back.",
+            ]}
+            doesNot={[
+              "Spend credits or call a model. Everything here is arithmetic over rows already recorded.",
+              "Touch PolicyConfig — the daily budget, the turn spacing, the tier floor and the propensity clip are code-owned and nothing fitted widens them.",
+              "Read decisions whose reward has not settled, or whose state has passed its 90-day clock. Both are excluded and counted.",
+            ]}
+            overwrites={
+              context.policy.learningEnabled
+                ? "the policy in service, if the candidate clears the margin"
+                : undefined
+            }
+            status={
+              <>
+                {/* Both numbers, because the gap between them is the whole
+                    answer to "why has nothing been promoted yet". */}
+                <span className="mr-3">
+                  {context.policy.maturedDecisions} matured decisions (floor{" "}
+                  {context.policy.minTrainingRows})
+                </span>
+                <span className="mr-3">
+                  learning {context.policy.learningEnabled ? "on" : "off"}
+                </span>
+                {context.policy.lastTrainingRun ? (
+                  <span>
+                    · last run {formatDate(context.policy.lastTrainingRun.startedAt)},{" "}
+                    {context.policy.lastTrainingRun.promoted ? "promoted" : "held back"}
+                  </span>
+                ) : (
+                  <span>· never run</span>
+                )}
+              </>
+            }
+            buttonLabel="Train policy"
+            confirmLabel={context.policy.learningEnabled ? "Train and possibly promote" : "Train"}
+            run={() =>
+              postOperation("/api/admin/policy/train", (body) => ({
+                message:
+                  typeof body.reason === "string"
+                    ? body.reason
+                    : `Trained on ${String(body.rowsUsed ?? 0)} decisions`,
+                // A held-back run is a normal outcome, not a failure — but it
+                // is also not the thing someone clicking "Train" was hoping
+                // for, so it reads as a warning rather than a success.
+                incomplete: body.promoted !== true,
+              }))
+            }
+          />
+
+          <OperationCard
+            title="Revert policy version"
+            summary="Rolls the decision policy back to the previously retired version, immediately."
+            effects={[
+              "Marks the policy in service as reverted — distinct from retired, so the history records that a human stopped it rather than that it was superseded.",
+              "Puts the most recently retired version back into service.",
+              "Takes effect on the next turn: the active policy is read per turn, so there is no cache to wait out.",
+            ]}
+            doesNot={[
+              "Stop the nightly training job. If it still finds a better candidate, tomorrow's run can promote again — switch learning off in PolicyConfig for that.",
+              "Delete anything. Every version stays resolvable, because every decision point points at the version that made it.",
+              "Change safety or cost limits. Those are the same whichever policy is serving.",
+            ]}
+            overwrites="which policy version is in service"
+            status={
+              context.policy.activeKind ? (
+                <>
+                  <span className="mr-3">
+                    in service: {context.policy.activeKind.replace("_", " ")}
+                    {context.policy.activeTrainedRows > 0
+                      ? ` (fitted on ${context.policy.activeTrainedRows})`
+                      : " (hand-specified)"}
+                  </span>
+                  {context.policy.activeActivatedAt ? (
+                    <span>· since {formatDate(context.policy.activeActivatedAt)}</span>
+                  ) : null}
+                </>
+              ) : (
+                <span>Nothing in service — the decision layer is failing closed.</span>
+              )
+            }
+            disabled={!context.policy.hasRetired}
+            disabledReason="No retired version to roll back to — only one policy has ever been in service."
+            buttonLabel="Revert to previous policy"
+            confirmLabel="Revert"
+            run={() =>
+              postOperation("/api/admin/policy/revert", (body) => ({
+                message: `Reverted to ${String(body.activated ?? "previous policy")}`,
+              }))
             }
           />
         </div>

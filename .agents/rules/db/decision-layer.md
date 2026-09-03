@@ -53,6 +53,41 @@ schema enforces and why.
   `retired` — "a human stopped this" and "this was superseded" are different
   facts about the same row, and only one of them is a reason to distrust the
   next candidate that looks like it.
+- **At most one `active` policy version, as a partial unique index.** Two would
+  have `getActivePolicy` pick one by `activatedAt` and serve it silently, which
+  reads as normal while attributing decisions to a version that was not making
+  them. Consequence for both write paths: **retire before activating** —
+  reversing the two statements trips the index inside the transaction.
+- **`PolicyTrainingRun` has two `CHECK` constraints, and both encode the same
+  idea as the four above: a record nobody can read back is worse than none.** A
+  promoted run must name its candidate, carry the margin that justified it, and
+  have had `learningEnabled` true — promoting with the switch off is a bug in
+  the rule, and the database is the last place that can still say so. A
+  non-promoted run must carry a `blockingReason`, because the question the table
+  exists to answer is "why has the policy not moved", and there are several exits
+  from the training path that would each have to remember on their own.
+- **`differenceStdErr` is stored rather than derived.** It comes from per-person
+  paired contrasts, and cannot be recovered by combining `candidateStdErr` and
+  `activeStdErr`: the two policies are evaluated on the same rows, so their
+  estimates are correlated and the shared variation cancels in the difference.
+  Quadrature would give a wrongly wider answer for the one number the promotion
+  rule reads.
+- **A promotion and the run that justifies it are one transaction.** Both orders
+  of two separate writes lose something unrecoverable — promote-then-record can
+  leave a policy in service with nothing explaining why, record-then-promote can
+  leave a row claiming a promotion that never happened. `recordTrainingRun`
+  takes an `activatePolicyVersionId` and composes `activateWithin` into its own
+  transaction; that helper takes a client rather than using the global one
+  precisely so there is never a second copy of "retire the old, activate the
+  new".
+- **Training reads only rows it can interpret**, and each exclusion is a
+  different fact: unavailable turns had no randomization, `pending` rewards
+  would mostly measure how fast somebody taps, `void` ones are the accrual
+  cron's counted exclusions, and a null `state` cannot be turned back into a
+  feature vector. `TRAINING_WINDOW_DAYS` is pinned to
+  `DECISION_STATE_RETENTION_DAYS` rather than chosen separately — a decision
+  whose state has been purged is not a training row at all, so two windows would
+  be two things to keep in step.
 - **Three clocks, all in `/api/cron/offer-retention`.** Offer embeddings at 30
   days (matching the near-miss clustering window, so the analysis cannot
   silently narrow to whatever retention allows), decision state at 90, and

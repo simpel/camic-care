@@ -357,18 +357,17 @@ button and the unattended job can never measure different things — and applies
 `minMatchSimilarity` automatically, inside guardrails that are pure and
 unit-tested in `apps/web/src/features/api/cron/retrieval-calibration/decide.ts`: a per-field band
 (`FIELD_BOUNDS`, above), a step limit per run (`MAX_STEP_PER_RUN`), a minimum-graded-cases floor
-(`MIN_GRADED_CASES`), an outright decline on any tier violation or a rise in `forbiddenHits`, and
-and an outright decline on a rise in `forbiddenHits`. The write goes through **one**
-`updateRetrievalConfig` call — that function bumps `version`, and two saves in
-one run would trip `/admin/suggestions`' "policy changed mid-period" alert for what is really one
-logical change.
+(`MIN_GRADED_CASES`), and an outright decline on any tier violation or a rise in
+`forbiddenHits`. The write goes through **one** `updateRetrievalConfig` call — that function
+bumps `version`, and two saves in one run would trip `/admin/decisions`' "more than one policy
+served this period" alert for what is really one logical change.
 
 Every decision writes a `RetrievalConfigAdjustment` row **whether or not it applied** — this is
 the audit table `ModelRateAdjustment` should have been: an existing table in this repo that
 nothing in `apps/web` ever reads, kept unfixed as the cautionary example rather than the pattern.
 `recommendedValue` (what the sweep actually said, before any guardrail touched it) against
 `toValue` (what got written, or would have been) is how a human sees the guardrails working —
-`/admin/suggestions`' calibration history panel reads this table directly, newest first, and
+`/admin/decisions`' calibration history panel reads this table directly, newest first, and
 "Revert last calibration" on `/admin/operations` undoes the most recent **applied** row(s) for
 one run, writing every field back to its `fromValue` in the same one-call, cache-refreshing
 shape. See [`.agents/rules/web/crons-retrieval.md`](../../.agents/rules/web/crons-retrieval.md)
@@ -380,9 +379,10 @@ for the full contract.
 
 | Concern | File |
 | --- | --- |
-| Scoring query, tier logic, intensity penalty, gate probe | `packages/db/src/queries/technique-search.ts` |
-| Offers, policy read/write, calibration history, window proximities, retention | `packages/db/src/queries/technique-offers.ts` |
-| Admin aggregations (gate metrics, cue performance, near-misses) | `packages/db/src/queries/admin-retrieval-metrics.ts` |
+| Scoring query, tier logic, per-family proximity — `retrieveCandidates` | `packages/db/src/queries/technique-search.ts` |
+| Retrieval config read/write and calibration history | `packages/db/src/queries/retrieval-config.ts` |
+| Offers, their outcomes, embedding retention | `packages/db/src/queries/interventions.ts` |
+| Admin aggregations (decision metrics, cue performance, near-misses) | `packages/db/src/queries/admin-retrieval-metrics.ts` |
 | Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `RetrievalConfig`, `RetrievalConfigAdjustment` (the decision layer's tables are in [`jitai.md`](jitai.md)) | `packages/db/prisma/schema.prisma` |
 | Cue seeding + prose projection | `packages/db/prisma/seed/technique-cues.ts` |
 | Embedding, staleness, bulk re-embed | `packages/ai/src/technique-embedding.ts` |
@@ -395,9 +395,9 @@ for the full contract.
 | Cue drafting — one function, two callers (CLI prints, cron queues) | `packages/ai/src/cue-drafting.ts`, `packages/ai/scripts/draft-cues.ts` |
 | Weekly cue-drafting cron + its caps and dedup | `apps/web/app/api/cron/cue-drafting/`, `apps/web/src/features/api/cron/cue-drafting/plan.ts` |
 | Nightly threshold-calibration cron + its guardrails | `apps/web/app/api/cron/retrieval-calibration/`, `apps/web/src/features/api/cron/retrieval-calibration/decide.ts` |
-| Policy revert (`/admin/operations`' "Revert last calibration") | `apps/web/app/api/admin/suggestions/revert-calibration/route.ts` |
+| Calibration revert (`/admin/operations`' "Revert last calibration") | `apps/web/app/api/admin/decisions/revert-calibration/route.ts` |
 | The card, and its dismiss control | `packages/ui/src/chat-cards/technique-card.tsx`, resolved by `apps/web/app/api/chat/offers/dismiss/route.ts` |
-| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` (status + calibration history, no editing), `apps/web/app/admin/operations/` (the revert action) |
+| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/decisions/` (status, calibration history and training history, no editing), `apps/web/app/admin/operations/` (every action) |
 | Retrieval eval + calibration | `evals/src/retrieval/` |
 | Other `searchTechniques` callers | `packages/mcp/src/techniques-search.ts`, `apps/web/src/features/articles/article-cta.tsx`, `apps/web/src/features/api/cron/session-invites/resolve-technique.ts` |
 
@@ -436,6 +436,11 @@ into `defer`. Real progress, honestly short of the standard the row set for itse
 
 The findings are kept in full rather than trimmed because this section is the record of *why* the
 Phase 1–5 changes happened, which is worth more than a tidy list showing only today's gaps.
+
+**File paths below are as of Phase 5**, and several of the files they name no longer exist — the
+decision layer replaced `suggestion-signal.ts`, `technique-offers.ts` and `SuggestionGateEvent`
+outright (see [`jitai.md`](jitai.md)). They are left as written: a finding rewritten to point at
+today's files stops being a record of what was found.
 
 ### The findings
 
@@ -631,7 +636,7 @@ on one thing this week, act on R1; if you act on one thing today, act on R4.
 | 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 | Done, before Phase 5 |
 | 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 | Done, Phase 5 |
 | 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 | Done, before Phase 5 |
-| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Open |
+| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Moot — the offer write moved into the decision transaction, and the table it names is gone |
 | 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 | Done, Phase 5 |
 | 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 | Done, before Phase 5 |
 

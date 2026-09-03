@@ -110,6 +110,47 @@ export async function listPolicyVersions(limit = 25): Promise<PolicyVersionSumma
   });
 }
 
+/** The minimum surface an activation needs: enough to accept either the
+ * client or a transaction handle, so the step below can be composed into a
+ * larger transaction without being reimplemented. */
+export type PolicyVersionWriter = Pick<typeof prisma, "policyVersion">;
+
+/**
+ * Retires whatever is in service and puts one version there instead.
+ *
+ * Takes a client rather than using the global one, so it can run inside a
+ * caller's transaction. That exists for one caller: nightly training has to
+ * write the run that justifies a promotion *and* perform the promotion
+ * atomically, and both orders of two separate writes are wrong — promote-then-
+ * record can leave a policy in service with nothing explaining why, and
+ * record-then-promote can leave a row claiming a promotion that never
+ * happened. The alternative was a second copy of these two statements, which
+ * is how "at most one active version" would eventually stop being true.
+ *
+ * Must be called inside a transaction. On its own the gap between the two
+ * statements is a moment with no active policy, and a turn landing in it
+ * records itself unavailable.
+ *
+ * **The retire must stay first.** A partial unique index enforces at most one
+ * `active` row, so activating before retiring trips it mid-transaction. That
+ * index is deliberate — two active versions would have `getActivePolicy` pick
+ * one by `activatedAt` and serve it silently, attributing decisions to a
+ * version that was not making them.
+ */
+export async function activateWithin(
+  client: PolicyVersionWriter,
+  input: { policyVersionId: string; at: Date },
+): Promise<void> {
+  await client.policyVersion.updateMany({
+    where: { status: "active", id: { not: input.policyVersionId } },
+    data: { status: "retired", retiredAt: input.at },
+  });
+  await client.policyVersion.update({
+    where: { id: input.policyVersionId },
+    data: { status: "active", activatedAt: input.at },
+  });
+}
+
 /**
  * Promotes a shadow policy, retiring whatever was in service.
  *
@@ -123,16 +164,7 @@ export async function activatePolicyVersion(input: {
   policyVersionId: string;
   at: Date;
 }): Promise<void> {
-  await prisma.$transaction([
-    prisma.policyVersion.updateMany({
-      where: { status: "active", id: { not: input.policyVersionId } },
-      data: { status: "retired", retiredAt: input.at },
-    }),
-    prisma.policyVersion.update({
-      where: { id: input.policyVersionId },
-      data: { status: "active", activatedAt: input.at },
-    }),
-  ]);
+  await prisma.$transaction((tx) => activateWithin(tx, input));
 }
 
 /**
@@ -145,6 +177,8 @@ export async function activatePolicyVersion(input: {
  *
  * Returns the version now in service, or null when there is nothing to roll
  * back to.
+ *
+ * Retires before activating, for the same index reason as `activateWithin`.
  */
 export async function revertToPreviousPolicy(at: Date): Promise<string | null> {
   const previous = await prisma.policyVersion.findFirst({

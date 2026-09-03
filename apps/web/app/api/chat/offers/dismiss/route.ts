@@ -11,7 +11,7 @@ import { checkAppAccess } from "@/lib/require-app-access";
  * Before this route existed, `dismissed` was declared in `OfferOutcome` and
  * read by `recentlyDeclinedTechniqueIds` but never written by anything — the
  * cooldown that filters on `outcome IN (dismissed, ignored)` only ever saw
- * half its intended signal. See `technique-offers.ts`'s doc comment on
+ * half its intended signal. See `interventions.ts`'s doc comment on
  * `recentlyDeclinedTechniqueIds`, which already named this exact path.
  *
  * Best-effort like every other analytics write on this surface:

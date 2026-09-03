@@ -89,6 +89,39 @@ attributed to timing rather than to somebody already reaching for help.
   `PolicyConfig` or in `availability.ts`, and nothing fitted ever widens them.
   A policy that could learn to offer a breathing exercise instead of a hotline
   is a policy with the wrong action space.
+- **A policy is fitted from the arm that was *drawn*, not the offer delivered.**
+  A vetoed decision drew a technique and delivered nothing; scoring the
+  delivered action would make its probability unidentifiable, because
+  P(nothing delivered) includes every arm the veto would have blocked and the
+  veto only ever ran on the one that came up. The check is deterministic given
+  state and arm and sits downstream of the choice, so it belongs to the
+  environment. `training.ts` deliberately does not read
+  `DecisionCandidate.wasChosen` for this — that column records what was
+  *delivered*, and is false on every row a veto touched.
+- **Nuisance models are cross-fitted, and the folds are split by person.** The
+  candidate policy and the reward model are both fitted from the rows the
+  estimate is computed on, so an in-sample estimate would credit them for
+  fitting their own noise — and the bias runs toward promoting. Two decisions
+  from one conversation are also not independent draws, so folds split on
+  `profileId` and the standard error is clustered the same way. Do not
+  "simplify" either: an unclustered error bar shrinks with the turn count and
+  reports precision that describes correlated turns rather than people.
+- **The promotion margin is a paired contrast, not two error bars added.** Both
+  policies are scored on the same rows, so their estimates are strongly
+  correlated and the shared variation cancels in the difference. Combining
+  `candidateStdErr` and `activeStdErr` in quadrature would inflate the error bar
+  on the one quantity the rule reads, and a promotion rule that can never fire
+  is a learner that never learns. `differenceStdErr` is stored for this reason
+  and is not recoverable from the other two columns.
+- **`learningEnabled` is read last in the promotion rule.** A run that says "the
+  candidate cleared 2.4 standard errors but learning is off" tells an operator
+  there is a decision waiting for them; one that short-circuits on the switch
+  tells them nothing. Every refusal that could not have been fixed by flipping
+  the switch fires before it.
+- **Every training run is recorded, promotion or not**, and the database
+  enforces that a non-promoting one carries a reason. The question this table
+  exists to answer is "why has the policy not moved in three weeks", and an
+  absence cannot answer it.
 - **Delivery is the server's, not the model's.** An offer card is written into
   the stream by `apps/web/app/api/chat/route.ts`. It used to be a tool the model
   was told to call, and it could simply not call it — a tracked, non-zero

@@ -13,6 +13,8 @@ export {
   FEATURE_COUNT,
   FEATURE_NAMES,
   FEATURE_SPEC_VERSION,
+  GENERIC_ARM,
+  NONE_ARM,
   buildFeatures,
   intensityMismatch,
   labelFeatures,
@@ -55,13 +57,25 @@ export type {
 export {
   actionDistribution,
   clipDistribution,
+  readPolicyParams,
   sampleAction,
   uninformativePrior,
 } from "./thompson";
 export type { ArmInput, Rng, SamplingConfig, SamplingResult } from "./thompson";
 
+export {
+  assembleTrainingRows,
+  countSkipped,
+  drawnArmId,
+} from "./training";
+export type {
+  AssembleTrainingRowsResult,
+  SkipReason,
+  StoredDecision,
+} from "./training";
+
 export { checkAppropriateness } from "./veto";
 export type { CheckAppropriatenessInput, VetoDecision } from "./veto";
 
-export { GENERIC_ARM, NONE_ARM, decideIntervention } from "./decide";
+export { decideIntervention } from "./decide";
 export type { DecideInterventionInput, DecisionOutcome } from "./decide";

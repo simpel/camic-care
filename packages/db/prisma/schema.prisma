@@ -392,22 +392,22 @@ model Technique {
   /// from the same prose `contraindications` states in sentences.
   requires           TechniqueRequirement[] @default([])
 
-  schoolId        String
-  school          School                    @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  areaId          String
-  area            Area                      @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  variables       TechniqueVariable[]
-  usages          TechniqueUsage[]
-  chatThreads     ChatThread[]
-  sessionInvites  SessionInvite[]
-  exercises       TechniqueExercise[]
-  cues            TechniqueCue[]
+  schoolId           String
+  school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  areaId             String
+  area               Area                @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  variables          TechniqueVariable[]
+  usages             TechniqueUsage[]
+  chatThreads        ChatThread[]
+  sessionInvites     SessionInvite[]
+  exercises          TechniqueExercise[]
+  cues               TechniqueCue[]
   relationsFrom      TechniqueRelation[] @relation("TechniqueRelationFrom")
   relationsTo        TechniqueRelation[] @relation("TechniqueRelationTo")
   decisionPoints     DecisionPoint[]
   decisionCandidates DecisionCandidate[]
   createdAt          DateTime            @default(now())
-  updatedAt       DateTime                  @updatedAt
+  updatedAt          DateTime            @updatedAt
 
   @@index([schoolId])
   @@index([areaId])
@@ -482,12 +482,12 @@ model TechniqueCue {
   techniqueId String
   technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
 
-  kind   CueKind
+  kind        CueKind
   /// Whether this cue describes something being wrong (the default) or a
   /// settled moment worth building on. See `StateFamily` — the gate this
   /// replaced could only ever see the first kind.
   stateFamily StateFamily @default(vulnerability)
-  text   String    @db.Text
+  text        String      @db.Text
   /// Author's precision dial, multiplied into this cue's similarity before the
   /// max. Lets a peripheral cue stay in the index without outranking a
   /// canonical one. Bounded `(0, 1]` — never above 1 — because the resulting
@@ -496,8 +496,8 @@ model TechniqueCue {
   /// cosine scale; a weight above 1 would push a cue's score off that scale and
   /// make the bar — and every coefficient fitted against the feature — mean
   /// something other than what it says.
-  weight Float     @default(1.0)
-  origin CueOrigin
+  weight      Float       @default(1.0)
+  origin      CueOrigin
 
   /// Review-queue state. An `llm_drafted` cue is excluded from live search
   /// until this is set, so an unreviewed draft can never make matching worse
@@ -909,7 +909,7 @@ model RetrievalEvalRun {
   /// bar is chosen applies to every stored run instead of only to the next one.
   thresholdSweep Json?
 
-  startedAt   DateTime                      @default(now())
+  startedAt   DateTime                    @default(now())
   finishedAt  DateTime?
   results     RetrievalCaseResult[]
   /// Threshold changes this run drove, applied or held back — see
@@ -2307,7 +2307,7 @@ model DecisionPoint {
   /// The technique this decision was about: the one offered, or the one a veto
   /// blocked. Null when the decision never concerned a specific technique.
   techniqueId String?
-  technique   Technique? @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+  technique   Technique?     @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
 
   /// The probability the policy assigned to the arm it drew.
   ///
@@ -2480,8 +2480,8 @@ model PolicyVersion {
   /// The off-policy estimate of this version's value, and its standard error.
   /// Null on a policy that was hand-specified rather than learned — there is
   /// nothing it was estimated against.
-  opeEstimate Float?
-  opeStdErr   Float?
+  opeEstimate  Float?
+  opeStdErr    Float?
   opeEstimator String?
 
   status      PolicyStatus @default(shadow)
@@ -2494,10 +2494,95 @@ model PolicyVersion {
 
   decisionPoints DecisionPoint[]
 
+  /// The run that produced this version, and every run that measured it while
+  /// it was the one in service. Two relations to the same table, so both are
+  /// named.
+  producedBy       PolicyTrainingRun[] @relation("candidatePolicy")
+  measuredAsActive PolicyTrainingRun[] @relation("activePolicy")
+
   createdAt DateTime @default(now())
 
   @@index([status, createdAt])
   @@map("policy_version")
+}
+
+/// One nightly attempt to improve the policy, whether or not it changed
+/// anything.
+///
+/// Mirrors `RetrievalEvalRun` deliberately, including the part that is easy to
+/// mistake for redundancy: a run is recorded when it promotes nothing. The
+/// reason a policy has not moved in three weeks — not enough matured rows, the
+/// margin inside the error bar, the learner switched off — has to be a row
+/// somebody can read, not an absence they have to interpret. `ModelRateAdjustment`
+/// is this repo's cautionary example of an audit table nothing reads;
+/// `/admin/decisions` reads this one.
+model PolicyTrainingRun {
+  id String @id @default(cuid())
+
+  /// The versions the run required its rows to share. A model fitted across a
+  /// spec change would multiply coefficients by a vector of a different shape,
+  /// so this is a filter on the training set rather than a label on the run.
+  featureSpecVersion Int
+  rewardVersion      Int
+
+  /// Matured decisions in the window, how many the estimator could use, and how
+  /// many it had to drop. The third number is the one worth watching: rows are
+  /// skipped for reasons that are all bugs, so a non-zero count is a signal
+  /// rather than a cost.
+  rowsConsidered Int @default(0)
+  rowsUsed       Int @default(0)
+  rowsSkipped    Int @default(0)
+  /// People behind those rows. Standard errors here are clustered by person, so
+  /// this — not `rowsUsed` — is what the error bars are made of.
+  clusters       Int @default(0)
+
+  /// The candidate that was fitted, and the policy it was measured against.
+  /// `SetNull` on both: the record of what was decided has to outlive a
+  /// version being pruned.
+  candidatePolicyVersionId String?
+  candidatePolicy          PolicyVersion? @relation("candidatePolicy", fields: [candidatePolicyVersionId], references: [id], onDelete: SetNull)
+  activePolicyVersionId    String?
+  activePolicy             PolicyVersion? @relation("activePolicy", fields: [activePolicyVersionId], references: [id], onDelete: SetNull)
+
+  /// Doubly-robust value estimates for both policies, and for their difference.
+  ///
+  /// The difference is stored rather than derived, because its standard error
+  /// is not recoverable from the other two: the policies are evaluated on the
+  /// same rows, so their estimates are correlated and `differenceStdErr` comes
+  /// from per-person paired contrasts. Subtracting the columns and combining
+  /// the errors in quadrature would give a different, wrongly wider, answer.
+  candidateEstimate  Float?
+  candidateStdErr    Float?
+  activeEstimate     Float?
+  activeStdErr       Float?
+  differenceEstimate Float?
+  differenceStdErr   Float?
+  /// The difference in standard errors — the exact number the promotion rule
+  /// compares against `PolicyConfig.promotionMarginStdErrs`. Stored so a
+  /// promotion (or its absence) can be re-read later against a threshold that
+  /// has since moved.
+  marginStdErrs      Float?
+
+  /// Whether the learner was allowed to serve a trained policy at all when this
+  /// ran. Off is the expected state for the first weeks, and a month of
+  /// non-promotions is a different fact depending on this column.
+  learningEnabled Boolean @default(false)
+  promoted        Boolean @default(false)
+  /// Why nothing was promoted, in prose for a person. Never branched on.
+  blockingReason  String? @db.Text
+
+  /// Propensity histogram, effective sample size, clipped-weight count,
+  /// per-arm observed reward means, fold sizes. Stored as evidence rather than
+  /// as a conclusion, the same posture `RetrievalEvalRun.thresholdSweep` takes:
+  /// how a promotion is judged will change, and re-deriving from stored
+  /// diagnostics applies such a change to every run already recorded.
+  diagnostics Json?
+
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([startedAt])
+  @@map("policy_training_run")
 }
 
 /// Safety and cost limits on the decision layer. One row, id `"default"`.
@@ -2527,16 +2612,16 @@ model PolicyConfig {
   /// The cost bound. Any decision that reaches the appropriateness check
   /// consumes one of the day's slots, vetoed or not, so this caps both offers
   /// *and* paid calls per person per day. Starts deliberately low.
-  maxOffersPerDay Int @default(2)
+  maxOffersPerDay       Int @default(2)
   /// A floor on the gap between offers, so a day's budget cannot be spent in
   /// three consecutive turns.
   minTurnsBetweenOffers Int @default(3)
   /// Half-life, in main-thread turns, of the exponentially-weighted offer load
   /// that feeds the burden term. Recent offers weigh more; the weight of one
   /// halves every this-many turns.
-  dosageHalfLifeTurns Int @default(12)
+  dosageHalfLifeTurns   Int @default(12)
   /// How long a declined or ignored technique stays out of proactive results.
-  reofferCooldownDays Int @default(7)
+  reofferCooldownDays   Int @default(7)
 
   /// The hard ceiling on what may be offered unprompted. Safety, not tuning:
   /// nothing learned ever widens it, and it is the reason a low bar on thin
@@ -2549,12 +2634,12 @@ model PolicyConfig {
   /// Whether a trained policy may be served. Off until there is enough data to
   /// justify one; the hand-specified policy is a valid terminal state, so
   /// nothing about the product depends on this ever being turned on.
-  learningEnabled Boolean @default(false)
+  learningEnabled        Boolean @default(false)
   /// Floors on promoting a trained policy: how many matured rows it must have
   /// been fitted on, and by how many standard errors it must beat the policy
   /// in service.
-  minTrainingRows        Int   @default(500)
-  promotionMarginStdErrs Float @default(1.0)
+  minTrainingRows        Int     @default(500)
+  promotionMarginStdErrs Float   @default(1.0)
 
   updatedAt DateTime @updatedAt
   updatedBy String?
