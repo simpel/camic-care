@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   assembleState,
-  offersToday,
-  turnsSinceLastOffer,
+  slotsSpentToday,
+  turnsSinceLastSlot,
   UNMEASURED,
   type AssembleStateInput,
   type PriorDecision,
@@ -16,6 +16,7 @@ function decision(overrides: Partial<PriorDecision> = {}): PriorDecision {
     createdAt: NOW,
     threadId: THREAD,
     action: "none",
+    vetoed: false,
     state: null,
     offerOutcome: null,
     ...overrides,
@@ -207,11 +208,27 @@ describe("assembleState", () => {
   });
 });
 
-describe("offersToday", () => {
+describe("a veto counts against the budget but not against the person", () => {
+  it("spends a slot without adding to dosage", () => {
+    // The two predicates diverge by exactly a veto, and both directions matter.
+    // The budget is about what the system spent; `dosage` and `turnsSinceOffer`
+    // are features describing what the person experienced, and a blocked draw
+    // delivered nothing to experience.
+    const history = [decision({ vetoed: true, createdAt: NOW })];
+    expect(slotsSpentToday(history, NOW)).toBe(1);
+    expect(turnsSinceLastSlot(history)).toBe(0);
+
+    const state = assembleState(input({ priorDecisions: history }));
+    expect(state.dosage).toBe(0);
+    expect(state.turnsSinceOffer).toBe(1);
+  });
+});
+
+describe("slotsSpentToday", () => {
   it("counts only offers since local midnight", () => {
     const yesterday = new Date("2026-09-02T23:00:00");
     const thisMorning = new Date("2026-09-03T09:00:00");
-    const count = offersToday(
+    const count = slotsSpentToday(
       [
         decision({ action: "offer_technique", createdAt: thisMorning }),
         decision({ action: "offer_generic", createdAt: thisMorning }),
@@ -224,16 +241,16 @@ describe("offersToday", () => {
   });
 });
 
-describe("turnsSinceLastOffer", () => {
+describe("turnsSinceLastSlot", () => {
   it("is infinite when nothing has ever been offered", () => {
     // Not zero, and not a large sentinel: a person who has never been offered
     // anything is not one who was just offered something.
-    expect(turnsSinceLastOffer([decision(), decision()])).toBe(Number.POSITIVE_INFINITY);
+    expect(turnsSinceLastSlot([decision(), decision()])).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("counts back to the most recent offer", () => {
     expect(
-      turnsSinceLastOffer([decision(), decision(), decision({ action: "offer_technique" })]),
+      turnsSinceLastSlot([decision(), decision(), decision({ action: "offer_technique" })]),
     ).toBe(2);
   });
 });

@@ -25,13 +25,35 @@ function offer(createdAt: Date): PriorDecision {
     createdAt,
     threadId: "t",
     action: "offer_technique",
+    vetoed: false,
     state: null,
     offerOutcome: "pending",
   };
 }
 
 function quiet(createdAt: Date = NOW): PriorDecision {
-  return { createdAt, threadId: "t", action: "none", state: null, offerOutcome: null };
+  return {
+    createdAt,
+    threadId: "t",
+    action: "none",
+    vetoed: false,
+    state: null,
+    offerOutcome: null,
+  };
+}
+
+/** A draw the appropriateness check blocked. Delivered nothing — its `action`
+ * is `none`, exactly as `recordDecision` stores it — but it cost a credited
+ * model call and spent a slot. */
+function vetoed(createdAt: Date = NOW): PriorDecision {
+  return {
+    createdAt,
+    threadId: "t",
+    action: "none",
+    vetoed: true,
+    state: null,
+    offerOutcome: null,
+  };
 }
 
 describe("checkAvailability", () => {
@@ -179,6 +201,33 @@ describe("checkAvailability", () => {
       }),
     );
     expect(result).toEqual({ available: false, reason: "dosage_ceiling" });
+  });
+
+  it("charges a vetoed draw to the day's budget", () => {
+    // A blocked draw delivered nothing, so its stored action is `none` — but it
+    // reached the appropriateness check and paid for a model call. If it were
+    // free here, paid calls per person per day would be bounded by traffic
+    // rather than by `maxOffersPerDay`, which is the only cost argument for
+    // running the check after the draw at all.
+    const spent = checkAvailability(
+      input({
+        priorDecisions: [
+          quiet(),
+          quiet(),
+          quiet(),
+          vetoed(new Date("2026-09-03T12:00:00")),
+          vetoed(new Date("2026-09-03T10:00:00")),
+        ],
+      }),
+    );
+    expect(spent).toEqual({ available: false, reason: "dosage_ceiling" });
+  });
+
+  it("paces a vetoed draw like a delivered one", () => {
+    const tooSoon = checkAvailability(
+      input({ priorDecisions: [quiet(), vetoed(new Date("2026-09-03T13:00:00"))] }),
+    );
+    expect(tooSoon).toEqual({ available: false, reason: "cooldown" });
   });
 
   it("says nothing about whether the moment is worth acting on", () => {

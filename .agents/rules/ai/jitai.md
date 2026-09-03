@@ -83,7 +83,13 @@ attributed to timing rather than to somebody already reaching for help.
 - **A veto records the arm it blocked.** The delivered action is `none` — nobody
   saw anything — while `techniqueId` still names what was stopped, so a veto
   stays distinguishable from the policy choosing silence and the check's own
-  precision is measurable.
+  precision is measurable. Because that stored action is `none`, the budget
+  cannot count offers: `consumedSlot` in `state.ts` counts a delivered offer
+  **or** a veto, and `slotsSpentToday`/`turnsSinceLastSlot` are what
+  `availability.ts` reads. `dosage` and `turnsSinceOffer` still count delivered
+  offers only — those are features about what the person experienced, and a
+  blocked draw delivered nothing. Two questions, two predicates, differing by
+  exactly a veto.
 - **Safety is code, preferences are learned.** The tier floor, the daily budget,
   the spacing, crisis preemption and the propensity clip are all in
   `PolicyConfig` or in `availability.ts`, and nothing fitted ever widens them.

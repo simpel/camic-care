@@ -90,8 +90,8 @@ export {
   DecisionStateSchema,
   UNMEASURED,
   assembleState,
-  offersToday,
-  turnsSinceLastOffer,
+  slotsSpentToday,
+  turnsSinceLastSlot,
 } from "./state";
 export type { AssembleStateInput, DecisionState, PriorDecision } from "./state";
 

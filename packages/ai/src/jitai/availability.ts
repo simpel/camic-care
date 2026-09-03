@@ -1,5 +1,5 @@
 import type { UnavailableReason } from "@repo/db";
-import { offersToday, turnsSinceLastOffer, type PriorDecision } from "./state";
+import { slotsSpentToday, turnsSinceLastSlot, type PriorDecision } from "./state";
 
 /**
  * Whether this moment is eligible for a decision at all.
@@ -76,16 +76,19 @@ export function checkAvailability(input: AvailabilityInput): AvailabilityResult 
 
   // The cost bound, and the only thing standing between an uninformative prior
   // and interrupting someone constantly. Counted from the same history read the
-  // state assembler uses, so the limit enforced and the dosage the policy sees
-  // can never disagree — the predecessor had two mechanisms inferring one fact
-  // and they did.
+  // state assembler uses rather than by its own query — the predecessor had two
+  // mechanisms inferring one fact and they disagreed.
+  //
+  // Counted in *slots*, not delivered offers: a draw the appropriateness check
+  // blocked already cost a credited model call, and if that were free the
+  // bound this whole ordering rests on would not hold. See `consumedSlot`.
   const startOfDay = new Date(input.now);
   startOfDay.setHours(0, 0, 0, 0);
   const todaysDecisions = input.priorDecisions.filter(
     (decision) => decision.createdAt >= startOfDay,
   );
 
-  if (offersToday(input.priorDecisions, input.now) >= input.config.maxOffersPerDay) {
+  if (slotsSpentToday(input.priorDecisions, input.now) >= input.config.maxOffersPerDay) {
     return { available: false, reason: "dosage_ceiling" };
   }
 
@@ -96,7 +99,7 @@ export function checkAvailability(input: AvailabilityInput): AvailabilityResult 
   // inside a cooldown — and "turns since" stops meaning anything across a
   // fourteen-hour break. The two guardrails then compose cleanly: the budget
   // says how many in a day, this says how bunched within it.
-  if (turnsSinceLastOffer(todaysDecisions) < input.config.minTurnsBetweenOffers) {
+  if (turnsSinceLastSlot(todaysDecisions) < input.config.minTurnsBetweenOffers) {
     return { available: false, reason: "cooldown" };
   }
 

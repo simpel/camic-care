@@ -146,6 +146,9 @@ export type PriorDecision = {
   createdAt: Date;
   threadId: string;
   action: DecisionAction;
+  /** Whether the appropriateness check blocked a drawn offer. Load-bearing for
+   * the budget, and only for the budget — see `consumedSlot`. */
+  vetoed: boolean;
   state: unknown;
   offerOutcome: OfferOutcome | null;
 };
@@ -179,6 +182,29 @@ export type AssembleStateInput = {
 
 function isOffer(action: DecisionAction): boolean {
   return action === "offer_technique" || action === "offer_generic";
+}
+
+/**
+ * Whether a decision spent one of the day's slots.
+ *
+ * A slot is spent by anything that reached the appropriateness check: an offer
+ * that was delivered, **and** one that was drawn and then blocked. A vetoed
+ * decision's stored `action` is `none`, because nothing reached the person, so
+ * counting offers alone silently exempts it — and that exemption undoes the
+ * only cost argument for running the check after the draw. `MIN_CHARGE_MILLICREDITS`
+ * bills a whole credit per call, and the claim that paid calls per person per
+ * day are bounded by `maxOffersPerDay` rather than by traffic is *only* true if
+ * a blocked draw counts. Otherwise someone whose every draw gets vetoed pays
+ * for one classifier call per eligible turn, all day.
+ *
+ * **Deliberately not the same predicate the state features use.** `dosage` and
+ * `turnsSinceOffer` describe what the *person experienced*, and a vetoed
+ * decision delivered nothing, so those count delivered offers only. The budget
+ * is about what the *system spent*. Two questions, two predicates, and the
+ * difference is exactly a veto.
+ */
+function consumedSlot(decision: PriorDecision): boolean {
+  return isOffer(decision.action) || decision.vetoed;
 }
 
 /** Reads a stored state's vulnerability without trusting its shape — an older
@@ -228,6 +254,12 @@ export function assembleState(input: AssembleStateInput): DecisionState {
   // Turns since the last offer, counted over the profile's history rather than
   // the window: a person does not stop remembering yesterday's card because
   // the subject changed.
+  //
+  // Delivered offers only — `isOffer`, not `consumedSlot`. This and `dosage`
+  // below are features describing what the person experienced, and a vetoed
+  // decision delivered nothing to experience. The budget checks in
+  // `availability.ts` read the other predicate, and that divergence is the
+  // point rather than an oversight.
   const sinceOfferIndex = input.priorDecisions.findIndex((decision) => isOffer(decision.action));
   const turnsSinceOffer =
     sinceOfferIndex === -1 ? MAX_TURNS_SINCE_OFFER : Math.min(sinceOfferIndex, MAX_TURNS_SINCE_OFFER);
@@ -281,24 +313,30 @@ export function assembleState(input: AssembleStateInput): DecisionState {
   });
 }
 
-/** Offers already made today, for the daily budget. Counted from the same
+/** Slots already spent today, for the daily budget. Counted from the same
  * history read as everything else rather than by its own query — the
- * predecessor had two mechanisms inferring one fact and they disagreed. */
-export function offersToday(
+ * predecessor had two mechanisms inferring one fact and they disagreed.
+ *
+ * Named for slots rather than offers because that is what it counts: see
+ * `consumedSlot`. It used to be `offersToday` and to filter on the action
+ * alone, which meant a vetoed draw was free. */
+export function slotsSpentToday(
   priorDecisions: readonly PriorDecision[],
   now: Date,
 ): number {
   const startOfDay = new Date(now);
   startOfDay.setHours(0, 0, 0, 0);
   return priorDecisions.filter(
-    (decision) => isOffer(decision.action) && decision.createdAt >= startOfDay,
+    (decision) => consumedSlot(decision) && decision.createdAt >= startOfDay,
   ).length;
 }
 
-/** Turns since the last offer, as the cooldown reads it. Shares
- * `priorDecisions` with the state assembler so the number the guardrail
- * enforces and the number the policy sees can never disagree. */
-export function turnsSinceLastOffer(priorDecisions: readonly PriorDecision[]): number {
-  const index = priorDecisions.findIndex((decision) => isOffer(decision.action));
+/** Turns since the last slot was spent, as the cooldown reads it. Shares
+ * `priorDecisions` with the state assembler, so the spacing the guardrail
+ * enforces is computed off the same history the policy sees — though not off
+ * the same predicate, deliberately: this paces the budget, and a blocked draw
+ * spent budget. */
+export function turnsSinceLastSlot(priorDecisions: readonly PriorDecision[]): number {
+  const index = priorDecisions.findIndex(consumedSlot);
   return index === -1 ? Number.POSITIVE_INFINITY : index;
 }
