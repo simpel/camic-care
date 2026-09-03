@@ -2,6 +2,14 @@ export { checkAvailability } from "./availability";
 export type { AvailabilityInput, AvailabilityResult } from "./availability";
 
 export {
+  MIN_NOISE_STDDEV,
+  RIDGE_LAMBDA,
+  cholesky,
+  fitRewardModel,
+} from "./bayes";
+export type { Fit, FitInput } from "./bayes";
+
+export {
   FEATURE_COUNT,
   FEATURE_NAMES,
   FEATURE_SPEC_VERSION,
@@ -32,7 +40,24 @@ export {
 } from "./state";
 export type { AssembleStateInput, DecisionState, PriorDecision } from "./state";
 
-export { clipDistribution, sampleAction, uninformativePrior } from "./thompson";
+export { clusteredStdErr, fitAndEvaluate } from "./ope";
+export type {
+  EvaluateInput,
+  EvaluateResult,
+  OpeConfig,
+  OpeDiagnostics,
+  OpeResult,
+  OpeRow,
+  PolicyParams,
+  PolicyValue,
+} from "./ope";
+
+export {
+  actionDistribution,
+  clipDistribution,
+  sampleAction,
+  uninformativePrior,
+} from "./thompson";
 export type { ArmInput, Rng, SamplingConfig, SamplingResult } from "./thompson";
 
 export { checkAppropriateness } from "./veto";

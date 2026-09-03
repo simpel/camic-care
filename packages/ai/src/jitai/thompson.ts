@@ -152,20 +152,27 @@ export function clipDistribution(
 }
 
 /**
- * Draws an arm, and reports the probability it was drawn with.
+ * The probability this policy assigns to each arm.
+ *
+ * Split out from `sampleAction` for one reason, and it is the reason
+ * off-policy evaluation is trustworthy at all: an estimator has to score the
+ * distribution the policy *would actually serve*, clip and all. Re-deriving it
+ * from the same description would be a second implementation of the served
+ * behaviour, and the day the two drifted the estimate would be of a policy
+ * nobody ran.
  *
  * Throws on an empty arm list rather than returning a null action: the caller
  * always has at least the null arm and the generic offer, so an empty set means
  * the action space was assembled wrongly, and silently doing nothing would hide
  * that for as long as it took someone to notice offers had stopped.
  */
-export function sampleAction(
+export function actionDistribution(
   arms: ArmInput[],
   config: SamplingConfig,
   rng: Rng,
-): SamplingResult {
+): number[] {
   if (arms.length === 0) {
-    throw new Error("sampleAction called with no arms");
+    throw new Error("actionDistribution called with no arms");
   }
 
   const draws = config.draws ?? DEFAULT_DRAWS;
@@ -192,7 +199,18 @@ export function sampleAction(
   }
 
   const raw = wins.map((count) => count / draws);
-  const clipped = clipDistribution(raw, config.propensityFloor, config.propensityCeiling);
+  return clipDistribution(raw, config.propensityFloor, config.propensityCeiling);
+}
+
+/**
+ * Draws an arm, and reports the probability it was drawn with.
+ */
+export function sampleAction(
+  arms: ArmInput[],
+  config: SamplingConfig,
+  rng: Rng,
+): SamplingResult {
+  const clipped = actionDistribution(arms, config, rng);
 
   // The arm the mean model prefers — what an argmax policy would have taken,
   // and therefore what "explored" is measured against.
