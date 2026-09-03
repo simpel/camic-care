@@ -48,6 +48,7 @@ export async function GET(request: Request) {
       `[cron/policy-training] done runId=${result.runId} promoted=${result.promoted} ` +
         `rowsConsidered=${result.rowsConsidered} rowsUsed=${result.rowsUsed} ` +
         `candidate=${result.candidatePolicyVersionId ?? "none"} ` +
+        `proxy=${result.proxyVerdict} ` +
         `durationMs=${Date.now() - started} reason="${result.reason}"`,
     );
     return NextResponse.json(result);

@@ -219,10 +219,28 @@ in the reward.
 `unmeasured`, so "distress didn't move" stays distinguishable from "we never got
 a closing reading".
 
-**The proximity term is a proxy, and has a kill condition**: correlate it
-against measured `relief` on the decisions that have both, and if the
-correlation is null, remove the term rather than reweighting it. A proxy nobody
-checks is how a system ends up optimising something adjacent to what it meant.
+**The proximity term is a proxy, and its kill condition runs nightly.**
+Correlate it against measured `relief` on the decisions carrying both, and if
+the correlation is null, remove the term rather than reweighting it — a proxy
+uncorrelated with its target is a different quantity, and a small coefficient
+on a different quantity is still an instruction to optimise something adjacent
+to what was meant. That is not a task anybody has to remember:
+`correlateProxy` runs inside every training run, the verdict is stamped on the
+run, and `/admin/decisions` shows the newest one. It reports `insufficient`
+until 120 paired decisions exist, which will take months — relief needs a
+session rated at both ends and the proximity difference needs measurable turns
+on both sides of the window, and the intersection is a small fraction of
+decisions.
+
+It does not act on a failing verdict. Removing a term is a `REWARD_WEIGHTS`
+version bump and a deploy, because rows already scored under the version in
+service have to keep meaning what they meant to the policy trained on them.
+
+The raw readings behind both measured terms are stored on `rewardComponents`
+as `measurements`, unweighted and unclamped, precisely so this check does not
+have to recover them by dividing a stored contribution by a weight and undoing
+a clamp — arithmetic that changes meaning the day a weight version moves, on
+exactly the rows a validation would want to compare across versions.
 
 ## 4. What gets recorded
 

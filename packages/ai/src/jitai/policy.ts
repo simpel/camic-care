@@ -74,6 +74,14 @@ export { accrueReward, proximityDrop, relief } from "./accrual";
 export type { AccrualObservations, AccrualResult } from "./accrual";
 
 export {
+  MIN_PROXY_CORRELATION,
+  MIN_PROXY_PAIRS,
+  correlateProxy,
+  readProxyPair,
+} from "./proxy";
+export type { ProxyPair, ProxyValidation, ProxyVerdict } from "./proxy";
+
+export {
   CURRENT_REWARD_VERSION,
   REWARD_WEIGHTS,
   computeReward,
@@ -81,6 +89,7 @@ export {
 export type {
   RewardBreakdown,
   RewardInputs,
+  RewardMeasurements,
   RewardTerms,
   RewardWeights,
   RewardWeightTable,

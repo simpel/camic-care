@@ -78,4 +78,21 @@ rather than reasoned about.
   `reward`, so a session that helped and went unrated scores identically to one
   that did not help. The distinction the reward is careful about is currently
   for humans only. `docs/plans/jitai-rebuild.md` carries the follow-up.
+- **The proximity proxy's kill condition is executed, not remembered.**
+  `correlateProxy` runs inside every training run over the whole window's
+  `rewardComponents`, and the verdict lands in the run's diagnostics and on
+  `/admin/decisions`. Three verdicts, not two: `insufficient` below
+  `MIN_PROXY_PAIRS` is the expected state for months and is not the same as
+  `kill`. Two things not to collapse — a significant but tiny correlation is a
+  `kill` (`MIN_PROXY_CORRELATION` is a floor on the *size*, because with enough
+  rows any correlation clears zero), and a constant series is `insufficient`
+  rather than `kill`, since an undefined correlation is not an absent one. The
+  response to `kill` is a person removing the term in a new `REWARD_WEIGHTS`
+  entry; nothing acts automatically, because a stored `rewardVersion` has to
+  keep describing how its rows were scored.
+- **The raw readings are stored as readings.** `RewardBreakdown.measurements`
+  carries `reliefPoints` and `proximityDrop` unweighted and unclamped. Do not
+  recover them from `terms` by dividing by a weight and undoing a clamp: that
+  arithmetic changes meaning the moment a weight version moves, on exactly the
+  rows a cross-version validation would want.
 

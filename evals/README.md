@@ -332,6 +332,15 @@ comment:
   which reads only the scalar total. A session that helped and went unrated
   scores identically to one that did not help. Still open — see
   `docs/plans/jitai-rebuild.md`.
+- **The proximity proxy tracks measured relief**, r ≈ 0.36 on a world where the
+  mechanism is real by construction, which is also a check on the validator
+  behind that kill condition: shuffle one column of the same pairs and it
+  correctly says to remove the term. Getting there caught a bug in the
+  simulator rather than in production — the accrual mirror read the window's
+  *highest* proximity where the cron reads its lowest, and duly reported the
+  proxy correlating half as well as it does. A mirror that is subtly not the
+  thing it mirrors is the worst bug this package can have, because its output
+  looks like a finding.
 
 ### Where the world is a caricature
 

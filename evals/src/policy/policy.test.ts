@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { countSkipped } from "@repo/ai/jitai/policy";
+import {
+  FEATURE_COUNT,
+  MIN_PROXY_CORRELATION,
+  MIN_PROXY_PAIRS,
+  correlateProxy,
+  countSkipped,
+  uninformativePrior,
+  type ProxyPair,
+} from "@repo/ai/jitai/policy";
 import {
   BASELINE_IDS,
   comparePolicies,
@@ -217,5 +225,59 @@ describe("a learned policy beats every baseline", () => {
     const learnedRow = row(comparison, "learned");
     expect(learnedRow.rewardWelfareCorrelation).not.toBeNull();
     expect(learnedRow.rewardWelfareCorrelation!).toBeGreaterThan(0.5);
+  });
+});
+
+describe("the proximity proxy's kill condition", () => {
+  /**
+   * The validator, checked against a world where the answer is known.
+   *
+   * This world's mechanism is real by construction: relief lowers distress,
+   * distress drives the observed cue proximity, so a session that helped leaves
+   * the following turns nearer the settled end of the index. So `correlateProxy`
+   * ought to say `keep` — and on the same pairs with one column shuffled, where
+   * the mechanism has been destroyed and nothing else has, it ought to say
+   * `kill`. A validator that cannot tell those two apart would license deleting
+   * a reward term on no information.
+   *
+   * Eight cohorts, because the pairs are scarce: relief needs a session opened,
+   * completed and rated at both ends, and the proximity difference needs
+   * measurable turns on both sides of the window. That intersection is a few
+   * dozen decisions per cohort, which is exactly why `MIN_PROXY_PAIRS` will
+   * take months to clear in production.
+   */
+  const pairs: ProxyPair[] = [];
+  for (let cohort = 0; cohort < 8; cohort += 1) {
+    const result = rollout({
+      config: CI_WORLD,
+      policy: thompsonPolicy(uninformativePrior(FEATURE_COUNT), CI_WORLD),
+      seed: 900 + cohort,
+    });
+    for (const decision of result.decisions) {
+      if (decision.reliefPoints === null || decision.proximityDrop === null) continue;
+      pairs.push({
+        reliefPoints: decision.reliefPoints,
+        proximityDrop: decision.proximityDrop,
+      });
+    }
+  }
+
+  it("finds a correlation the world actually has", () => {
+    const result = correlateProxy(pairs);
+    expect(result.n).toBeGreaterThanOrEqual(MIN_PROXY_PAIRS);
+    expect(result.verdict).toBe("keep");
+    expect(result.pearson!).toBeGreaterThan(MIN_PROXY_CORRELATION);
+  });
+
+  it("kills the term when the same pairs are shuffled apart", () => {
+    // Deterministic shuffle: rotate one column. Every value survives, so both
+    // marginal distributions are identical and only the pairing is gone —
+    // which is the cleanest available null for "this proxy measures something
+    // else".
+    const shuffled = pairs.map((pair, index) => ({
+      reliefPoints: pair.reliefPoints,
+      proximityDrop: pairs[(index + 37) % pairs.length]!.proximityDrop,
+    }));
+    expect(correlateProxy(shuffled).verdict).toBe("kill");
   });
 });

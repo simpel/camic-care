@@ -2,18 +2,23 @@ import {
   FEATURE_COUNT,
   FEATURE_SPEC_VERSION,
   assembleTrainingRows,
+  correlateProxy,
   countSkipped,
   decidePromotion,
   fitAndEvaluate,
   labelFeatures,
   readPolicyParams,
+  readProxyPair,
   type OpeConfig,
+  type ProxyPair,
+  type ProxyVerdict,
 } from "@repo/ai/jitai";
 import {
   countTrainingDecisions,
   createPolicyVersion,
   getActivePolicy,
   getPolicyConfig,
+  listRewardComponents,
   listTrainingDecisions,
   recordTrainingRun,
   TRAINING_ROW_LIMIT,
@@ -70,6 +75,9 @@ export type TrainingRunResult = {
   rowsConsidered: number;
   rowsUsed: number;
   candidatePolicyVersionId: string | null;
+  /** The proximity proxy's verdict, so the cron's log line and the admin
+   * button's response both carry it without re-reading the run. */
+  proxyVerdict: ProxyVerdict;
 };
 
 export async function runPolicyTraining(now = new Date()): Promise<TrainingRunResult> {
@@ -105,6 +113,7 @@ export async function runPolicyTraining(now = new Date()): Promise<TrainingRunRe
       rowsConsidered: 0,
       rowsUsed: 0,
       candidatePolicyVersionId: null,
+      proxyVerdict: "insufficient",
     };
   }
 
@@ -117,10 +126,20 @@ export async function runPolicyTraining(now = new Date()): Promise<TrainingRunRe
     rewardVersion: config.rewardVersion,
   };
 
-  const [rowsConsidered, decisions] = await Promise.all([
+  const [rowsConsidered, decisions, rewardComponents] = await Promise.all([
     countTrainingDecisions({ ...versions, now }),
     listTrainingDecisions({ ...versions, now }),
+    // The proximity proxy's kill condition. Read here rather than in a job of
+    // its own because this is the run an operator already reads to find out
+    // whether the learner is working, and a check that lives somewhere nobody
+    // looks is a check nobody performs. It costs one indexed read.
+    listRewardComponents({ rewardVersion: versions.rewardVersion, now }),
   ]);
+
+  const proxyPairs = rewardComponents
+    .map(readProxyPair)
+    .filter((pair): pair is ProxyPair => pair !== null);
+  const proxy = correlateProxy(proxyPairs);
 
   const assembled = assembleTrainingRows(decisions);
   const assemblySkipped = countSkipped(assembled.skipped);
@@ -234,6 +253,12 @@ export async function runPolicyTraining(now = new Date()): Promise<TrainingRunRe
       rowLimitReached: decisions.length >= TRAINING_ROW_LIMIT,
       featureSpecVersionInCode: FEATURE_SPEC_VERSION,
       promotionReason: decision.reason,
+      // The proximity term's own audit trail. Recorded on every run, promotion
+      // or not: the question "does this proxy still track relief" is about the
+      // reward's definition rather than about any one candidate, and stamping
+      // it here means the answer is dated and re-readable rather than a number
+      // somebody computed once.
+      proxyValidation: proxy,
     },
     activatePolicyVersionId:
       decision.promote && candidatePolicyVersionId ? candidatePolicyVersionId : null,
@@ -248,5 +273,6 @@ export async function runPolicyTraining(now = new Date()): Promise<TrainingRunRe
     rowsConsidered,
     rowsUsed: evaluated?.ope.rowsUsed ?? 0,
     candidatePolicyVersionId,
+    proxyVerdict: proxy.verdict,
   };
 }

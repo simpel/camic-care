@@ -114,6 +114,45 @@ export async function listTrainingDecisions(
   });
 }
 
+/**
+ * The stored reward components of every matured decision in the window, for
+ * the proximity proxy's kill condition.
+ *
+ * Its own read rather than a field on `listTrainingDecisions`, for two reasons.
+ * That query is capped at `TRAINING_ROW_LIMIT` and carries a state object and a
+ * candidate list per row, which is a lot of payload to widen for one JSON blob;
+ * and the validation wants the *whole* window rather than the most recent slice
+ * of it, because the pairs it needs — a session rated at both ends *and*
+ * measurable turns on both sides of the outcome window — are a small fraction
+ * of decisions and it will take months to accumulate enough.
+ *
+ * Filtered on `rewardVersion` alone, deliberately not on `featureSpecVersion`:
+ * this asks whether one reward term measures what it claims to, which is a
+ * question about the reward's own definition and has nothing to do with the
+ * shape of the feature vector the decision was made on.
+ */
+export async function listRewardComponents(input: {
+  rewardVersion: number;
+  now: Date;
+}): Promise<Prisma.JsonValue[]> {
+  const since = new Date(
+    input.now.getTime() - TRAINING_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const rows = await prisma.decisionPoint.findMany({
+    where: {
+      rewardStatus: "mature",
+      rewardVersion: input.rewardVersion,
+      rewardComponents: { not: Prisma.DbNull },
+      createdAt: { gte: since },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { rewardComponents: true },
+  });
+  return rows
+    .map((row) => row.rewardComponents)
+    .filter((components): components is Prisma.JsonValue => components !== null);
+}
+
 /** How many matured rows exist under a given pair of versions, ignoring the
  * row cap — so a run can report the size of the pool it sampled from rather
  * than the size of its sample. */

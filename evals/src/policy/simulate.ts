@@ -483,8 +483,16 @@ function accrue(decisions: SimDecisionRecord[], weightTable?: RewardWeightTable)
     thread.forEach((decision, index) => {
       if (!decision.available || !decision.state) return;
 
-      // The best vulnerability reading among the following turns inside the
-      // window. Reads stored state, as the cron does, so an unavailable turn
+      // The *lowest* vulnerability reading among the following turns inside the
+      // window — the nearest the conversation got to settling. `Math.min`,
+      // matching `reward-accrual`'s route exactly: this mirror was written with
+      // `Math.max` first, which is the opposite reading, and the simulator duly
+      // reported the proxy correlating half as well with measured relief as it
+      // actually does. A mirror that is subtly not the thing it mirrors is the
+      // most dangerous kind of bug this package can have, since its output
+      // looks like a finding about production.
+      //
+      // Reads stored state, as the cron does, so an unavailable turn
       // contributes nothing — its state was never written.
       let after: number | null = null;
       for (let i = index + 1; i < thread.length; i += 1) {
@@ -493,7 +501,7 @@ function accrue(decisions: SimDecisionRecord[], weightTable?: RewardWeightTable)
         if (later.at.getTime() - decision.at.getTime() > REWARD_WINDOW_MS) break;
         const value = later.state?.vulnerability;
         if (value === undefined || value === null || value < 0) continue;
-        after = after === null ? value : Math.max(after, value);
+        after = after === null ? value : Math.min(after, value);
       }
 
       const atDecision =

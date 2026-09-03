@@ -29,6 +29,10 @@ import { CalibrationPanel } from "@/src/features/admin/decisions/calibration-pan
 import { DecisionDiagnostics } from "@/src/features/admin/decisions/diagnostics";
 import { GroupHeading } from "@/src/features/admin/decisions/group-heading";
 import { ConfigStatus } from "@/src/features/admin/decisions/config-status";
+import {
+  ProxyPanel,
+  readProxyValidation,
+} from "@/src/features/admin/decisions/proxy-panel";
 import { TrainingPanel } from "@/src/features/admin/decisions/training-panel";
 import {
   computeTrend,
@@ -147,6 +151,14 @@ export default async function AdminDecisionsPage() {
     promoted: run.promoted,
     blockingReason: run.blockingReason,
   }));
+
+  // The newest run that actually recorded one. Not simply `trainingRuns[0]` —
+  // a run that exited early (no active policy) never computes it, and reading
+  // "not computed" off that would hide a verdict from the night before.
+  const proxyValidation =
+    trainingRuns
+      .map((run) => readProxyValidation(run.diagnostics, run.startedAt.toISOString()))
+      .find((entry) => entry !== null) ?? null;
 
   const policyVersionRows = versions.map((version) => ({
     id: version.id,
@@ -393,8 +405,27 @@ export default async function AdminDecisionsPage() {
             beats that baseline by a margin — and a run is recorded either way, because the reason a
             policy has <em>not</em> moved is the thing an absence cannot tell you.
           </Section.Intro>
-          <Section.Content>
+          <Section.Content className="flex flex-col gap-8">
             <TrainingPanel runs={trainingHistory} versions={policyVersionRows} />
+
+            {/* Below the runs, because it is a statement about the reward
+                rather than about any one candidate — and the reward is what
+                every run above was scored against. */}
+            <div className="flex flex-col gap-3">
+              <GroupHeading>Proximity proxy</GroupHeading>
+              <p className="text-sm text-muted-foreground">
+                Five of the reward&rsquo;s six terms are measurements. The sixth is a proxy — how far
+                the following turns moved away from the distress side of the cue index — and it is
+                the only term available on every decision, which is what makes offering and staying
+                quiet comparable at all. It shipped with a stated condition: if it does not
+                correlate with measured relief on the decisions carrying both,{" "}
+                <em>remove the term rather than reweight it</em>. A proxy uncorrelated with its
+                target is a different quantity, and a small coefficient on a different quantity is
+                still an instruction to optimise something adjacent to what was meant. Every
+                nightly run checks it, so nobody has to remember to.
+              </p>
+              <ProxyPanel validation={proxyValidation} />
+            </div>
           </Section.Content>
         </Section>
 

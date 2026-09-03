@@ -125,6 +125,31 @@ export type RewardInputs = {
   dosage: number;
 };
 
+/**
+ * The raw observations behind the two measured terms, before any clamping,
+ * normalisation or weighting.
+ *
+ * Stored alongside the weighted contributions because the weighted ones cannot
+ * answer the question the proximity term has a kill condition for. Recovering
+ * `reliefPoints` from `terms.relief` means dividing by a weight and undoing a
+ * clamp — arithmetic that silently changes meaning the day a weight version
+ * moves, on exactly the rows a validation would want to compare across
+ * versions. So the inputs are kept as inputs.
+ *
+ * Null means no measurement, the same distinction `unmeasured` records. Both
+ * are here because they answer different questions: `unmeasured` says which
+ * terms contributed zero without meaning zero, and this says what the numbers
+ * actually were.
+ */
+export type RewardMeasurements = {
+  /** Distress points removed across the session, `pre - post`. Signed and
+   * unclamped: a technique that reliably makes things worse is the most
+   * important thing this measurement could tell us. */
+  reliefPoints: number | null;
+  /** The proximity difference as the caller supplied it. */
+  proximityDrop: number | null;
+};
+
 export type RewardTerms = {
   started: number;
   completed: number;
@@ -145,6 +170,8 @@ export type RewardBreakdown = {
    * the point: it keeps "no change" and "no reading" distinguishable after the
    * fact. */
   unmeasured: Array<"relief" | "proximityDrop">;
+  /** What the two measured components actually read, unweighted. See the type. */
+  measurements: RewardMeasurements;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -228,5 +255,6 @@ export function computeReward(
       burden: round4(terms.burden),
     },
     unmeasured,
+    measurements: { reliefPoints, proximityDrop: inputs.proximityDrop },
   };
 }
