@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { countStaleCues } from "@repo/ai/technique-embedding";
-import { lastAppliedSuggestionPolicyCalibration } from "@repo/db/queries";
+import { lastAppliedRetrievalCalibration } from "@repo/db/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
  * Per-record editing stays with its entity — cue review on `/admin/cues`, model
  * presets on `/admin/models`. The suggestion policy is the exception: Phase 5
  * removed its admin form entirely (an eval tunes two of its fields nightly, the
- * rest are code-owned), so `/admin/suggestions` is read-only status and history
+ * rest are code-owned), so `/admin/decisions` is read-only status and history
  * and the one action that still writes the row — reverting the last applied
  * calibration — lives here instead, alongside the other whole-catalogue
  * operations.
@@ -83,7 +83,7 @@ export default async function AdminOperationsPage() {
       orderBy: { startedAt: "desc" },
       select: { startedAt: true, passedCases: true, totalCases: true },
     }),
-    lastAppliedSuggestionPolicyCalibration(),
+    lastAppliedRetrievalCalibration(),
   ]);
 
   const context: OperationsContext = {
@@ -169,7 +169,7 @@ export default async function AdminOperationsPage() {
               Cues
             </Link>{" "}
             and{" "}
-            <Link href="/admin/suggestions" className="underline">
+            <Link href="/admin/decisions" className="underline">
               Suggestions
             </Link>
             .
@@ -209,7 +209,7 @@ export default async function AdminOperationsPage() {
                 </span>
               </li>
               <li>
-                <Link href="/admin/suggestions" className="underline">
+                <Link href="/admin/decisions" className="underline">
                   Suggestions
                 </Link>{" "}
                 <span className="text-muted-foreground">

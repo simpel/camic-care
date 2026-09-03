@@ -1,5 +1,5 @@
 /**
- * Whether the nightly retrieval eval is allowed to move `SuggestionPolicy`'s two
+ * Whether the nightly retrieval eval is allowed to move `RetrievalConfig`'s
  * threshold bars, and by how much.
  *
  * This is the guardrail layer for the only code in the product that writes
@@ -19,46 +19,47 @@
  * cheapest part of the system to test.
  *
  * The route above it is responsible for the two things this cannot express:
- * applying both bars in **one** `updateSuggestionPolicy` call (that function
- * increments `version`, and `/admin/suggestions` raises a "policy changed
- * mid-period" alert whenever `SuggestionGateEvent.policyVersion` varies inside
+ * applying the bar in **one** `updateRetrievalConfig` call (that function
+ * increments `version`, and `/admin/decisions` raises a "policy changed
+ * mid-window" alert whenever the config version varies inside
  * the window — two saves would trip it every night), and writing a
- * `SuggestionPolicyAdjustment` row for every decision here, applied or not.
+ * `RetrievalConfigAdjustment` row for every decision here, applied or not.
  */
 
-/** The two `SuggestionPolicy` fields this job is allowed to touch. Everything
- * else on that row — `maxOffersPerWindow`, `proactiveTierFloor`,
- * `useUnreviewedCues` — is a product decision with no eval that answers it
- * numerically, and stays a human's to make. */
-export type CalibrationField = "minProximity" | "minMatchSimilarity";
+/** The one `RetrievalConfig` field this job is allowed to touch.
+ *
+ * It used to be two. The other was the bar a turn had to clear before an offer
+ * was *considered* — and that question has moved out of reach of a labelled
+ * eval entirely: whether to interrupt someone is now a policy decision over a
+ * state vector, learned from what happened afterwards rather than swept against
+ * hand-written text. Nothing in this suite could have calibrated it honestly,
+ * which is most of why it is gone.
+ *
+ * What is left is a genuine supervised-tuning problem with a ground truth: 53
+ * cases with known-acceptable answers, and a bar deciding which of the
+ * techniques we can find are worth showing. Everything else on the row —
+ * `maxResults`, `useUnreviewedCues` — is a product decision with no eval that
+ * answers it numerically, and stays a human's to make. */
+export type CalibrationField = "minMatchSimilarity";
 
-export const CALIBRATION_FIELDS: readonly CalibrationField[] = [
-  "minProximity",
-  "minMatchSimilarity",
-];
+export const CALIBRATION_FIELDS: readonly CalibrationField[] = ["minMatchSimilarity"];
 
 /**
  * Hard bounds per field. A recommendation outside these is clamped to the edge
  * rather than declined — the sweep straining upward is still information, and
  * moving to the edge of the band is the most it is trusted to justify.
  *
- * - `minProximity` `[0.20, 0.45]` — the bar a turn must clear for an offer to be
- *   *considered*. Below 0.20 essentially every main-thread turn clears it and
- *   the gate stops being a gate (every turn pays for the relevance classifier);
- *   above 0.45 almost nothing does and the feature is off in all but name.
- * - `minMatchSimilarity` `[0.25, 0.55]` — the bar a technique must clear to be
- *   *shown*. Same two failure modes one layer down: below 0.25 the card fills
- *   with noise a vector KNN would return for any text at all, above 0.55
- *   "nothing in the catalogue matches" becomes the answer to almost everything.
+ * `minMatchSimilarity` `[0.25, 0.55]` — the bar a technique must clear to be
+ * shown. Below 0.25 the card fills with noise a vector KNN would return for any
+ * text at all; above 0.55 "nothing matches" becomes the answer to almost
+ * everything.
  *
- * Both are deliberately narrower than the eval's own sweep candidate lists
- * (`THRESHOLD_CANDIDATES` runs to 0.7, `GATE_BAR_CANDIDATES` down to 0.15). The
- * sweep is allowed to *report* a value this job is not allowed to *apply*: that
- * gap, visible as `recommendedValue` vs `toValue` on the audit row, is how a
- * human finds out the band needs rethinking.
+ * Deliberately narrower than the eval's own sweep candidate list, which runs to
+ * 0.7. The sweep is allowed to *report* a value this job is not allowed to
+ * *apply*: that gap, visible as `recommendedValue` against `toValue` on the
+ * audit row, is how a human finds out the band needs rethinking.
  */
 export const FIELD_BOUNDS: Record<CalibrationField, { min: number; max: number }> = {
-  minProximity: { min: 0.2, max: 0.45 },
   minMatchSimilarity: { min: 0.25, max: 0.55 },
 };
 
@@ -67,7 +68,7 @@ export const FIELD_BOUNDS: Record<CalibrationField, { min: number; max: number }
  *
  * The point is not that 0.03 is the right-sized correction — it is that a wrong
  * recommendation takes many nights to do real damage, and every one of those
- * nights is a chance for someone to look at `/admin/suggestions`, at the
+ * nights is a chance for someone to look at `/admin/decisions`, at the
  * `SuggestionPolicyAdjustment` rows, or at the gate metrics and stop it. An
  * unbounded step turns one bad eval run (a half-embedded catalogue, a Gateway
  * outage mid-run) into an immediate production change; a bounded one turns it
@@ -288,24 +289,10 @@ export function decideRetrievalCalibration(
     };
   }
 
-  // The pair invariant, checked on the values that would actually be written. A
-  // field with no recommendation keeps the value in force, which is the right
-  // thing to compare against — it is what the row would still hold afterwards.
-  const wouldBe = (field: CalibrationField) =>
-    candidates.get(field)?.toValue ?? evidence.current[field];
-  const nextProximity = wouldBe("minProximity");
-  const nextMatch = wouldBe("minMatchSimilarity");
-  if (nextProximity >= nextMatch) {
-    const tail =
-      `declined: applying this run would leave minProximity ${fmt(nextProximity)} >= ` +
-      `minMatchSimilarity ${fmt(nextMatch)}, and considering an offer must stay a lower bar ` +
-      `than showing one — both bars held back so the pair stays consistent`;
-    return {
-      decisions: recommendedFields.map((field) => decide(field, false, tail)),
-      skipped,
-    };
-  }
-
+  // The pair invariant is gone with the second bar. It existed because
+  // considering an offer had to stay a lower bar than showing one, and there is
+  // no longer a bar for considering: a policy weighs relevance as one feature
+  // among several rather than clearing a threshold on it.
   return {
     decisions: recommendedFields.map((field) => {
       const candidate = candidates.get(field)!;

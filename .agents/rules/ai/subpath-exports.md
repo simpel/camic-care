@@ -36,3 +36,13 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   `"google/imagen-4.0-ultra-generate-001"`), not the shorter
   `ArticleImageModelId` catalog key, so totaling *historical* spend from
   already-generated rows has to go id → cost rather than key → cost.
+
+- `./jitai` is the decision layer's barrel and is server-only by construction —
+  `decide.ts` and `veto.ts` both start with `import "server-only"`, since they
+  reach `@repo/db` and the Gateway. **`./jitai/reward` is the narrow subpath for
+  the reward function**, which is pure arithmetic with no Prisma and no model
+  call, and is needed by `apps/web`'s reward-accrual cron and its unit tests.
+  Same reasoning as `./insights/kinds` and `./admin-image`: importing the barrel
+  for a pure function drags the whole server-only surface along with it, and
+  under `apps/web`'s vitest (which does not set the `react-server` condition)
+  that fails at the `server-only` marker rather than anywhere near the cause.

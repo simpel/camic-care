@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { GateMetrics, MissCluster, OfferMetrics } from "@repo/db/queries";
+import type { DecisionMetrics, MissCluster, OfferMetrics } from "@repo/db/queries";
 import {
   Accordion,
   AccordionContent,
@@ -31,13 +31,13 @@ import { DailyBarChart } from "@repo/ui/components/daily-bar-chart";
  * The trigger carries the count so it's possible to tell an empty panel from a
  * full one without opening it.
  */
-export function SuggestionDiagnostics({
-  gate,
+export function DecisionDiagnostics({
+  decisions,
   offers,
   misses,
   minMatchSimilarity,
 }: {
-  gate: GateMetrics;
+  decisions: DecisionMetrics;
   offers: OfferMetrics;
   misses: MissCluster[];
   minMatchSimilarity: number;
@@ -46,16 +46,16 @@ export function SuggestionDiagnostics({
     <Accordion multiple className="border-y">
       <AccordionItem value="gate-per-day">
         <AccordionTrigger>
-          <DiagnosticLabel label="Gate evaluations per day" summary={`${gate.evaluated} turns`} />
+          <DiagnosticLabel label="Decisions per day" summary={`${decisions.evaluated} turns`} />
         </AccordionTrigger>
         <AccordionContent>
-          {gate.evaluated === 0 ? (
+          {decisions.evaluated === 0 ? (
             <p className="text-sm text-muted-foreground">
               No turns evaluated in this period. Every main-thread user turn produces a row here, so
-              zero means no chat traffic rather than a quiet gate.
+              zero means no chat traffic rather than a quiet policy.
             </p>
           ) : (
-            <DailyBarChart data={gate.perDay} />
+            <DailyBarChart data={decisions.perDay} />
           )}
         </AccordionContent>
       </AccordionItem>
@@ -73,25 +73,65 @@ export function SuggestionDiagnostics({
         </AccordionContent>
       </AccordionItem>
 
-      <AccordionItem value="suppressed">
+      <AccordionItem value="propensities">
         <AccordionTrigger>
           <DiagnosticLabel
-            label="Why offers were held back"
+            label="Drawn probabilities"
             summary={
-              gate.suppressed.length === 0
-                ? "nothing suppressed"
-                : `${gate.suppressed.length} reason${gate.suppressed.length === 1 ? "" : "s"}`
+              decisions.avgPropensityOffered === null
+                ? "nothing offered"
+                : `mean ${decisions.avgPropensityOffered.toFixed(2)} when offering`
             }
           />
         </AccordionTrigger>
         <AccordionContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            The gate clearing and an offer being made are different things. This separates
-            &ldquo;never cleared&rdquo; from &ldquo;cleared and we deliberately held back&rdquo;,
-            which point in opposite directions when deciding whether to lower the threshold further.
+            How confident the policy was in the arm it drew. Mass piling up
+            against the clip bounds means it is more certain than the guardrails
+            let it act on — which is fine, and is the guardrails working, but it
+            also means exploration is being spent where the policy already knows
+            the answer.
           </p>
-          {gate.suppressed.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing suppressed in this period.</p>
+          {decisions.propensityHistogram.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No decisions carried a probability in this period.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {decisions.propensityHistogram.map((bucket) => (
+                <Badge key={bucket.bucket} variant="secondary" className="text-xs tabular-nums">
+                  {((bucket.bucket - 1) / 10).toFixed(1)}–{(bucket.bucket / 10).toFixed(1)}:{" "}
+                  {bucket.count}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </AccordionContent>
+      </AccordionItem>
+
+      <AccordionItem value="suppressed">
+        <AccordionTrigger>
+          <DiagnosticLabel
+            label="Why turns were not eligible"
+            summary={
+              decisions.unavailable.length === 0
+                ? "every turn eligible"
+                : `${decisions.unavailable.length} reason${decisions.unavailable.length === 1 ? "" : "s"}`
+            }
+          />
+        </AccordionTrigger>
+        <AccordionContent className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            A quiet week is a completely different problem depending on which of
+            these it was. <code className="text-xs">crisis</code> and{" "}
+            <code className="text-xs">session_thread</code> are the system
+            working as intended; <code className="text-xs">dosage_ceiling</code>{" "}
+            means people are being offered as much as the budget allows;{" "}
+            <code className="text-xs">policy_unavailable</code> means the config
+            would not load and nothing was decided at all.
+          </p>
+          {decisions.unavailable.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Every turn was eligible in this period.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -101,7 +141,7 @@ export function SuggestionDiagnostics({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {gate.suppressed.map((row) => (
+                {decisions.unavailable.map((row) => (
                   <TableRow key={row.reason}>
                     <TableCell className="text-sm">
                       <code className="text-xs">{row.reason}</code>
@@ -183,8 +223,10 @@ export function SuggestionDiagnostics({
         </AccordionTrigger>
         <AccordionContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Every offer resolves to one of these. Proactive against requested is the split that says
-            whether the gate is doing the work or people are asking by name.
+            Every offer resolves to one of these. `pending` is a question nobody
+            has answered yet rather than a refusal — the retention sweep moves it
+            to `ignored` after a week, which is what keeps the conversion
+            denominator honest.
           </p>
           {offers.byOutcome.length === 0 ? (
             <p className="text-sm text-muted-foreground">No offers in this period.</p>
@@ -196,10 +238,7 @@ export function SuggestionDiagnostics({
                 </Badge>
               ))}
               <Badge variant="outline" className="text-xs">
-                proactive: {offers.proactive}
-              </Badge>
-              <Badge variant="outline" className="text-xs">
-                requested: {offers.requested}
+                nothing matched: {offers.zeroResult}
               </Badge>
             </div>
           )}

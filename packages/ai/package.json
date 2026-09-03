@@ -20,7 +20,8 @@
     "./admin-image-generate": "./src/admin-image-generate.ts",
     "./technique-embedding": "./src/technique-embedding.ts",
     "./cue-drafting": "./src/cue-drafting.ts",
-    "./jitai": "./src/jitai/index.ts"
+    "./jitai": "./src/jitai/index.ts",
+    "./jitai/reward": "./src/jitai/reward.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

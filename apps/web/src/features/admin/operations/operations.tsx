@@ -318,7 +318,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
             doesNot={[
               "Touch minQualifyingTurns, maxResults, maxOffersPerWindow, reofferCooldownDays, proactiveTierFloor or useUnreviewedCues — those are fixed operational config, not tuned by the eval.",
               "Disable the nightly calibration cron. If the eval still recommends the value this undoes, tomorrow's run can reapply it — this is a one-time correction, not an opt-out.",
-              "Erase the calibration history. The reverted run's rows stay on /admin/suggestions exactly as recorded; only the live policy value changes.",
+              "Erase the calibration history. The reverted run's rows stay on /admin/decisions exactly as recorded; only the live policy value changes.",
             ]}
             overwrites={
               context.lastCalibration.length > 0
@@ -344,7 +344,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
             buttonLabel="Revert last calibration"
             confirmLabel="Revert"
             run={() =>
-              postOperation("/api/admin/suggestions/revert-calibration", (body) => {
+              postOperation("/api/admin/decisions/revert-calibration", (body) => {
                 const reverted = Array.isArray(body.reverted)
                   ? (body.reverted as { field: string; toValue: number }[])
                   : [];

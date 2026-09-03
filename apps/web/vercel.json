@@ -25,6 +25,10 @@
       "schedule": "0 4 * * *"
     },
     {
+      "path": "/api/cron/reward-accrual",
+      "schedule": "45 4 * * *"
+    },
+    {
       "path": "/api/cron/retrieval-calibration",
       "schedule": "30 4 * * *"
     },

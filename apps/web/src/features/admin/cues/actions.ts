@@ -200,7 +200,7 @@ export async function seedCatalogue() {
   ]);
 
   revalidateCuePaths();
-  revalidatePath("/admin/suggestions");
+  revalidatePath("/admin/decisions");
   revalidatePath("/library/techniques");
   revalidatePath("/library/exercises");
 

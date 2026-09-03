@@ -5,7 +5,7 @@ import { Heading } from "@repo/ui/components/heading";
  * fields, one panel's worth of settings.
  *
  * `Section.Heading` is the section's own title and this is the level under it.
- * There is no third level anywhere on /admin/suggestions on purpose: the page
+ * There is no third level anywhere on /admin/decisions on purpose: the page
  * is a readout, a dial, and the detail behind them, and a heading depth past
  * two is how a readout turns back into the wall it was.
  */

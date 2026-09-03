@@ -81,6 +81,12 @@ export const DATA_CARD_IDS = new Set<string>([
 
 /** Tools whose single card needs no discrimination. */
 const CARD_BY_TOOL: Record<string, string> = {
+	// Not a tool. The server writes this one straight into the stream (see
+	// apps/web/app/api/chat/route.ts), because whether a chosen offer reaches
+	// the person had to stop being a model behaviour. It draws the same card as
+	// a search: a card is chosen by what the data is, not by what produced it,
+	// which is exactly the contract this map already documents.
+	"data-offer": "technique",
 	"tool-goals_list": "goals",
 	"tool-reports_list": "reports",
 	"tool-insights_get": "insights",

@@ -1,8 +1,8 @@
-import { refreshSuggestionPolicyCache } from "@repo/ai";
+import { refreshDecisionConfig } from "@repo/ai";
 import {
-  lastAppliedSuggestionPolicyCalibration,
-  updateSuggestionPolicy,
-  type UpdateSuggestionPolicyInput,
+  lastAppliedRetrievalCalibration,
+  updateRetrievalConfig,
+  type UpdateRetrievalConfigInput,
 } from "@repo/db/queries";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -14,9 +14,9 @@ import { requireAdmin } from "@/lib/require-admin";
  * is worse than no form — see `docs/architecture/technique-retrieval.md` §6).
  *
  * Undoes the most recent **applied** `SuggestionPolicyAdjustment` row(s),
- * writing every field back to its `fromValue` in one `updateSuggestionPolicy`
+ * writing every field back to its `fromValue` in one `updateRetrievalConfig`
  * call — same reasoning as the cron route that wrote them: two saves would
- * bump `version` twice and trip `/admin/suggestions`' "policy changed
+ * bump `version` twice and trip `/admin/decisions`' "policy changed
  * mid-period" alert for a single logical change. Recorded with the acting
  * admin's own id as `updatedBy`, exactly like the retired PATCH route did —
  * `SuggestionPolicy.updatedBy`'s doc comment already treats anything without
@@ -38,7 +38,7 @@ export async function POST() {
     return Response.json({ error: "Internal server error" }, { status: 500 });
   }
 
-  const rows = await lastAppliedSuggestionPolicyCalibration();
+  const rows = await lastAppliedRetrievalCalibration();
   if (rows.length === 0) {
     return Response.json(
       { error: "No applied calibration to revert" },
@@ -46,18 +46,17 @@ export async function POST() {
     );
   }
 
-  const update: UpdateSuggestionPolicyInput = {};
+  const update: UpdateRetrievalConfigInput = {};
   for (const row of rows) {
-    if (row.field === "minProximity") update.minProximity = row.fromValue;
-    else if (row.field === "minMatchSimilarity") update.minMatchSimilarity = row.fromValue;
+    if (row.field === "minMatchSimilarity") update.minMatchSimilarity = row.fromValue;
   }
 
-  const policy = await updateSuggestionPolicy(update, adminUserId);
+  const policy = await updateRetrievalConfig(update, adminUserId);
 
   // Immediately, not on the 60s TTL — this process just made the cached
-  // policy wrong, the same reason the cron route refreshes right after its
+  // config wrong, the same reason the cron route refreshes right after its
   // own write.
-  await refreshSuggestionPolicyCache();
+  await refreshDecisionConfig();
 
   return Response.json({
     reverted: rows.map((row) => ({ field: row.field, toValue: row.fromValue })),

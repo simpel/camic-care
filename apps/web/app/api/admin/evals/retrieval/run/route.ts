@@ -75,8 +75,7 @@ export async function POST() {
     );
   }
 
-  const { metrics, thresholdSweep, gateSweep, recommendedThreshold, recommendedGateBar } =
-    result.summary;
+  const { metrics, thresholdSweep, recommendedThreshold } = result.summary;
   const { policy } = result;
 
   return Response.json({
@@ -92,13 +91,9 @@ export async function POST() {
     tierViolations: metrics.tierViolations,
     durationViolations: metrics.durationViolations,
     forbiddenHits: metrics.forbiddenHits,
-    gateViolations: metrics.gateViolations,
     byRegister: metrics.byRegister,
     currentThreshold: policy.minMatchSimilarity,
     recommendedThreshold: recommendedThreshold?.threshold ?? null,
     sweep: thresholdSweep,
-    currentGateBar: policy.minProximity,
-    recommendedGateBar: recommendedGateBar?.bar ?? null,
-    gateSweep,
   });
 }

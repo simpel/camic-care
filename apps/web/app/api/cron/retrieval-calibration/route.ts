@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { refreshSuggestionPolicyCache } from "@repo/ai";
+import { refreshDecisionConfig } from "@repo/ai";
 import { prisma } from "@repo/db";
-import { updateSuggestionPolicy, type UpdateSuggestionPolicyInput } from "@repo/db/queries";
-import { recommendGateBar, recommendThreshold } from "evals/retrieval/metrics";
+import { updateRetrievalConfig, type UpdateRetrievalConfigInput } from "@repo/db/queries";
+import { recommendThreshold } from "evals/retrieval/metrics";
 import { runAndPersistRetrievalEval } from "evals/retrieval/run-and-persist";
 import {
   decideRetrievalCalibration,
@@ -32,7 +32,7 @@ import {
  * Two things here are specific to this policy row and easy to get wrong:
  *
  * 1. **Both bars are applied in one `updateSuggestionPolicy` call.** That
- *    function does `version: { increment: 1 }`, and `/admin/suggestions` raises a
+ *    function does `version: { increment: 1 }`, and `/admin/decisions` raises a
  *    "policy changed mid-period" alert whenever `SuggestionGateEvent.policyVersion`
  *    varies within the window it is showing. Two saves would bump the version
  *    twice and trip that alert on every single run.
@@ -81,21 +81,20 @@ export async function GET(request: Request) {
   let skipped = 0;
   let failed = 0;
   let runId: string | null = null;
-  let policyVersionBefore: number | null = null;
-  let policyVersionAfter: number | null = null;
+  let configVersionBefore: number | null = null;
+  let configVersionAfter: number | null = null;
 
   if (result.status === "ran") {
-    const { summary, policy } = result;
+    const { summary, policy, configVersion } = result;
     runId = result.runId;
-    policyVersionBefore = policy.version;
+    configVersionBefore = configVersion;
 
     // Re-derived from the run's stored sweeps rather than read off columns, for
     // the reason `persist.ts` gives for storing sweeps and not conclusions: how
     // a bar is chosen will change, and re-deriving means such a change applies
-    // to every run already recorded. Same two functions `/admin/suggestions`
-    // calls when it shows an admin the recommendation.
+    // to every run already recorded. The same function `/admin/decisions` calls
+    // when it shows an admin the recommendation.
     const recommended: Record<CalibrationField, number | null> = {
-      minProximity: recommendGateBar(summary.gateSweep)?.bar ?? null,
       minMatchSimilarity: recommendThreshold(summary.thresholdSweep)?.threshold ?? null,
     };
 
@@ -105,7 +104,6 @@ export async function GET(request: Request) {
       forbiddenHits: summary.metrics.forbiddenHits,
       previousForbiddenHits: previousRun?.forbiddenHits ?? null,
       current: {
-        minProximity: policy.minProximity,
         minMatchSimilarity: policy.minMatchSimilarity,
       },
       recommended,
@@ -114,32 +112,33 @@ export async function GET(request: Request) {
     evaluated = decision.decisions.length;
     skipped = decision.skipped.length;
 
-    // One write for both bars — see note 1 in this file's header. Built field by
+    // One write per run — see note 1 in this file's header. Built field by
     // field rather than by spreading the decisions, so the update payload stays
-    // a checked `UpdateSuggestionPolicyInput` and this route can never widen
-    // into writing a field `decide.ts` was not asked about.
+    // a checked `UpdateRetrievalConfigInput` and this route can never widen
+    // into writing a field `decide.ts` was not asked about. It reads as
+    // over-engineered for a single field; it is the reason a second field can
+    // be added later without the route learning to write anything new.
     const toApply = decision.decisions.filter((row) => row.applied);
     if (toApply.length > 0) {
-      const update: UpdateSuggestionPolicyInput = {};
+      const update: UpdateRetrievalConfigInput = {};
       for (const row of toApply) {
-        if (row.field === "minProximity") update.minProximity = row.toValue;
-        else update.minMatchSimilarity = row.toValue;
+        if (row.field === "minMatchSimilarity") update.minMatchSimilarity = row.toValue;
       }
 
-      const saved = await updateSuggestionPolicy(update, CALIBRATION_UPDATED_BY);
-      policyVersionAfter = saved.version;
+      const saved = await updateRetrievalConfig(update, CALIBRATION_UPDATED_BY);
+      configVersionAfter = saved.version;
 
       // Immediately, not on the 60s TTL: this process has just made its own
       // cached policy wrong, and `reconcileModelRates` refreshes its rate cache
       // in exactly the same place for exactly the same reason.
-      await refreshSuggestionPolicyCache();
+      await refreshDecisionConfig();
     }
 
     for (const row of decision.decisions) {
       // Per-row, so one failed audit write costs one row rather than the whole
       // run's record — including the rows for bars that were already written.
       try {
-        await prisma.suggestionPolicyAdjustment.create({
+        await prisma.retrievalConfigAdjustment.create({
           data: {
             runId,
             field: row.field,
@@ -148,10 +147,10 @@ export async function GET(request: Request) {
             recommendedValue: row.recommendedValue,
             applied: row.applied,
             reason: row.reason,
-            policyVersionBefore: policy.version,
+            configVersionBefore: configVersion,
             // Null for a held-back decision even in a run where the sibling bar
             // did apply and did bump the version: this row changed nothing.
-            policyVersionAfter: row.applied ? policyVersionAfter : null,
+            configVersionAfter: row.applied ? configVersionAfter : null,
           },
         });
         if (row.applied) applied += 1;
@@ -169,8 +168,8 @@ export async function GET(request: Request) {
   console.log(
     `[cron/retrieval-calibration] done status=${result.status} runId=${runId ?? "none"} ` +
       `evaluated=${evaluated} applied=${applied} recorded=${recorded} skipped=${skipped} ` +
-      `failed=${failed} policyVersionBefore=${policyVersionBefore ?? "none"} ` +
-      `policyVersionAfter=${policyVersionAfter ?? "none"} durationMs=${Date.now() - started}`,
+      `failed=${failed} configVersionBefore=${configVersionBefore ?? "none"} ` +
+      `configVersionAfter=${configVersionAfter ?? "none"} durationMs=${Date.now() - started}`,
   );
 
   return NextResponse.json({
@@ -181,7 +180,7 @@ export async function GET(request: Request) {
     recorded,
     skipped,
     failed,
-    policyVersionBefore,
-    policyVersionAfter,
+    configVersionBefore,
+    configVersionAfter,
   });
 }

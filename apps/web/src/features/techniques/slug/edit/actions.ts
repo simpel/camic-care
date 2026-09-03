@@ -82,11 +82,11 @@ export async function updateTechniqueFacets(
     data: parsed.data,
   });
 
-  // `/admin/suggestions` reads `proactiveTier` when it filters a proactive
+  // `/admin/decisions` reads `proactiveTier` when it filters a proactive
   // search, and `/admin/cues` groups by technique — both go stale on a facet
   // change.
   revalidatePath("/admin/cues");
-  revalidatePath("/admin/suggestions");
+  revalidatePath("/admin/decisions");
   revalidateTechniquePaths(technique.slug, technique.id);
 }
 

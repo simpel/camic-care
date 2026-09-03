@@ -50,6 +50,8 @@ export type RetrievalEvalResult =
       /** The policy the whole run was graded against — read once, before the
        * first case, so a mid-run admin edit can't split the results. */
       policy: TechniqueSearchPolicy;
+      /** `RetrievalConfig.version` the run was measured under. */
+      configVersion: number;
       startedAt: Date;
       finishedAt: Date;
     };
@@ -93,6 +95,7 @@ export async function runAndPersistRetrievalEval(
     cueCount,
     embeddedCount,
     runId: run.id,
+    configVersion,
     outcomes,
     summary,
     policy,
