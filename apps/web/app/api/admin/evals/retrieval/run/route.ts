@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/require-admin";
  * Runs the retrieval eval and returns its calibration recommendation.
  *
  * This exists because the CLI can't be the only entry point. The suite's whole
- * purpose is to calibrate `SuggestionPolicy.minMatchSimilarity`, and doing that
+ * purpose is to calibrate `RetrievalConfig.minMatchSimilarity`, and doing that
  * needs two things at once: a catalogue with embedded cues, and working AI
  * Gateway auth. A deployed environment has both — Gateway auth comes from the
  * platform's OIDC token, the same path the preview build's cue embedding already

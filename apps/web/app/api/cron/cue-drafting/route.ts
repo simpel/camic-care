@@ -22,7 +22,7 @@ import {
  * `CueReviewQueue`, `approveCues` — was complete, working machinery that
  * **nothing in the repo had ever written a row for**: no code anywhere created a
  * `TechniqueCue` with `origin: "llm_drafted"`, so the queue, its stat tile and
- * `SuggestionPolicy.useUnreviewedCues` were all producers-of-nothing. This route
+ * `RetrievalConfig.useUnreviewedCues` were all producers-of-nothing. This route
  * is the producer.
  *
  * Why this is worth more than tuning a threshold: a bar decides which of the
@@ -38,14 +38,15 @@ import {
  *
  * - `cueGate()` (`packages/db/src/queries/technique-search.ts`) appends
  *   `AND (c.origin <> 'llm_drafted' OR c."reviewedAt" IS NOT NULL)` to both
- *   `searchTechniques` and the gate's `bestCueProximity`, so an unreviewed draft
+ *   both halves of `retrieveCandidates` — the ranking and the proximity the
+ *   policy reads — so an unreviewed draft
  *   is invisible to ranking *and* to the proximity probe.
  * - Every cue query also requires `embedding IS NOT NULL`, and nothing here
  *   embeds. `approveCues` (`src/features/admin/cues/actions.ts`) is what embeds
  *   a draft, at the moment a human accepts it — which is also why not embedding
  *   here costs nothing later.
  *
- * The single escape hatch is `SuggestionPolicy.useUnreviewedCues`, which an
+ * The single escape hatch is `RetrievalConfig.useUnreviewedCues`, which an
  * admin sets knowingly. If either of those two conditions is ever relaxed, this
  * job stops being safe to run unattended — that is the thing to check before
  * touching `cueGate`.

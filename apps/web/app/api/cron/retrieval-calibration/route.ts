@@ -12,7 +12,7 @@ import {
 /**
  * Nightly self-calibration of the suggestion gate's two threshold bars.
  *
- * `SuggestionPolicy.minProximity` and `minMatchSimilarity` used to be tuned by
+ * `RetrievalConfig.minMatchSimilarity` used to be tuned by
  * an admin typing numbers into a form — advanced settings, on a weighted-cosine
  * scale nobody has intuition for, when there is already an eval that answers the
  * question numerically (`evals/src/retrieval/`, and see
@@ -31,9 +31,9 @@ import {
  *
  * Two things here are specific to this policy row and easy to get wrong:
  *
- * 1. **Both bars are applied in one `updateSuggestionPolicy` call.** That
+ * 1. **The bar is written in one `updateRetrievalConfig` call.** That
  *    function does `version: { increment: 1 }`, and `/admin/decisions` raises a
- *    "policy changed mid-period" alert whenever `SuggestionGateEvent.policyVersion`
+ *    "more than one policy served this period" alert whenever the config version
  *    varies within the window it is showing. Two saves would bump the version
  *    twice and trip that alert on every single run.
  * 2. **`updatedBy` gets a sentinel, not a user id.** `CALIBRATION_UPDATED_BY`
@@ -50,7 +50,7 @@ import {
  * `/api/admin/evals/retrieval/run` sets for the same work. */
 export const maxDuration = 300;
 
-/** Written to `SuggestionPolicy.updatedBy` in place of a user id. Prefixed
+/** Written to `RetrievalConfig.updatedBy` in place of a user id. Prefixed
  * `cron:` so anything reading that column can tell a system writer from a
  * person without a lookup — see the field's doc comment in `schema.prisma`. */
 const CALIBRATION_UPDATED_BY = "cron:retrieval-calibration";

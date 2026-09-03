@@ -1,0 +1,99 @@
+---
+trigger: glob
+glob: packages/ai/src/jitai/**
+description: "@repo/ai's decision layer — why offering is a policy rather than a threshold, what may never be learned, and the invariants that make the data usable. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+---
+
+# @repo/ai — the decision layer
+
+Replaces the suggestion gate. Read this before changing anything in
+`src/jitai/`, `src/chat/turn/`, or the tables under
+[`.agents/rules/db/decision-layer.md`](../db/decision-layer.md).
+
+The system this replaced asked one question — is this turn's cue proximity above
+a threshold — and answered it with a hard cut on a continuous signal. Everything
+below follows from why that could never work: it never observed the turns below
+its own bar, so it could never find out whether the bar was right, and the
+offers it did make were the only offers in the data, so no outcome could be
+attributed to timing rather than to somebody already reaching for help.
+
+- **Relevance is a feature, never a gate.** `checkAvailability` answers only
+  questions with categorical answers — are we in a session, is this a crisis,
+  can they afford it, have we interrupted them enough today. "Is there something
+  worth offering" is not one of them. If you find yourself adding a threshold on
+  a continuous signal to `availability.ts`, that is the bug being reintroduced.
+- **Every decision is recorded, including the ones that did nothing.** Turns
+  where nothing was eligible are not noise, they are the comparison group, and
+  their absence is exactly what made the predecessor's telemetry unable to
+  answer whether an offer helped. There is deliberately no "only record the
+  interesting ones" path.
+- **The propensity is the one irreplaceable column.** Every estimator divides by
+  it; a micro-randomized-trial analysis needs it to be a known randomization
+  probability. It is cheap to write now and impossible to reconstruct later. The
+  database enforces the pair: an available decision must carry one and an
+  unavailable one must not.
+- **Probabilities are clipped away from 0 and 1, and the clip is part of the
+  policy.** An arm with probability zero stops appearing in the data and its
+  estimate can never be corrected — a system becoming certain of something
+  because it stopped looking. `clipDistribution` bisects for the additive shift
+  whose clamped sum is 1; do not "simplify" it to clip-then-renormalise, which
+  does not converge (it oscillates forever on `[1, 0, 0]` with a ceiling of
+  0.8, and a test pins that down).
+- **The reward must be defined for staying quiet.** This is the property that
+  makes the whole thing a JITAI rather than an engagement optimiser. A
+  conversion rate is only defined on turns where an offer was made, so it can
+  compare one offer against another but never offering against silence — which
+  is the decision actually being made on every turn. Practice counts however it
+  happened, and the proximity term is computed whatever the action was. If a new
+  reward term cannot be observed on the null arm, it does not belong in the
+  reward.
+- **`-1` means no measurement and must never be read as a value.** It appears in
+  state vectors for an unembedded catalogue, a failed probe, a person who has
+  never been offered anything. `measured()` in `features.ts` zeroes it before it
+  reaches a linear model, because a `-1` multiplied by a coefficient is a
+  *negative measurement* — an absence pushing the score in a definite
+  direction. Substituting 0 at the source is documented in this repo as the
+  worst bug this feature has had.
+- **Action features, never one arm per technique.** A per-technique bandit would
+  cold-start on every catalogue edit, in a catalogue an admin can add to in
+  seconds. Linear over features means a new technique is immediately rankable
+  and what is learned generalises. Adding a feature is a `FEATURE_SPEC_VERSION`
+  bump, and `FEATURE_NAMES`' order *is* the vector layout — a stored coefficient
+  array is meaningless without it.
+- **Action centering is not decoration.** The state appears once as a baseline
+  and again multiplied by the offer indicator. The baseline absorbs how the
+  moment looks so the contrast is left estimating what *offering* changed;
+  without it one set of coefficients has to explain both, and a misspecified
+  baseline leaks straight into the treatment effect — the one quantity this
+  exists to estimate.
+- **The appropriateness check runs after the draw, and that is a cost decision.**
+  `MIN_CHARGE_MILLICREDITS` bills a whole credit per call regardless of size, so
+  a per-turn classifier would spend a free-tier account in twenty turns. Running
+  after the draw means it is paid for only when something is about to be
+  offered — and because reaching it spends a slot from the day's budget, vetoed
+  or not, paid calls per person per day are bounded by `maxOffersPerDay` rather
+  than by traffic. Do not move it earlier.
+- **It asks about a concrete action, and must keep doing so.** The classifier it
+  replaced asked whether "a technique would help" over a window, before anything
+  had been chosen, and declined 22 of 23 calls in production — the reason is
+  visible in the question, since the thing being asked was itself a supportive
+  conversation, so "are they already being helped" was always true. Rewriting
+  the prompt to lean the other way papered over it. Asking whether offering *one
+  named technique right now* would be wrong is answerable.
+- **A veto records the arm it blocked.** The delivered action is `none` — nobody
+  saw anything — while `techniqueId` still names what was stopped, so a veto
+  stays distinguishable from the policy choosing silence and the check's own
+  precision is measurable.
+- **Safety is code, preferences are learned.** The tier floor, the daily budget,
+  the spacing, crisis preemption and the propensity clip are all in
+  `PolicyConfig` or in `availability.ts`, and nothing fitted ever widens them.
+  A policy that could learn to offer a breathing exercise instead of a hotline
+  is a policy with the wrong action space.
+- **Delivery is the server's, not the model's.** An offer card is written into
+  the stream by `apps/web/app/api/chat/route.ts`. It used to be a tool the model
+  was told to call, and it could simply not call it — a tracked, non-zero
+  compliance-failure rate. Under a randomized policy that is not a quality
+  annoyance but a measurement leak: a chosen action that never arrives corrupts
+  every estimate about its effect. **This does not change that only a tap starts
+  a session** — the card is an offer, and `POST /api/chat/sessions` is still the
+  only thing that opens one.

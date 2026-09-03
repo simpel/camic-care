@@ -112,7 +112,7 @@ export type SearchTechniquesInput = {
   intensity?: number;
 
   /** Techniques to keep out of this search entirely — the re-offer cooldown
-   * (`recentlyDeclinedTechniqueIds`, `SuggestionPolicy.reofferCooldownDays`).
+   * (`recentlyDeclinedTechniqueIds`, `PolicyConfig.reofferCooldownDays`).
    *
    * A **hard** filter rather than a penalty: the point is that someone who
    * ignored or dismissed a technique this week shouldn't be shown it again

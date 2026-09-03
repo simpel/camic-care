@@ -273,7 +273,7 @@ export type ExecuteChatTurnArgs = {
    * not broken. See `LlmUsage.turnId`. */
   turnId?: string;
   /** Which `Feature` resolves the model for the *main conversational* call
-   * only — the topic-shift/suggestion-signal classifiers and crisis
+   * only — the topic-shift classifier, the appropriateness check and crisis
    * detection are unaffected, since what's being compared across models is
    * chat's own reply/tool-calling behavior, not the cheap supporting
    * classifiers. Defaults to `"chat"`, the real product feature every live

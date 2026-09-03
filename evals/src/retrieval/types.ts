@@ -10,7 +10,7 @@
  * Four structural mismatches, so four separate files rather than a discriminator
  * threaded through both.
  *
- * What this exists to answer: `SuggestionPolicy.minMatchSimilarity` shipped at
+ * What this exists to answer: `RetrievalConfig.minMatchSimilarity` shipped at
  * 0.3, a value chosen for the old single-centroid similarity. Max-over-cues
  * scores higher for the same semantic distance, so that number is a considered
  * guess until something measures it. `--calibrate` is that something.

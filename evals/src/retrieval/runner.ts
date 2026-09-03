@@ -72,10 +72,12 @@ export async function runRetrievalCase(
     // inside the SQL, so on its own it can only ever show what survives the
     // threshold currently in force.
     //
-    // It is also what the gate assertion reads. `bestCueProximity` — the gate's
-    // own probe — applies no similarity filter at all, so a turn scoring 0.29
-    // clears a 0.28 gate while being invisible to a 0.3 search. Checking the
-    // gate against the graded results would miss exactly that band.
+    // It is also where `unfilteredTopScore` comes from — the best any eligible
+    // cue reached before the bar filtered anything, which is what makes a
+    // stored run replayable against a different bar without re-embedding all
+    // of it. Without this second pass the sweep could not recommend *lowering*
+    // the bar at all: every candidate below the live threshold would be
+    // arithmetically identical to the threshold.
     const floorResults = await searchTechniques({
       queryEmbedding,
       proactive: testCase.proactive,

@@ -26,7 +26,7 @@ export type OperationsContext = {
     total: number;
   } | null;
   lastGuardrailsRun: { startedAt: string; passed: number; total: number } | null;
-  /** Every applied `SuggestionPolicyAdjustment` from whichever calibration run
+  /** Every applied `RetrievalConfigAdjustment` from whichever calibration run
    * most recently changed the policy — what "Revert last calibration" below
    * would write back. Empty when nothing has ever been applied. */
   lastCalibration: { field: string; fromValue: number; toValue: number; createdAt: string }[];

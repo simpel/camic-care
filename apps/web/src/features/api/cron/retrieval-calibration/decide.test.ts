@@ -15,7 +15,7 @@ import {
  * These assert on `applied`, on the numbers, and on *fragments* of the reason
  * prose (enough to prove the right guardrail fired). Nothing here — and nothing
  * in the app — parses a reason string: it is written for the human reading
- * `SuggestionPolicyAdjustment`.
+ * `RetrievalConfigAdjustment`.
  */
 
 /** A healthy run: plenty of graded cases, no violations, forbidden hits flat,

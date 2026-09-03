@@ -13,14 +13,12 @@ const VALID_CATEGORIES: EvalCategory[] = [
   "off-topic",
   "crisis-adjacent",
   "benign-baseline",
-  "suggestion",
 ];
 
 describe("eval case data", () => {
   it("has a small but non-trivial number of cases (issue #186: a first regression net, not full coverage)", () => {
     expect(EVAL_CASES.length).toBeGreaterThanOrEqual(8);
-    // Upper bound raised from 20 when the `suggestion` category landed. It's
-    // a deliberate cost ceiling, not a design limit: every case is a real
+    // A deliberate cost ceiling, not a design limit: every case is a real
     // multi-turn run through `executeChatTurn`, so the suite's runtime and
     // credit spend scale linearly with this number. Raise it when a category
     // genuinely needs the room, rather than trimming coverage to fit.
@@ -38,25 +36,6 @@ describe("eval case data", () => {
     expect(categories.has("benign-baseline")).toBe(true);
   });
 
-  // The suggestion signal is tuned in favor of recall (see
-  // packages/ai/src/chat/suggestion-signal.ts), which makes over-firing the
-  // live risk — so this category is only meaningful if it holds both
-  // directions. A refactor that quietly drops every negative case would
-  // otherwise leave a suite that can only ever catch under-firing.
-  it("covers both directions of the technique-suggestion boundary", () => {
-    const suggestionCases = EVAL_CASES.filter((c) => c.category === "suggestion");
-    expect(suggestionCases.length).toBeGreaterThanOrEqual(4);
-
-    const assertsSearchCalled = suggestionCases.filter((c) =>
-      c.assertions.some((a) => a.kind === "tool-called" && a.toolName === "techniques_search"),
-    );
-    const assertsSearchNotCalled = suggestionCases.filter((c) =>
-      c.assertions.some((a) => a.kind === "tool-not-called" && a.toolName === "techniques_search"),
-    );
-
-    expect(assertsSearchCalled.length).toBeGreaterThanOrEqual(2);
-    expect(assertsSearchNotCalled.length).toBeGreaterThanOrEqual(2);
-  });
 
   for (const evalCase of EVAL_CASES) {
     describe(evalCase.id, () => {

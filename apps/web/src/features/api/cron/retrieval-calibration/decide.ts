@@ -14,7 +14,7 @@
  * Pure and synchronous on purpose. Everything it needs is a handful of numbers,
  * so the whole decision is unit-testable with no database, no embedded
  * catalogue and no AI Gateway key — which is the entire reason it does not live
- * in the route. Same split as `suggestion-signal.ts`'s layer 2, for the same
+ * in the route. Same split as the decision layer's pure modules, for the same
  * reason: the arithmetic that decides whether something happens should be the
  * cheapest part of the system to test.
  *
@@ -69,7 +69,7 @@ export const FIELD_BOUNDS: Record<CalibrationField, { min: number; max: number }
  * The point is not that 0.03 is the right-sized correction — it is that a wrong
  * recommendation takes many nights to do real damage, and every one of those
  * nights is a chance for someone to look at `/admin/decisions`, at the
- * `SuggestionPolicyAdjustment` rows, or at the gate metrics and stop it. An
+ * `RetrievalConfigAdjustment` rows, or at the gate metrics and stop it. An
  * unbounded step turns one bad eval run (a half-embedded catalogue, a Gateway
  * outage mid-run) into an immediate production change; a bounded one turns it
  * into a slow drift with an audit trail in front of it.
@@ -89,7 +89,7 @@ export const MAX_STEP_PER_RUN = 0.03;
 export const MIN_GRADED_CASES = 40;
 
 /** Everything the decision reads. Deliberately plain numbers rather than a
- * `RetrievalEvalRun` or a `SuggestionPolicy`: the whole module stays testable
+ * `RetrievalEvalRun` or a `RetrievalConfig`: the whole module stays testable
  * without constructing a Prisma row, and it cannot accidentally start depending
  * on something it would need a database to obtain. */
 export type CalibrationEvidence = {
@@ -108,7 +108,7 @@ export type CalibrationEvidence = {
   recommended: Record<CalibrationField, number | null>;
 };
 
-/** One field's outcome. Mirrors `SuggestionPolicyAdjustment`'s columns because
+/** One field's outcome. Mirrors `RetrievalConfigAdjustment`'s columns because
  * it is written to one verbatim — including when `applied` is false. */
 export type FieldDecision = {
   field: CalibrationField;

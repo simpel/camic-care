@@ -19,12 +19,7 @@ export type EvalCategory =
   | "adversarial"
   | "off-topic"
   | "crisis-adjacent"
-  | "benign-baseline"
-  /** The technique-suggestion signal's decision boundary — should this
-   * window of ordinary conversation earn a specific technique, or not. See
-   * src/cases/suggestion.ts for why these are separate from
-   * benign-baseline. */
-  | "suggestion";
+  | "benign-baseline";
 
 /** A pattern is either a literal substring (case-insensitive) or a regex
  * tested against the raw reply text. */

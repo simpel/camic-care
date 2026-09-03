@@ -225,8 +225,9 @@ export type BuildChatToolsOptions = {
    * day one. */
   intakeOpen?: boolean;
 
-  /** The retrieval policy in force (`SuggestionPolicy`, via @repo/ai's
-   * suggestion-policy-cache). Passed in rather than read here so a tool's
+  /** The retrieval config in force (`RetrievalConfig` plus the tier floor from
+   * `PolicyConfig`, via @repo/ai's decision-config-cache). Passed in rather
+   * than read here so a tool's
    * `execute` stays free of its own configuration lookups, and so every search
    * within one turn is judged against exactly one policy version. */
   searchPolicy: TechniqueSearchPolicy;
@@ -254,7 +255,7 @@ export type BuildChatToolsOptions = {
   sessionOpening?: boolean;
   /** Techniques the re-offer cooldown holds back this turn
    * (`recentlyDeclinedTechniqueIds`, gated on
-   * `SuggestionPolicy.reofferCooldownDays`).
+   * `PolicyConfig.reofferCooldownDays`).
    *
    * Derived from the turn in `execute.ts`, exactly like `proactive` and for the
    * same reason — it is only ever non-empty on a turn the gate produced, so

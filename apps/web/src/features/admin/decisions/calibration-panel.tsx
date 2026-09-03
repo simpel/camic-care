@@ -15,7 +15,7 @@ const FIELD_LABELS: Record<string, string> = {
   minMatchSimilarity: "Min match similarity",
 };
 
-/** What the page hands down — `SuggestionPolicyAdjustment`'s columns, dates
+/** What the page hands down — `RetrievalConfigAdjustment`'s columns, dates
  * pre-serialized to ISO strings since this renders from a server component
  * and doesn't need to be a client one. */
 export type CalibrationAdjustmentRow = {
@@ -39,7 +39,7 @@ export type CalibrationAdjustmentRow = {
  * button, wrong once the cron applies its own decisions nightly (Phase 5).
  * The audit posture matches `ModelRateAdjustment`: an existing table in this
  * repo that nothing in `apps/web` ever reads, kept as a warning rather than a
- * pattern. `SuggestionPolicyAdjustment` exists so this page doesn't repeat
+ * pattern. `RetrievalConfigAdjustment` exists so this page doesn't repeat
  * that mistake with the other self-tuning job.
  *
  * `recommendedValue` next to `toValue` is the point of the row, not
