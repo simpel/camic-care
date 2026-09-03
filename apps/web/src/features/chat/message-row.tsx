@@ -325,6 +325,114 @@ function MoodScaleButtons({
 	);
 }
 
+/** What a tap on the distress scale carries: which end of the session it
+ * belongs to and the reading itself, or `null` for a decline. */
+export type DistressSubmission = {
+	threadId: string;
+	phase: "pre" | "post";
+	distress: number | null;
+};
+
+// Renders the distress_rating tool's output as the 0-10 scale, at the two
+// moments a session takes a reading.
+//
+// Two things differ from MoodScaleButtons above, and both matter. The scale
+// runs the other way — 0 is none at all and 10 is as bad as it gets, the SUDS
+// convention the exercise widgets already use — so the legend is not the mood
+// legend with different numbers. And the tap is recorded by the client
+// (POST /api/practice-ratings) rather than waiting for the model to save it:
+// these two readings get subtracted from each other, so a `pre` that never
+// landed turns its `post` into noise. The value is *also* sent into the
+// conversation so the model can respond to it like a person would; that path
+// is for the reply, the POST is for the record, and neither depends on the
+// other.
+//
+// Declining is a first-class answer with its own button, not silence. An
+// instrument nobody will fill in is a finding about the instrument, and a
+// decline recorded as absent data hides it.
+function DistressScaleButtons({
+	part,
+	interactive,
+	onSubmit,
+}: {
+	part: UIMessage["parts"][number];
+	interactive: boolean;
+	onSubmit: (submission: DistressSubmission) => void;
+}) {
+	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
+		state?: string;
+		output?: unknown;
+	};
+	if (toolPart.state === "output-error") return null;
+
+	const output = toolPart.output as
+		| { phase?: unknown; question?: string | null; min?: number; max?: number; threadId?: unknown }
+		| undefined;
+	const isPending = toolPart.state !== "output-available";
+
+	if (isPending) {
+		return (
+			<div data-tool="distress_rating" data-component="DistressScaleButtons" className="py-1">
+				<Shimmer as="span" className="text-xs italic text-muted-foreground" duration={1.2}>
+					Preparing a reading…
+				</Shimmer>
+			</div>
+		);
+	}
+
+	// Both are the tool's own echo of what it was called with, but this row
+	// posts a write, so neither is assumed: without a phase and a thread there
+	// is nothing coherent to record and the buttons would be a lie.
+	const phase = output?.phase === "pre" || output?.phase === "post" ? output.phase : null;
+	const threadId = typeof output?.threadId === "string" ? output.threadId : null;
+	if (!phase || !threadId) return null;
+
+	const min = output?.min ?? 0;
+	const max = output?.max ?? 10;
+	const ratings = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+
+	return (
+		<div
+			data-tool="distress_rating"
+			data-component="DistressScaleButtons"
+			className="flex animate-in fade-in-0 slide-in-from-bottom-1 flex-col gap-1.5 py-1 duration-300"
+		>
+			<p className="text-sm text-muted-foreground">
+				{output?.question || "How bad does it feel right now?"}
+			</p>
+			<div className="flex flex-wrap gap-1.5">
+				{ratings.map((rating) => (
+					<Button
+						key={rating}
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={!interactive}
+						onClick={() => onSubmit({ threadId, phase, distress: rating })}
+					>
+						{rating}
+					</Button>
+				))}
+			</div>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<p className="text-xs text-muted-foreground/70">
+					{min} = none at all · {max} = as bad as it gets
+				</p>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					className="h-auto px-1 py-0 text-xs text-muted-foreground/70"
+					disabled={!interactive}
+					onClick={() => onSubmit({ threadId, phase, distress: null })}
+				>
+					Rather not say
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 // The inline record of a session having been started: what it's for, and a
 // way back into it if the sheet was dismissed or this is old history being
 // scrolled back through. Always clickable — unlike present_choices/
@@ -483,6 +591,7 @@ type MessageGroup =
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
 	| { type: "choice"; part: UIMessage["parts"][number] }
 	| { type: "mood-scale"; part: UIMessage["parts"][number] }
+	| { type: "distress-scale"; part: UIMessage["parts"][number] }
 	| { type: "session-start"; part: UIMessage["parts"][number] }
 	| { type: "card"; part: UIMessage["parts"][number] }
 	| { type: "card-group"; parts: UIMessage["parts"][number][] };
@@ -492,9 +601,13 @@ type MessageGroup =
 // present_choices/request_mood_rating fetch nothing at all, and a session
 // start isn't background activity but a session to walk into — so all three
 // get their own interactive row instead of folding into one.
-const UI_TOOL_GROUPS: Record<string, "choice" | "mood-scale" | "session-start"> = {
+const UI_TOOL_GROUPS: Record<
+	string,
+	"choice" | "mood-scale" | "distress-scale" | "session-start"
+> = {
 	"tool-present_choices": "choice",
 	"tool-request_mood_rating": "mood-scale",
+	"tool-distress_rating": "distress-scale",
 	"tool-sessions_start": "session-start",
 };
 
@@ -508,6 +621,7 @@ export function ChatMessageRow({
 	onStartSession,
 	sessionStartPending,
 	onDismissOffer,
+	onSubmitDistress,
 	isSession = false,
 }: {
 	message: UIMessage;
@@ -535,6 +649,12 @@ export function ChatMessageRow({
 	 * (`POST /api/chat/offers/dismiss`). Same optionality as `onStartSession`
 	 * and for the same reason — a read-only transcript passes neither. */
 	onDismissOffer?: ChatCardProps["onDismissOffer"];
+	/** Records a tap on the session's distress scale
+	 * (`POST /api/practice-ratings`, then the value into the conversation).
+	 * Same optionality as the two above: a read-only transcript draws no
+	 * buttons, and `DistressScaleButtons` needs somewhere to send a reading
+	 * before it offers any. */
+	onSubmitDistress?: (submission: DistressSubmission) => void;
 	/** Whether this row belongs to a session thread — the one place the
 	 * kickoff turn (session-kickoff.ts) can appear, and so the only place it
 	 * is hidden. */
@@ -641,6 +761,19 @@ export function ChatMessageRow({
 							<MoodScaleButtons part={group.part} interactive={interactive} onSelect={onSelectOption} />
 						</div>
 					);
+				// No handler means no buttons — a read-only transcript has nothing
+				// to record a reading into, and a scale that looks tappable and
+				// silently drops the tap is worse than no scale.
+				if (group.type === "distress-scale")
+					return onSubmitDistress ? (
+						<div key={i} className="min-w-0 max-w-prose">
+							<DistressScaleButtons
+								part={group.part}
+								interactive={interactive}
+								onSubmit={onSubmitDistress}
+							/>
+						</div>
+					) : null;
 				// A session starting/resuming is a system event tied to the thread,
 				// not a line the assistant said — center it like the other system
 				// cards instead of hugging the assistant's left edge.

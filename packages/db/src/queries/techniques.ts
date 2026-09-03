@@ -1,5 +1,4 @@
 import { prisma } from "../index";
-import { resolveProfileId } from "./profile";
 
 export type TechniqueRef = {
   id: string;
@@ -10,9 +9,8 @@ export type TechniqueRef = {
 };
 
 /**
- * Lean, non-side-effecting slug lookup for resolving a technique's id
- * before a foreign-key write (e.g. ChatThread.techniqueId). Unlike
- * getTechnique, this must not bump usageCount/log TechniqueUsage.
+ * Lean slug lookup for resolving a technique's id before a foreign-key write
+ * (e.g. ChatThread.techniqueId).
  */
 export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | null> {
   return prisma.technique.findUnique({
@@ -25,9 +23,8 @@ export async function resolveTechniqueRef(slug: string): Promise<TechniqueRef | 
  * running — everything `session-technique.tsx` (apps/web) draws in the
  * dialog header and in the strip above the transcript.
  *
- * Deliberately not `TechniqueDetail`: that one bumps `usageCount` and logs a
- * `TechniqueUsage` row, which opening a session already did once — and it
- * carries the clinical `prompt`, which is for the model, never the screen.
+ * Deliberately not `TechniqueDetail`: that one carries the clinical `prompt`,
+ * which is for the model, never the screen.
  */
 export type SessionTechniqueSummary = {
   slug: string;
@@ -143,10 +140,8 @@ export function techniqueSessionOpener(
 export type TechniqueSummary = { slug: string; name: string; description: string };
 
 /**
- * Lean, non-mutating summary for a hover/preview card (name + one-line
- * description). Unlike getTechnique it does not bump usageCount or log a
- * TechniqueUsage row — it's used to enrich inline links in /learn articles,
- * which are reads, not usage.
+ * Lean summary for a hover/preview card (name + one-line description) — used
+ * to enrich inline links in /learn articles.
  */
 export async function getTechniqueSummary(
   slug: string,
@@ -194,16 +189,28 @@ export type TechniqueDetail = {
 export type TechniqueUsageSource = "app" | "mcp";
 
 /**
- * Fetches the full technique record and records usage (increments the
- * technique's usageCount, and — when `userId` is known — logs a
- * TechniqueUsage row tagged with `source`). `userId` is optional because
- * techniques_get is callable without authentication.
+ * Fetches the full technique record. A pure read.
+ *
+ * **It used to also record usage**, and that was the wrong event. This is
+ * reached from the `techniques_get` tool, from the MCP server, and from the
+ * public `/library/techniques/[slug]` page — so a `TechniqueUsage` row meant
+ * "something looked this record up", most often the model reading a technique
+ * mid-sentence, not a person practising anything. Three things were wrong
+ * downstream because of it:
+ *
+ * - `computeEffectiveness` keys its whole mood-delta-after-48h calculation on
+ *   `TechniqueUsage.createdAt`, so the only outcome learner in the product was
+ *   correlating mood against lookups.
+ * - `Technique.usageCount`, which orders catalogue listings, counted reads.
+ * - `TechniqueUsage` feeds `fingerprint()` in the insights cache, so a bare
+ *   lookup invalidated every insight a profile had.
+ *
+ * Usage is now recorded where practice actually happens — `launchSession`
+ * (./sessions) — via `recordTechniquePractice` below. The `userId`/`source`
+ * parameters are gone rather than kept and ignored: a parameter that no longer
+ * does anything is how the next caller comes to believe it still does.
  */
-export async function getTechnique(
-  slug: string,
-  userId?: string,
-  source: TechniqueUsageSource = "app",
-): Promise<TechniqueDetail | null> {
+export async function getTechnique(slug: string): Promise<TechniqueDetail | null> {
   const technique = await prisma.technique.findUnique({
     where: { slug },
     include: {
@@ -221,18 +228,6 @@ export async function getTechnique(
     },
   });
   if (!technique) return null;
-
-  const profileId = userId ? await resolveProfileId(userId) : undefined;
-
-  await prisma.$transaction([
-    prisma.technique.update({
-      where: { slug },
-      data: { usageCount: { increment: 1 } },
-    }),
-    ...(profileId
-      ? [prisma.techniqueUsage.create({ data: { profileId, techniqueId: technique.id, source } })]
-      : []),
-  ]);
 
   return {
     slug: technique.slug,
@@ -261,4 +256,44 @@ export async function getTechnique(
       options: v.options,
     })),
   };
+}
+
+/**
+ * Records that a person actually practised a technique.
+ *
+ * This is the event `TechniqueUsage` was always meant to hold, and until now
+ * nothing wrote it: the row was created by `getTechnique` — i.e. by something
+ * *reading* a technique record — so the product's only outcome learner was
+ * correlating mood against lookups. See `getTechnique` above for the full list
+ * of what that broke.
+ *
+ * **Written at session start, not completion.** Start is the moment the
+ * practice happens, and it is the timestamp every consumer actually wants:
+ * `computeEffectiveness` measures mood in the 48 hours *after* usage, and
+ * anchoring that window to a completion event that may never arrive would drop
+ * real practice entirely — there is no `abandoned` state, so a session someone
+ * worked through and then closed without a wrap-up stays `in_progress`
+ * indefinitely. The cost is that a session opened and abandoned in ten seconds
+ * counts here too. That is a known, bounded source of noise, and it is the
+ * cheaper error: whether the practice was seen through is recorded separately
+ * on the thread's own `status`, which is where the distinction belongs.
+ *
+ * Best-effort by construction — a missing usage row must never cost someone the
+ * session they just opened, so the caller swallows failures. Generic sessions
+ * write nothing: with no technique there is no usage to attribute.
+ */
+export async function recordTechniquePractice(
+  profileId: string,
+  techniqueId: string,
+  source: TechniqueUsageSource = "app",
+): Promise<void> {
+  await prisma.$transaction([
+    prisma.techniqueUsage.create({ data: { profileId, techniqueId, source } }),
+    // Display ordering for the catalogue. Incremented alongside the usage row
+    // so the two can't disagree about how often something has been practised.
+    prisma.technique.update({
+      where: { id: techniqueId },
+      data: { usageCount: { increment: 1 } },
+    }),
+  ]);
 }

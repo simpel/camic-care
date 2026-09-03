@@ -1,0 +1,210 @@
+import { relief } from "@repo/db/constants";
+
+/**
+ * The proximal outcome: what this system is actually trying to maximise.
+ *
+ * ## Why this exists at all
+ *
+ * The subsystem this replaces had no outcome. It tuned two thresholds against
+ * gate-clear rate and card-tap rate, which measure whether people *engage with
+ * an offer* — not whether the offer helped. Those are different quantities, and
+ * optimising the first is how a therapy app turns into a notification
+ * business.
+ *
+ * ## The property that makes this a JITAI reward and not an engagement metric
+ *
+ * **Every term is observable when we stayed quiet.** That sounds obvious and it
+ * is the whole design constraint. A conversion rate is only defined for turns
+ * where an offer was made, so it can compare one offer against another but can
+ * never compare offering against saying nothing — which is the decision we
+ * actually make on every turn. Concretely: someone can start practice
+ * unprompted (`started` without `offered`), the proximity term is computed from
+ * an embedding we take on every main-thread turn regardless of what we did, and
+ * `dismissed` is simply false when there was nothing to dismiss.
+ *
+ * ## Missing is not zero
+ *
+ * A component with no measurement contributes exactly 0 to the total *and* is
+ * named in `unmeasured`. Those two facts together are what let a caller tell
+ * "distress didn't move" (a measurement, worth learning from) apart from "we
+ * never got a closing reading" (an absence, worth excluding). Silently folding
+ * the second into the first is the same class of error as a probe failure
+ * reporting a proximity of zero — which read as "maximally irrelevant" on every
+ * turn during an outage and is documented in this repo as the worst bug this
+ * feature has had.
+ *
+ * ## Versioning
+ *
+ * Weights are versioned and every stored outcome records the version it was
+ * scored under. Changing a weight is a deploy plus a new entry in
+ * `REWARD_WEIGHTS` — never an edit to an existing one, because rows already
+ * scored under v1 must keep meaning what they meant when the policy trained on
+ * them. Training reads one version at a time for the same reason.
+ *
+ * These weights are a considered first guess, not a measured optimum. The
+ * simulator is what corrects them, and `proximityDrop` in particular is a proxy
+ * with a stated kill condition: if it doesn't correlate with measured `relief`
+ * on the rows that have both, the term comes out rather than being reweighted.
+ */
+
+export const CURRENT_REWARD_VERSION = 1;
+
+export type RewardWeights = {
+  /** They opened a practice session. */
+  started: number;
+  /** They finished it — worth more than starting, and the gap is deliberate:
+   * a technique that gets abandoned halfway is a worse recommendation than one
+   * that gets completed, even though both were tapped. */
+  completed: number;
+  /** Measured drop in distress across the session, normalised by the scale. The
+   * largest single term that reflects benefit rather than compliance. */
+  relief: number;
+  /** Drop in how near the following turns sit to the distress side of the cue
+   * index. Small on purpose — it is the only term available on every decision
+   * point, which makes it load-bearing for comparability, but it is a proxy and
+   * is weighted like one. */
+  proximityDrop: number;
+  /** Explicitly declined ("Not for me"). A cost, not a catastrophe: the card is
+   * ignorable and a dismissal is honest feedback, so this is much smaller than
+   * the benefit terms. */
+  dismissed: number;
+  /** Coefficient on dosage², charged only when an offer was actually made.
+   * Quadratic because habituation is not linear — the fourth offer in a day
+   * costs far more goodwill than the second. */
+  burden: number;
+};
+
+/** Frozen per version. Add a new entry; never edit an existing one. */
+export const REWARD_WEIGHTS: Record<number, RewardWeights> = {
+  1: {
+    started: 0.35,
+    completed: 0.25,
+    relief: 0.3,
+    proximityDrop: 0.1,
+    dismissed: -0.15,
+    burden: -0.2,
+  },
+};
+
+/** The scale `relief` is normalised against — the full width of the distress
+ * scale, so a 10-point drop scores the whole term and a 2-point drop scores a
+ * fifth of it. */
+const RELIEF_SPAN = 10;
+
+export type RewardInputs = {
+  /** Whether an offer was delivered on this decision point. Independent of
+   * `started`: the point of the null arm is that someone can practise without
+   * being asked, and that has to be measurable. */
+  offered: boolean;
+  started: boolean;
+  completed: boolean;
+  dismissed: boolean;
+  /** Distress at session open, 0-10 higher-is-worse. Null when unmeasured. */
+  preDistress: number | null;
+  /** Distress at session close. Null when the session was abandoned before the
+   * closing question, or when it was asked and declined. */
+  postDistress: number | null;
+  /** Fall in vulnerability-side cue proximity across the outcome window,
+   * already normalised to roughly 0-1 by the caller (it is a difference of two
+   * cosine similarities). Negative means the following turns sat *closer* to
+   * distress; that is a real signal and is kept. Null when the window held no
+   * measurable turns — someone who closes the tab has no next turn, and that is
+   * an absence rather than a lack of improvement. */
+  proximityDrop: number | null;
+  /** Recent offer load, normalised to 0-1 by the caller against the policy's
+   * own ceiling. Normalised outside this module because the ceiling is
+   * operational config and this file is pure arithmetic over a fixed scale. */
+  dosage: number;
+};
+
+export type RewardTerms = {
+  started: number;
+  completed: number;
+  relief: number;
+  proximityDrop: number;
+  dismissed: number;
+  burden: number;
+};
+
+export type RewardBreakdown = {
+  version: number;
+  /** The scalar the policy trains on. */
+  total: number;
+  /** Each term's signed contribution, for auditability — a reward you cannot
+   * decompose is a reward nobody will trust enough to change. */
+  terms: RewardTerms;
+  /** Components that had no measurement. These contributed 0, and saying so is
+   * the point: it keeps "no change" and "no reading" distinguishable after the
+   * fact. */
+  unmeasured: Array<"relief" | "proximityDrop">;
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** Four decimal places, matching the rounding convention the calibration job
+ * uses, so a stored reward never reads as 0.30000000000000004. */
+function round4(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+export function computeReward(
+  inputs: RewardInputs,
+  version: number = CURRENT_REWARD_VERSION,
+): RewardBreakdown {
+  const weights = REWARD_WEIGHTS[version];
+  if (!weights) {
+    // A row scored under a version this build doesn't know about is a
+    // programming error, not a data problem: training filters by version, so
+    // reaching here means two versions got mixed. Fail loudly rather than
+    // scoring it under the current weights and quietly corrupting a batch.
+    throw new Error(`Unknown reward version: ${version}`);
+  }
+
+  const unmeasured: RewardBreakdown["unmeasured"] = [];
+
+  const reliefPoints = relief(inputs.preDistress, inputs.postDistress);
+  if (reliefPoints === null) unmeasured.push("relief");
+  if (inputs.proximityDrop === null) unmeasured.push("proximityDrop");
+
+  // Clamped here rather than in `relief()` — deliberately, and documented
+  // there: a technique that reliably makes things worse is the most important
+  // thing this measurement could tell us, so the raw signal keeps its sign and
+  // its magnitude, and only the bounded reward term clamps. The floor is -1 so
+  // a bad session can spend the whole term, not merely fail to earn it.
+  const reliefFraction =
+    reliefPoints === null ? 0 : clamp(reliefPoints / RELIEF_SPAN, -1, 1);
+  const proximityFraction =
+    inputs.proximityDrop === null ? 0 : clamp(inputs.proximityDrop, -1, 1);
+
+  const terms: RewardTerms = {
+    started: inputs.started ? weights.started : 0,
+    completed: inputs.completed ? weights.completed : 0,
+    relief: weights.relief * reliefFraction,
+    proximityDrop: weights.proximityDrop * proximityFraction,
+    dismissed: inputs.dismissed ? weights.dismissed : 0,
+    // Charged only when an offer was made. If burden were charged on every
+    // decision point it would be a constant shift that cancels out of the
+    // offer-versus-quiet contrast the policy is learning — present in the
+    // numbers, absent from the decision. Charging it to the action is what
+    // makes "don't offer again yet" something the policy can actually learn.
+    burden: inputs.offered ? weights.burden * clamp(inputs.dosage, 0, 1) ** 2 : 0,
+  };
+
+  const total = Object.values(terms).reduce((sum, term) => sum + term, 0);
+
+  return {
+    version,
+    total: round4(total),
+    terms: {
+      started: round4(terms.started),
+      completed: round4(terms.completed),
+      relief: round4(terms.relief),
+      proximityDrop: round4(terms.proximityDrop),
+      dismissed: round4(terms.dismissed),
+      burden: round4(terms.burden),
+    },
+    unmeasured,
+  };
+}
