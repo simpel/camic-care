@@ -16,6 +16,18 @@
  * whole rule is unit-testable with no database, no fitted model and no AI
  * Gateway key. That is the entire reason it does not live in the route.
  *
+ * ## Why it lives here rather than beside the cron that calls it
+ *
+ * It started next to `train.ts`, which is its only production caller, and
+ * moved because it acquired a second one that matters more: the simulator in
+ * `evals/src/policy/` exists to answer whether these floors are set anywhere
+ * near right, and it can only answer that by running *this* rule against a
+ * world where the truth is known. A copy in the simulator would be a second
+ * implementation of the one decision in this product that changes what people
+ * are shown, and the day the two drifted the calibration would describe a rule
+ * nobody serves. So the rule sits with the rest of the pure arithmetic it is
+ * made of, and both callers import it.
+ *
  * ## Why the refusals are ordered the way they are
  *
  * Hard blocks first — the ones that mean *there is no usable estimate here* —

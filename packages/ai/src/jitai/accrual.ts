@@ -1,4 +1,9 @@
-import { computeReward, CURRENT_REWARD_VERSION, type RewardBreakdown } from "@repo/ai/jitai/reward";
+import {
+  computeReward,
+  CURRENT_REWARD_VERSION,
+  type RewardBreakdown,
+  type RewardWeightTable,
+} from "./reward";
 import { relief } from "@repo/db/constants";
 
 /**
@@ -7,7 +12,11 @@ import { relief } from "@repo/db/constants";
  * Pure, and separated from the cron for the same reason the calibration job's
  * guardrails are: this is the arithmetic that decides what the policy learns,
  * and it should be readable and testable without a database, a clock or a
- * catalogue.
+ * catalogue. It sits beside `reward.ts` rather than beside the cron because it
+ * has two callers that must agree exactly: the accrual job, and the simulator
+ * in `evals/src/policy/`, whose whole claim is that it runs the loop that
+ * ships. A second copy of "practice counts however it happened" would be a
+ * simulator calibrating a reward nobody accrues.
  *
  * The window itself has already closed by the time anything here runs — see
  * `REWARD_WINDOW_MS`/`REWARD_WINDOW_TURNS`. What is left is assembling the
@@ -62,7 +71,13 @@ export type AccrualResult =
  */
 export function accrueReward(
   observations: AccrualObservations,
-  options: { stateAvailable: boolean; rewardVersion?: number },
+  options: {
+    stateAvailable: boolean;
+    rewardVersion?: number;
+    /** Passed straight through to `computeReward`. Omitted by the cron and by
+     * everything else in production; see that parameter for the one caller. */
+    weightTable?: RewardWeightTable;
+  },
 ): AccrualResult {
   if (!options.stateAvailable) {
     return { status: "void", reason: "state cleared by retention before accrual" };
@@ -91,6 +106,7 @@ export function accrueReward(
       dosage: observations.dosage,
     },
     options.rewardVersion ?? CURRENT_REWARD_VERSION,
+    options.weightTable,
   );
 
   return { status: "mature", reward };

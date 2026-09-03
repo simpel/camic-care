@@ -39,10 +39,18 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
 
 - `./jitai` is the decision layer's barrel and is server-only by construction —
   `decide.ts` and `veto.ts` both start with `import "server-only"`, since they
-  reach `@repo/db` and the Gateway. **`./jitai/reward` is the narrow subpath for
-  the reward function**, which is pure arithmetic with no Prisma and no model
-  call, and is needed by `apps/web`'s reward-accrual cron and its unit tests.
-  Same reasoning as `./insights/kinds` and `./admin-image`: importing the barrel
-  for a pure function drags the whole server-only surface along with it, and
-  under `apps/web`'s vitest (which does not set the `react-server` condition)
-  that fails at the `server-only` marker rather than anywhere near the cause.
+  reach `@repo/db` and the Gateway. Importing that barrel for a pure function
+  drags the whole server-only surface along with it, and under `apps/web`'s
+  vitest (which does not set the `react-server` condition) it fails at the
+  `server-only` marker rather than anywhere near the cause — same class of
+  problem as `./insights/kinds` and `./admin-image`, and the reason the pure
+  half has a subpath of its own. **`./jitai/policy` is that pure half** — availability, state, features,
+  sampling, the Bayesian fit, the off-policy estimator, the training-row
+  assembler and the promotion rule — and exists because the policy simulator
+  (`evals/src/policy/`) runs the entire decision loop with no database, no
+  Gateway key and no credits, which is the only reason it can run in CI. The
+  `./jitai` barrel is now `export * from "./policy"` plus `decide.ts`/`veto.ts`,
+  so nothing has two names and a server-side caller still has one import. The
+  promotion rule lives there rather than beside its cron for the same reason:
+  the simulator's job is to say whether its floors are set right, and it can
+  only do that by running the rule that ships.

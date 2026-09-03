@@ -21,7 +21,7 @@
     "./technique-embedding": "./src/technique-embedding.ts",
     "./cue-drafting": "./src/cue-drafting.ts",
     "./jitai": "./src/jitai/index.ts",
-    "./jitai/reward": "./src/jitai/reward.ts"
+    "./jitai/policy": "./src/jitai/policy.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

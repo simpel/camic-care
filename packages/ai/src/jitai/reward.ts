@@ -74,8 +74,16 @@ export type RewardWeights = {
   burden: number;
 };
 
+/** A version-numbered table of weight sets.
+ *
+ * Its own type because `computeReward` takes one as a seam — see the parameter
+ * for why. The indirection is the point: a reward is always scored under a
+ * *named version*, never under loose weights handed in at the call site, so a
+ * stored `rewardVersion` always describes how a row was scored. */
+export type RewardWeightTable = Record<number, RewardWeights>;
+
 /** Frozen per version. Add a new entry; never edit an existing one. */
-export const REWARD_WEIGHTS: Record<number, RewardWeights> = {
+export const REWARD_WEIGHTS: RewardWeightTable = {
   1: {
     started: 0.35,
     completed: 0.25,
@@ -152,8 +160,22 @@ function round4(value: number): number {
 export function computeReward(
   inputs: RewardInputs,
   version: number = CURRENT_REWARD_VERSION,
+  /**
+   * Where the weights for `version` are looked up. Defaults to the released
+   * table, and every production call site omits it.
+   *
+   * The one caller that passes something else is the policy simulator, whose
+   * entire job is to say what the *next* version's weights should be: it scores
+   * a whole simulated cohort under a candidate set and reports how much true
+   * welfare that policy ends up capturing. A seam rather than a `weights`
+   * parameter, deliberately — a candidate weight set is a prospective version,
+   * so it still arrives as a numbered entry in a table, and the invariant that
+   * "a scored row names the version that scored it" survives. Same shape and
+   * the same reasoning as the retrieval runner's `Embedder`.
+   */
+  table: RewardWeightTable = REWARD_WEIGHTS,
 ): RewardBreakdown {
-  const weights = REWARD_WEIGHTS[version];
+  const weights = table[version];
   if (!weights) {
     // A row scored under a version this build doesn't know about is a
     // programming error, not a data problem: training filters by version, so

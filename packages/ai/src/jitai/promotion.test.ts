@@ -4,7 +4,7 @@ import {
   MIN_EFFECTIVE_SAMPLE_FRACTION,
   MIN_TRAINING_CLUSTERS,
   type PromotionInput,
-} from "./decide";
+} from "./promotion";
 
 /** A run that clears every gate. Each test spoils exactly one thing, so a
  * failure names the gate that fired rather than the fixture. */

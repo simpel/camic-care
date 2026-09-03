@@ -5,8 +5,11 @@ import {
   settleDecisionReward,
   REWARD_WINDOW_TURNS,
 } from "@repo/db/queries";
-import { CURRENT_REWARD_VERSION } from "@repo/ai/jitai/reward";
-import { accrueReward, type AccrualObservations } from "@/src/features/api/cron/reward-accrual/accrue";
+import {
+  CURRENT_REWARD_VERSION,
+  accrueReward,
+  type AccrualObservations,
+} from "@repo/ai/jitai/policy";
 
 /**
  * Closes the loop: turns decisions whose outcome window has passed into rewards.

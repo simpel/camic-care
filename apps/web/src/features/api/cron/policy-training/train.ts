@@ -3,6 +3,7 @@ import {
   FEATURE_SPEC_VERSION,
   assembleTrainingRows,
   countSkipped,
+  decidePromotion,
   fitAndEvaluate,
   labelFeatures,
   readPolicyParams,
@@ -17,7 +18,6 @@ import {
   recordTrainingRun,
   TRAINING_ROW_LIMIT,
 } from "@repo/db/queries";
-import { decidePromotion } from "./decide";
 
 /**
  * One training run: fit a candidate, estimate whether it is better, promote it
@@ -31,10 +31,10 @@ import { decidePromotion } from "./decide";
  *
  * The whole thing is one function because the steps are not independently
  * useful: a fit nobody evaluated should not be stored, and an estimate nobody
- * recorded is an estimate nobody can review. Everything decidable is decided
- * in `./decide.ts`, which is pure; everything arithmetical is in
- * `@repo/ai/jitai`, which is pure. What is left here is reads, writes, and the
- * order they happen in.
+ * recorded is an estimate nobody can review. Everything decidable and
+ * everything arithmetical is in `@repo/ai/jitai`, which is pure — the
+ * promotion rule included, since the simulator has to run the same rule this
+ * does. What is left here is reads, writes, and the order they happen in.
  */
 
 /**

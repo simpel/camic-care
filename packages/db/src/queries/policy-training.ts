@@ -9,8 +9,7 @@ import { activateWithin } from "./policy-config";
  * Deliberately thin: it hands out the raw material and records what was
  * decided, and it computes nothing. The fitting, the estimator and the
  * promotion rule all live where they can be unit-tested without a database —
- * `@repo/ai/jitai`'s `bayes.ts`/`ope.ts` and
- * `apps/web/src/features/api/cron/policy-training/decide.ts` — for the same
+ * `@repo/ai/jitai`'s `bayes.ts`, `ope.ts` and `promotion.ts` — for the same
  * reason `retrieval-calibration` keeps its guardrails out of its route.
  */
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accrueReward, proximityDrop, type AccrualObservations } from "./accrue";
+import { accrueReward, proximityDrop, type AccrualObservations } from "./accrual";
 
 /** A decision where we stayed quiet and nothing observable happened. */
 function quiet(overrides: Partial<AccrualObservations> = {}): AccrualObservations {

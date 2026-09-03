@@ -4,10 +4,10 @@ import { runPolicyTraining } from "@/src/features/api/cron/policy-training/train
 /**
  * Nightly policy training.
  *
- * Thin by design — everything decidable is in
- * `src/features/api/cron/policy-training/decide.ts` (pure, unit-tested) and
- * everything arithmetical is in `@repo/ai/jitai`. What is left here is auth and
- * a log line, matching `retrieval-calibration`.
+ * Thin by design — everything decidable and everything arithmetical is in
+ * `@repo/ai/jitai` (pure, unit-tested), the promotion rule in `promotion.ts`
+ * included. What is left here is auth and a log line, matching
+ * `retrieval-calibration`.
  *
  * Scheduled at 05:15 UTC, after `reward-accrual` at 04:45: a decision without a
  * settled reward is invisible to training, so running before the accrual would
