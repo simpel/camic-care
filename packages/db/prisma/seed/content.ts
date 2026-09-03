@@ -2,7 +2,7 @@ import { seedSchoolsAndAreas } from "./schools-and-areas";
 import { seedTechniques } from "./techniques";
 import { seedExercises } from "./exercises";
 import { seedArticles } from "./articles";
-import { seedSuggestionPolicy } from "./suggestion-policy";
+import { seedDecisionLayer } from "./decision-layer";
 
 /**
  * Everything a technique needs to be **complete**, in dependency order.
@@ -38,7 +38,8 @@ export async function seedContent(): Promise<void> {
   // Exercises link to techniques by slug, so they come after.
   await seedExercises();
   await seedArticles();
-  // Create-if-missing: an admin's tuning at /admin/suggestions is more current
-  // than these defaults and must survive a reseed.
-  await seedSuggestionPolicy();
+  // Create-if-missing: a nightly-tuned retrieval bar, and a learner someone
+  // may have deliberately switched off, are both more current than these
+  // defaults and must survive a reseed.
+  await seedDecisionLayer();
 }

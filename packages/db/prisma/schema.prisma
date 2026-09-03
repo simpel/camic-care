@@ -67,8 +67,8 @@ model Profile {
   mcpToolEvents         McpToolEvent[]
   moodCheckins          MoodCheckin[]
   crisisSignalEvents    CrisisSignalEvent[]
-  suggestionGateEvents  SuggestionGateEvent[]
-  techniqueOffers       TechniqueOffer[]
+  decisionPoints        DecisionPoint[]
+  interventionOffers    InterventionOffer[]
 
   billingAccount      BillingAccount?
   subscription        Subscription?
@@ -370,9 +370,9 @@ model Technique {
   // ── Matching facets ──────────────────────────────────────────────────────
   // `area`/`school` are a clinician's taxonomy (`school` is provenance, not a
   // match signal), so they cannot carry the load of deciding fit. These can.
-  // They matter *more* the lower the suggestion gate goes, because they are
-  // what a weak, thin-signal query can still be filtered on — see
-  // `SuggestionPolicy`.
+  // They matter *more* the weaker the signal a decision is made on, because
+  // they are what a thin, vague query can still be filtered on — and they are
+  // features the policy weights rather than thresholds anyone sets.
 
   /// Distress band this is designed for, 0-10 — the same scale TIPP's own
   /// `distressLevel` variable already asks the person for. A **soft** re-rank
@@ -402,10 +402,11 @@ model Technique {
   sessionInvites  SessionInvite[]
   exercises       TechniqueExercise[]
   cues            TechniqueCue[]
-  relationsFrom   TechniqueRelation[]       @relation("TechniqueRelationFrom")
-  relationsTo     TechniqueRelation[]       @relation("TechniqueRelationTo")
-  offerCandidates TechniqueOfferCandidate[]
-  createdAt       DateTime                  @default(now())
+  relationsFrom      TechniqueRelation[] @relation("TechniqueRelationFrom")
+  relationsTo        TechniqueRelation[] @relation("TechniqueRelationTo")
+  decisionPoints     DecisionPoint[]
+  decisionCandidates DecisionCandidate[]
+  createdAt          DateTime            @default(now())
   updatedAt       DateTime                  @updatedAt
 
   @@index([schoolId])
@@ -482,14 +483,19 @@ model TechniqueCue {
   technique   Technique @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
 
   kind   CueKind
+  /// Whether this cue describes something being wrong (the default) or a
+  /// settled moment worth building on. See `StateFamily` — the gate this
+  /// replaced could only ever see the first kind.
+  stateFamily StateFamily @default(vulnerability)
   text   String    @db.Text
   /// Author's precision dial, multiplied into this cue's similarity before the
   /// max. Lets a peripheral cue stay in the index without outranking a
   /// canonical one. Bounded `(0, 1]` — never above 1 — because the resulting
-  /// score is compared against `SuggestionPolicy.minProximity` and
-  /// `minMatchSimilarity`, both documented as living on the same 0-1 cosine
-  /// scale; a weight above 1 would push a cue's score off that scale and make
-  /// those thresholds mean something other than what they say.
+  /// score is compared against `RetrievalConfig.minMatchSimilarity` and is fed
+  /// to the policy as a feature, both of which treat it as living on the 0-1
+  /// cosine scale; a weight above 1 would push a cue's score off that scale and
+  /// make the bar — and every coefficient fitted against the feature — mean
+  /// something other than what it says.
   weight Float     @default(1.0)
   origin CueOrigin
 
@@ -509,12 +515,13 @@ model TechniqueCue {
   /// convention as `Insight.fingerprint`, so an unrelated edit costs nothing.
   embeddingSourceHash String?
 
-  offerCandidates TechniqueOfferCandidate[]
-  createdAt       DateTime                  @default(now())
-  updatedAt       DateTime                  @updatedAt
+  decisionCandidates DecisionCandidate[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([techniqueId])
   @@index([reviewedAt])
+  @@index([stateFamily])
   @@map("technique_cue")
 }
 
@@ -590,98 +597,6 @@ enum RelationKind {
   follows
   /// `to` should generally be done first
   prerequisite_of
-}
-
-/// One rendered offer: a `techniques_search` card that actually reached a
-/// person, with the candidates it carried and what they did about it.
-///
-/// Replaces `TechniqueSearchEvent`, which stored `hadResults` + `topScore`,
-/// had exactly one writer and zero readers — so the miss *rate* was visible
-/// and its cause never was. It also takes a deliberately different privacy
-/// posture from that table, which carried no `profileId` and no query
-/// representation at all. See docs/decisions/technique-offer-privacy.md: a
-/// profile link is what makes cross-window cooldown and offer-to-start
-/// conversion possible, and both are load-bearing once the suggestion gate
-/// runs low, because frequent offers are exactly the condition under which
-/// repetition and fatigue start to matter.
-///
-/// A row is written by the tool's `execute` (not from `onFinish`), so an offer
-/// exists even if the turn later fails — it simply stays `pending` until the
-/// retention sweep marks it `ignored`.
-model TechniqueOffer {
-  id              String    @id @default(cuid())
-  profileId       String
-  profile         Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  threadId        String
-  /// Correlates with `LlmUsage.turnId`, `SuggestionGateEvent.turnId` and the
-  /// crisis events for the same turn.
-  turnId          String?
-  /// Which topic window this belongs to (`getCurrentTopicBoundary`), so
-  /// cross-window cooldown stays a query rather than new state to keep in
-  /// sync — the same derive-don't-store stance
-  /// `suggestionAlreadyOfferedInWindow` already takes.
-  ///
-  /// Nullable and **commonly null**: a boundary only exists once one has been
-  /// user-confirmed, so a thread still on its first topic has none. Never
-  /// build a unique constraint over it.
-  topicBoundaryAt DateTime?
-
-  /// Whether the suggestion gate produced this or the person asked for it.
-  /// Proactive offers are filtered to `ProactiveTier.freely`; requested ones
-  /// are not.
-  proactive Boolean
-  /// The facet filters actually applied — `maxMinutes`, `intensity`,
-  /// `includeAllTiers`. Recorded so a model over-using `includeAllTiers` to
-  /// reach gated techniques is auditable rather than invisible.
-  filters   Json?
-
-  /// The embedding of the query, **not** the query text. Lets near-misses be
-  /// clustered into "these four techniques keep coming up together at 0.31 and
-  /// always get dismissed" without storing what anyone typed.
-  ///
-  /// Treated as pseudonymous user content on a clock, not as anonymous data:
-  /// there is published work on approximate text recovery from embeddings, so
-  /// this is nulled by `/api/cron/offer-retention` after
-  /// `OFFER_EMBEDDING_RETENTION_DAYS`. The analytics rows outlive the vector.
-  queryEmbedding Unsupported("vector(1536)")?
-
-  topScore        Float?
-  candidateCount  Int          @default(0)
-  outcome         OfferOutcome @default(pending)
-  startedThreadId String?
-  respondedAt     DateTime?
-
-  candidates TechniqueOfferCandidate[]
-  createdAt  DateTime                  @default(now())
-
-  @@index([profileId, createdAt])
-  @@index([outcome, createdAt])
-  @@index([createdAt])
-  @@map("technique_offer")
-}
-
-/// One technique that appeared on one offer, at one rank, because one cue
-/// matched.
-model TechniqueOfferCandidate {
-  offerId      String
-  offer        TechniqueOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
-  techniqueId  String
-  technique    Technique      @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
-  rank         Int
-  score        Float
-  /// Which cue won the max-over-cues for this technique. The field that makes
-  /// the catalogue self-improving: after enough traffic, a cue with many
-  /// matches and no starts is a bad cue and can be deleted on evidence rather
-  /// than on taste. `SetNull` so deleting a proven-bad cue doesn't destroy the
-  /// history that proved it.
-  matchedCueId String?
-  matchedCue   TechniqueCue?  @relation(fields: [matchedCueId], references: [id], onDelete: SetNull)
-  wasChosen    Boolean        @default(false)
-
-  @@id([offerId, techniqueId])
-  @@index([techniqueId])
-  @@index([matchedCueId])
-  @@map("technique_offer_candidate")
 }
 
 enum OfferOutcome {
@@ -892,175 +807,6 @@ model CrisisSignalEvent {
   @@map("crisis_signal_event")
 }
 
-/// Content-free audit of the windowed suggestion **gate** — one row per turn
-/// the gate was evaluated (packages/ai/src/chat/suggestion-signal.ts,
-/// execute.ts). Widened from `SuggestionSignalEvent`, which recorded only
-/// whether the model complied.
-///
-/// A different grain from `TechniqueOffer`, and both are needed: this measures
-/// **the threshold** (did the gate fire, should it have, did the model act),
-/// while offers measure **retrieval quality** (was the right thing on the card).
-/// With the gate deliberately tuned low, over-firing is the live risk, and this
-/// is the table that makes it visible — the deterministic inputs are stored
-/// alongside the verdict so a `SuggestionPolicy` change can be judged against
-/// real traffic instead of only against the eval suite.
-///
-/// Keeps the belt-and-suspenders posture it was created with, mirroring
-/// crisis-compliance: `complied` is true when the persisted assistant reply
-/// actually called `techniques_search` — the whole of what a turn can do, now
-/// that opening a session is a tap on that search's card rather than a tool the
-/// model can call. `searchedButNoMatch` records a catalogue miss: not a failure
-/// (an empty search still offers a general session) but the honest measure of
-/// what the catalogue doesn't cover yet.
-model SuggestionGateEvent {
-  id        String  @id @default(cuid())
-  profileId String
-  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  threadId  String
-  /// The chat turn this was logged for — see `LlmUsage.turnId`.
-  turnId    String?
-
-  // The deterministic layer's own inputs, so "we lowered the threshold and
-  // this is what changed" is a query rather than an inference from dates.
-  /// Fraction of the window's user turns that reached `minProximity`.
-  persistence     Float
-  /// Best cue proximity anywhere in the window — what the gate actually decided
-  /// on — and this turn's own, which is what makes "did it fire on the turn it
-  /// should have" answerable afterwards.
-  ///
-  /// Null on rows written before the gate became semantic, which is the honest
-  /// value: those turns were scored against a word list and never had a
-  /// proximity. It also makes the two eras separable in a query, since a deploy
-  /// that changes gate semantics does not bump `SuggestionPolicy.version` on its
-  /// own (the migration that introduced these columns bumped it by hand for
-  /// exactly this reason).
-  peakProximity   Float?
-  turnProximity   Float?
-  qualifyingTurns Int
-  windowTurns     Int
-  /// Wall-clock cost of layer 1 in milliseconds: one embedding round-trip plus
-  /// a full sequential scan of every eligible cue vector (`bestCueProximity`).
-  ///
-  /// Recorded because that scan grows with the catalogue and the catalogue is
-  /// meant to grow — the docs actively encourage cue authoring ("more cues are
-  /// monotonically better", and the retrieval eval's recommended fix for a miss
-  /// is to write another one), so this cost rises precisely as the system
-  /// succeeds. There is otherwise no signal anywhere that would say when an
-  /// `hnsw`/`ivfflat` index stops being slower than the exact scan; see
-  /// `technique-search.ts`'s module doc for where that tradeoff is expected to
-  /// flip.
-  ///
-  /// Nullable because it is a measurement, not a default: a turn whose probe
-  /// was skipped (suppressed before layer 1, empty text) or timed out has no
-  /// measurement, and a zero there would read as an instant scan.
-  probeMs         Int?
-  /// `SuggestionPolicy.version` in force when this was judged.
-  policyVersion   Int
-
-  /// Whether the paid classifier layer was reached at all. The cascade only
-  /// spends it once the free gate clears, so this is the cost of the threshold.
-  classifierRan     Boolean
-  classifierVerdict Boolean?
-  /// Why no offer was made: "already_offered_in_window" (window hysteresis or
-  /// the maxOffersPerWindow ceiling) | "below_proximity_bar" |
-  /// "classifier_declined". Null when nothing suppressed it.
-  suppressedReason  String?
-
-  complied           Boolean
-  searchedButNoMatch Boolean  @default(false)
-  createdAt          DateTime @default(now())
-
-  @@index([profileId, createdAt])
-  @@index([complied, createdAt])
-  @@index([policyVersion, createdAt])
-  /// The gate reads its own prior rows to recover the current window's
-  /// proximities (`windowTurnProximities`), which is a per-thread lookup on the
-  /// critical path of a reply — the other indexes here are all analytics-shaped
-  /// and none of them serve it.
-  @@index([threadId, createdAt])
-  @@map("suggestion_gate_event")
-}
-
-/// The suggestion gate's thresholds, as data rather than as constants.
-///
-/// "Offer early and often" is a stance to be tuned against live outcomes, so
-/// changing it must not require a deploy — the same reasoning that made model
-/// choice admin-editable (`ModelPreset`/`FeatureModelAssignment`) rather than
-/// an env var. A single row, id `"default"`, cached in @repo/ai the way
-/// `feature-preset-cache.ts` caches presets, refreshed after an admin save.
-///
-/// Seeded **create-if-missing, never overwritten** — copy
-/// `seed/model-presets.ts`'s stance here, not `seedTechniques`' revert-to-
-/// canonical one, because an admin's tuning is the more current truth than the
-/// seed's defaults.
-model SuggestionPolicy {
-  id      String @id @default("default")
-  /// Bumped on every save and stamped onto each `SuggestionGateEvent`, so a
-  /// before/after comparison is a filter on a version rather than a guess at
-  /// which day the change landed.
-  version Int    @default(1)
-
-  /// How near a turn must come to some cue in the catalogue before the gate
-  /// will consider an offer, on the same 0-1 cosine scale as
-  /// `minMatchSimilarity`.
-  ///
-  /// This replaced `minPersistence`/`minDiversity`, which scored a hand-written
-  /// list of affect words across five categories. That list was the gate's real
-  /// threshold, and it could only ever recognise phrasings someone had thought
-  /// to enumerate — a production thread spent entirely on frustration and
-  /// rumination scored zero across ten user turns, because "tired" and "can't
-  /// get it off my mind" were not on it. No number could fix that; 0.3 of zero
-  /// is zero. Proximity to the catalogue's own cue vectors asks the same
-  /// question with no vocabulary to maintain, and improves every time a cue is
-  /// written.
-  ///
-  /// Deliberately a shade under `minMatchSimilarity`: *considering* an offer
-  /// must not be a higher bar than *showing* one, or the gate would decline
-  /// turns a search would have answered.
-  minProximity       Float @default(0.28)
-  /// How many of the window's user turns must reach `minProximity`. At 1 the
-  /// gate reads exactly "something in this topic window came close", which is
-  /// the intended low threshold; raising it requires the signal to recur before
-  /// anything fires.
-  minQualifyingTurns Int   @default(1)
-
-  /// Minimum score for a candidate to count as a real hit rather than noise.
-  /// A vector KNN always returns its nearest neighbours even when none of them
-  /// fit, so this is what keeps "nothing in the catalogue matches" a real,
-  /// distinguishable outcome — for the system prompt (an empty search is an
-  /// answer, and the card still offers a general session) and for
-  /// `searchedButNoMatch`. Recalibrate against the retrieval eval, not by eye:
-  /// max-over-cues shifts the score distribution upward relative to the old
-  /// single-centroid similarity this value was chosen for.
-  minMatchSimilarity Float @default(0.3)
-  maxResults         Int   @default(10)
-
-  /// Ceiling on offers per topic window, and the days before the same
-  /// technique may be re-offered to the same person. Window hysteresis alone
-  /// isn't enough once the gate runs low: it would offer radical acceptance
-  /// five times in a week, each time in a technically fresh window.
-  maxOffersPerWindow  Int @default(1)
-  reofferCooldownDays Int @default(7)
-
-  /// The most permissive tier a *proactive* search may return.
-  proactiveTierFloor ProactiveTier @default(freely)
-  /// Escape hatch if cue review falls behind: admits unreviewed `llm_drafted`
-  /// cues into live search. Off by default, because at a low threshold a bad
-  /// cue's consequence lands in front of someone.
-  useUnreviewedCues  Boolean       @default(false)
-
-  updatedAt DateTime @updatedAt
-  /// Who last wrote this row. Free text, and **no longer always a `User.id`**:
-  /// the nightly `/api/cron/retrieval-calibration` job writes the sentinel
-  /// `"cron:retrieval-calibration"` when it auto-applies a threshold from the
-  /// retrieval eval. Treat anything with a `"cron:"` prefix as a system writer
-  /// and look the change up in `SuggestionPolicyAdjustment`, which records the
-  /// evidence; anything else is a user id from `/admin/suggestions`.
-  updatedBy String?
-
-  @@map("suggestion_policy")
-}
-
 /// One run of the chat-guardrails eval harness (evals/), triggered from
 /// `/admin/evals` (`POST /api/admin/evals/run`) rather than only the manual
 /// CLI. `modelId` snapshots which model actually served the `chat_eval`
@@ -1108,17 +854,17 @@ model RetrievalEvalRun {
   /// The embedding model the run used. A recall number is only comparable
   /// against another run on the same model — a model swap moves every vector.
   embeddingModel     String
-  /// `SuggestionPolicy.minMatchSimilarity` in force, and the policy version it
+  /// `RetrievalConfig.minMatchSimilarity` in force, and the config version it
   /// came from. This is the value the run exists to calibrate, so a result
   /// without it recorded can't be acted on.
+  ///
+  /// There used to be a second bar recorded here — the one a turn had to clear
+  /// for an offer to be *considered*. It is gone with the gate that read it:
+  /// whether to offer at all is now a policy decision over a state vector, not
+  /// a threshold on this same scale, so there is nothing for a labelled
+  /// retrieval case to calibrate about it.
   minMatchSimilarity Float
-  /// `SuggestionPolicy.minProximity` in force — the *other* bar, the one a turn
-  /// must clear for an offer to be considered at all. Recorded because
-  /// `gateViolations` below is measured against it: without it, a stored
-  /// violation count can't be told apart from the same run under a different
-  /// gate. Null on runs that predate it being recorded.
-  minProximity       Float?
-  policyVersion      Int
+  configVersion      Int
 
   totalCases   Int
   /// Cases that passed every assertion, which is a stricter question than
@@ -1144,31 +890,33 @@ model RetrievalEvalRun {
   /// non-zero is a failure regardless of how good recall looks.
   tierViolations     Int
   durationViolations Int
-  /// The other two assertion failures, which recall structurally cannot see: a
-  /// `forbidden` slug appearing anywhere in the results (the wrong member of a
-  /// colliding cluster, which still counts as recall@5 success when something
-  /// acceptable ranked above it), and an offer-would-be-wrong turn that cleared
-  /// the gate. Both were graded from the first run and neither was stored, so
-  /// `/admin/evals` reported "no hard failures" on runs with seventeen.
+  /// The assertion failure recall structurally cannot see: a `forbidden` slug
+  /// appearing anywhere in the results — the wrong member of a colliding
+  /// cluster, which still counts as recall@5 success when something acceptable
+  /// ranked above it. Graded from the first run and not stored until later, so
+  /// `/admin/evals` once reported "no hard failures" on runs with seventeen.
+  ///
+  /// There was a second count here, for turns that cleared the suggestion
+  /// gate when offering anything would have been wrong. It is gone with the
+  /// gate: that judgement now belongs to the policy and its appropriateness
+  /// check, neither of which a labelled retrieval case can grade. Those cases
+  /// move to the policy simulator, which can.
   forbiddenHits      Int?
-  gateViolations     Int?
 
-  /// The two calibration sweeps, stored as the evidence rather than as a
-  /// conclusion: `[{ threshold, kept, lost, correctlyEmpty, wronglyEmpty }]` and
-  /// `[{ bar, wouldFire, missed, falseFires, correctlyQuiet }]`. The
-  /// recommendation is re-derived from these on read, so a change to how a bar
-  /// is chosen applies to every stored run instead of only to the next one.
+  /// The calibration sweep, stored as the evidence rather than as a
+  /// conclusion: `[{ threshold, kept, lost, correctlyEmpty, wronglyEmpty }]`.
+  /// The recommendation is re-derived from it on read, so a change to how the
+  /// bar is chosen applies to every stored run instead of only to the next one.
   thresholdSweep Json?
-  gateSweep      Json?
 
   startedAt   DateTime                      @default(now())
   finishedAt  DateTime?
   results     RetrievalCaseResult[]
   /// Threshold changes this run drove, applied or held back — see
-  /// `SuggestionPolicyAdjustment`. `SetNull` there rather than `Cascade`: the
-  /// audit trail of what was written to `SuggestionPolicy` has to outlive the
+  /// `RetrievalConfigAdjustment`. `SetNull` there rather than `Cascade`: the
+  /// audit trail of what was written to `RetrievalConfig` has to outlive the
   /// eval run it was derived from.
-  adjustments SuggestionPolicyAdjustment[]
+  adjustments RetrievalConfigAdjustment[]
 
   @@index([startedAt])
   @@map("retrieval_eval_run")
@@ -1191,20 +939,17 @@ model RetrievalCaseResult {
   /// 1-indexed position of the first acceptable slug; null when none appeared.
   firstAcceptableRank Int?
   topScore            Float?
-  /// Best proximity any eligible cue reached, unfiltered by
-  /// `minMatchSimilarity` — the number the suggestion gate's own probe computes,
-  /// which is what makes the stored run replayable against a different gate bar
-  /// without re-embedding all of it. Distinct from `topScore`, which is the best
-  /// score to survive the *display* threshold.
-  bestProximity       Float?
+  /// Best score any eligible cue reached before `minMatchSimilarity` filtered
+  /// anything — what makes a stored run replayable against a different bar
+  /// without re-embedding it. Distinct from `topScore`, which is the best score
+  /// to survive the display threshold.
+  unfilteredTopScore  Float?
   tierViolation       Boolean          @default(false)
   durationViolation   Boolean          @default(false)
   /// The first `forbidden` slug that came back, or null. A near-neighbour
   /// confusion is not a threshold problem and no number fixes it, so which slug
   /// it was is the whole content of the finding.
   forbiddenHit        String?
-  /// An offer-would-be-wrong case came near enough to clear the live gate bar.
-  gateViolation       Boolean          @default(false)
   passed              Boolean
   createdAt           DateTime         @default(now())
 
@@ -1215,7 +960,7 @@ model RetrievalCaseResult {
 
 /// One threshold decision made by the nightly `/api/cron/retrieval-calibration`
 /// job — applied or not. This is the audit trail for the only code in the
-/// product that writes `SuggestionPolicy` unattended, and it is written on
+/// product that writes `RetrievalConfig` unattended, and it is written on
 /// *every* decision the job reaches, not only the ones that changed something:
 /// "the eval said 0.42, the guardrails held it at 0.31" and "declined, the run
 /// had a tier violation" are exactly as important to see as "changed".
@@ -1228,10 +973,10 @@ model RetrievalCaseResult {
 /// straining against its bounds (a large, same-signed gap several nights running
 /// means the band, not the policy, is what needs a human decision).
 ///
-/// Its own table rather than columns on `SuggestionPolicy`, for the same reason
+/// Its own table rather than columns on `RetrievalConfig`, for the same reason
 /// `ModelRateAdjustment` is separate from `ModelRate`: the policy row is current
 /// state, and a held-back recommendation has no current state to live in.
-model SuggestionPolicyAdjustment {
+model RetrievalConfigAdjustment {
   id String @id @default(cuid())
 
   /// The `RetrievalEvalRun` whose sweeps produced `recommendedValue`. Nullable
@@ -1247,7 +992,7 @@ model SuggestionPolicyAdjustment {
   field String
 
   /// The value in force going in, and the value this job was prepared to write
-  /// (what `SuggestionPolicy` was set to when `applied` is true, or what it
+  /// (what `RetrievalConfig` was set to when `applied` is true, or what it
   /// *would* have been set to when false — a held-back decision is only
   /// reviewable if the candidate value is visible).
   fromValue Float
@@ -1258,7 +1003,7 @@ model SuggestionPolicyAdjustment {
   /// See the "read this against `toValue`" note on the model above.
   recommendedValue Float
 
-  /// Whether `SuggestionPolicy` was actually written, or this was recorded and
+  /// Whether `RetrievalConfig` was actually written, or this was recorded and
   /// held back.
   applied Boolean
 
@@ -1269,21 +1014,21 @@ model SuggestionPolicyAdjustment {
   /// thing callers test).
   reason String @db.Text
 
-  /// `SuggestionPolicy.version` before and after. Null `policyVersionAfter`
+  /// `RetrievalConfig.version` before and after. Null `configVersionAfter`
   /// means nothing was written for *this* field — including in a run where the
   /// sibling field did apply and therefore did bump the version. Both bars are
-  /// written in one `updateSuggestionPolicy` call precisely so a run bumps the
+  /// written in one `updateRetrievalConfig` call precisely so a run bumps the
   /// version at most once; two saves would look like a mid-window policy change
-  /// to `/admin/suggestions`' `SuggestionGateEvent.policyVersion` alert.
-  policyVersionBefore Int
-  policyVersionAfter  Int?
+  /// to `/admin/decisions`' config-changed-mid-window alert.
+  configVersionBefore Int
+  configVersionAfter  Int?
 
   createdAt DateTime @default(now())
 
   @@index([createdAt])
   /// The review query: "what did the job hold back, most recent first".
   @@index([applied, createdAt])
-  @@map("suggestion_policy_adjustment")
+  @@map("retrieval_config_adjustment")
 }
 
 model EvalCaseResult {
@@ -1991,6 +1736,7 @@ model ChatThread {
   contextBriefTopicAt DateTime?
   exerciseSubmissions ExerciseSubmission[]
   practiceRatings     PracticeRating[]
+  decisionPoints      DecisionPoint[]
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   messages            ChatMessage[]
@@ -2475,4 +2221,449 @@ model PracticeRating {
 enum RatingPhase {
   pre
   post
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The decision layer
+//
+// Replaces the suggestion gate. The gate asked one question — "is this turn's
+// cue proximity above a threshold" — and answered it with a hard cut on a
+// continuous signal, which is precisely why nothing could ever be learned from
+// it: the system never observed what happened below its own bar, and the offers
+// it did make were the only offers in the data, so no outcome could be
+// attributed to timing rather than to the person already reaching for help.
+//
+// What replaces it is a just-in-time adaptive intervention (JITAI): every
+// main-thread turn is a decision point with a recorded state, a recorded
+// action, and — the part that makes any of it analysable — the *probability*
+// with which that action was chosen. Proximity is now one feature among
+// several rather than a gate. The only hard gates left are safety and cost.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One row per main-thread turn that reached the decision layer, including
+/// every turn where nothing was offered — those turns are not noise, they are
+/// the comparison group, and their absence is what made the old telemetry
+/// unable to answer whether an offer helped.
+model DecisionPoint {
+  id        String  @id @default(cuid())
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  /// A real foreign key, unlike the `threadId` on the table this replaces.
+  /// Nothing routinely deletes a thread, so the constraint costs nothing, and
+  /// a decision that outlived its conversation could never be interpreted
+  /// again anyway.
+  threadId String
+  thread   ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  /// The chat turn this decision belongs to, correlating with `LlmUsage.turnId`
+  /// and `CrisisSignalEvent.turnId`. Unique: one turn, one decision. That
+  /// constraint is load-bearing — a retried turn writing a second decision
+  /// would put two actions and two propensities against one outcome.
+  turnId String @unique
+
+  // ── Availability ────────────────────────────────────────────────────────
+  // The deterministic half. In micro-randomized-trial terms this is treatment
+  // availability: whether the moment was eligible for a decision at all.
+  // Randomization only happens among available moments, so an unavailable one
+  // carries no action and no propensity — and is still recorded, because
+  // "why did nothing happen for three days" has to be answerable.
+  available         Boolean
+  unavailableReason UnavailableReason?
+
+  // ── State (the tailoring variables) ─────────────────────────────────────
+  /// Which feature specification `state` was captured under. Read at training
+  /// time: a model is only ever fitted over rows sharing one spec, because a
+  /// coefficient means nothing if the vector it multiplies changed shape.
+  featureSpecVersion Int
+
+  /// The tailoring variables, as scalars only — proximities, counts, hour
+  /// buckets, rates. No embeddings, no cue ids, no text.
+  ///
+  /// That restriction is a privacy decision, not tidiness. The retention rule
+  /// in docs/decisions/technique-offer-privacy.md exempts per-turn telemetry
+  /// from the 30-day clock specifically because each row was a single float,
+  /// and it names "enough per-turn scores against a known cue set to
+  /// fingerprint a turn" as what would revoke that exemption. A dozen mixed
+  /// scalars is a judgement call rather than a clear pass, so this column
+  /// carries its own 90-day clock (see docs/decisions/decision-point-privacy.md)
+  /// and is nulled by the retention cron. The action, the propensity and the
+  /// reward are kept indefinitely — they are numbers about the system's own
+  /// behaviour, not about a person's turn.
+  state Json?
+
+  // ── Retrieval at decision time ──────────────────────────────────────────
+  /// Best score any technique reached, and how many cleared the bar. Recorded
+  /// on every decision point including the quiet ones, which is what makes
+  /// "we were close and said nothing" visible for the first time.
+  topScore       Float?
+  candidateCount Int    @default(0)
+
+  // ── The decision ────────────────────────────────────────────────────────
+  /// What was actually delivered. On a vetoed turn this is `none` — the person
+  /// saw nothing — while `techniqueId` below still names the arm that was
+  /// blocked.
+  action      DecisionAction
+  /// The technique this decision was about: the one offered, or the one a veto
+  /// blocked. Null when the decision never concerned a specific technique.
+  techniqueId String?
+  technique   Technique? @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+
+  /// The probability the policy assigned to the arm it drew.
+  ///
+  /// The arm drawn, not the action delivered: the appropriateness check runs
+  /// after the draw and is deterministic given the state and that arm, so the
+  /// randomization probability that governs the draw is this one, and the
+  /// veto composes on top of it. `vetoed` plus `techniqueId` are what make
+  /// that composition reconstructible.
+  ///
+  /// This single column is why the rest of the system can be evaluated at all.
+  /// Inverse-propensity and doubly-robust estimators divide by it; a
+  /// micro-randomized-trial analysis needs it to be a known randomization
+  /// probability. It is cheap to write now and impossible to reconstruct
+  /// later, which is exactly the mistake the previous telemetry made.
+  /// Clipped away from 0 and 1 by `PolicyConfig`, so no arm is ever
+  /// unobservable.
+  propensity Float?
+
+  /// The whole distribution over the action set, as
+  /// `[{ action, techniqueId?, p }]`. Needed to evaluate a *different* policy
+  /// on the same set — the one thing a single scalar cannot support.
+  propensities Json?
+
+  /// True when the sampled action was not the one the policy scored highest:
+  /// this decision was exploration. Recorded rather than inferred so the
+  /// exploration rate stays measurable after the policy's parameters change.
+  explored Boolean @default(false)
+
+  policyVersionId String?
+  policyVersion   PolicyVersion? @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
+
+  /// Whether the appropriateness check blocked a sampled offer, and its
+  /// reason. A veto still consumed the day's budget — the same stance the
+  /// offer table already took, where a card that never rendered still counted
+  /// — so that a check which fails often is visible as cost rather than free.
+  vetoed     Boolean @default(false)
+  vetoReason String?
+
+  // ── The outcome ─────────────────────────────────────────────────────────
+  rewardStatus     RewardStatus @default(pending)
+  reward           Float?
+  rewardVersion    Int?
+  /// Each term's signed contribution plus the components that had no
+  /// measurement. A reward nobody can decompose is a reward nobody will trust
+  /// enough to change.
+  rewardComponents Json?
+  maturedAt        DateTime?
+
+  candidates DecisionCandidate[]
+  offer      InterventionOffer?
+
+  createdAt DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  /// The reward-accrual cron's only query: pending rows past their window.
+  @@index([rewardStatus, createdAt])
+  @@index([policyVersionId, createdAt])
+  @@index([threadId, createdAt])
+  @@index([available, createdAt])
+  @@map("decision_point")
+}
+
+/// The action set a decision was made over — one row per technique arm.
+///
+/// On the decision point rather than on the offer, deliberately: the arms that
+/// were *not* taken are what a different policy would be evaluated against, so
+/// they have to survive a decision to stay quiet. Hanging them off the offer
+/// would have recorded the alternatives only on the turns an offer was made,
+/// which is the same selection bias in a new place.
+///
+/// The `none` and `offer_generic` arms have no row here. Their feature vectors
+/// depend only on the state, not on catalogue content, so they are exactly
+/// recomputable from `DecisionPoint.state` at any later date — unlike a
+/// technique arm, whose features read facets that an admin can edit.
+model DecisionCandidate {
+  decisionPointId String
+  decisionPoint   DecisionPoint @relation(fields: [decisionPointId], references: [id], onDelete: Cascade)
+  techniqueId     String
+  technique       Technique     @relation(fields: [techniqueId], references: [id], onDelete: Cascade)
+
+  rank         Int
+  score        Float
+  matchedCueId String?
+  matchedCue   TechniqueCue? @relation(fields: [matchedCueId], references: [id], onDelete: SetNull)
+
+  /// This arm's feature vector as scored at decision time, so off-policy
+  /// evaluation stays exact after the catalogue moves. Recomputing it later
+  /// from today's technique record would silently re-score history against
+  /// facets that have since been edited.
+  features Json
+
+  wasChosen Boolean @default(false)
+
+  @@id([decisionPointId, techniqueId])
+  @@index([techniqueId])
+  @@index([matchedCueId])
+  @@map("decision_candidate")
+}
+
+/// A delivered offer: the card, and what became of it.
+///
+/// Lean on purpose. Everything about *why* this offer was made lives on the
+/// decision point; this row is only the delivery and its fate, so the two can
+/// never disagree about which technique was offered.
+model InterventionOffer {
+  id              String        @id @default(cuid())
+  decisionPointId String        @unique
+  decisionPoint   DecisionPoint @relation(fields: [decisionPointId], references: [id], onDelete: Cascade)
+
+  /// Duplicated from the decision point so resolving an outcome can be
+  /// ownership-scoped in one statement. The offer id arrives from a browser on
+  /// a card the user could have edited, so this is the IDOR guard, and making
+  /// it a join would have put a second query on the tap.
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  outcome         OfferOutcome @default(pending)
+  respondedAt     DateTime?
+  startedThreadId String?
+
+  /// The embedding of the turn the offer answered — never the text. Feeds the
+  /// near-miss clustering that decides which techniques need cues written, and
+  /// nulled after 30 days by the retention cron. Only stored on turns where an
+  /// offer was actually made, matching the retention argument already recorded
+  /// for it: storing one for every turn would widen the surface that decision
+  /// covers without anything asking for it.
+  queryEmbedding Unsupported("vector(1536)")?
+
+  /// The embedding of the sentence the model wrote to introduce this offer.
+  ///
+  /// Logged and not yet read. When the intervention is generated rather than
+  /// fixed, what was actually delivered is a stochastic mediator between the
+  /// action and the reward, and modelling it is what makes learning
+  /// independent of how many techniques exist. Capturing it now costs one
+  /// embedding on an offered turn; reconstructing it later would be
+  /// impossible, since the sentence is not stored.
+  deliveryTextEmbedding Unsupported("vector(1536)")?
+
+  createdAt DateTime @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([outcome, createdAt])
+  @@index([createdAt])
+  @@map("intervention_offer")
+}
+
+/// A set of decision-rule parameters, and how it did.
+///
+/// Versioned rather than mutated so a decision point can always be read
+/// against the parameters that produced it. Promotion is a status change here,
+/// not an overwrite — which is also what makes reverting one a single write.
+model PolicyVersion {
+  id   String     @id @default(cuid())
+  kind PolicyKind
+
+  /// A model is only ever fitted and only ever served under one pair of these.
+  /// A mismatch against `PolicyConfig` is a hard refusal at both ends rather
+  /// than a coercion.
+  featureSpecVersion Int
+  rewardVersion      Int
+
+  /// The parameters themselves: the weight vector for a fixed policy, or the
+  /// posterior mean and covariance for a sampled one.
+  params Json
+
+  trainedFrom DateTime?
+  trainedTo   DateTime?
+  trainedRows Int       @default(0)
+
+  /// The off-policy estimate of this version's value, and its standard error.
+  /// Null on a policy that was hand-specified rather than learned — there is
+  /// nothing it was estimated against.
+  opeEstimate Float?
+  opeStdErr   Float?
+  opeEstimator String?
+
+  status      PolicyStatus @default(shadow)
+  activatedAt DateTime?
+  retiredAt   DateTime?
+
+  /// Why this version exists and what was decided about it, in prose. Written
+  /// for a person reading back months later; never branched on.
+  notes String @db.Text
+
+  decisionPoints DecisionPoint[]
+
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@map("policy_version")
+}
+
+/// Safety and cost limits on the decision layer. One row, id `"default"`.
+///
+/// Split out from the single row this replaces, which mixed two auto-tuned
+/// floats in with six knobs only a migration could change. The split is along
+/// the line that actually matters: retrieval quality is measurable against a
+/// labelled eval set and is tuned nightly (`RetrievalConfig`); safety and cost
+/// are decisions with no numeric optimum and stay here; and preferences are
+/// learned into a `PolicyVersion` rather than configured at all.
+///
+/// Everything here is migration-owned except `learningEnabled`, which is a
+/// switch rather than a number and exists so the policy can be frozen without
+/// a deploy.
+model PolicyConfig {
+  id      String @id @default("default")
+  version Int    @default(1)
+
+  /// Propensities are clipped into `[floor, ceiling]` so every arm stays
+  /// observable. Without a floor, an arm the policy is confident about stops
+  /// appearing in the data entirely, and its estimate can never be corrected
+  /// — the failure mode where a system becomes certain of something because it
+  /// stopped looking.
+  propensityFloor   Float @default(0.05)
+  propensityCeiling Float @default(0.95)
+
+  /// The cost bound. Any decision that reaches the appropriateness check
+  /// consumes one of the day's slots, vetoed or not, so this caps both offers
+  /// *and* paid calls per person per day. Starts deliberately low.
+  maxOffersPerDay Int @default(2)
+  /// A floor on the gap between offers, so a day's budget cannot be spent in
+  /// three consecutive turns.
+  minTurnsBetweenOffers Int @default(3)
+  /// Half-life, in main-thread turns, of the exponentially-weighted offer load
+  /// that feeds the burden term. Recent offers weigh more; the weight of one
+  /// halves every this-many turns.
+  dosageHalfLifeTurns Int @default(12)
+  /// How long a declined or ignored technique stays out of proactive results.
+  reofferCooldownDays Int @default(7)
+
+  /// The hard ceiling on what may be offered unprompted. Safety, not tuning:
+  /// nothing learned ever widens it, and it is the reason a low bar on thin
+  /// signal is survivable at all.
+  proactiveTierFloor ProactiveTier @default(freely)
+
+  featureSpecVersion Int @default(1)
+  rewardVersion      Int @default(1)
+
+  /// Whether a trained policy may be served. Off until there is enough data to
+  /// justify one; the hand-specified policy is a valid terminal state, so
+  /// nothing about the product depends on this ever being turned on.
+  learningEnabled Boolean @default(false)
+  /// Floors on promoting a trained policy: how many matured rows it must have
+  /// been fitted on, and by how many standard errors it must beat the policy
+  /// in service.
+  minTrainingRows        Int   @default(500)
+  promotionMarginStdErrs Float @default(1.0)
+
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("policy_config")
+}
+
+/// Candidate-generation config. One row, id `"default"`.
+///
+/// This half genuinely is tunable: `minMatchSimilarity` is swept nightly
+/// against 53 labelled retrieval cases, which is ordinary supervised tuning
+/// with a ground truth. That job survives the gate's removal unchanged in
+/// spirit — it decides which of the techniques we can find are worth showing,
+/// which is a different question from whether to offer anything at all.
+model RetrievalConfig {
+  id      String @id @default("default")
+  version Int    @default(1)
+
+  minMatchSimilarity Float   @default(0.3)
+  maxResults         Int     @default(10)
+  useUnreviewedCues  Boolean @default(false)
+
+  updatedAt DateTime @updatedAt
+  /// A `User.id`, or the `"cron:"`-prefixed sentinel of the job that wrote it.
+  updatedBy String?
+
+  @@map("retrieval_config")
+}
+
+/// What a decision point's action was.
+enum DecisionAction {
+  /// Said nothing. A real action with a real reward, not the absence of one —
+  /// which is the whole reason the reward has to be defined without an offer.
+  none
+  /// Offered one matched technique.
+  offer_technique
+  /// Offered a general practice session with no technique attached — what the
+  /// card has always shown alongside its matches, now a distinguishable arm.
+  offer_generic
+}
+
+/// Why a turn was not eligible for a decision. Recorded so a quiet stretch can
+/// be explained rather than guessed at.
+enum UnavailableReason {
+  /// Inside a practice session. A session is the intervention; offering
+  /// another one in the middle of it is not a decision worth having.
+  session_thread
+  /// A crisis signal was detected. That path owns the turn outright.
+  crisis
+  /// The person cannot spend credits, so nothing downstream could run.
+  no_credits
+  /// The turn was a duplicate submit and has already been decided.
+  duplicate_turn
+  /// The day's offer budget is spent.
+  dosage_ceiling
+  /// Too few turns since the last offer.
+  cooldown
+  /// They asked not to be offered things.
+  opted_out
+  /// The config could not be read. Fails closed: guessing a limit would
+  /// either offer on no evidence or silently disable the feature.
+  policy_unavailable
+}
+
+/// Whether a decision's outcome window has closed.
+enum RewardStatus {
+  /// The window is still open. Excluded from training — a reward read early
+  /// is a reward that mostly measures how fast someone taps.
+  pending
+  mature
+  /// Deliberately excluded: a decision whose outcome cannot be trusted (a
+  /// deleted thread, a spec mismatch). Kept rather than deleted so the
+  /// exclusion itself is countable.
+  void
+}
+
+enum PolicyKind {
+  /// Hand-specified weights. The starting policy, and a valid terminal state.
+  fixed
+  /// Thompson sampling over a Bayesian linear model of the reward.
+  thompson_linear
+}
+
+enum PolicyStatus {
+  /// Trained and evaluated, serving nothing.
+  shadow
+  /// In service. At most one at a time.
+  active
+  retired
+  /// Rolled back by a human after being active.
+  reverted
+}
+
+/// Which of the three JITAI states a cue speaks to.
+///
+/// The framework distinguishes a state of *vulnerability* — something is wrong
+/// now — from a state of *opportunity*, a teachable moment when someone is
+/// settled enough to build something. The gate this replaces could only ever
+/// recognise the first, because every cue in the index described distress, so
+/// the techniques that belong to calm moments (values work, behavioural
+/// activation, planning) were structurally unreachable unprompted.
+///
+/// Recognising an opportunity is therefore an authoring act, not a rule: write
+/// a cue in the register people actually use for it ("things have been okay
+/// and I want to keep it that way") and both the matching and the state
+/// improve at once. Same stance as everything else about this index — if you
+/// find yourself adding a condition so the system notices something, the
+/// condition is the bug.
+enum StateFamily {
+  vulnerability
+  opportunity
 }
