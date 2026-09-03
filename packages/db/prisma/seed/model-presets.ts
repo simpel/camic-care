@@ -50,7 +50,7 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   formulation: EXTRACTION_PRESET_ID,
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,
-  technique_suggestion: EXTRACTION_PRESET_ID,
+  intervention_veto: EXTRACTION_PRESET_ID,
   // Structured extraction over a transcript, like every other entry here —
   // and worth stating because the *absence* of this line was not a crash but
   // a silent cost regression: an unassigned feature falls back to whichever

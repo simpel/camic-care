@@ -36,7 +36,17 @@ import type { Feature } from "./models";
  * `@repo/ai/model-safety`, the same reasoning `@repo/ai/insights/kinds` and
  * `@repo/ai/admin-image` document.
  */
-export const GATED_FEATURES: ReadonlySet<Feature> = new Set<Feature>(["chat"]);
+export const GATED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
+  "chat",
+  // By token shape this looks like an extraction-tier classifier — 32 output
+  // tokens, one boolean — and the rule above says those stay ungated. It is
+  // gated anyway, because shape is not what the rule is about: this is the
+  // last check before a therapy technique is put in front of someone in
+  // distress, and the thing it is deciding is whether that is appropriate.
+  // That is a safety judgement, and it should be made by a model somebody
+  // evaluated for exactly this.
+  "intervention_veto",
+]);
 
 /**
  * Gateway model ids reviewed for use behind a gated feature. Currently the

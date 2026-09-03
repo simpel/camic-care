@@ -20,7 +20,7 @@ export const ADMIN_FEATURE_LABELS: Record<Feature, string> = {
   formulation: "Intake formulation",
   intake_extraction: "Intake extraction",
   topic_shift: "Topic-shift detection",
-  technique_suggestion: "Technique/session suggestion signal",
+  intervention_veto: "Offer appropriateness check",
   session_topic_brief: "Session context brief",
   technique_cue_draft: "Technique cue drafting (content authoring)",
   chat_eval: "Chat-guardrails eval harness",
