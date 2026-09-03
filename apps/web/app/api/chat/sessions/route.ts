@@ -133,6 +133,13 @@ export async function POST(req: Request) {
       outcome: techniqueId ? "started" : "started_generic",
       techniqueId: techniqueId ?? undefined,
       startedThreadId: started.id,
+      // Scoped, like the dismiss route does. `offerId` arrives from the browser
+      // on a card the user could have edited, and `resolveTechniqueOffer`'s
+      // ownership predicate is the IDOR guard — omitting it here meant the
+      // conversion path was the one place an offer id could be resolved
+      // against someone else's row, while the decline path next to it was
+      // guarded.
+      userId: access.session.user.id,
     });
   }
 

@@ -99,6 +99,7 @@ model Profile {
   sessionInvitePreference SessionInvitePreference?
   sessionInvites          SessionInvite[]
   exerciseSubmissions     ExerciseSubmission[]
+  practiceRatings         PracticeRating[]
 
   @@map("profile")
 }
@@ -1989,6 +1990,7 @@ model ChatThread {
   /// working on.
   contextBriefTopicAt DateTime?
   exerciseSubmissions ExerciseSubmission[]
+  practiceRatings     PracticeRating[]
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   messages            ChatMessage[]
@@ -2407,4 +2409,70 @@ model ExerciseSubmission {
   @@index([exerciseId])
   @@index([threadId])
   @@map("exercise_submission")
+}
+
+/// A distress reading taken at the start and end of one practice session —
+/// the app's only measure of whether a technique actually helped, as opposed
+/// to whether someone tapped it.
+///
+/// **Deliberately not a `MoodCheckin`.** A pre-session reading is taken at the
+/// moment someone is most distressed, because that is *why* they opened a
+/// session. Writing these into the check-in series would drag the mood trend
+/// down precisely on the days people use the product, which inverts the one
+/// signal that is supposed to catch someone struggling: `computeEarlyWarning`
+/// compares a trailing 7-day mean against the prior 7 at a threshold of 1.0 on
+/// the 1-10 scale, so it would fire hardest for the most engaged users. It
+/// would also silently stop the check-in email, whose cron skips anyone who
+/// already has a check-in in the period. And the two are different constructs
+/// regardless: a check-in asks how things have been, this asks how bad one
+/// specific thing feels right now. Shown beside check-ins, never folded into
+/// them.
+///
+/// **Scale direction, stated once.** `MoodCheckin.rating` is 1-10 where higher
+/// is better. `distress` here is 0-10 where higher is *worse*, following the
+/// SUDS convention the exercise widgets already use. The two directions meet
+/// in exactly one place — `relief(pre, post)` in @repo/ai/src/jitai/reward.ts
+/// — and nowhere else, because a sign error in a reward term is invisible
+/// until it has been training on the wrong thing for a fortnight.
+///
+/// Two rows rather than two columns on the session, so each reading carries
+/// its own timestamp (the gap between them is how long the practice actually
+/// took) and so a session that was abandoned mid-way has a `pre` and simply no
+/// `post` — distinguishable from one where the question was asked and waved
+/// away, which is what `skipped` records. Both matter to the reward: a missing
+/// reading is missing, never zero.
+model PracticeRating {
+  id        String  @id @default(cuid())
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  /// The session thread this reading belongs to. The technique is not
+  /// duplicated here — `ChatThread.techniqueId` is the one source of truth for
+  /// it (and is null for a generic session), and it is already indexed for the
+  /// join.
+  threadId String
+  thread   ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  phase RatingPhase
+
+  /// 0-10, higher is worse. Null only when `skipped` — the pair is constrained
+  /// in SQL so "declined" can never be stored as a reading of zero, which
+  /// would read as complete relief.
+  distress Int?
+  /// The person was asked and chose not to answer. A first-class outcome: an
+  /// instrument nobody will fill in is a finding about the instrument, and
+  /// treating a decline as absent data would hide it.
+  skipped  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@unique([threadId, phase])
+  @@index([profileId, createdAt])
+  @@map("practice_rating")
+}
+
+/// Which end of the session a `PracticeRating` was taken at.
+enum RatingPhase {
+  pre
+  post
 }

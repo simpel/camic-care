@@ -50,6 +50,7 @@ import {
   listAllExercises,
   saveExerciseSubmission,
 } from "@repo/db/queries";
+import { MIN_DISTRESS, MAX_DISTRESS } from "@repo/db/constants";
 import { getEntitlements } from "@repo/billing";
 import {
   INTAKE_TOPICS,
@@ -478,7 +479,7 @@ export function buildChatTools({
           ),
       }),
       execute: async ({ slug, context }) => {
-        const technique = await getTechnique(slug, userId, "app");
+        const technique = await getTechnique(slug);
         if (!technique) {
           return { error: `No technique found for slug "${slug}"` };
         }
@@ -1185,6 +1186,55 @@ export function buildChatTools({
     present_choices: tools.present_choices!,
     exercise_present: tools.exercise_present!,
     exercise_save: tools.exercise_save!,
+
+    // Session-only, and deliberately not `request_mood_rating` (which this
+    // thread doesn't get at all). A mood check-in asks how things have been and
+    // belongs to the person's own timeline; this asks how bad one specific
+    // thing feels right now, twice, so the pair can be subtracted. Feeding
+    // these into the check-in series would drag the mood trend down precisely
+    // on the days someone practises — see docs/decisions/checkin-vs-session.md
+    // and the PracticeRating model comment.
+    //
+    // Like `present_choices` and `request_mood_rating`, this writes nothing:
+    // it renders the scale. The tapped number is posted straight to
+    // /api/practice-ratings by the client, so the reading is recorded whether
+    // or not the model does anything sensible afterwards — the same reason the
+    // offer card posts its own dismissal rather than asking the model to
+    // record one.
+    distress_rating: tool({
+      description:
+        "Show the 0-10 distress scale, once at the very start of the session " +
+        "and once at the end, before session_complete. `pre` asks how bad it " +
+        "feels right now, as the baseline; `post` asks the same question again " +
+        "so the two can be compared. Ask it plainly in `question` and then stop " +
+        "— the buttons are the answer, so don't also ask in prose, and don't " +
+        "explain that you're measuring anything. Never anywhere but those two " +
+        "moments, and never twice in one turn.",
+      inputSchema: z.object({
+        phase: z
+          .enum(["pre", "post"])
+          .describe(
+            "`pre` at the session's start, before any exercise; `post` at the end, before closing",
+          ),
+        question: z
+          .string()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe(
+            "The question shown above the buttons, in your own voice (e.g. 'Before we start — " +
+              "how bad does it feel right now?'). Defaults to a neutral prompt.",
+          ),
+      }),
+      execute: async ({ phase, question }) => ({
+        phase,
+        question: question ?? null,
+        min: MIN_DISTRESS,
+        max: MAX_DISTRESS,
+        threadId,
+      }),
+    }),
+
     session_complete: tool({
       description:
         "Close this session once its exercise has run its course, or the user " +

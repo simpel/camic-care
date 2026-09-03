@@ -126,3 +126,74 @@ describe("opening a session", () => {
     expect(prompt).toContain("call present_choices with 2-4 concrete ways in");
   });
 });
+
+describe("session distress readings", () => {
+  const technique = {
+    name: "Paced Breathing",
+    description: "Slow the out-breath to settle the nervous system.",
+    prompt: "Breathe in for four, out for six.",
+    completionCriteria: "They have completed a few full cycles.",
+    variables: [],
+  };
+
+  const bothSessionPrompts = () => [
+    buildSessionSystemPrompt(technique),
+    buildGenericSessionSystemPrompt("Sleep grounding practice"),
+  ];
+
+  it("takes the baseline reading on the opening turn, in both session kinds", () => {
+    // The `pre` has to be taken before anything happens, or there is nothing
+    // for the closing reading to be compared against — which would leave the
+    // product with no measure of whether a technique helped at all.
+    for (const prompt of bothSessionPrompts()) {
+      expect(prompt).toContain('call distress_rating with phase "pre"');
+    }
+  });
+
+  it("takes the closing reading before completing, in both session kinds", () => {
+    for (const prompt of bothSessionPrompts()) {
+      expect(prompt).toContain('call distress_rating with phase "post"');
+      expect(prompt).toContain("Wait for their answer");
+    }
+  });
+
+  it("offers ways in only after the baseline has been given", () => {
+    // Ordering matters: a scale and a set of option buttons in the same turn
+    // are two questions at once, which the reply rules forbid outright.
+    const prompt = buildSessionSystemPrompt(technique);
+    expect(prompt.indexOf('phase "pre"')).toBeLessThan(
+      prompt.indexOf("call present_choices with 2-4 concrete ways in"),
+    );
+  });
+
+  it("tells the model not to read anything into the number", () => {
+    // A reading is an instrument, not a prompt for interpretation — and the
+    // product's copy has to stay non-clinical.
+    for (const prompt of bothSessionPrompts()) {
+      expect(prompt).toContain("never analyse it or read anything into the number");
+      expect(prompt).toContain("don't explain that you're measuring anything");
+    }
+  });
+
+  it("closes the session normally when the reading is declined", () => {
+    // Declining is a first-class answer. A session that can't end because
+    // nobody would rate it would be a worse failure than a missing data point.
+    for (const prompt of bothSessionPrompts()) {
+      expect(prompt).toContain("If they decline the closing reading");
+      expect(prompt).toContain("not something to ask twice");
+    }
+  });
+
+  it("keeps the flow-interrupting tools mutually exclusive", () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      "present_choices, request_mood_rating and distress_rating",
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain("NEVER call two of them in the same turn");
+  });
+
+  it("keeps the technique's own completion criteria when it has one", () => {
+    expect(buildSessionSystemPrompt(technique)).toContain(
+      "It's complete when: They have completed a few full cycles.",
+    );
+  });
+});

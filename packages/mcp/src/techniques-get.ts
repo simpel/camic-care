@@ -1,4 +1,9 @@
-import { getTechnique as getTechniqueQuery } from "@repo/db/queries";
+import {
+  getTechnique as getTechniqueQuery,
+  recordTechniquePractice,
+  resolveProfileId,
+  resolveTechniqueRef,
+} from "@repo/db/queries";
 import { requestContext } from "./request-context";
 import { techniqueUrl } from "./site-url";
 
@@ -38,10 +43,31 @@ export type TechniqueDetail = {
 export async function getTechnique(
   slug: string,
 ): Promise<TechniqueDetail | null> {
-  const userId = requestContext.getStore()?.userId;
-
-  const technique = await getTechniqueQuery(slug, userId, "mcp");
+  const technique = await getTechniqueQuery(slug);
   if (!technique) return null;
+
+  // Usage is recorded here rather than inside `getTechniqueQuery`, which is now
+  // a pure read — and this is the one surface where a lookup genuinely *is*
+  // practice starting. In-app, `techniques_get` is the model reading a record
+  // mid-sentence while the person has done nothing; over MCP it hands the
+  // full `prompt` to an assistant that is about to run the technique, and
+  // there is no later event to record instead. That asymmetry is why the
+  // decision lives at each surface rather than in the shared query.
+  //
+  // Best-effort: a free tool must not fail because an analytics row didn't
+  // land.
+  const userId = requestContext.getStore()?.userId;
+  if (userId) {
+    try {
+      const [profileId, ref] = await Promise.all([
+        resolveProfileId(userId),
+        resolveTechniqueRef(slug),
+      ]);
+      if (ref) await recordTechniquePractice(profileId, ref.id, "mcp");
+    } catch (err) {
+      console.error("[mcp] failed to record technique practice", err);
+    }
+  }
 
   // Field order matters here: it must match the pre-refactor serialized
   // JSON output exactly (url before variables), so this can't be a plain

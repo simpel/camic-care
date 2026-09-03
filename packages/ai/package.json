@@ -19,7 +19,8 @@
     "./admin-image": "./src/admin-image.ts",
     "./admin-image-generate": "./src/admin-image-generate.ts",
     "./technique-embedding": "./src/technique-embedding.ts",
-    "./cue-drafting": "./src/cue-drafting.ts"
+    "./cue-drafting": "./src/cue-drafting.ts",
+    "./jitai": "./src/jitai/index.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

@@ -47,6 +47,7 @@ import {
 	upgradeRequiredFrom,
 	ThinkingIndicator,
 	TruncatedNotice,
+	type DistressSubmission,
 	type SessionOutcome,
 	type SessionStart,
 } from "./message-row";
@@ -856,6 +857,48 @@ export function ChatClient({
 		});
 	}
 
+	/**
+	 * Records a tap on a session's distress scale, and then says it out loud.
+	 *
+	 * Two effects from one tap, on purpose. The POST is the record: these
+	 * readings are subtracted from each other to produce the only measure the
+	 * product has of whether a technique helped, so it must not depend on the
+	 * model choosing to save anything — which is how `request_mood_rating`
+	 * works and is fine for a check-in, where the number *is* the message.
+	 * Sending it into the conversation is the reply: the model should be able
+	 * to react to "8" the way a person would, rather than the reading vanishing
+	 * into a table.
+	 *
+	 * Awaiting the write before speaking, unlike `dismissOffer`'s
+	 * fire-and-forget: the turn that follows can close the session, and a
+	 * `post` reading still in flight when `session_complete` lands would race
+	 * its own summary. It's one indexed upsert, and the send is already
+	 * gated on the composer.
+	 */
+	async function submitDistress({ threadId, phase, distress }: DistressSubmission) {
+		try {
+			const res = await fetch("/api/practice-ratings", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					threadId,
+					phase,
+					distress,
+					skipped: distress === null,
+				}),
+			});
+			if (!res.ok) throw new Error(`practice rating rejected: ${res.status}`);
+		} catch (err) {
+			// Logged, never surfaced. The person answered a question; telling
+			// them the answer failed to file gives them nothing to do about it,
+			// and the conversation should carry on either way. A missing reading
+			// is already first-class downstream — the reward records it as
+			// unmeasured rather than as no change.
+			console.error("[chat] failed to record practice rating", err);
+		}
+		selectOption(distress === null ? "I'd rather not put a number on it." : String(distress));
+	}
+
 	// usage_limit and duplicate errors never reach here — the two effects
 	// above intercept them (synthetic card + clearError; toast + reload)
 	// before this render settles, so only a genuine mid-stream failure shows
@@ -990,6 +1033,7 @@ export function ChatClient({
 								onStartSession={startSession}
 								sessionStartPending={sessionStartPending || isBusy}
 								onDismissOffer={dismissOffer}
+								onSubmitDistress={submitDistress}
 								isSession={isSession}
 							/>
 						</div>

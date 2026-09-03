@@ -7,6 +7,7 @@ import { buildSessionSlug, truncateThreadTitle } from "../slug";
 export type { SessionContextOrigin };
 import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
+import { recordTechniquePractice } from "./techniques";
 
 /**
  * Where a conversation came from. A paid user can talk things through with
@@ -498,6 +499,30 @@ export async function launchSession(
     opener,
     contextBrief,
   });
+
+  // Where in-app practice is recorded (the MCP connector records its own, at
+  // its own surface — see `packages/mcp/src/techniques-get.ts` for why the two
+  // differ). `TechniqueUsage` used to be written by
+  // `getTechnique` — i.e. by something *reading* a technique record — so the
+  // product's only outcome learner was correlating mood against lookups (see
+  // that function's comment for the full list of what it broke).
+  //
+  // Only on a genuinely new session: a resumed one already recorded its
+  // practice when it opened, and counting it again would make a person who
+  // returns to finish something look like someone who practised twice.
+  // Generic sessions record nothing — with no technique there is nothing to
+  // attribute usage to.
+  //
+  // Best-effort: a missing analytics row must never cost someone the session
+  // they just opened.
+  if (techniqueId && !session.resumed) {
+    try {
+      await recordTechniquePractice(await resolveProfileId(userId), techniqueId);
+    } catch (err) {
+      console.error("[sessions] failed to record technique practice", err);
+    }
+  }
+
   return { id: session.id, slug: session.slug, resumed: session.resumed };
 }
 
