@@ -17,7 +17,6 @@
  * starts with `import "server-only"`, which throws under a bare tsx.
  */
 import { prisma } from "@repo/db";
-import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import { RETRIEVAL_CASES } from "./cases/index";
 import { describeRetrievalOutcome } from "./describe";
 import { recommendThreshold } from "./metrics";
@@ -83,9 +82,9 @@ async function main() {
   }
 
   const startedAt = new Date();
-  console.log(`Running ${cases.length} retrieval cases against ${TECHNIQUE_EMBEDDING_MODEL_ID}…\n`);
+  console.log(`Running ${cases.length} retrieval cases…\n`);
 
-  const { outcomes, policy, configVersion } = await runRetrievalCases(cases, {
+  const { outcomes, policy, configVersion, embeddingModelId } = await runRetrievalCases(cases, {
     onProgress: (outcome) => {
       console.log(`  ${outcome.passed ? "✓" : "✗"} ${outcome.case.id}`);
     },
@@ -106,7 +105,9 @@ async function main() {
   const summary = summariseRetrievalRun(outcomes);
   const { metrics, thresholdSweep } = summary;
 
-  console.log(`\n── Metrics (minMatchSimilarity=${policy.minMatchSimilarity}) ──`);
+  console.log(
+    `\n── Metrics (${embeddingModelId}, minMatchSimilarity=${policy.minMatchSimilarity}) ──`,
+  );
   console.log(`  cases          ${metrics.totalCases}`);
   console.log(`  passed         ${metrics.passed}/${metrics.totalCases}`);
   // Which assertion did the failing, printed next to the pass count rather than
@@ -145,7 +146,14 @@ async function main() {
 
   if (persist) {
     const run = await prisma.retrievalEvalRun.create({
-      data: retrievalRunCreateData({ outcomes, summary, policy, configVersion, startedAt }),
+      data: retrievalRunCreateData({
+        outcomes,
+        summary,
+        policy,
+        configVersion,
+        embeddingModelId,
+        startedAt,
+      }),
       select: { id: true },
     });
     console.log(`\nPersisted as retrieval run ${run.id} — visible at /admin/evals.`);

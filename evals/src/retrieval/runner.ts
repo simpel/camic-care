@@ -162,6 +162,11 @@ export async function runRetrievalCases(
   outcomes: RetrievalCaseOutcome[];
   policy: TechniqueSearchPolicy;
   configVersion: number;
+  /** The embedding model the run was measured against, from the same
+   * single read. Reported rather than looked up by the caller: a stored run
+   * whose recorded model is not the one its scores came from is a run nobody
+   * can compare against another. */
+  embeddingModelId: string;
 }> {
   // Both read once, before the first case, so a config edit mid-run cannot
   // split the results across two regimes.
@@ -183,5 +188,10 @@ export async function runRetrievalCases(
     opts.onProgress?.(outcome);
   }
 
-  return { outcomes, policy, configVersion: config.version };
+  return {
+    outcomes,
+    policy,
+    configVersion: config.version,
+    embeddingModelId: config.embeddingModelId,
+  };
 }

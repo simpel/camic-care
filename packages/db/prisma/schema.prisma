@@ -2683,6 +2683,23 @@ model RetrievalConfig {
   maxResults         Int     @default(10)
   useUnreviewedCues  Boolean @default(false)
 
+  /// Which model the cue index is built with, and queries embedded against.
+  ///
+  /// Not free text. `TechniqueCue.embedding` is `vector(1536)`, so only models
+  /// producing exactly that width may be selected, and the allowlist in
+  /// `@repo/ai/embedding-models` *is* the dimension check — every entry
+  /// produces 1536. Both write paths validate membership server-side; a value
+  /// outside the list would be rejected by Postgres at the first bulk embed,
+  /// which is technically safe and a terrible way to find out.
+  ///
+  /// Changing it invalidates the whole index by itself:
+  /// `cueEmbeddingSourceHash` folds the model id into the hash, so every cue
+  /// goes stale the moment this is written and `embedStaleCues` heals it. That
+  /// is what makes a swap survivable — search returns less until the re-embed
+  /// finishes rather than silently comparing vectors from two different
+  /// spaces, which is stale in the one way nothing would detect.
+  embeddingModelId String @default("openai/text-embedding-3-small")
+
   updatedAt DateTime @updatedAt
   /// A `User.id`, or the `"cron:"`-prefixed sentinel of the job that wrote it.
   updatedBy String?

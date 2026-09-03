@@ -3,6 +3,13 @@ import { createHash } from "node:crypto";
 import { gateway } from "@ai-sdk/gateway";
 import { embed } from "ai";
 import { prisma } from "@repo/db";
+import { getDecisionConfigCached } from "./decision-config-cache";
+import {
+  DEFAULT_EMBEDDING_MODEL_ID,
+  EMBEDDING_DIMENSIONS,
+  findEmbeddingModel,
+  type EmbeddingModel,
+} from "./embedding-models";
 
 /**
  * Semantic search over the technique catalogue, embedded **per cue** rather
@@ -39,13 +46,68 @@ import { prisma } from "@repo/db";
  * packages/ai/AGENTS.md.
  */
 
-export const TECHNIQUE_EMBEDDING_MODEL_ID = "openai/text-embedding-3-small";
-export const TECHNIQUE_EMBEDDING_DIMENSIONS = 1536;
+/**
+ * The model in force, read from `RetrievalConfig`.
+ *
+ * This used to be the constant `TECHNIQUE_EMBEDDING_MODEL_ID`. It is
+ * configuration now because a model swap is a decision somebody should be able
+ * to make and undo from `/admin/operations` — and because the infrastructure
+ * that makes a swap safe already existed: the id is folded into
+ * `cueEmbeddingSourceHash`, so writing this column marks every cue stale by
+ * itself and `embedStaleCues` heals it.
+ *
+ * Read through `decision-config-cache`, not with a query of its own.
+ * `embedQuery` runs on every main-thread turn, which is precisely the traffic
+ * that cache exists for — and it means an admin's own switch lands immediately,
+ * because `setEmbeddingModel` calls `refreshDecisionConfig()` rather than
+ * waiting out the 60-second TTL.
+ *
+ * **Falls back to the default rather than throwing**, loudly. Every caller is
+ * either a live search (`embedQuery`, on the chat hot path) or a bulk embed,
+ * and neither has anything better to do with a failed config read than proceed
+ * against the model the index was almost certainly already built with. That is
+ * a softer stance than the decision layer's, which records the turn as
+ * `policy_unavailable` instead — and the difference is right: a policy acting
+ * on a guessed budget could interrupt somebody, while an embedding call
+ * against the wrong model can only return worse search results. A stored id
+ * outside the allowlist gets the same treatment, and should be impossible:
+ * both write paths check membership.
+ */
+export async function resolveEmbeddingModel(): Promise<EmbeddingModel> {
+  const fallback = findEmbeddingModel(DEFAULT_EMBEDDING_MODEL_ID)!;
+  try {
+    const config = (await getDecisionConfigCached()).retrieval;
+    const model = findEmbeddingModel(config.embeddingModelId);
+    if (model) return model;
+    console.error(
+      `[ai] RetrievalConfig.embeddingModelId is "${config.embeddingModelId}", which is not ` +
+        `an allowed embedding model; falling back to ${fallback.id}`,
+    );
+    return fallback;
+  } catch (err) {
+    console.error("[ai] failed to read the configured embedding model", err);
+    return fallback;
+  }
+}
 
-/** List prices this model is billed at (USD per 1M tokens) — informational
- * only, the same "record what it cost" spirit as generateHeroImage's
- * per-image cost, not a rate anything is metered against. */
-const EMBEDDING_COST_USD_PER_1M_TOKENS = 0.02;
+/** The dimension lock, checked at the one place a vector is produced.
+ *
+ * The allowlist already guarantees this for every model in it, so reaching
+ * here means either a provider changed its output width or a `dimensions`
+ * option was silently ignored. Both are invisible failures otherwise: a
+ * wrong-width vector reaches a `vector(1536)` column and Postgres rejects it
+ * with a raw-SQL error from inside a bulk embed, or — worse, on the query
+ * side — the comparison fails on a live search. Throwing here says which model
+ * and which width. */
+function assertDimensions(embedding: number[], model: EmbeddingModel): void {
+  if (embedding.length !== EMBEDDING_DIMENSIONS) {
+    throw new Error(
+      `${model.id} returned ${embedding.length} dimensions, expected ${EMBEDDING_DIMENSIONS}. ` +
+        `The cue index is a vector(${EMBEDDING_DIMENSIONS}) column, so this vector cannot be ` +
+        `stored or compared. Check the model's provider options in embedding-models.ts.`,
+    );
+  }
+}
 
 export type EmbeddableCue = {
   id: string;
@@ -63,13 +125,20 @@ export function cueEmbeddingText(cue: Pick<EmbeddableCue, "text">): string {
  * `Insight.fingerprint`/`Profile.formulationStale`: an admin save only needs to
  * recompute when the source text actually changed.
  *
- * The model id is folded in so that switching `TECHNIQUE_EMBEDDING_MODEL_ID`
- * invalidates every stored hash on its own. Without that, a model swap would
- * leave every row's hash matching while its vector belonged to a different
- * embedding space — stale in the one way nothing would detect. */
-export function cueEmbeddingSourceHash(cue: Pick<EmbeddableCue, "text">): string {
+ * The model id is folded in so that switching
+ * `RetrievalConfig.embeddingModelId` invalidates every stored hash on its own.
+ * Without that, a model swap would leave every row's hash matching while its
+ * vector belonged to a different embedding space — stale in the one way nothing
+ * would detect. It is a parameter rather than a read because this function is
+ * pure and is called once per cue in a loop; the caller resolves the model once
+ * and passes it down, which also means a bulk embed cannot straddle two models
+ * if an admin saves halfway through. */
+export function cueEmbeddingSourceHash(
+  cue: Pick<EmbeddableCue, "text">,
+  modelId: string,
+): string {
   return createHash("sha256")
-    .update(`${TECHNIQUE_EMBEDDING_MODEL_ID}\n${cueEmbeddingText(cue)}`)
+    .update(`${modelId}\n${cueEmbeddingText(cue)}`)
     .digest("hex");
 }
 
@@ -87,22 +156,33 @@ export function toVectorLiteral(embedding: readonly number[]): string {
  * cost visibility (mirrors `generateHeroImage`) — never metered against a
  * `Profile`'s credit balance.
  */
-export async function embedText(text: string): Promise<number[]> {
+export async function embedText(text: string, model?: EmbeddingModel): Promise<number[]> {
+  const resolved = model ?? (await resolveEmbeddingModel());
+
   const result = await embed({
-    model: gateway.embeddingModel(TECHNIQUE_EMBEDDING_MODEL_ID),
+    model: gateway.embeddingModel(resolved.id),
     value: text,
+    // Present only for a model that needs asking to return the column's width
+    // — `text-embedding-3-large` is natively 3072. Keyed by provider name, so
+    // the Gateway forwards it to OpenAI and a future non-OpenAI entry ignores
+    // it rather than erroring.
+    ...(resolved.providerOptions ? { providerOptions: resolved.providerOptions } : {}),
   });
+
+  assertDimensions(result.embedding, resolved);
 
   try {
     const tokens = result.usage.tokens;
     await prisma.llmUsage.create({
       data: {
         feature: "technique-embedding",
-        model: TECHNIQUE_EMBEDDING_MODEL_ID,
+        model: resolved.id,
         inputTokens: tokens,
         outputTokens: 0,
         totalTokens: tokens,
-        costMicroUsd: Math.round((tokens / 1_000_000) * EMBEDDING_COST_USD_PER_1M_TOKENS * 1_000_000),
+        costMicroUsd: Math.round(
+          (tokens / 1_000_000) * resolved.costUsdPer1MTokens * 1_000_000,
+        ),
       },
     });
   } catch (err) {
@@ -128,14 +208,18 @@ export async function embedQuery(query: string): Promise<number[]> {
  * against the stored one first so an unrelated field edit doesn't spend a call
  * for no reason. `embedStaleCues` below does exactly that in bulk.
  */
-export async function embedAndSaveCue(cue: EmbeddableCue): Promise<void> {
-  const embedding = await embedText(cueEmbeddingText(cue));
+export async function embedAndSaveCue(
+  cue: EmbeddableCue,
+  model?: EmbeddingModel,
+): Promise<void> {
+  const resolved = model ?? (await resolveEmbeddingModel());
+  const embedding = await embedText(cueEmbeddingText(cue), resolved);
 
   await prisma.$executeRawUnsafe(
     `UPDATE "technique_cue" SET "embedding" = $1::vector, "embeddingModel" = $2, "embeddingUpdatedAt" = now(), "embeddingSourceHash" = $3 WHERE "id" = $4`,
     toVectorLiteral(embedding),
-    TECHNIQUE_EMBEDDING_MODEL_ID,
-    cueEmbeddingSourceHash(cue),
+    resolved.id,
+    cueEmbeddingSourceHash(cue, resolved.id),
     cue.id,
   );
 }
@@ -184,6 +268,13 @@ export type EmbedStaleCuesResult = {
 export async function embedStaleCues(
   opts: { force?: boolean; onProgress?: (message: string) => void } = {},
 ): Promise<EmbedStaleCuesResult> {
+  // Resolved once, before anything is read, and threaded through every write.
+  // An admin saving a different model halfway through a bulk embed would
+  // otherwise leave the catalogue split across two vector spaces, with every
+  // row's hash matching — which is exactly the failure folding the id into the
+  // hash exists to prevent, reintroduced by reading the config per cue.
+  const model = await resolveEmbeddingModel();
+
   const cues = await prisma.techniqueCue.findMany({
     select: {
       id: true,
@@ -202,7 +293,7 @@ export async function embedStaleCues(
   // settled up front rather than inside the workers — that keeps `skipped`
   // exact regardless of how the remaining work is scheduled.
   const stale = cues.filter(
-    (cue) => opts.force || cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue),
+    (cue) => opts.force || cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue, model.id),
   );
   skipped = cues.length - stale.length;
 
@@ -215,7 +306,7 @@ export async function embedStaleCues(
       const cue = stale[cursor++];
       if (!cue) return;
       try {
-        await embedAndSaveCue(cue);
+        await embedAndSaveCue(cue, model);
         embedded++;
         opts.onProgress?.(`embedded: ${cue.technique.name} — ${cue.text.slice(0, 60)}`);
       } catch (err) {
@@ -236,8 +327,11 @@ export async function embedStaleCues(
  * so a stale or never-embedded catalogue is visible rather than only showing up
  * as search quietly returning less than it should. */
 export async function countStaleCues(): Promise<number> {
-  const cues = await prisma.techniqueCue.findMany({
-    select: { text: true, embeddingSourceHash: true },
-  });
-  return cues.filter((cue) => cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue)).length;
+  const [model, cues] = await Promise.all([
+    resolveEmbeddingModel(),
+    prisma.techniqueCue.findMany({ select: { text: true, embeddingSourceHash: true } }),
+  ]);
+  return cues.filter(
+    (cue) => cue.embeddingSourceHash !== cueEmbeddingSourceHash(cue, model.id),
+  ).length;
 }

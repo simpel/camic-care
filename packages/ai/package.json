@@ -20,6 +20,7 @@
     "./admin-image-generate": "./src/admin-image-generate.ts",
     "./technique-embedding": "./src/technique-embedding.ts",
     "./cue-drafting": "./src/cue-drafting.ts",
+    "./embedding-models": "./src/embedding-models.ts",
     "./jitai": "./src/jitai/index.ts",
     "./jitai/policy": "./src/jitai/policy.ts"
   },

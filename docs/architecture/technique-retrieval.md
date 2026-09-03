@@ -149,7 +149,18 @@ to a real miss survives a reseed.
 
 ### 3.2 Embedding
 
-- Model: `openai/text-embedding-3-small`, 1536 dims, via the AI Gateway.
+- Model: `RetrievalConfig.embeddingModelId`, defaulting to
+  `openai/text-embedding-3-small`, 1536 dims, via the AI Gateway. Selectable at
+  `/admin/operations` from the allowlist in `@repo/ai/embedding-models` — and
+  that list *is* the dimension lock, since `TechniqueCue.embedding` is a
+  `vector(1536)` column and every entry produces exactly that width.
+  `text-embedding-3-large` appears in it asking for 1536 rather than its native
+  3072, which is a documented Matryoshka truncation rather than a lossy slice; a
+  1024-dimension model has no principled way into the column and is therefore
+  absent. Membership is enforced server-side on save, and `embedText` asserts the
+  width it actually got — a provider silently ignoring a `dimensions` option
+  would otherwise appear as a raw-SQL error from inside a bulk embed, or, on the
+  query side, on a live search.
 - **Not routed through `run-llm.ts`** — a sanctioned exception alongside `generateHeroImage`.
   It is catalogue curation, not a user-facing paid feature, so there is no `Profile` to charge.
   An `LlmUsage` row is written for cost visibility, with **no `profileId`**, so it never debits
@@ -323,7 +334,7 @@ eval to tune it against.
 | `PROJECTED_CUE_WEIGHT` | `0.8` | `seed/technique-cues.ts` |
 | `MAX_PROJECTED_CUES_PER_FIELD` | `3` | `seed/technique-cues.ts` |
 | projected chunk size | 40–260 chars | `seed/technique-cues.ts` |
-| `TECHNIQUE_EMBEDDING_MODEL_ID` | `openai/text-embedding-3-small` | `technique-embedding.ts` |
+| `EMBEDDING_DIMENSIONS` / `EMBEDDING_MODELS` | `1536` / a three-model allowlist | `embedding-models.ts` — the width is the schema's, not a preference; the model itself moved to `RetrievalConfig.embeddingModelId` |
 | `OFFER_EMBEDDING_RETENTION_DAYS` / pending sweep | `30` / `7` days | `interventions.ts` |
 | `DECISION_STATE_RETENTION_DAYS` | `90` days | `decision-points.ts` — see `docs/decisions/decision-point-privacy.md` |
 | `MAX_STEP_PER_RUN` / `MIN_GRADED_CASES` | `0.03` / `40` | `retrieval-calibration/decide.ts` |

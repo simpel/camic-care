@@ -35,7 +35,10 @@ export async function getRetrievalConfig(): Promise<RetrievalConfig> {
 }
 
 export type UpdateRetrievalConfigInput = Partial<
-  Pick<RetrievalConfig, "minMatchSimilarity" | "maxResults" | "useUnreviewedCues">
+  Pick<
+    RetrievalConfig,
+    "minMatchSimilarity" | "maxResults" | "useUnreviewedCues" | "embeddingModelId"
+  >
 >;
 
 /**

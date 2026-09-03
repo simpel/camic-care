@@ -1,7 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { reembedStaleCues, seedCatalogue } from "@/src/features/admin/cues/actions";
+import {
+  EMBEDDING_MODELS,
+  embeddingModelLabel,
+  estimateReembedCostUsd,
+  findEmbeddingModel,
+} from "@repo/ai/embedding-models";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/shadcn/components/ui/select";
+import {
+  reembedStaleCues,
+  seedCatalogue,
+  setEmbeddingModel,
+} from "@/src/features/admin/cues/actions";
 import { OperationCard, type OperationOutcome } from "./operation-card";
 
 /** Everything the page needs to describe the current state, resolved server-side
@@ -10,6 +28,8 @@ export type OperationsContext = {
   cues: number;
   embeddedCues: number;
   staleCues: number;
+  /** `RetrievalConfig.embeddingModelId` — what the index is built with now. */
+  embeddingModelId: string;
   techniques: number;
   exerciseLinks: number;
   gatewayModels: number;
@@ -54,6 +74,117 @@ export type OperationsContext = {
     } | null;
   };
 };
+
+/**
+ * The embedding-model switch.
+ *
+ * Its own component because it is the only operation here that takes an input,
+ * and because the confirmation has to describe *the chosen model* rather than
+ * the operation in general — the cost of switching to
+ * `text-embedding-3-large` is six times the cost of switching to the small one,
+ * and a dialog that said "some embedding calls" would be the kind of vagueness
+ * `OperationCard` exists to prevent.
+ *
+ * Three things it states before anything happens: that every cue goes stale
+ * immediately (the model id is folded into `cueEmbeddingSourceHash`, so the
+ * whole index is invalidated by the write itself), that search returns less
+ * until the re-embed finishes, and roughly what the re-embed costs. And it
+ * re-embeds in the same action, because the alternative is a knowingly degraded
+ * catalogue until somebody clicks the button next door.
+ */
+function EmbeddingModelCard({
+  cues,
+  currentModelId,
+}: {
+  cues: number;
+  currentModelId: string;
+}) {
+  const [selected, setSelected] = useState(currentModelId);
+  const model = findEmbeddingModel(selected);
+  const changing = selected !== currentModelId;
+  const cost = estimateReembedCostUsd(cues, selected);
+
+  return (
+    <OperationCard
+      title="Embedding model"
+      summary="Which model the cue index is built with, and live queries are embedded against. Only models producing exactly 1536 dimensions can be selected — that is the width of the column every vector is stored in."
+      effects={
+        changing
+          ? [
+              `Sets the embedding model to ${embeddingModelLabel(selected)}.`,
+              `Marks all ${cues} cues stale immediately — the model id is part of each cue's source hash, so the write invalidates the index by itself.`,
+              `Re-embeds every one of them now, in this same action.`,
+            ]
+          : [
+              `Leaves the model at ${embeddingModelLabel(currentModelId)}.`,
+              `Re-embeds any cue whose vector is stale.`,
+            ]
+      }
+      doesNot={[
+        "Change the retrieval bar. A new model scores differently, so re-run the retrieval eval afterwards and let the nightly calibration settle the threshold.",
+        "Offer models of any other dimension. A 3072- or 1024-dimension vector cannot go in this column, and padding one would degrade search invisibly.",
+        "Keep the old vectors. There is one embedding column per cue, so this is a replacement rather than a second index to compare against.",
+      ]}
+      cost={
+        cues > 0
+          ? `${cues} embedding call${cues === 1 ? "" : "s"} · about ${
+              cost < 0.01 ? "a cent" : `$${cost.toFixed(2)}`
+            }`
+          : "nothing — no cues to embed"
+      }
+      overwrites={changing ? "every stored vector in the cue index" : undefined}
+      status={
+        <span>
+          Currently <span className="font-medium text-foreground">{embeddingModelLabel(currentModelId)}</span>
+          {model && model.nativeDimensions !== 1536 ? (
+            <> · selected model is natively {model.nativeDimensions}d, asked for 1536</>
+          ) : null}
+        </span>
+      }
+      controls={
+        <>
+          {/* Base UI's Select can emit null when a selection is cleared; there
+              is no clear affordance here, so keep the last choice rather than
+              letting the card fall into a state with no model chosen. */}
+          <Select
+            value={selected}
+            onValueChange={(value) => setSelected(value ?? currentModelId)}
+          >
+            <SelectTrigger size="sm" className="w-full">
+              <SelectValue placeholder="Choose an embedding model" />
+            </SelectTrigger>
+            <SelectContent>
+              {EMBEDDING_MODELS.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {model && <p className="text-xs text-muted-foreground">{model.note}</p>}
+        </>
+      }
+      recommended={changing}
+      disabled={cues === 0}
+      disabledReason="Seed the catalogue first — there is nothing to embed."
+      buttonLabel={changing ? "Switch and re-embed" : "Re-embed with this model"}
+      confirmLabel={changing ? "Switch and re-embed" : "Re-embed"}
+      run={async () => {
+        const result = await setEmbeddingModel(selected, { reembed: true });
+        return {
+          message: result.changed
+            ? `Now embedding with ${result.label} — ${result.embedded} cues re-embedded${
+                result.failed > 0 ? `, ${result.failed} failed` : ""
+              }`
+            : `Still ${result.label} — ${result.embedded} stale cues embedded${
+                result.failed > 0 ? `, ${result.failed} failed` : ""
+              }`,
+          incomplete: result.failed > 0,
+        };
+      }}
+    />
+  );
+}
 
 /** POSTs to an admin route and turns its JSON into an outcome message. Shared by
  * the four operations that are API routes rather than server actions — the split
@@ -177,6 +308,11 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 incomplete: result.failed > 0,
               };
             }}
+          />
+
+          <EmbeddingModelCard
+            cues={context.cues}
+            currentModelId={context.embeddingModelId}
           />
         </div>
       </div>

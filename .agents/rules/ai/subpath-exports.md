@@ -37,6 +37,15 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   `ArticleImageModelId` catalog key, so totaling *historical* spend from
   already-generated rows has to go id → cost rather than key → cost.
 
+- **`./embedding-models`** is the same fix once more: `EMBEDDING_MODELS`,
+  `EMBEDDING_DIMENSIONS` and the cost estimate are read *client-side* by
+  `/admin/operations`' embedding-model picker, and the module they would
+  otherwise live in (`technique-embedding.ts`) is `server-only` and reaches
+  Prisma. Anything needing a database or a Gateway call stays on that side; this
+  file is the allowlist and the arithmetic, and it is also the dimension lock —
+  `TechniqueCue.embedding` is `vector(1536)`, every entry produces exactly that,
+  and a test asserts it.
+
 - `./jitai` is the decision layer's barrel and is server-only by construction —
   `decide.ts` and `veto.ts` both start with `import "server-only"`, since they
   reach `@repo/db` and the Gateway. Importing that barrel for a pure function

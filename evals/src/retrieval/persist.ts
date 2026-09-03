@@ -13,7 +13,6 @@
  */
 import type { Prisma } from "@repo/db";
 import type { TechniqueSearchPolicy } from "@repo/db/queries";
-import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import {
   computeMetrics,
   recommendThreshold,
@@ -61,6 +60,7 @@ export function summariseRetrievalRun(outcomes: RetrievalCaseOutcome[]): Retriev
  */
 export function retrievalRunCreateData({
   configVersion,
+  embeddingModelId,
   outcomes,
   summary,
   policy,
@@ -72,13 +72,17 @@ export function retrievalRunCreateData({
   policy: TechniqueSearchPolicy;
   /** `RetrievalConfig.version` the run was measured under. */
   configVersion: number;
+  /** And the embedding model it was measured against. Passed in rather than
+   * read from a constant — it is configuration now, so a run's own reading of
+   * it is the only thing that can honestly describe the run. */
+  embeddingModelId: string;
   startedAt: Date;
   finishedAt?: Date;
 }): Prisma.RetrievalEvalRunCreateInput {
   const { metrics, thresholdSweep } = summary;
 
   return {
-    embeddingModel: TECHNIQUE_EMBEDDING_MODEL_ID,
+    embeddingModel: embeddingModelId,
     minMatchSimilarity: policy.minMatchSimilarity,
     configVersion,
     totalCases: metrics.totalCases,

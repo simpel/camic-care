@@ -52,6 +52,8 @@ export type RetrievalEvalResult =
       policy: TechniqueSearchPolicy;
       /** `RetrievalConfig.version` the run was measured under. */
       configVersion: number;
+      /** And the embedding model. */
+      embeddingModelId: string;
       startedAt: Date;
       finishedAt: Date;
     };
@@ -69,7 +71,7 @@ export async function runAndPersistRetrievalEval(
   if (embeddedCount === 0) return { status: "no_embedded_cues", cueCount, embeddedCount };
 
   const startedAt = new Date();
-  const { outcomes, policy, configVersion } = await runRetrievalCases(cases);
+  const { outcomes, policy, configVersion, embeddingModelId } = await runRetrievalCases(cases);
 
   // Metrics and the sweep in one call, shared with the CLI — including the
   // candidate list. The sweep costs nothing beyond the pass that just
@@ -84,6 +86,7 @@ export async function runAndPersistRetrievalEval(
       summary,
       policy,
       configVersion,
+      embeddingModelId,
       startedAt,
       finishedAt,
     }),
@@ -96,6 +99,7 @@ export async function runAndPersistRetrievalEval(
     embeddedCount,
     runId: run.id,
     configVersion,
+    embeddingModelId,
     outcomes,
     summary,
     policy,

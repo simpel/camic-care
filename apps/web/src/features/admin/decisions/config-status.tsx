@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui/shadcn/components/ui/table";
+import { embeddingModelLabel } from "@repo/ai/embedding-models";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { shortDate } from "@repo/ui/chat-cards";
 import { GroupHeading } from "./group-heading";
@@ -111,6 +112,11 @@ export function ConfigStatus({
       label: "Max results",
       value: String(retrieval.maxResults),
       help: "Techniques retrieved per decision, before the policy draws one.",
+    },
+    {
+      label: "Embedding model",
+      value: embeddingModelLabel(retrieval.embeddingModelId),
+      help: "What the cue index is built with, and live queries are embedded against. Only models producing exactly 1536 dimensions can be selected — that is the width of the column every vector is stored in. Changing it marks every cue stale by itself, because the model id is folded into each cue's source hash; /admin/operations switches it and re-embeds in one action.",
     },
   ];
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { countStaleCues } from "@repo/ai/technique-embedding";
+import { countStaleCues, resolveEmbeddingModel } from "@repo/ai/technique-embedding";
 import {
   countTrainingDecisions,
   getActivePolicy,
@@ -56,6 +56,7 @@ export default async function AdminOperationsPage() {
     cues,
     embeddedCues,
     staleCues,
+    embeddingModel,
     techniques,
     exerciseLinks,
     gatewayModels,
@@ -72,6 +73,9 @@ export default async function AdminOperationsPage() {
     prisma.techniqueCue.count(),
     prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
     countStaleCues(),
+    // The model in force, resolved the same way every embed call resolves it —
+    // so the card cannot show one model while the next call uses another.
+    resolveEmbeddingModel(),
     prisma.technique.count(),
     prisma.techniqueExercise.count(),
     prisma.gatewayModel.count(),
@@ -129,6 +133,7 @@ export default async function AdminOperationsPage() {
     cues,
     embeddedCues,
     staleCues,
+    embeddingModelId: embeddingModel.id,
     techniques,
     exerciseLinks,
     gatewayModels,
