@@ -18,7 +18,7 @@ import {
   buildSessionContextPrompt,
   buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
-  buildSuggestionSignalDirective,
+  buildOfferFramingDirective,
   buildCompactedHistoryPrompt,
 } from "./index";
 import { refreshFormulationIfStale } from "../intake";
@@ -32,32 +32,18 @@ import { textFromMessageParts } from "../summaries";
 import { generateSessionTitle } from "./session-title";
 import { estimateTokens, trimMessagesToBudget } from "./history-budget";
 import { classifyTopicShift } from "./topic-shift";
-import {
-  computeWindowSignalScore,
-  clearsSuggestionGate,
-  classifySuggestionRelevance,
-  probeTurnProximity,
-  type WindowSignalScore,
-} from "./suggestion-signal";
-import { getSuggestionPolicyCached } from "../suggestion-policy-cache";
+import { runDecisionStage, type OfferCardPayload } from "./turn/decide-stage";
+import { getDecisionConfigCached } from "../decision-config-cache";
 import { getEntitlements, UsageLimitError } from "@repo/billing";
-import {
-  Prisma,
-  buildSessionSlug,
-  prisma,
-  truncateThreadTitle,
-  type SuggestionPolicy,
-} from "@repo/db";
+import { Prisma, buildSessionSlug, prisma, truncateThreadTitle } from "@repo/db";
 import {
   appendUserTurn,
   getCurrentTopicBoundary,
   getIntakeState,
   getThreadCompaction,
-  offersInTopicWindow,
-  recentlyDeclinedTechniqueIds,
   refineSessionThreadTitle,
   resolveProfileId,
-  windowTurnProximities,
+  GENERIC_SESSION_FALLBACK_TITLE,
 } from "@repo/db/queries";
 
 /** Window size (in user turns, current turn included) for the rolling crisis
@@ -158,45 +144,6 @@ function textFromUiMessage(message: UIMessage): string {
     .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
     .map((part) => part.text)
     .join("");
-}
-
-/**
- * Structural compliance signal for a suggestion-flagged turn (the
- * belt-and-suspenders half of `SuggestionSignalEvent` — see its doc
- * comment in schema.prisma): did the persisted assistant reply actually do
- * what the directive asked, i.e. search the catalogue? This checks
- * structure, not prose quality — the same "verify what actually happened"
- * posture as the crisis-compliance check above.
- *
- * `complied` used to also count a `sessions_start` call, since the directive
- * described a two-step chain ending in the model opening a generic session
- * itself. It can't any more: a session only opens when the user taps the
- * card the search draws (`POST /api/chat/sessions`), so a search *is* the
- * whole of what a turn can be asked to do, and whether an offer was accepted
- * is a separate question from whether one was made.
- *
- * `searchedButNoMatch` is kept, but it no longer marks a failure — a search
- * that matched nothing still renders a general-session option, so the turn
- * did offer something. It stays recorded because it's the honest measure of
- * catalogue coverage: a run of these is the catalogue missing a topic people
- * keep bringing, which is worth knowing even now that it isn't a dead end.
- */
-function suggestionComplianceFromParts(assistantParts: Record<string, unknown>[]): {
-  complied: boolean;
-  searchedButNoMatch: boolean;
-} {
-  const searchPart = assistantParts.find((part) => part.type === "tool-techniques_search");
-  if (!searchPart) return { complied: false, searchedButNoMatch: false };
-
-  // `{ results }` today; a bare array in rows written before the search
-  // carried its own offer (`tools.ts`), which this still has to read
-  // correctly — it's summed across turns, so a shape it can't parse would
-  // quietly read as "matched something".
-  const output = (searchPart as { output?: unknown }).output;
-  const results = Array.isArray(output)
-    ? output
-    : (output as { results?: unknown } | undefined)?.results;
-  return { complied: true, searchedButNoMatch: Array.isArray(results) && results.length === 0 };
 }
 
 /**
@@ -379,6 +326,16 @@ export type ExecuteChatTurnResult =
        * time as `topicShift`: a boundary that already exists needs no
        * proposal, and a hard signal skips the classifier entirely. */
       topicShiftVerdict: TopicShiftVerdict;
+      /** The offer the decision layer placed on this turn, or null.
+       *
+       * Returned rather than left to the model to produce. The route writes it
+       * into the stream as a data part, so whether a chosen action reaches the
+       * person is a property of the system instead of a model behaviour — under
+       * a randomized policy, an action that silently fails to arrive corrupts
+       * every estimate about its own effect. It is also appended to the stored
+       * assistant parts in `onFinish`, so the card survives a reload the same
+       * way a tool part always did. */
+      offerCard: OfferCardPayload | null;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -462,19 +419,20 @@ export async function executeChatTurn({
   // elapsed time any more — the old 8h-gap gate both hid the detection behind
   // a long absence and then applied its verdict unasked.
   //
-  // The suggestion signal is a separate cascade over the same window
-  // (`@repo/ai/chat/suggestion-signal` — consensus across the window, not a
-  // single message, per the app's own design decision): a cue-proximity probe
-  // gates an arithmetic check over the window's user turns, which in turn gates
-  // the one classifier call. A proactive offer already made somewhere in this
-  // window suppresses it outright (hysteresis — one offer per topic, not one
-  // per turn), counted off `TechniqueOffer` by `offersInTopicWindow`.
+  // Whether to offer anyone anything is no longer decided here. It is one
+  // call to the decision layer (./turn/decide-stage), placed below the
+  // entitlement check where the classifier it replaces used to run.
   //
-  // Both fail closed — a classifier error never blocks the turn, it just
-  // means this turn isn't flagged.
+  // What that block held was a three-layer cascade whose first layer was a hard
+  // threshold on cue proximity. The threshold is not the thing being replaced —
+  // gating on a continuous signal is. It meant the system never observed the
+  // turns below its own bar, so it could never learn whether the bar was right,
+  // and the offers it did make were the only offers in the data.
+  //
+  // Topic-shift detection stays exactly as it was: a different question, still
+  // failing open into an unflagged turn.
   const isMainThread = !thread || thread.kind === "main";
   let thisTurnIsTopicShift = false;
-  let thisTurnShouldSuggest = false;
   /** True when the user created this boundary themselves, so no classifier is
    * asked whether the subject moved — they already said so. */
   let hardSignal = false;
@@ -482,37 +440,18 @@ export async function executeChatTurn({
    * classifiers below. Computed here with the rest of the free pre-flight
    * arithmetic; consumed after the entitlement check. */
   let windowAsTranscript: { role: string; parts: unknown }[] = [];
-  /** Whether the suggestion cascade's two deterministic layers cleared, i.e.
-   * whether the one paid relevance call is warranted at all. */
-  let suggestionGateCleared = false;
   /** `createdAt` of the current topic window's boundary message, hoisted to
    * function scope so both `buildChatTools` (which stamps it onto a
    * `TechniqueOffer`) and `onFinish` can reach it. Null is common and
    * legitimate — a thread still on its first topic has no boundary, since one
    * only exists once a shift has been user-confirmed. */
   let topicBoundaryAt: Date | null = null;
-  /** The deterministic gate's own inputs, kept so `SuggestionGateEvent` can
-   * record *why* the gate decided what it did. Without this the table can only
-   * say the gate fired, which is exactly what made the old
-   * `SuggestionSignalEvent` unable to answer whether a threshold change
-   * helped. */
-  let gateSnapshot: WindowSignalScore | null = null;
-  /** Layer 1 in flight. Started in the pre-flight block and awaited just before
-   * the classifier, so the embedding overlaps the entitlement check and the
-   * user-turn write instead of adding a round-trip ahead of them. */
-  let suggestionProbePromise: Promise<WindowSignalScore> | null = null;
-  /** How many **proactive** offers this topic window has already had, in
-   * flight. One read serving both jobs it is needed for: the hysteresis check
-   * ("has this topic already been offered something?") and the
-   * `maxOffersPerWindow` ceiling, which used to be a message scan and a count
-   * respectively — two mechanisms inferring one fact, neither of which looked
-   * at `proactive`. */
-  let offersInWindowPromise: Promise<number> | null = null;
-  let suggestionPolicy: SuggestionPolicy | null = null;
-  let suggestionSuppressedReason: string | null = null;
-  /** Techniques the re-offer cooldown keeps out of this turn's search. Only
-   * ever populated for a proactive turn — see where it is filled in below. */
-  let excludeTechniqueIds: string[] = [];
+  /** How many stored messages the current topic window holds — a tailoring
+   * variable for the decision below, computed once here so the decision layer
+   * and the topic-shift classifier cannot disagree about the window's length.
+   * They did: one read it capped at the messages a turn loads, the other
+   * uncapped from the database. */
+  let turnsInTopic = 0;
 
   if (isMainThread && message.role === "user") {
     hardSignal =
@@ -523,16 +462,13 @@ export async function executeChatTurn({
       thisTurnIsTopicShift = true;
     }
 
-    // Window computation (and the suggestion-signal cascade below) runs
-    // even on a brand-new thread's very first message — `windowMessages`
-    // is simply empty in that case, so the window is just this one
-    // message. That matters: a single opening message loaded enough to
-    // clear the diversity bar on its own (see clearsSuggestionGate) should
-    // still be able to fire, the same way it would on turn 3 of an
-    // existing thread. Only the topic-shift *classifier* below stays
-    // scoped to an existing thread — its own soft-signal gates (an 8h gap,
-    // a session return) are meaningless without one, and its hard signal
-    // above already covers a new thread directly.
+    // Runs even on a brand-new thread's very first message — `windowMessages`
+    // is simply this one message then. That matters: an opening message that
+    // says enough to act on should be able to produce an offer, the same as
+    // turn 3 of an existing thread. Only the topic-shift *classifier* below
+    // stays scoped to an existing thread — its own soft signals (an 8h gap, a
+    // session return) are meaningless without one, and its hard signal above
+    // already covers a new thread directly.
     let windowMessages: { role: string; parts: unknown; createdAt: Date }[] = storedMessages;
     if (thread) {
       try {
@@ -549,110 +485,18 @@ export async function executeChatTurn({
     }
     windowAsTranscript = windowMessages.map((m) => ({ role: m.role, parts: m.parts }));
 
-    // The policy read is a cached in-process lookup
-    // (suggestion-policy-cache.ts) rather than a query on most turns. Failing
-    // to resolve it fails the gate closed for this turn: guessing a threshold
-    // would either offer techniques on no evidence or silently disable the
-    // feature, and both are worse than one skipped offer.
-    try {
-      suggestionPolicy = await getSuggestionPolicyCached();
-    } catch (err) {
-      console.error("[chat] suggestion policy unavailable — skipping the gate this turn", err);
-    }
-
-    if (suggestionPolicy) {
-      // An unmeasured baseline, overwritten by the probe below when one runs.
-      // Without it, a turn suppressed before layer 1 would write no gate event
-      // at all, and "the gate cleared and we deliberately held back" would stop
-      // being distinguishable from "it never cleared" — which is the one
-      // comparison /admin/suggestions exists to make.
-      gateSnapshot = computeWindowSignalScore({
-        priorProximities: [],
-        turnProximity: null,
-        minProximity: suggestionPolicy.minProximity,
-      });
-    }
-
-    if (suggestionPolicy) {
-      // Hysteresis, one proactive offer per topic window — read here and
-      // consumed below alongside the probe, rather than checked twice by two
-      // different mechanisms. It used to be a free scan of the window's stored
-      // assistant parts for a resolved `tool-techniques_search`, with the
-      // `maxOffersPerWindow` count as a second, separate check further down;
-      // neither filtered on `proactive`, so someone who *asked* for a technique
-      // spent the window's budget on their own request. `TechniqueOffer`
-      // records that distinction outright, so one count now answers both.
-      //
-      // Started here rather than awaited: it overlaps the entitlement check
-      // exactly as the probe does, so replacing a free in-memory scan with an
-      // indexed count costs no wall clock. It does mean the probe's embedding
-      // is now spent on turns hysteresis will suppress — about a millionth of a
-      // dollar, and it buys something: a suppressed turn's proximity is
-      // recorded rather than logged as unmeasured, so the window's proximity
-      // series stays complete for the arithmetic and for /admin/suggestions.
-      if (thread) {
-        offersInWindowPromise = offersInTopicWindow(userId, thread.id, topicBoundaryAt).catch(
-          (err: unknown) => {
-            // Fail open, unchanged from where this check used to live: a
-            // countable ceiling failing to be counted shouldn't cost someone a
-            // genuinely useful offer.
-            console.error("[chat] failed to count offers in the topic window", err);
-            return 0;
-          },
-        );
-      }
-      // Layer 1 of the cascade: how near this turn comes to anything in the cue
-      // catalogue. Started here and awaited below the entitlement check, the
-      // same way `intakePromise` is — it is one embedding plus one indexed
-      // read, and there is nothing between the two points that depends on it,
-      // so it costs no wall-clock rather than adding a round-trip.
-      //
-      // This used to be free, pure arithmetic over a list of affect words, and
-      // that is exactly what made it blind: a window could be ten turns of
-      // frustration and rumination and score zero. One embedding per turn is
-      // about a millionth of a dollar, charged to no one's credits, and it
-      // cannot be blind to a phrasing nobody enumerated.
-      const policy = suggestionPolicy;
-      const priorProximitiesPromise = thread
-        ? windowTurnProximities(thread.id, topicBoundaryAt).catch((err: unknown) => {
-            // Fail toward this turn alone rather than dropping the gate: the
-            // current turn's own proximity is the load-bearing half, and losing
-            // the window's history only costs the accumulation branch.
-            console.error("[chat] failed to read window proximities", err);
-            return [] as number[];
-          })
-        : Promise.resolve([] as number[]);
-
-      suggestionProbePromise = (async () => {
-        const [probe, priorProximities] = await Promise.all([
-          probeTurnProximity({
-            text: textFromUiMessage(message),
-            policy,
-            // The gate is by definition unsolicited, so the probe is held to
-            // the same tier floor the proactive search will be — it must not
-            // clear on a cue the search would then filter out.
-            proactive: true,
-          }),
-          priorProximitiesPromise,
-        ]);
-        return computeWindowSignalScore({
-          priorProximities,
-          turnProximity: probe.proximity,
-          // Layer 1's own wall clock, carried to `SuggestionGateEvent`. The
-          // probe times itself: out here it runs alongside the proximity read
-          // above, so a stopwatch around this `Promise.all` would measure the
-          // slower of the two rather than the cue scan.
-          probeMs: probe.probeMs,
-          minProximity: policy.minProximity,
-        });
-      })();
-    }
+    // How long this topic has been running, for the decision below. The
+    // window is computed once, here, and both the topic-shift classifier and
+    // the decision layer read it — the predecessor had the window's length
+    // capped at the number of messages a turn loads in one place and uncapped
+    // in another, and the two disagreed on a long topic.
+    turnsInTopic = windowMessages.length;
   }
 
   // Started here, awaited much further down: the intake state is needed to
   // build the tools and the system prompt, but nothing between here and there
   // depends on it, so it overlaps the entitlement check, the user-turn write,
-  // and the suggestion classifier instead of adding a round-trip after them.
+  // and the decision stage instead of adding a round-trip after them.
   // The `catch` keeps an early `return` below (402, duplicate) from leaving
   // this as an unhandled rejection; the awaiting site re-throws it.
   const intakePromise = getIntakeState(userId).catch((err: unknown) => {
@@ -796,90 +640,6 @@ export async function executeChatTurn({
           logFailOpenLlmError("[chat] topic-shift classification failed", err);
         });
     }
-
-    // Layer 1 lands here — far enough down that the embedding it needed has
-    // been in flight across the entitlement check and the user-turn write.
-    if (suggestionProbePromise && suggestionPolicy) {
-      gateSnapshot = await suggestionProbePromise;
-      suggestionGateCleared = clearsSuggestionGate(gateSnapshot, suggestionPolicy);
-      if (!suggestionGateCleared) suggestionSuppressedReason = "below_proximity_bar";
-    }
-
-    // The per-window ceiling — hysteresis and `maxOffersPerWindow` are the same
-    // question asked once, off the count started in the pre-flight block above.
-    // Checked before the paid classifier rather than after: exceeding it means
-    // no offer is going to be made, so spending a model call to decide whether
-    // one *would have been* warranted is pure waste.
-    //
-    // Its ordering against the proximity bar flipped with the move, and the new
-    // one is the more useful of the two: hysteresis used to run first and mask
-    // everything behind it, so every turn in a spent window logged
-    // `already_offered_in_window` whether or not it had any signal at all. Now
-    // a turn that would not have cleared the bar anyway says so, which is what
-    // separates "the window was spent" from "nothing here would have fired".
-    //
-    // **An offer row whose card never rendered still counts here**, and that is
-    // a deliberate change. The scan this replaced required the stored tool part
-    // to be `output-available`, so a turn that failed after `techniques_search`
-    // ran left nothing suppressing the next turn. `recordTechniqueOffer` writes
-    // from inside the tool's `execute`, so that row exists regardless — and
-    // distinguishing "rendered" from "written" would mean the client
-    // acknowledging each card, i.e. reintroducing the second source of truth
-    // this change exists to delete (a second source that was itself wrong, in
-    // that it counted requested searches against a proactive budget). The cost
-    // of counting it is bounded and small: the person loses *unprompted* offers
-    // for the rest of this topic, never the ability to ask — an explicit ask is
-    // answered by the model and gated by none of this — and the next topic
-    // boundary reopens the window. The cost of not counting it would be
-    // unbounded: no mechanism at all against re-offering.
-    if (suggestionGateCleared && suggestionPolicy && offersInWindowPromise) {
-      const alreadyOffered = await offersInWindowPromise;
-      if (alreadyOffered >= suggestionPolicy.maxOffersPerWindow) {
-        suggestionGateCleared = false;
-        suggestionSuppressedReason = "already_offered_in_window";
-      }
-    }
-
-    if (suggestionGateCleared && suggestionPolicy) {
-      // The re-offer cooldown, started alongside the classifier rather than
-      // after it: both are only reachable once the gate has cleared, neither
-      // depends on the other, and the classifier's 4s ceiling is more than
-      // enough room to hide one indexed read. `SuggestionPolicy
-      // .reofferCooldownDays` was an admin knob wired to nothing until this
-      // call — the function existed, was imported here, and was never invoked,
-      // so cross-window repetition was prevented by nothing at all.
-      //
-      // Fails **open**, unlike the gate's other reads: a cooldown lookup that
-      // throws searches without the exclusion. Re-offering something they
-      // ignored last week is a much smaller harm than a failed analytics query
-      // costing them the offer entirely.
-      const cooldownPromise = recentlyDeclinedTechniqueIds(
-        userId,
-        suggestionPolicy.reofferCooldownDays,
-      ).catch((err: unknown) => {
-        console.error("[chat] failed to read the re-offer cooldown", err);
-        return [] as string[];
-      });
-
-      try {
-        thisTurnShouldSuggest = await classifySuggestionRelevance({
-          userId,
-          profileId,
-          turnId,
-          windowMessages: [...windowAsTranscript, { role: message.role, parts: message.parts }],
-          defer,
-        });
-        if (!thisTurnShouldSuggest) suggestionSuppressedReason = "classifier_declined";
-      } catch (err) {
-        logFailOpenLlmError("[chat] suggestion-relevance classification failed", err);
-        thisTurnShouldSuggest = false;
-      }
-
-      // Only awaited on a turn that is actually going to offer something. The
-      // rejection is already handled above, so a declined turn simply drops the
-      // promise rather than leaving it unhandled.
-      if (thisTurnShouldSuggest) excludeTechniqueIds = await cooldownPromise;
-    }
   }
 
   // Every session thread, technique-scoped or generic. The intake brief is
@@ -899,11 +659,23 @@ export async function executeChatTurn({
   const intakeOpen = intake.status !== "complete";
 
   // A session thread gets no `techniques_search` at all (tools.ts's session
-  // confinement), so the search policy only ever matters on the main thread.
+  // confinement), so the search config only ever matters on the main thread.
   // Resolved here rather than inside the tool so every search in one turn is
-  // judged against exactly one policy version, and so the tool's `execute`
+  // judged against exactly one config version, and so the tool's `execute`
   // stays free of its own configuration lookups.
-  const searchPolicy = suggestionPolicy ?? (await getSuggestionPolicyCached());
+  //
+  // `techniques_search` is now only ever a search someone *asked* for: a
+  // proactive offer no longer goes through the tool at all, so there is no
+  // `proactive` flag to derive and no cooldown list to thread through. That
+  // whole apparatus existed to stop the model asserting a fact about the turn
+  // it had no business asserting; the fact simply is not the tool's any more.
+  const decisionConfig = await getDecisionConfigCached();
+  const searchConfig = {
+    minMatchSimilarity: decisionConfig.retrieval.minMatchSimilarity,
+    maxResults: decisionConfig.retrieval.maxResults,
+    useUnreviewedCues: decisionConfig.retrieval.useUnreviewedCues,
+    proactiveTierFloor: decisionConfig.policy.proactiveTierFloor,
+  };
 
   const tools = buildChatTools({
     userId,
@@ -919,20 +691,8 @@ export async function executeChatTurn({
     // false from the user's very first real reply onwards.
     sessionOpening: isSessionThread && !storedMessages.some((m) => m.role === "user"),
     intakeOpen,
-    searchPolicy,
-    // `proactive` is the turn's fact about itself, not the model's claim: an
-    // offer the gate produced is restricted to techniques safe to surface
-    // unprompted, and one the person asked for is not. Deriving it here rather
-    // than accepting it as a tool argument is what makes that unforgeable.
-    proactive: thisTurnShouldSuggest,
-    // Empty on every turn the gate didn't produce, by construction — it is only
-    // ever filled in inside the `thisTurnShouldSuggest` branch above. That is
-    // the same derivation `proactive` gets and for the same reason: if someone
-    // explicitly asks for the technique they ignored last week, they must still
-    // find it, and that must not depend on a tool argument the model could set.
-    excludeTechniqueIds,
+    searchPolicy: searchConfig,
     turnId,
-    topicBoundaryAt,
     defer,
   });
 
@@ -953,6 +713,42 @@ export async function executeChatTurn({
       : [];
 
   const crisisSignal = detectCrisisSignalAcrossRecentTurns(recentUserTexts);
+
+  // ── The decision ────────────────────────────────────────────────────────
+  //
+  // Here, rather than in the pre-flight block, because it needs the crisis
+  // signal above and the intake state: a crisis turn is not a decision point
+  // at all, and whether someone is still being introduced to the app is a
+  // tailoring variable. Everything cheap has already happened, and everything
+  // paid is downstream of the entitlement check.
+  //
+  // Records itself whatever the answer — including "this turn was not
+  // eligible, and here is why". Those rows are the comparison group; the
+  // predecessor wrote a row per evaluated turn but had no propensity on any of
+  // them, so nothing it recorded could support an estimate.
+  const decision = await runDecisionStage({
+    userId,
+    profileId,
+    threadId: activeThread.id,
+    turnId: turnId ?? activeThread.id,
+    turnText: message.role === "user" ? textFromUiMessage(message) : "",
+    windowMessages: [
+      ...windowAsTranscript,
+      { role: message.role, parts: message.parts },
+    ] as { role: string; parts: unknown }[],
+    isSessionThread,
+    isUserTurn: message.role === "user",
+    crisisSignal,
+    canUseLlm: true,
+    intakeOpen,
+    turnsInTopic,
+    topicBoundaryAt,
+    // What a general session would be titled if they took that option. The
+    // thread's own subject, which is what the model wrote on the card before
+    // the server owned it.
+    genericTitle: activeThread.title ?? GENERIC_SESSION_FALLBACK_TITLE,
+    defer,
+  });
 
   // Filled in by `onFinish` below, read by the deferred write here. Safe in
   // that order without coordination: `onFinish` fires when the model stream
@@ -1061,7 +857,9 @@ export async function executeChatTurn({
     ...(compactedHistory ? [buildCompactedHistoryPrompt(compactedHistory)] : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
     ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
-    ...(thisTurnShouldSuggest && thread?.kind !== "session" ? [buildSuggestionSignalDirective()] : []),
+    ...(decision.card && thread?.kind !== "session"
+      ? [buildOfferFramingDirective(decision.card.technique?.name ?? null)]
+      : []),
   ].join("\n\n");
 
   // `runStreamText` reserves the turn's estimated cost (`reserveCredits`,
@@ -1117,6 +915,21 @@ export async function executeChatTurn({
           event.content as readonly { type: string; [key: string]: unknown }[],
         );
 
+        // The offer card, persisted alongside the reply.
+        //
+        // The route writes the same payload into the live stream; this is what
+        // makes it survive a reload, exactly as a tool part used to. Mirrors
+        // the shape the AI SDK gives a data part with an id, so a reloaded
+        // message and a streamed one render through the same branch. Appended
+        // last, because the card belongs under the reply rather than in it.
+        if (decision.card) {
+          assistantParts.push({
+            type: "data-offer",
+            id: decision.card.offerId ?? `offer-${turnId ?? activeThread.id}`,
+            data: decision.card as unknown as Record<string, unknown>,
+          } as unknown as Record<string, unknown>);
+        }
+
         // Belt-and-suspenders: independently re-check what's actually about
         // to be persisted, rather than assuming the stream transform above
         // ran (or that a future change to it, or to the AI SDK's internal
@@ -1150,41 +963,6 @@ export async function executeChatTurn({
         // turns that didn't fire are exactly the comparison. The gate's own
         // inputs and the policy version ride along, so a change is a filter on a
         // version rather than a guess at which day it landed.
-        if (gateSnapshot && suggestionPolicy) {
-          const snapshot = gateSnapshot;
-          const policy = suggestionPolicy;
-          const suppressedReason = suggestionSuppressedReason;
-          const classifierRan = suggestionGateCleared;
-          const { complied, searchedButNoMatch } = thisTurnShouldSuggest
-            ? suggestionComplianceFromParts(assistantParts)
-            : { complied: false, searchedButNoMatch: false };
-
-          defer(async () => {
-            try {
-              await prisma.suggestionGateEvent.create({
-                data: {
-                  profileId,
-                  threadId: activeThread.id,
-                  turnId,
-                  persistence: snapshot.persistence,
-                  peakProximity: snapshot.peakProximity,
-                  turnProximity: snapshot.turnProximity,
-                  qualifyingTurns: snapshot.qualifyingTurns,
-                  windowTurns: snapshot.windowTurns,
-                  probeMs: snapshot.probeMs,
-                  policyVersion: policy.version,
-                  classifierRan,
-                  classifierVerdict: classifierRan ? thisTurnShouldSuggest : null,
-                  suppressedReason,
-                  complied,
-                  searchedButNoMatch,
-                },
-              });
-            } catch (err) {
-              console.error("[chat] failed to log suggestion gate event", err);
-            }
-          });
-        }
 
         // Only the assistant side is written here now — the user's message went
         // in before the model call (see `appendUserTurn` above), so a turn that
@@ -1276,6 +1054,7 @@ export async function executeChatTurn({
 
   return {
     type: "success",
+    offerCard: decision.card,
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     topicShift: thisTurnIsTopicShift,

@@ -55,6 +55,32 @@ export type TechniqueSearchPolicy = {
   useUnreviewedCues: boolean;
 };
 
+/**
+ * Assembles the search config from the two rows that own its halves.
+ *
+ * Every caller that runs a catalogue search needs both — the retrieval bar and
+ * the safety ceiling — and each one assembling the pair itself is how the two
+ * come to be read from different places. One function, so a surface cannot
+ * accidentally search without a tier floor.
+ */
+export async function getTechniqueSearchPolicy(): Promise<TechniqueSearchPolicy> {
+  const [retrieval, policy] = await Promise.all([
+    prisma.retrievalConfig.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: { minMatchSimilarity: true, maxResults: true, useUnreviewedCues: true },
+    }),
+    prisma.policyConfig.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: { proactiveTierFloor: true },
+    }),
+  ]);
+  return { ...retrieval, proactiveTierFloor: policy.proactiveTierFloor };
+}
+
 export type SearchTechniquesInput = {
   /** Pre-computed embedding of the caller's query text (see
    * `@repo/ai/technique-embedding`'s `embedQuery`) — this stays a pure,

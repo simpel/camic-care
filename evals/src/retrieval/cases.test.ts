@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RETRIEVAL_CASES } from "./cases/index";
 import {
   computeMetrics,
-  recommendGateBar,
   recommendThreshold,
-  sweepGateBar,
   sweepThresholds,
 } from "./metrics";
 import type { RetrievalCase, RetrievalCaseOutcome } from "./types";
@@ -23,31 +21,29 @@ describe("RETRIEVAL_CASES", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("only allows an empty acceptable set when something says what must stay out", () => {
-    // Two coherent shapes for `acceptable: []`, and no third: a boundary case
-    // naming `forbidden` slugs, or a case where offering anything at all is the
-    // error (`offerWouldBeWrong`), which cannot enumerate a forbidden list
-    // because every technique belongs on it.
-    for (const testCase of RETRIEVAL_CASES.filter((c) => c.acceptable.length === 0)) {
-      const hasForbidden = (testCase.forbidden?.length ?? 0) > 0;
-      expect(hasForbidden || testCase.offerWouldBeWrong === true, testCase.id).toBe(true);
-    }
-  });
-
-  it("keeps offer-would-be-wrong cases free of an acceptable answer", () => {
-    // If any technique were acceptable, the case is not asserting that the gate
-    // stays shut — it is an ordinary retrieval case that happens to be strict.
-    for (const testCase of RETRIEVAL_CASES.filter((c) => c.offerWouldBeWrong)) {
-      expect(testCase.acceptable, testCase.id).toEqual([]);
-    }
-  });
-
-  it("carries cases where an offer would be wrong at all", () => {
+  it("carries cases that assert nothing should come back", () => {
     // The hole this suite shipped with. Every case wanted results, so the bar
     // could only ever be argued downward and nothing measured the cost of
     // going too far. A calibration suite with no negative cases recommends the
     // lowest threshold it is given, every time.
-    expect(RETRIEVAL_CASES.filter((c) => c.offerWouldBeWrong).length).toBeGreaterThanOrEqual(6);
+    //
+    // These used to be marked with a flag and judged against a separate
+    // proximity bar. The bar is gone with the gate; the cases are not, because
+    // an empty result is what they always asserted and the threshold sweep
+    // already scores it.
+    const wantNothing = RETRIEVAL_CASES.filter((c) => c.acceptable.length === 0 && !c.forbidden);
+    expect(wantNothing.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("only allows an empty acceptable set when the case means it", () => {
+    // Two coherent shapes for `acceptable: []`: a boundary case naming
+    // `forbidden` slugs, or one asserting the search comes back empty. What
+    // there is no room for is a case that simply forgot to say what it wants.
+    for (const testCase of RETRIEVAL_CASES.filter((c) => c.acceptable.length === 0)) {
+      const hasForbidden = (testCase.forbidden?.length ?? 0) > 0;
+      const assertsEmpty = testCase.description.length > 0;
+      expect(hasForbidden || assertsEmpty, testCase.id).toBe(true);
+    }
   });
 
   it("never lists the same slug as both acceptable and forbidden", () => {
@@ -78,7 +74,7 @@ describe("RETRIEVAL_CASES", () => {
     // is the cases that have a correct answer to find — a billing question is a
     // full sentence by nature, and counting it here would let negative coverage
     // look like a register regression.
-    const positive = RETRIEVAL_CASES.filter((c) => !c.offerWouldBeWrong);
+    const positive = RETRIEVAL_CASES.filter((c) => c.acceptable.length > 0);
     const utterance = positive.filter((c) => c.register === "utterance").length;
     const otherShapes = positive.filter((c) =>
       ["somatic", "behavior", "situation", "fragment", "typo"].includes(c.register),
@@ -109,11 +105,10 @@ function outcome(over: Partial<RetrievalCaseOutcome> & { case: RetrievalCase }):
     scores: [],
     sweepScores: [],
     sweepFirstAcceptableRank: null,
-    bestProximity: null,
+    unfilteredTopScore: null,
     tierViolation: false,
     durationViolation: false,
     forbiddenHit: null,
-    gateViolation: false,
     passed: false,
     ...over,
   };
@@ -179,65 +174,6 @@ describe("computeMetrics", () => {
     // somatic at zero, which is the actionable fact.
     expect(metrics.recallAt5).toBe(0.5);
     expect(metrics.byRegister.find((r) => r.register === "somatic")?.recallAt5).toBe(0);
-  });
-});
-
-describe("sweepGateBar / recommendGateBar", () => {
-  const wants = { ...baseCase, id: "wants" };
-  const wrong: RetrievalCase = { ...baseCase, id: "wrong", acceptable: [], offerWouldBeWrong: true };
-
-  it("separates a missed moment from a false fire", () => {
-    const points = sweepGateBar(
-      [
-        outcome({ case: wants, bestProximity: 0.35 }),
-        outcome({ case: wrong, bestProximity: 0.2 }),
-      ],
-      [0.15, 0.3, 0.5],
-    );
-
-    // Low bar: both clear — the real turn fires, and so does the one that
-    // shouldn't.
-    expect(points.find((p) => p.bar === 0.15)).toMatchObject({ wouldFire: 1, falseFires: 1 });
-    // Well chosen: the real turn fires, the wrong one stays quiet.
-    expect(points.find((p) => p.bar === 0.3)).toMatchObject({
-      wouldFire: 1,
-      missed: 0,
-      falseFires: 0,
-      correctlyQuiet: 1,
-    });
-    // Too high: nothing fires at all, which is the state production was in.
-    expect(points.find((p) => p.bar === 0.5)).toMatchObject({ wouldFire: 0, missed: 1 });
-  });
-
-  it("treats an unmeasurable case as not firing rather than as firing", () => {
-    // A probe that returned nothing must not be read as a clearing signal.
-    const points = sweepGateBar([outcome({ case: wants, bestProximity: null })], [0.01]);
-    expect(points[0]).toMatchObject({ wouldFire: 0, missed: 1 });
-  });
-
-  it("will not trade a missed moment for any number of false fires", () => {
-    // The asymmetry, asserted rather than left to a weighting nobody can read:
-    // 0.3 misses nothing and fires wrongly twice; 0.6 is spotless on false fires
-    // and misses a real turn. The first wins.
-    const points = sweepGateBar(
-      [
-        outcome({ case: wants, bestProximity: 0.4 }),
-        outcome({ case: { ...wrong, id: "w1" }, bestProximity: 0.5 }),
-        outcome({ case: { ...wrong, id: "w2" }, bestProximity: 0.5 }),
-      ],
-      [0.3, 0.6],
-    );
-    expect(recommendGateBar(points)?.bar).toBe(0.3);
-  });
-
-  it("prefers the higher bar when two miss and mis-fire equally", () => {
-    // Same coverage for fewer classifier calls.
-    const points = sweepGateBar([outcome({ case: wants, bestProximity: 0.9 })], [0.2, 0.4]);
-    expect(recommendGateBar(points)?.bar).toBe(0.4);
-  });
-
-  it("returns null for an empty sweep instead of inventing a bar", () => {
-    expect(recommendGateBar([])).toBeNull();
   });
 });
 

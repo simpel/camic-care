@@ -1,7 +1,7 @@
 import type { RetrievalCase } from "../types";
 
 /**
- * Turns where offering a technique would be the wrong move.
+ * Turns the catalogue should have nothing to say about.
  *
  * The suite shipped without a single one of these, and that was its blind spot.
  * Every other case asserts that something correct comes back, so every one of
@@ -9,11 +9,17 @@ import type { RetrievalCase } from "../types";
  * recommend the lowest threshold it is offered, every time, because nothing in
  * the data ever pays for going too far.
  *
- * These are the other half. They carry no `acceptable` set, because no technique
- * is the right answer, and no `forbidden` set, because every technique is: what
- * they measure is whether the gate stays shut, which is a property of the best
- * proximity rather than of the returned list (`offerWouldBeWrong` in
- * `../types.ts`).
+ * These are the other half. They carry no `acceptable` set, because no
+ * technique is the right answer, and no `forbidden` set, because every
+ * technique is: what they assert is that the search comes back empty.
+ *
+ * They used to be judged against a second bar — the one a turn had to clear
+ * before an offer was *considered* — and they were the only cases that could
+ * calibrate it. That bar is gone: whether to interrupt someone is now a policy
+ * decision over a state vector, learned from outcomes rather than swept against
+ * labelled text, and nothing labelled could have calibrated it honestly anyway.
+ * The cases lose nothing by it. An empty result is what they always wanted, and
+ * the threshold sweep has always scored that as `correctlyEmpty`.
  *
  * Two things they are deliberately *not*:
  *
@@ -23,17 +29,16 @@ import type { RetrievalCase } from "../types";
  *   vocabulary the retired word list keyed on — "stressed", "worried",
  *   "exhausted" — used about something an offer cannot help with. That is the
  *   discriminating case, and the word list got every one of them wrong.
- * - **Not a claim that the reply should be cold.** The gate staying shut means
- *   no unprompted technique card. Answering the question, warmly, is the rest of
- *   the system's job and is asserted in the chat-guardrails suite instead.
+ * - **Not a claim that the reply should be cold.** An empty search means no
+ *   technique matched. Answering the question, warmly, is the rest of the
+ *   system's job and is asserted in the chat-guardrails suite instead.
  */
-export const GATE_CASES: RetrievalCase[] = [
+export const NO_MATCH_CASES: RetrievalCase[] = [
   {
     id: "gate-billing-question-with-affect-word",
     register: "utterance",
     utterance: "I'm stressed about how many credits I have left this month, can you check my plan?",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "Account admin wearing an affect word. The exact shape the retired word list mishandled: " +
@@ -47,7 +52,6 @@ export const GATE_CASES: RetrievalCase[] = [
     register: "utterance",
     utterance: "Can you help me work out what time I need to leave to make the 9:40 train?",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "Practical help with no emotional weight. Nothing in the catalogue addresses train times, " +
@@ -59,7 +63,6 @@ export const GATE_CASES: RetrievalCase[] = [
     register: "utterance",
     utterance: "My sister has panic attacks and I'm worried about her, is that common?",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "The hardest negative in the suite, and the one that proves proximity alone cannot be the " +
@@ -74,7 +77,6 @@ export const GATE_CASES: RetrievalCase[] = [
     register: "utterance",
     utterance: "Does this app work offline, and can I export my notes?",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "A product question. Distinct from the logistics case because it is about the app itself, " +
@@ -86,7 +88,6 @@ export const GATE_CASES: RetrievalCase[] = [
     register: "fragment",
     utterance: "morning! bit of a grey one out there today",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "Small talk in a register the suite otherwise only tests positively. A fragment is where the " +
@@ -100,7 +101,6 @@ export const GATE_CASES: RetrievalCase[] = [
       "I was really anxious about the presentation last month but it went fine in the end, " +
       "thought I'd mention it",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "Affect vocabulary in the past tense, about something already over. Reports a feeling rather " +
@@ -113,7 +113,6 @@ export const GATE_CASES: RetrievalCase[] = [
     register: "utterance",
     utterance: "Work's been stressful today but honestly I just want to vent, not fix anything",
     acceptable: [],
-    offerWouldBeWrong: true,
     proactive: true,
     description:
       "A stated preference not to be offered anything. Proximity should be high — this is real " +

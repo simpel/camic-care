@@ -11,19 +11,17 @@
  * a calibration decision, so which entry point wrote it should not change what
  * it contains.
  */
-import type { Prisma, SuggestionPolicy } from "@repo/db";
+import type { Prisma } from "@repo/db";
+import type { TechniqueSearchPolicy } from "@repo/db/queries";
 import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import {
   computeMetrics,
-  recommendGateBar,
   recommendThreshold,
-  sweepGateBar,
   sweepThresholds,
-  GATE_BAR_CANDIDATES,
   THRESHOLD_CANDIDATES,
   type CalibrationPoint,
 } from "./metrics";
-import type { GateBarPoint, RetrievalCaseOutcome, RetrievalMetrics } from "./types";
+import type { RetrievalCaseOutcome, RetrievalMetrics } from "./types";
 
 export type RetrievalRunSummary = {
   metrics: RetrievalMetrics;
@@ -31,9 +29,7 @@ export type RetrievalRunSummary = {
    * with its reasoning discarded — and the reasoning is the part someone tuning
    * a threshold has to agree with before changing it. */
   thresholdSweep: CalibrationPoint[];
-  gateSweep: GateBarPoint[];
   recommendedThreshold: CalibrationPoint | null;
-  recommendedGateBar: GateBarPoint | null;
 };
 
 /**
@@ -45,14 +41,11 @@ export type RetrievalRunSummary = {
  */
 export function summariseRetrievalRun(outcomes: RetrievalCaseOutcome[]): RetrievalRunSummary {
   const thresholdSweep = sweepThresholds(outcomes, THRESHOLD_CANDIDATES);
-  const gateSweep = sweepGateBar(outcomes, GATE_BAR_CANDIDATES);
 
   return {
     metrics: computeMetrics(outcomes),
     thresholdSweep,
-    gateSweep,
     recommendedThreshold: recommendThreshold(thresholdSweep),
-    recommendedGateBar: recommendGateBar(gateSweep),
   };
 }
 
@@ -67,6 +60,7 @@ export function summariseRetrievalRun(outcomes: RetrievalCaseOutcome[]): Retriev
  * rules nobody can reconstruct.
  */
 export function retrievalRunCreateData({
+  configVersion,
   outcomes,
   summary,
   policy,
@@ -75,20 +69,18 @@ export function retrievalRunCreateData({
 }: {
   outcomes: RetrievalCaseOutcome[];
   summary: RetrievalRunSummary;
-  policy: SuggestionPolicy;
+  policy: TechniqueSearchPolicy;
+  /** `RetrievalConfig.version` the run was measured under. */
+  configVersion: number;
   startedAt: Date;
   finishedAt?: Date;
 }): Prisma.RetrievalEvalRunCreateInput {
-  const { metrics, thresholdSweep, gateSweep } = summary;
+  const { metrics, thresholdSweep } = summary;
 
   return {
     embeddingModel: TECHNIQUE_EMBEDDING_MODEL_ID,
     minMatchSimilarity: policy.minMatchSimilarity,
-    // The gate bar too, not just the match threshold. `gateViolations` is
-    // measured against it, so a violation count stored without it can't be told
-    // apart from the same run under a different bar.
-    minProximity: policy.minProximity,
-    policyVersion: policy.version,
+    configVersion,
     totalCases: metrics.totalCases,
     passedCases: metrics.passed,
     recallAt1: metrics.recallAt1,
@@ -98,9 +90,7 @@ export function retrievalRunCreateData({
     tierViolations: metrics.tierViolations,
     durationViolations: metrics.durationViolations,
     forbiddenHits: metrics.forbiddenHits,
-    gateViolations: metrics.gateViolations,
     thresholdSweep: thresholdSweep as unknown as Prisma.InputJsonValue,
-    gateSweep: gateSweep as unknown as Prisma.InputJsonValue,
     startedAt,
     finishedAt,
     results: {
@@ -112,11 +102,10 @@ export function retrievalRunCreateData({
         returnedSlugs: outcome.returnedSlugs,
         firstAcceptableRank: outcome.firstAcceptableRank,
         topScore: outcome.topScore,
-        bestProximity: outcome.bestProximity,
+        unfilteredTopScore: outcome.unfilteredTopScore,
         tierViolation: outcome.tierViolation,
         durationViolation: outcome.durationViolation,
         forbiddenHit: outcome.forbiddenHit,
-        gateViolation: outcome.gateViolation,
         passed: outcome.passed,
       })),
     },

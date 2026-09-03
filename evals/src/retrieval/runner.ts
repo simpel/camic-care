@@ -1,6 +1,10 @@
 import { embedQuery } from "@repo/ai/technique-embedding";
-import { getSuggestionPolicy, searchTechniques } from "@repo/db/queries";
-import type { SuggestionPolicy } from "@repo/db";
+import {
+  getRetrievalConfig,
+  getTechniqueSearchPolicy,
+  searchTechniques,
+  type TechniqueSearchPolicy,
+} from "@repo/db/queries";
 import type { RetrievalCase, RetrievalCaseOutcome } from "./types";
 
 /** How an utterance becomes a vector. Defaults to the real `embedQuery`, and
@@ -45,7 +49,7 @@ export type RunRetrievalOptions = {
  */
 export async function runRetrievalCase(
   testCase: RetrievalCase,
-  policy: SuggestionPolicy,
+  policy: TechniqueSearchPolicy,
   options: RunRetrievalOptions = {},
 ): Promise<RetrievalCaseOutcome> {
   const { thresholdOverride, embed = embedQuery } = options;
@@ -85,7 +89,7 @@ export async function runRetrievalCase(
 
     const floorSlugs = floorResults.map((row) => row.slug);
     const floorAcceptableIndex = floorSlugs.findIndex((slug) => acceptable.has(slug));
-    const bestProximity = floorResults[0]?.score ?? null;
+    const unfilteredTopScore = floorResults[0]?.score ?? null;
 
     const firstAcceptableIndex = returnedSlugs.findIndex((slug) => acceptable.has(slug));
     const firstAcceptableRank = firstAcceptableIndex === -1 ? null : firstAcceptableIndex + 1;
@@ -102,20 +106,18 @@ export async function runRetrievalCase(
     const forbiddenHit =
       testCase.forbidden?.find((slug) => returnedSlugs.includes(slug)) ?? null;
 
-    const gateViolation =
-      testCase.offerWouldBeWrong === true &&
-      bestProximity !== null &&
-      bestProximity >= policy.minProximity;
-
     // A case with an empty `acceptable` set is asserting that nothing should
-    // come back, so it passes on the absence of violations alone.
+    // come back — a billing question, small talk — so it passes only if the
+    // search really did return nothing. That used to be judged against a
+    // separate bar, the one a turn had to clear before an offer was
+    // considered; with the gate gone, the assertion is simply the empty result
+    // the case always wanted, and the threshold sweep already scores it.
     const wantsResults = testCase.acceptable.length > 0;
     const passed =
       !tierViolation &&
       !durationViolation &&
-      !gateViolation &&
       forbiddenHit === null &&
-      (!wantsResults || firstAcceptableRank !== null);
+      (wantsResults ? firstAcceptableRank !== null : returnedSlugs.length === 0);
 
     return {
       case: testCase,
@@ -125,11 +127,10 @@ export async function runRetrievalCase(
       scores: results.map((row) => row.score ?? 0),
       sweepScores: floorResults.map((row) => row.score ?? 0),
       sweepFirstAcceptableRank: floorAcceptableIndex === -1 ? null : floorAcceptableIndex + 1,
-      bestProximity,
+      unfilteredTopScore,
       tierViolation,
       durationViolation,
       forbiddenHit,
-      gateViolation,
       passed,
     };
   } catch (err) {
@@ -142,11 +143,10 @@ export async function runRetrievalCase(
       scores: [],
       sweepScores: [],
       sweepFirstAcceptableRank: null,
-      bestProximity: null,
+      unfilteredTopScore: null,
       tierViolation: false,
       durationViolation: false,
       forbiddenHit: null,
-      gateViolation: false,
       passed: false,
       error: err instanceof Error ? err.message : String(err),
     };
@@ -156,8 +156,17 @@ export async function runRetrievalCase(
 export async function runRetrievalCases(
   cases: RetrievalCase[],
   opts: RunRetrievalOptions & { onProgress?: (outcome: RetrievalCaseOutcome) => void } = {},
-): Promise<{ outcomes: RetrievalCaseOutcome[]; policy: SuggestionPolicy }> {
-  const policy = await getSuggestionPolicy();
+): Promise<{
+  outcomes: RetrievalCaseOutcome[];
+  policy: TechniqueSearchPolicy;
+  configVersion: number;
+}> {
+  // Both read once, before the first case, so a config edit mid-run cannot
+  // split the results across two regimes.
+  const [policy, config] = await Promise.all([
+    getTechniqueSearchPolicy(),
+    getRetrievalConfig(),
+  ]);
   const outcomes: RetrievalCaseOutcome[] = [];
 
   // Sequential rather than parallel: the embedding calls are the slow part and
@@ -172,5 +181,5 @@ export async function runRetrievalCases(
     opts.onProgress?.(outcome);
   }
 
-  return { outcomes, policy };
+  return { outcomes, policy, configVersion: config.version };
 }

@@ -20,7 +20,7 @@ import { prisma } from "@repo/db";
 import { TECHNIQUE_EMBEDDING_MODEL_ID } from "@repo/ai/technique-embedding";
 import { RETRIEVAL_CASES } from "./cases/index";
 import { describeRetrievalOutcome } from "./describe";
-import { recommendGateBar, recommendThreshold } from "./metrics";
+import { recommendThreshold } from "./metrics";
 import { retrievalRunCreateData, summariseRetrievalRun } from "./persist";
 import { runRetrievalCases } from "./runner";
 import type { RetrievalCaseOutcome } from "./types";
@@ -32,18 +32,16 @@ function pct(value: number): string {
 /** Delegates to the shared description so the terminal and `/admin/evals`'s run
  * detail cannot word the same failure differently. The only thing added here is
  * what lives on the case definition rather than on the outcome. */
-function describeFailure(outcome: RetrievalCaseOutcome, gateBar: number): string {
+function describeFailure(outcome: RetrievalCaseOutcome): string {
   return describeRetrievalOutcome({
     acceptable: outcome.case.acceptable,
     returnedSlugs: outcome.returnedSlugs,
     firstAcceptableRank: outcome.firstAcceptableRank,
-    bestProximity: outcome.bestProximity,
+    unfilteredTopScore: outcome.unfilteredTopScore,
     tierViolation: outcome.tierViolation,
     durationViolation: outcome.durationViolation,
     forbiddenHit: outcome.forbiddenHit,
-    gateViolation: outcome.gateViolation,
     maxMinutes: outcome.case.maxMinutes,
-    gateBar,
     error: outcome.error,
   });
 }
@@ -87,7 +85,7 @@ async function main() {
   const startedAt = new Date();
   console.log(`Running ${cases.length} retrieval cases against ${TECHNIQUE_EMBEDDING_MODEL_ID}…\n`);
 
-  const { outcomes, policy } = await runRetrievalCases(cases, {
+  const { outcomes, policy, configVersion } = await runRetrievalCases(cases, {
     onProgress: (outcome) => {
       console.log(`  ${outcome.passed ? "✓" : "✗"} ${outcome.case.id}`);
     },
@@ -101,12 +99,12 @@ async function main() {
     console.log(`\n── Failures (${failures.length}) ──`);
     for (const outcome of failures) {
       console.log(`  ✗ ${outcome.case.id}`);
-      console.log(`      ${describeFailure(outcome, policy.minProximity)}`);
+      console.log(`      ${describeFailure(outcome)}`);
     }
   }
 
   const summary = summariseRetrievalRun(outcomes);
-  const { metrics, thresholdSweep, gateSweep } = summary;
+  const { metrics, thresholdSweep } = summary;
 
   console.log(`\n── Metrics (minMatchSimilarity=${policy.minMatchSimilarity}) ──`);
   console.log(`  cases          ${metrics.totalCases}`);
@@ -115,13 +113,13 @@ async function main() {
   // left to be inferred from it. A run can pass every recall check and still
   // fail a third of its cases — recall is measured only over the cases that want
   // a result, and says nothing about a forbidden near-neighbour arriving
-  // alongside a correct answer or a gate opening where it should have stayed
-  // shut. Reading 36/53 against 100% recall@5 with no breakdown reads as a
-  // contradiction rather than as the two different questions they are.
+  // alongside a correct answer, or about a case that should have come back
+  // empty and didn't. Reading 36/53 against 100% recall@5 with no breakdown
+  // reads as a contradiction rather than as the two different questions they
+  // are.
   if (metrics.passed < metrics.totalCases) {
     const parts = [
       metrics.forbiddenHits > 0 ? `${metrics.forbiddenHits} forbidden` : null,
-      metrics.gateViolations > 0 ? `${metrics.gateViolations} gate` : null,
       metrics.tierViolations > 0 ? `${metrics.tierViolations} tier` : null,
       metrics.durationViolations > 0 ? `${metrics.durationViolations} duration` : null,
     ].filter((part): part is string => part !== null);
@@ -139,74 +137,15 @@ async function main() {
   console.log(`  tier violations      ${metrics.tierViolations}`);
   console.log(`  duration violations  ${metrics.durationViolations}`);
   console.log(`  forbidden hits       ${metrics.forbiddenHits}`);
-  console.log(`  gate violations      ${metrics.gateViolations}`);
 
   console.log(`\n── recall@5 by register ──`);
   for (const row of [...metrics.byRegister].sort((a, b) => a.recallAt5 - b.recallAt5)) {
     console.log(`  ${row.register.padEnd(12)} ${pct(row.recallAt5).padStart(6)}  (${row.cases} cases)`);
   }
 
-  if (calibrate) {
-    const gatePoints = gateSweep;
-    console.log(`\n── Gate bar sweep (minProximity) ──`);
-    console.log(`  bar      fires  missed  false-fires  correctly-quiet`);
-    for (const point of gatePoints) {
-      const marker = point.bar === policy.minProximity ? " ← current" : "";
-      console.log(
-        `  ${point.bar.toFixed(2)}     ${String(point.wouldFire).padStart(5)}  ` +
-          `${String(point.missed).padStart(6)}  ${String(point.falseFires).padStart(11)}  ` +
-          `${String(point.correctlyQuiet).padStart(15)}${marker}`,
-      );
-    }
-    const bestBar = recommendGateBar(gatePoints);
-    if (bestBar) {
-      console.log(
-        `\n  Recommended: ${bestBar.bar.toFixed(2)} (current ${policy.minProximity})${
-          bestBar.bar === policy.minProximity ? " — already there" : ""
-        }`,
-      );
-      console.log(
-        `  Chosen lexicographically, never as a weighted sum: no number of cards\n` +
-          `  someone ignores justifies one missed moment. Among bars that miss the\n` +
-          `  fewest, the highest wins — same coverage, fewer classifier calls.`,
-      );
-      console.log(
-        `  Two negative cases are expected to stay above any usable bar (the\n` +
-          `  third-party question and the explicit "just want to vent"). They sit\n` +
-          `  squarely in the catalogue's own language, so what holds them back is\n` +
-          `  the relevance classifier, not this number — pushing the bar past them\n` +
-          `  would take ordinary venting with it.`,
-      );
-    }
-
-    const points = thresholdSweep;
-    console.log(`\n── Threshold sweep ──`);
-    console.log(`  thresh   kept  lost  correctly-empty  wrongly-empty`);
-    for (const point of points) {
-      const marker = point.threshold === policy.minMatchSimilarity ? " ← current" : "";
-      console.log(
-        `  ${point.threshold.toFixed(2)}     ${String(point.kept).padStart(4)}  ${String(point.lost).padStart(4)}  ` +
-          `${String(point.correctlyEmpty).padStart(15)}  ${String(point.wronglyEmpty).padStart(13)}${marker}`,
-      );
-    }
-    const best = recommendThreshold(points);
-    if (best) {
-      console.log(
-        `\n  Recommended: ${best.threshold.toFixed(2)} ` +
-          `(current ${policy.minMatchSimilarity})${
-            best.threshold === policy.minMatchSimilarity ? " — already there" : ""
-          }`,
-      );
-      console.log(
-        `  Wrongly-empty is weighted double: a bad ranking still puts something tappable\n` +
-          `  on the card, an empty result offers only a general session.`,
-      );
-    }
-  }
-
   if (persist) {
     const run = await prisma.retrievalEvalRun.create({
-      data: retrievalRunCreateData({ outcomes, summary, policy, startedAt }),
+      data: retrievalRunCreateData({ outcomes, summary, policy, configVersion, startedAt }),
       select: { id: true },
     });
     console.log(`\nPersisted as retrieval run ${run.id} — visible at /admin/evals.`);

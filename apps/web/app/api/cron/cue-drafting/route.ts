@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { draftCuesForTechnique } from "@repo/ai/cue-drafting";
 import { UsageLimitError } from "@repo/billing";
 import { prisma } from "@repo/db";
-import { getMissClusters, getSuggestionPolicy } from "@repo/db/queries";
+import { getMissClusters, getTechniqueSearchPolicy } from "@repo/db/queries";
 import {
   MAX_OUTSTANDING_DRAFTS,
   MAX_TECHNIQUES_PER_RUN,
@@ -139,7 +139,7 @@ export async function GET(request: Request) {
   // definition an offer that scored below the bar people are actually being
   // served on, and that bar moves — `/api/cron/retrieval-calibration` writes it
   // nightly.
-  const policy = await getSuggestionPolicy();
+  const policy = await getTechniqueSearchPolicy();
   const clusters = await getMissClusters(from, to, policy.minMatchSimilarity, MISS_CLUSTER_LIMIT);
 
   const plan = planCueDrafting({ clusters, pendingByTechnique, outstandingDrafts });

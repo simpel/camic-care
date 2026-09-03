@@ -12,8 +12,6 @@ import {
   MAX_MOOD_RATING,
   MAX_GOALS_LIST_LIMIT,
   searchTechniques,
-  recordTechniqueOffer,
-  attachOfferQueryEmbedding,
   type TechniqueSearchPolicy,
   getTechnique,
   GENERIC_SESSION_FALLBACK_TITLE,
@@ -378,66 +376,26 @@ export function buildChatTools({
         includeAllTiers,
       }) => {
         const queryEmbedding = query ? await embedQuery(query) : undefined;
+        // `proactive: false`, always. An unprompted offer no longer goes
+        // through this tool at all — the decision layer places its own card —
+        // so every search reaching here is one somebody asked for, and the
+        // whole tier-floor-and-cooldown apparatus that used to guard against
+        // the model claiming otherwise has nothing left to guard. There is no
+        // flag for it to assert, which is a stronger guarantee than deriving
+        // one and hoping.
         const results = await searchTechniques({
           queryEmbedding,
           area,
           school,
           policy: searchPolicy,
-          proactive,
-          includeAllTiers,
+          proactive: false,
           maxMinutes,
           intensity,
-          // Belt and braces on top of `execute.ts` only ever filling this in
-          // for a proactive turn: the cooldown must never narrow a search
-          // someone asked for by name, and stating that here means it holds
-          // however the flag is passed in.
-          excludeTechniqueIds: proactive ? excludeTechniqueIds : undefined,
         });
-
-        // The offer is recorded here, in the tool's own execute, rather than
-        // from the turn's onFinish. Two reasons: this is the only place that
-        // has the ranked candidates and their winning cue ids, and recording
-        // here means the row exists even if the turn later fails — it just
-        // stays `pending` until the retention sweep marks it `ignored`. Losing
-        // the odd offer to a failed turn would bias every conversion rate
-        // computed over this table. Best-effort inside, so a logging failure
-        // never costs the person their reply.
-        //
-        // One awaited round-trip, where this used to be three. The card can't
-        // be drawn without `offerId` — it posts it back to resolve the offer —
-        // and there is no way to mint a matching `cuid()` before the insert, so
-        // the create stays inline; `profileId` arrives already resolved, and
-        // the query vector is attached below, off the critical path.
-        const offerId = await recordTechniqueOffer({
-          profileId,
-          threadId,
-          turnId,
-          topicBoundaryAt,
-          proactive,
-          // `includeAllTiers` is recorded so a model over-using it to reach
-          // gated techniques is auditable rather than invisible.
-          filters: { maxMinutes, intensity, includeAllTiers, area, school },
-          candidates: results.map((r) => ({
-            techniqueId: r.id,
-            score: r.score,
-            matchedCueId: r.matchedCueId,
-          })),
-        });
-
-        // Deferred, because nothing in the tool result depends on it: the
-        // vector is what makes near-misses clusterable weeks later, not
-        // anything the card or the model reads now. Same posture as every other
-        // analytics write on this path — `SuggestionGateEvent`, the crisis
-        // event, the assistant reply itself.
-        if (offerId && queryEmbedding) {
-          const embedding = queryEmbedding;
-          defer(() => attachOfferQueryEmbedding(offerId, embedding));
-        }
 
         return {
-          // `id` and `matchedCueId` are internal — the offer row already holds
-          // them, and putting them in the model's context would spend tokens on
-          // identifiers it can do nothing with.
+          // `id` and `matchedCueId` are internal — putting them in the model's
+          // context would spend tokens on identifiers it can do nothing with.
           results: results.map(({ id: _id, matchedCueId: _cue, ...r }) => ({
             ...r,
             url: techniqueUrl(r.slug),
@@ -447,15 +405,15 @@ export function buildChatTools({
           // session thread opens with none of this conversation's history, so
           // this sentence is the only thing that crosses over.
           sessionContext: context?.trim() || null,
-          // The card's own general-session option, always present whether or
-          // not anything matched. Tapping it is the only way a generic session
-          // is ever created, so this title is the model's one chance to name
-          // what that session is for.
+          // The general-session option, always present whether or not anything
+          // matched. Tapping it is the only way a generic session is created,
+          // so this title is the model's one chance to name what it is for.
           generic: { title: sessionTitle?.trim() || GENERIC_SESSION_FALLBACK_TITLE },
-          // Posted back with the tap so the offer can be resolved to what the
-          // person actually did with it. Null when the offer write failed,
-          // which the sessions route treats as "nothing to resolve".
-          offerId,
+          // No `offerId`. A search someone asked for is not an unprompted
+          // offer, and recording it as one is what made the old conversion
+          // rates uninterpretable: they mixed "we interrupted them and they
+          // took it" with "they asked and then took it", which are not the
+          // same event and do not answer the same question.
         };
       },
     }),

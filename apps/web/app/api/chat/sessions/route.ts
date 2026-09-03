@@ -8,7 +8,7 @@ import {
   getSessionTechniqueSummaryById,
   launchSession,
   resolveTechniqueRef,
-  resolveTechniqueOffer,
+  resolveOfferOutcome,
   sessionStartPartId,
   techniqueSessionOpener,
 } from "@repo/db/queries";
@@ -126,15 +126,14 @@ export async function POST(req: Request) {
   // picked candidate is what makes `matchedCueId` pay off: a cue matched often
   // and chosen never is a cue attracting the wrong traffic, and can then be
   // deleted on evidence rather than on taste. Best-effort inside
-  // `resolveTechniqueOffer` — analytics must never cost someone their session.
+  // `resolveOfferOutcome` — analytics must never cost someone their session.
   if (offerId) {
-    await resolveTechniqueOffer({
+    await resolveOfferOutcome({
       offerId,
       outcome: techniqueId ? "started" : "started_generic",
-      techniqueId: techniqueId ?? undefined,
       startedThreadId: started.id,
       // Scoped, like the dismiss route does. `offerId` arrives from the browser
-      // on a card the user could have edited, and `resolveTechniqueOffer`'s
+      // on a card the user could have edited, and `resolveOfferOutcome`'s
       // ownership predicate is the IDOR guard — omitting it here meant the
       // conversion path was the one place an offer id could be resolved
       // against someone else's row, while the decline path next to it was

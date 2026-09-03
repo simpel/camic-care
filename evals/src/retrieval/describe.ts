@@ -14,16 +14,13 @@ export type RetrievalOutcomeShape = {
   acceptable: string[];
   returnedSlugs: string[];
   firstAcceptableRank: number | null;
-  bestProximity: number | null;
+  unfilteredTopScore: number | null;
   tierViolation: boolean;
   durationViolation: boolean;
   forbiddenHit: string | null;
-  gateViolation: boolean;
   /** From the case definition, which the database doesn't store — omitted when
    * the case has since been renamed or removed. */
   maxMinutes?: number;
-  /** The `minProximity` the gate violation was judged against. */
-  gateBar?: number | null;
   error?: string | null;
 };
 
@@ -33,7 +30,7 @@ export type RetrievalFailureKind =
   | "tier"
   | "duration"
   | "forbidden"
-  | "gate"
+  | "noise"
   | "empty"
   | "missed"
   | "passed";
@@ -43,11 +40,13 @@ export function retrievalFailureKind(outcome: RetrievalOutcomeShape): RetrievalF
   if (outcome.tierViolation) return "tier";
   if (outcome.durationViolation) return "duration";
   if (outcome.forbiddenHit) return "forbidden";
-  if (outcome.gateViolation) return "gate";
-  // Ordered after the violations on purpose: a case that wanted nothing back and
-  // got nothing back is a pass, so "empty" only ever describes a case that
-  // wanted something.
-  if (outcome.acceptable.length === 0) return "passed";
+  // A case with no `acceptable` set is asserting that nothing should come
+  // back. It passes on an empty result and fails on a populated one — which is
+  // the assertion that used to be made against a separate proximity bar, and
+  // is now simply whether the search stayed quiet.
+  if (outcome.acceptable.length === 0) {
+    return outcome.returnedSlugs.length === 0 ? "passed" : "noise";
+  }
   if (outcome.returnedSlugs.length === 0) return "empty";
   if (outcome.firstAcceptableRank === null) return "missed";
   return "passed";
@@ -63,11 +62,10 @@ export function describeRetrievalOutcome(outcome: RetrievalOutcomeShape): string
       return `DURATION VIOLATION — a result exceeds maxMinutes=${outcome.maxMinutes ?? "?"}`;
     case "forbidden":
       return `returned forbidden "${outcome.forbiddenHit}"`;
-    case "gate":
+    case "noise":
       return (
-        `GATE VIOLATION — an offer would be wrong here, but proximity ` +
-        `${outcome.bestProximity?.toFixed(3) ?? "?"} cleared the bar` +
-        `${outcome.gateBar === undefined || outcome.gateBar === null ? "" : ` of ${outcome.gateBar}`}`
+        `returned ${outcome.returnedSlugs.length} result(s) for a turn nothing ` +
+        `should match: ${outcome.returnedSlugs.slice(0, 3).join(", ")}`
       );
     case "empty":
       return "returned nothing";
