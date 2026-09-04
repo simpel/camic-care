@@ -24,21 +24,62 @@ import type { ProactiveTier, RelationKind, TechniqueEffort } from "../index";
  * **low thousands** of eligible cue vectors; pgvector's own guidance puts
  * `ivfflat`'s useful floor at about a thousand rows per list, and an `hnsw`
  * build only starts paying for its index-maintenance cost around there too.
- * So: revisit at ~2,000 cues, not before. The number to watch is
- * `SuggestionGateEvent.probeMs` — `bestCueProximity` below scans the same rows
- * this search does, on every main-thread turn, so its measured wall clock is
- * the earliest warning that the catalogue has outgrown an exact scan.
+ * So: revisit at ~2,000 cues, not before. The number to watch is the wall
+ * clock of `retrieveCandidates`, which runs on every main-thread turn, since
+ * that is the earliest warning that the catalogue has outgrown an exact scan.
+ *
+ * **One scan, two answers.** `retrieveCandidates` returns both the ranked
+ * candidates and, per state family, how near the turn came to *anything* in the
+ * eligible index. Those used to be two queries — a proximity probe and a search
+ * — kept consistent by sharing `cueGate` and `allowedTiers` by hand, with a
+ * comment explaining that letting them drift would mean clearing a gate on
+ * evidence the following search then filtered out. They are now the same
+ * statement over the same rows, so that class of drift is not something anyone
+ * has to remember: it cannot be expressed.
  */
 
-/** Filters and knobs that come from `SuggestionPolicy` rather than the caller,
- * so the threshold stays tunable from `/admin/suggestions` without a deploy.
- * Passed in rather than read here, keeping this module pure data access. */
+/** Config the caller supplies rather than this module reading it, keeping this
+ * layer pure data access.
+ *
+ * Deliberately spans two rows, because the two halves are owned differently.
+ * `minMatchSimilarity`/`maxResults`/`useUnreviewedCues` are `RetrievalConfig` —
+ * retrieval quality, measurable against a labelled eval set and auto-tuned
+ * nightly. `proactiveTierFloor` is `PolicyConfig` — a safety ceiling with no
+ * numeric optimum, which nothing learned is allowed to widen. A search needs
+ * both, so the caller assembles them; that they arrive together here does not
+ * make them the same kind of decision. */
 export type TechniqueSearchPolicy = {
   minMatchSimilarity: number;
   maxResults: number;
   proactiveTierFloor: ProactiveTier;
   useUnreviewedCues: boolean;
 };
+
+/**
+ * Assembles the search config from the two rows that own its halves.
+ *
+ * Every caller that runs a catalogue search needs both — the retrieval bar and
+ * the safety ceiling — and each one assembling the pair itself is how the two
+ * come to be read from different places. One function, so a surface cannot
+ * accidentally search without a tier floor.
+ */
+export async function getTechniqueSearchPolicy(): Promise<TechniqueSearchPolicy> {
+  const [retrieval, policy] = await Promise.all([
+    prisma.retrievalConfig.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: { minMatchSimilarity: true, maxResults: true, useUnreviewedCues: true },
+    }),
+    prisma.policyConfig.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: { proactiveTierFloor: true },
+    }),
+  ]);
+  return { ...retrieval, proactiveTierFloor: policy.proactiveTierFloor };
+}
 
 export type SearchTechniquesInput = {
   /** Pre-computed embedding of the caller's query text (see
@@ -71,7 +112,7 @@ export type SearchTechniquesInput = {
   intensity?: number;
 
   /** Techniques to keep out of this search entirely — the re-offer cooldown
-   * (`recentlyDeclinedTechniqueIds`, `SuggestionPolicy.reofferCooldownDays`).
+   * (`recentlyDeclinedTechniqueIds`, `PolicyConfig.reofferCooldownDays`).
    *
    * A **hard** filter rather than a penalty: the point is that someone who
    * ignored or dismissed a technique this week shouldn't be shown it again
@@ -174,43 +215,135 @@ function cueGate(policy: TechniqueSearchPolicy): Prisma.Sql {
   return Prisma.sql`c.embedding IS NOT NULL AND (c.origin <> 'llm_drafted' OR c."reviewedAt" IS NOT NULL)`;
 }
 
-/** What the suggestion gate needs from the catalogue: how near this text comes
- * to *anything* in it, and nothing else.
+/** How near a turn came to each family of cue, across the whole eligible
+ * index — not just the techniques that cleared the display bar.
  *
- * The gate's question used to be answered by a list of affect words. This asks
- * it of the same cue vectors that answer the search itself, which is why it
- * cannot go blind to a phrasing nobody enumerated — and why writing a cue
- * improves the gate and the ranking together instead of only the ranking.
+ * Two numbers rather than one, because the framework this implements
+ * distinguishes a state of *vulnerability* (something is wrong now) from a
+ * state of *opportunity* (a settled moment worth building on), and they call
+ * for different techniques. The gate this replaced collapsed them: it took a
+ * single max over an index in which every cue described distress, so the
+ * techniques belonging to calm moments were unreachable unprompted no matter
+ * what anyone typed.
  *
- * Deliberately shares `cueGate` and `allowedTiers` with `searchTechniques`
- * rather than scoring every cue in the table. A proactive gate that cleared on
- * an `on_request_only` cue would spend a classifier call and then run a search
- * that filters that very technique out — clearing the gate on evidence the
- * offer is not allowed to use. The probe therefore sees exactly what the
- * following search will see.
- *
- * Returns null when no eligible cue exists at all (an unembedded catalogue),
- * which callers must treat as "no signal" rather than as a zero score.
- */
-export async function bestCueProximity(input: {
+ * Null means **no measurement**, never zero. An index with no eligible cue of
+ * that family — the normal state for `opportunity` until such cues are written
+ * — has nothing to report, and a caller substituting 0 would be asserting
+ * "maximally irrelevant" on every turn. That substitution, made once during a
+ * Gateway outage, is documented in this repo as the worst bug this feature has
+ * had. */
+export type FamilyProximity = {
+  vulnerability: number | null;
+  opportunity: number | null;
+};
+
+export type RetrieveCandidatesInput = {
+  /** Pre-computed embedding of the turn (see `@repo/ai/technique-embedding`'s
+   * `embedQuery`) — embedding stays the caller's job so this layer makes no
+   * model calls. */
   queryEmbedding: number[];
   policy: TechniqueSearchPolicy;
-  /** Matches `searchTechniques`' meaning — a proactive probe is held to the
-   * tier floor, so the gate and the search agree about what is reachable. */
-  proactive: boolean;
-  includeAllTiers?: boolean;
-}): Promise<number | null> {
+  /** The tier ceiling for this retrieval, from `allowedTiers`. Passed in
+   * already resolved so the caller's `proactive` reasoning happens once, at
+   * the point where it is a fact about the turn rather than an argument. */
+  tiers: ProactiveTier[];
+  area?: string;
+  school?: string;
+  maxMinutes?: number;
+  excludeTechniqueIds?: string[];
+};
+
+export type RetrieveCandidatesResult = {
+  /** Techniques that cleared `minMatchSimilarity`, best first, capped at
+   * `maxResults`. Empty is an ordinary outcome, not an error. */
+  candidates: TechniqueSearchResult[];
+  /** Computed over every eligible cue in the allowed tiers, independent of
+   * whether anything cleared the bar — so a turn we said nothing about still
+   * carries a measurement of how close it came. */
+  proximity: FamilyProximity;
+};
+
+/** Raw row shape of the single-row result the statement below returns. */
+type RetrieveCandidatesRow = {
+  vulnerabilityProximity: number | null;
+  opportunityProximity: number | null;
+  candidates: TechniqueSearchRow[] | null;
+};
+
+/**
+ * The catalogue read behind every decision: what could be offered, and how near
+ * this turn came to anything offerable.
+ *
+ * One statement, deliberately. The alternative — a proximity query and a search
+ * query — is what this replaces, and the two had to be kept in lockstep by
+ * hand: same cue gate, same tier ceiling, or the system could decide a turn was
+ * worth acting on using a cue the following search would then hide. Merging
+ * them removes a round trip from every main-thread turn and removes that
+ * inconsistency as a *possibility* rather than as a rule someone maintains.
+ *
+ * The proximities are folded into the same row as the candidates instead of
+ * being a second result set, because the interesting case is precisely the one
+ * where the candidate list is empty: a turn that came close and matched nothing
+ * is the signal that a cue needs writing. A shape that lost the proximities
+ * whenever nothing cleared the bar would be blind exactly where it matters.
+ */
+export async function retrieveCandidates(
+  input: RetrieveCandidatesInput,
+): Promise<RetrieveCandidatesResult> {
+  const { policy } = input;
   const vector = `[${input.queryEmbedding.join(",")}]`;
 
-  const [row] = await prisma.$queryRaw<{ score: number | null }[]>(Prisma.sql`
-    SELECT MAX((1 - (c.embedding <=> ${vector}::vector)) * c.weight) AS score
-    FROM technique_cue c
-    JOIN technique t ON t.id = c."techniqueId"
-    WHERE ${cueGate(input.policy)}
-      AND t."proactiveTier" = ANY(${allowedTiers(input)}::"ProactiveTier"[])
+  const filters = techniqueFilters({ ...input, tiers: input.tiers });
+
+  // `scored` computes each cue's score exactly once, which the two-query
+  // version could not: its ranking repeated the distance expression inside
+  // `array_agg`'s ORDER BY, so every cue's cosine distance was computed twice
+  // per search.
+  const [row] = await prisma.$queryRaw<RetrieveCandidatesRow[]>(Prisma.sql`
+    WITH scored AS (
+      SELECT c."techniqueId" AS technique_id,
+             c.id AS cue_id,
+             c."stateFamily" AS family,
+             (1 - (c.embedding <=> ${vector}::vector)) * c.weight AS score
+      FROM technique_cue c
+      JOIN technique t ON t.id = c."techniqueId"
+      WHERE ${cueGate(policy)}
+        AND t."proactiveTier" = ANY(${input.tiers}::"ProactiveTier"[])
+    ),
+    family AS (
+      SELECT family, MAX(score) AS score FROM scored GROUP BY family
+    ),
+    best AS (
+      SELECT technique_id,
+             MAX(score) AS score,
+             (array_agg(cue_id ORDER BY score DESC))[1] AS cue_id
+      FROM scored
+      GROUP BY technique_id
+    ),
+    top AS (
+      SELECT ${selectColumns()}, best.score, best.cue_id AS "matchedCueId"
+      FROM best
+      JOIN technique t ON t.id = best.technique_id
+      ${joins()}
+      WHERE ${Prisma.join(filters, " AND ")}
+        AND best.score >= ${policy.minMatchSimilarity}
+      ORDER BY best.score DESC
+      LIMIT ${policy.maxResults}
+    )
+    SELECT
+      (SELECT score FROM family WHERE family = 'vulnerability') AS "vulnerabilityProximity",
+      (SELECT score FROM family WHERE family = 'opportunity') AS "opportunityProximity",
+      (SELECT json_agg(row_to_json(top)) FROM top) AS candidates
   `);
 
-  return row?.score ?? null;
+  const rows = row?.candidates ?? [];
+  return {
+    candidates: await attachAlternatives(rows),
+    proximity: {
+      vulnerability: row?.vulnerabilityProximity ?? null,
+      opportunity: row?.opportunityProximity ?? null,
+    },
+  };
 }
 
 async function attachAlternatives(
@@ -271,13 +404,21 @@ function joins(): Prisma.Sql {
   `;
 }
 
-export async function searchTechniques(
-  input: SearchTechniquesInput,
-): Promise<TechniqueSearchResult[]> {
-  const { policy } = input;
-
+/** The facet predicates every catalogue read shares, so a filter can never
+ * hold on one entry point and leak on another. This was one list inside
+ * `searchTechniques`; it is a function now because `retrieveCandidates` needs
+ * the same set, and a cooldown that applied to the ranked search but not the
+ * browse would be a cooldown that leaks whenever someone filters by area
+ * alone. */
+function techniqueFilters(input: {
+  tiers: ProactiveTier[];
+  area?: string;
+  school?: string;
+  maxMinutes?: number;
+  excludeTechniqueIds?: string[];
+}): Prisma.Sql[] {
   const filters: Prisma.Sql[] = [
-    Prisma.sql`t."proactiveTier" = ANY(${allowedTiers(input)}::"ProactiveTier"[])`,
+    Prisma.sql`t."proactiveTier" = ANY(${input.tiers}::"ProactiveTier"[])`,
   ];
   if (input.area) filters.push(Prisma.sql`a.name ILIKE ${input.area}`);
   if (input.school) filters.push(Prisma.sql`s.name ILIKE ${input.school}`);
@@ -286,11 +427,6 @@ export async function searchTechniques(
   if (input.maxMinutes !== undefined) {
     filters.push(Prisma.sql`t."durationMinutesMin" <= ${input.maxMinutes}`);
   }
-  // Built into the shared `filters` list on purpose, so the cooldown applies to
-  // the unranked browse below as much as to the ranked search — a filter that
-  // held on one branch and not the other would be a cooldown that leaks
-  // whenever the model searches by area alone.
-  //
   // Guarded on length rather than passed through empty: `<> ALL('{}')` is
   // harmless in Postgres, but an empty exclusion list is the overwhelmingly
   // common case and emitting a predicate that can never exclude anything only
@@ -298,10 +434,31 @@ export async function searchTechniques(
   if (input.excludeTechniqueIds && input.excludeTechniqueIds.length > 0) {
     filters.push(Prisma.sql`t.id <> ALL(${input.excludeTechniqueIds}::text[])`);
   }
+  return filters;
+}
+
+/**
+ * Ranked or unranked catalogue search, for the surfaces a person drove: an
+ * explicit `techniques_search`, the MCP connector, a /learn article's related
+ * techniques, a session invite.
+ *
+ * A thin wrapper over `retrieveCandidates` for the ranked case rather than a
+ * second query. There is one ranking in this codebase and this is not a second
+ * copy of it — the only thing added here is the soft intensity re-rank, which
+ * the decision layer deliberately does not use (there, intensity is a feature
+ * the policy weights, so a hand-set nudge would be a second, unlearnable
+ * opinion about the same signal).
+ */
+export async function searchTechniques(
+  input: SearchTechniquesInput,
+): Promise<TechniqueSearchResult[]> {
+  const { policy } = input;
+  const tiers = allowedTiers(input);
 
   // Unranked browse: no query, so there is nothing to score and the facet
   // filters are the whole of it.
   if (!input.queryEmbedding) {
+    const filters = techniqueFilters({ ...input, tiers });
     const rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
       SELECT ${selectColumns()}, NULL::float AS score, NULL::text AS "matchedCueId"
       FROM technique t
@@ -313,46 +470,28 @@ export async function searchTechniques(
     return attachAlternatives(rows);
   }
 
-  const vector = `[${input.queryEmbedding.join(",")}]`;
+  const { candidates } = await retrieveCandidates({
+    queryEmbedding: input.queryEmbedding,
+    policy,
+    tiers,
+    area: input.area,
+    school: input.school,
+    maxMinutes: input.maxMinutes,
+    excludeTechniqueIds: input.excludeTechniqueIds,
+  });
 
-  // `best` reduces each technique's cues to its single strongest match, and
-  // carries that cue's id out with it. The id is the point: recording which cue
-  // won on `TechniqueOfferCandidate.matchedCueId` is what later makes "this cue
-  // gets matched constantly and never converts" an answerable question, and so
-  // makes the catalogue improvable on evidence rather than on taste.
+  if (input.intensity === undefined) return candidates;
+
+  // Applied after the query, never inside the ranking expression, so it can
+  // only reorder what has already been judged a real match. Folding it into the
+  // SQL would let a soft, model-inferred signal push a technique across
+  // `minMatchSimilarity` — turning a re-rank into a filter.
   //
-  // `array_agg(...)[1]` rather than a window function or DISTINCT ON: it reads
-  // as the same aggregate as the MAX beside it, over the same ordering.
-  const rows = await prisma.$queryRaw<TechniqueSearchRow[]>(Prisma.sql`
-    WITH best AS (
-      SELECT c."techniqueId" AS technique_id,
-             MAX((1 - (c.embedding <=> ${vector}::vector)) * c.weight) AS score,
-             (array_agg(c.id ORDER BY (1 - (c.embedding <=> ${vector}::vector)) * c.weight DESC))[1] AS cue_id
-      FROM technique_cue c
-      WHERE ${cueGate(policy)}
-      GROUP BY c."techniqueId"
-    )
-    SELECT ${selectColumns()}, best.score, best.cue_id AS "matchedCueId"
-    FROM best
-    JOIN technique t ON t.id = best.technique_id
-    ${joins()}
-    WHERE ${Prisma.join(filters, " AND ")}
-      AND best.score >= ${policy.minMatchSimilarity}
-    ORDER BY best.score DESC
-    LIMIT ${policy.maxResults}
-  `);
-
-  if (input.intensity === undefined) return attachAlternatives(rows);
-
-  // The intensity penalty is applied here rather than in SQL so it can only
-  // reorder what the query already judged a real match. Folding it into the
-  // ranking expression would let it push a technique across
-  // `minMatchSimilarity`, turning a soft signal into a filter.
+  // `attachAlternatives` has already run, so this sorts the finished results;
+  // the relations it attached don't participate in the ordering.
   const intensity = input.intensity;
-  const reranked = [...rows]
+  return [...candidates]
     .map((row) => ({ row, adjusted: (row.score ?? 0) - intensityPenalty(row, intensity) }))
     .sort((a, b) => b.adjusted - a.adjusted)
     .map(({ row }) => row);
-
-  return attachAlternatives(reranked);
 }

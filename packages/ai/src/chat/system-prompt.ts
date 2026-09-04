@@ -417,44 +417,31 @@ export function buildTopicShiftMarkerPrompt(): string {
 }
 
 /**
- * The per-turn directive appended to CHAT_SYSTEM_PROMPT when the windowed
- * consensus signal (execute.ts, `@repo/ai/chat/suggestion-signal`) has
- * decided this conversation window genuinely calls for a technique or
- * session offer. Same additive-emphasis shape as CRISIS_SYSTEM_DIRECTIVE —
- * the persona and every other ground rule still applies, this just makes
- * sure the turn doesn't end without having actually tried.
+ * Injected on a turn where the server has already put an offer card on screen.
  *
- * Not a two-step script, and deliberately not a fixed-length one either:
- * search first, then speak to what came back. Catalogue techniques are
- * generic, reusable methods, not bound to one exact pre-named situation (see
- * `buildSessionSystemPrompt`'s doc comment) — but *search* still ranks by
- * semantic similarity, and this signal fires on affect alone ("anxious",
- * "overwhelmed"), so the window is often specific enough to justify a
- * suggestion without yet giving search enough to distinguish one method from
- * another. The fix is asking for the concrete detail search actually needs —
- * the same "clarify before recommending" pattern conversational-recommender
- * and motivational-interviewing chatbot design converge on.
+ * The directive this replaces told the model to *search* — and the model could
+ * simply not do it, which was tracked as a non-zero compliance-failure rate.
+ * Under a randomized policy that rate is not a quality problem, it is a
+ * measurement leak: a chosen action that never reaches the person silently
+ * corrupts every estimate the system makes about its own effects. So delivery
+ * stopped being a model behaviour. The card is placed by the server before this
+ * prompt is assembled, and the model's part is one sentence.
  *
- * What this directive no longer has to police is the *generic session*. It
- * used to spend four of its six lines holding the model back from falling
- * straight to one, backed by a real gate in the old `sessions_start` — because
- * reaching for generic was a write the model performed on its own, and an
- * unearned one was a session the user was then sitting in. Neither the prose
- * nor the gate exists now: a generic session is one of the buttons on
- * `techniques_search`'s own card, tapped or not tapped by the person it
- * belongs to (`POST /api/chat/sessions`). The model cannot reach for it
- * early, so nothing here needs to talk it out of doing so — what's left is
- * the part that was always about quality rather than consent: a matched
- * technique beats a general session, so it's worth one more question when a
- * question would find one.
+ * What has *not* changed is that only a tap starts a session. The card is an
+ * offer; `POST /api/chat/sessions` is still the only thing that opens one.
+ * There is deliberately no way for the model to write as though a session is
+ * already open, and this says so.
  */
-export function buildSuggestionSignalDirective(): string {
-  return `SUGGESTION SIGNAL — this turn: what this person has been describing suggests a coping technique or practice session could genuinely help right now. Handle this like an actual conversation, not a fixed script:
-- Search the technique catalogue (techniques_search) using what's been described so far, and pass its context argument so whatever they start opens already knowing it.
-- The card that search draws is the offer, and the buttons on it are theirs to press: say in a sentence what you think fits and why, then stop. You cannot start a session yourself, so never write as though one is open or about to be.
-- If the search comes back empty, don't retry it narrower in the same turn, and don't run the exercise here in prose. The card already offers a general session on what you searched for — but a matched technique is worth more than a general one, so if a concrete detail (a specific situation, thought, or moment) would let a later search find a real method, ask for that one thing. They can answer it or tap the card; both are fine.
-- There's no fixed number of rounds, and no round is owed. Ask again only while the answers keep giving search something new to work with — not to hold a general session back, which isn't yours to hold back.
-Do not end this turn having neither searched nor asked.`;
+export function buildOfferFramingDirective(techniqueName: string | null): string {
+  const subject = techniqueName
+    ? `a card for **${techniqueName}**`
+    : "a card offering a general practice session";
+  return `OFFER SHOWN — ${subject} is on screen directly below your reply. It is already there; you did not put it there and you cannot take it away.
+- Finish your reply as you would have anyway, then add one sentence saying what you think might fit and why, in your own voice, grounded in what they just said.
+- One sentence. Do not list what it involves, do not explain the method, do not ask whether they want to try it — the card asks that, with buttons.
+- ${techniqueName ? `Name it once, naturally. Do not repeat the card's own description back at them.` : `Do not name a specific technique: the card offers to work through whatever this is, without a set method.`}
+- The buttons are theirs to press. You cannot start a session, so never write as though one is open or about to be, and never promise what will happen in it.
+- If what they said makes an offer plainly wrong right now, say nothing about it and simply reply. An unmentioned card is a card they can ignore; a badly framed one is worse than silence.`;
 }
 
 /** What the intake brief needs to know about where the interview has got to. */

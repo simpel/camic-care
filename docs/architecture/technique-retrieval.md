@@ -1,11 +1,17 @@
-# Technique weighting, and how a technique reaches the main thread
+# Technique weighting
 
-How the catalogue is scored, and what has to happen before a technique card appears in a
-main-thread conversation. Every box and every constant below names the real file, so it can be
-opened rather than guessed at.
+How the catalogue is scored: what turns a turn of conversation into a ranked list of
+techniques. Every box and every constant below names the real file, so it can be opened rather
+than guessed at.
+
+**The other half of this system moved.** What has to happen before a card actually appears —
+whether to offer anything at all, to whom, and what came of it — is
+[`jitai.md`](jitai.md). It was a threshold on the score this document explains; it is now a
+policy that treats that score as one feature among several. Splitting the two is not
+housekeeping: they are answers to genuinely different questions, and keeping them in one
+document is what let a reader assume the bar and the ranking were the same kind of decision.
 
 > **Related, and deliberately different.** The glob-scoped rule files
-> [`.agents/rules/ai/suggestion-gate.md`](../../.agents/rules/ai/suggestion-gate.md),
 > [`.agents/rules/ai/technique-retrieval.md`](../../.agents/rules/ai/technique-retrieval.md) and
 > [`.agents/rules/db/technique-retrieval.md`](../../.agents/rules/db/technique-retrieval.md) are
 > the terse, load-bearing rules an agent must not break while editing those packages. This file
@@ -17,50 +23,49 @@ opened rather than guessed at.
 
 ## 1. Executive summary
 
-Two separate questions are being answered by two separate mechanisms, and they are easy to
-confuse:
+Two separate questions are answered by two separate mechanisms, and they are easy to confuse:
 
-1. **Weighting** — *given some text, which techniques come back and in what order?*
-   Answered by [`searchTechniques`](../../packages/db/src/queries/technique-search.ts). Pure
-   data access, no model, no conversation.
-2. **Surfacing** — *should the assistant reach for a technique on this turn at all?*
-   Answered by the **suggestion gate**, a three-layer cascade in
-   [`suggestion-signal.ts`](../../packages/ai/src/chat/suggestion-signal.ts) wired into
-   [`execute.ts`](../../packages/ai/src/chat/execute.ts).
+1. **Weighting** — *given some text, which techniques come back and in what order?* Answered by
+   [`retrieveCandidates`](../../packages/db/src/queries/technique-search.ts). Pure data access,
+   no model, no conversation. **This document.**
+2. **Deciding** — *should the assistant offer anything on this turn at all, and what came of
+   it?* Answered by the decision layer in
+   [`packages/ai/src/jitai/`](../../packages/ai/src/jitai/). See [`jitai.md`](jitai.md).
 
-The thing that connects them: **both ask the same index the same question.** A technique is
-findable because someone wrote **cues** for it — short lines in the register a person actually
-types in ("I can't switch my brain off"). Each cue is embedded on its own. A technique's score
-is the best score any one of its cues achieves, times that cue's author-set `weight`. The gate's
-layer 1 asks that same cue index "how near is this turn to *anything* we can offer?" — so
-writing one good cue improves both the ranking and the odds that an offer is ever considered.
+The thing that connects them: **both read the same index.** A technique is findable because
+somebody wrote **cues** for it — short lines in the register a person actually types in ("I
+can't switch my brain off"). Each cue is embedded on its own, and a technique's score is the
+best score any one of its cues achieves, times that cue's author-set `weight`.
 
-Nothing about weighting decides whether a card appears, and nothing about the gate decides
-ranking. The gate only ever produces a *directive in the system prompt*; the model then calls
-`techniques_search`, and it is that tool call that draws the card.
+The same scan also reports how near the turn came to *anything* offerable, per state family, and
+that number is one of the features the policy weighs. So writing one good cue improves the
+ranking *and* what the policy is able to notice — which is why a report of "it never offers me
+anything" is usually a cue to write.
 
-### The whole thing as pseudocode
+What changed, and is worth being precise about: that proximity used to be compared against a
+threshold, and clearing it was what let an offer happen at all. It is a feature now. Nothing in
+this document decides whether a card appears.
+
+### The weighting, as pseudocode
 
 ```mermaid
 flowchart TD
-    A["user sends a message on the main thread"] --> B{"already offered<br/>in this topic window?"}
-    B -- yes --> Z["stop — log why, no offer"]
-    B -- no --> C["LAYER 1 — embed this turn<br/>score = best cue in the catalogue<br/>(~$0.000001, no credits)"]
-    C --> D{"LAYER 2 — arithmetic<br/>peak proximity >= minProximity<br/>AND enough qualifying turns?"}
-    D -- no --> Z
-    D -- yes --> E{"under maxOffersPerWindow?"}
-    E -- no --> Z
-    E -- yes --> F{"LAYER 3 — one LLM call<br/>would a technique actually<br/>help right now?"}
-    F -- no --> Z
-    F -- yes --> G["inject SUGGESTION SIGNAL directive<br/>into this turn's system prompt"]
-    G --> H["model calls techniques_search(query, context, ...)"]
-    H --> I["WEIGHTING — for each technique:<br/>score = MAX over its cues of<br/>(cosine similarity x cue.weight)<br/>then filter, then re-rank"]
-    I --> J["card renders: ranked techniques<br/>+ always a general-session option"]
-    J --> K["record TechniqueOffer + candidates<br/>(which cue won, what happened next)"]
+    A["a turn of text"] --> B["embed it (~$0.000001, charged to nobody)"]
+    B --> C["ONE SCAN over every eligible cue vector<br/>score = (1 - cosine distance) x cue.weight"]
+    C --> D["per technique: MAX over its cues<br/>+ which cue won"]
+    C --> E["per state family: MAX over its cues<br/>(vulnerability / opportunity)"]
+    D --> F{"score >= minMatchSimilarity?<br/>tier, duration, cooldown filters"}
+    F -- no --> G["not a candidate"]
+    F -- yes --> H["ranked candidates, best first"]
+    H --> I["the decision layer takes it from here — jitai.md"]
+    E --> I
 ```
 
-Every arrow into `stop` writes a `SuggestionGateEvent` row anyway — knowing *which* stop was
-taken is the whole point of the table.
+Both outputs come from one statement. They used to be two queries kept consistent by hand —
+same cue gate, same tier ceiling — with a comment explaining that letting them drift would mean
+acting on a cue the following search then filtered out. Merging them removed a round trip from
+every main-thread turn, and removed that inconsistency as a *possibility* rather than as a rule
+somebody maintains.
 
 ---
 
@@ -69,12 +74,14 @@ taken is the whole point of the table.
 | Term | What it is | Where |
 | --- | --- | --- |
 | **Cue** | One thing a person might say or one state they might be in, that should surface a technique. **The unit that gets embedded.** | `TechniqueCue` |
-| **Cue weight** | Author's precision dial, `0 < w <= 1`, multiplied into that cue's similarity before the max — clamped to this scale (was `0 < w <= 2`) so a cue's weighted score can never exceed 1 and drift off the same 0-1 scale `minProximity`/`minMatchSimilarity` are compared against (R3 in §9) | `TechniqueCue.weight` |
+| **Cue weight** | Author's precision dial, `0 < w <= 1`, multiplied into that cue's similarity before the max — clamped to this scale (was `0 < w <= 2`) so a cue's weighted score can never exceed 1 and drift off the 0-1 scale `minMatchSimilarity` and every fitted coefficient treat it as living on (R3 in §9) | `TechniqueCue.weight` |
+| **State family** | Whether a cue describes something being wrong or a settled moment worth building on. Every seeded cue is the former, which is why techniques belonging to calm moments were unreachable unprompted | `TechniqueCue.stateFamily` |
 | **Proactive tier** | Whether a technique is safe to surface unprompted at all | `Technique.proactiveTier` |
 | **Facets** | `intensityMin/Max`, `durationMinutesMin/Max`, `effort`, `modality`, `requires` | `Technique` |
-| **Policy** | The suggestion thresholds — one row, id `"default"`. No admin form since Phase 5; two fields are auto-tuned nightly, the rest are code-owned (§6) | `SuggestionPolicy` |
-| **Gate** | The three-layer cascade deciding whether the model is told to search | `suggestion-signal.ts` |
-| **Offer** | One rendered card that actually reached a person, plus what they did | `TechniqueOffer` |
+| **Retrieval config** | The display bar and result cap — one row, id `"default"`, no admin form. `minMatchSimilarity` is auto-tuned nightly against 53 labelled cases (§6) | `RetrievalConfig` |
+| **Policy config** | Safety and cost limits — tier floor, daily budget, spacing, propensity clip. No eval answers these numerically, so migration only | `PolicyConfig` |
+| **Decision** | One main-thread turn's worth of deciding, with the probability of the action taken. See [`jitai.md`](jitai.md) | `DecisionPoint` |
+| **Offer** | One rendered card that actually reached a person, plus what they did | `InterventionOffer` |
 
 ---
 
@@ -129,7 +136,7 @@ rise if that outweighs the gain — compare a run before and after rather than t
 - `seed_authored` / `projected` — owned by the seed files, rewritten on every seed run.
 - `admin_authored` — written at `/admin/cues`, never touched by the seed.
 - `llm_drafted` — **excluded from live search until `reviewedAt` is set**, so an unreviewed
-  draft can never make matching worse than it already is. `SuggestionPolicy.useUnreviewedCues`
+  draft can never make matching worse than it already is. `RetrievalConfig.useUnreviewedCues`
   is the escape hatch when review falls behind. Written by the weekly
   `/api/cron/cue-drafting`, which drafts for the techniques §5's miss clusters say people
   keep almost reaching — and writes them **unembedded**, so the `embedding IS NOT NULL`
@@ -142,7 +149,18 @@ to a real miss survives a reseed.
 
 ### 3.2 Embedding
 
-- Model: `openai/text-embedding-3-small`, 1536 dims, via the AI Gateway.
+- Model: `RetrievalConfig.embeddingModelId`, defaulting to
+  `openai/text-embedding-3-small`, 1536 dims, via the AI Gateway. Selectable at
+  `/admin/operations` from the allowlist in `@repo/ai/embedding-models` — and
+  that list *is* the dimension lock, since `TechniqueCue.embedding` is a
+  `vector(1536)` column and every entry produces exactly that width.
+  `text-embedding-3-large` appears in it asking for 1536 rather than its native
+  3072, which is a documented Matryoshka truncation rather than a lossy slice; a
+  1024-dimension model has no principled way into the column and is therefore
+  absent. Membership is enforced server-side on save, and `embedText` asserts the
+  width it actually got — a provider silently ignoring a `dimensions` option
+  would otherwise appear as a raw-SQL error from inside a bulk embed, or, on the
+  query side, on a live search.
 - **Not routed through `run-llm.ts`** — a sanctioned exception alongside `generateHeroImage`.
   It is catalogue curation, not a user-facing paid feature, so there is no `Profile` to charge.
   An `LlmUsage` row is written for cost visibility, with **no `profileId`**, so it never debits
@@ -222,231 +240,85 @@ rather than invisible.
 
 ---
 
-## 4. Surfacing — the suggestion gate
+## 4. Surfacing — moved
 
-### 4.1 Why it exists in this shape
+The three-layer gate that used to be documented here is gone. Whether to offer anything is now a
+policy decision over a state vector, recorded with the probability it was taken with, and
+learned from what happened afterwards — see [`jitai.md`](jitai.md).
 
-A single-turn prompt bullet is what failed in production: the model can simply not reach for
-`techniques_search` on a given turn, with nothing else checking whether it should have. So the
-decision is made as **consensus across the current topic window**, outside the model, and then
-handed to the model as a directive.
+Two things a reader of *this* document needs to know about it:
 
-Layer 1 used to be `AFFECT_SIGNAL_PATTERNS` — five affect categories of hand-written regexes.
-A real thread spent ten user turns on frustration at a colleague and on being unable to stop
-replaying it, and matched **zero** patterns: there was no anger category, nothing for rumination,
-and "tired" was not a word (only "exhausted"). The gate never cleared, the classifier never ran,
-and across 41 evaluated turns not one proactive offer was made. No threshold could have fixed
-that — 0.3 of zero is zero. The eval suite missed it because its positive cases were written in
-the word list's own vocabulary, validating the dictionary against itself.
+- **The score below is a feature, not a threshold.** `minMatchSimilarity` still decides which
+  techniques are worth *showing*; nothing decides whether a turn is worth *acting on* by
+  comparing a number to a bar.
+- **The proximity and the ranking come from one query.** `retrieveCandidates` returns the ranked
+  candidates and the per-state-family proximity from a single scan. They used to be two
+  statements kept in lockstep by hand, with a comment explaining that drift between them would
+  mean acting on a cue the following search then hid. That class of inconsistency is no longer
+  maintained by anyone — it cannot be expressed.
 
-Layer 1 now asks the cue index instead. Three properties follow: no vocabulary to maintain, one
-feedback loop instead of two (a cue written at `/admin/cues` improves the gate *and* the
-ranking), and testability without credits — a continuous score can be swept in the retrieval
-eval, where a boolean regex could only be exercised through the metered chat suite.
+## 5. What gets recorded
 
-### 4.2 The cascade, in order
+The recording moved with the deciding — `DecisionPoint`, `DecisionCandidate` and
+`InterventionOffer` are described in [`jitai.md`](jitai.md) §4.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as User
-    participant EX as executeChatTurn<br/>chat/execute.ts
-    participant SS as suggestion-signal.ts
-    participant DB as Postgres<br/>pgvector
-    participant GW as AI Gateway
-    participant M as chat model
+The half that belongs to *this* document is the loop that improves the catalogue, and it is
+unchanged: `DecisionCandidate.matchedCueId` records which cue won each ranking, `getCuePerformance`
+turns that into per-cue match and start counts, and `getMissClusters` groups near-misses by the
+technique they came closest to — which is what makes "write these cues" an answer rather than a
+guess. `/api/cron/cue-drafting` reads those clusters weekly and fills the review queue.
 
-    U->>EX: main-thread user turn
-    EX->>DB: getCurrentTopicBoundary → the window
-    EX->>EX: getSuggestionPolicyCached (60s TTL, blocking cold read)
-    EX->>EX: suggestionAlreadyOfferedInWindow(window)?
-    Note over EX: a resolved tool-techniques_search part<br/>in the window ⇒ hysteresis, stop here
-    EX->>SS: probeTurnProximity(text) — started early, awaited late
-    SS->>GW: embedQuery (~50 tokens, no credits)
-    SS->>DB: bestCueProximity — MAX(sim x weight) over eligible cues
-    EX->>DB: windowTurnProximities(thread, boundary) — prior turns' scores
-    EX->>SS: computeWindowSignalScore → peak, qualifyingTurns, persistence
-    EX->>EX: clearsSuggestionGate(score, policy)?
-    EX->>DB: offersInTopicWindow < maxOffersPerWindow?
-    EX->>SS: classifySuggestionRelevance(last 8 window messages)
-    SS->>GW: one generateObject call ({shouldSuggest}), 4s ceiling
-    EX->>M: system prompt + SUGGESTION SIGNAL directive
-    M->>EX: techniques_search(query, context, sessionTitle, ...)
-    EX->>DB: searchTechniques + recordTechniqueOffer
-    EX-->>U: reply text + technique card
-    Note over EX,DB: after the response — SuggestionGateEvent row<br/>with the gate's own inputs and the outcome
-```
-
-**Layer 0 — suppression before anything is spent.**
-`suggestionAlreadyOfferedInWindow` scans the window's stored assistant parts for a
-`tool-techniques_search` part in state `output-available`. One offer per topic window, not one
-per turn. An empty-handed search counts, deliberately: the card always carries a general-session
-option, so *any* completed search put a real, tappable offer on screen, and asking again a turn
-later would be pushing a second offer at someone who has not answered the first. This is derived
-from data already loaded, not tracked as new state.
-
-**Layer 1 — `probeTurnProximity`.** One embedding of this turn's text, then `bestCueProximity`,
-which is the *same* `MAX(similarity * weight)` expression the search uses, over the *same*
-eligibility gate and the *same* tier floor. The sharing is load-bearing: a proactive gate that
-cleared on an `on_request_only` cue would spend a classifier call and then run a search that
-filters that very technique out. Cost is about a millionth of a dollar per turn, charged to
-nobody's credits. 3-second ceiling.
-
-**Null is "no measurement", not "scored zero".** An empty text, an unembedded catalogue, a
-timeout, or a Gateway error all return `null`, and callers must not substitute a zero — that
-would read as every turn being maximally irrelevant, which is the same silent-nothing failure
-the rewrite exists to end. No proximity ⇒ no evidence ⇒ the gate closes for that turn.
-
-**Layer 2 — `computeWindowSignalScore` + `clearsSuggestionGate`.** Pure, synchronous arithmetic
-(unit-testable with no database and no Gateway key) over this turn's proximity plus the prior
-turns' proximities, which are **read back off `SuggestionGateEvent` rather than re-embedded** —
-re-embedding a ten-turn window is affordable but is ten round-trips on the critical path to
-recompute numbers already written down. Turns with no stored measurement are simply absent, and
-are excluded from the denominator rather than counted as failures, so one failed probe or one
-failed log write cannot depress the ratio.
-
-The bar is two fields:
-
-```text
-peakProximity   >= policy.minProximity        (default 0.28)
-qualifyingTurns >= policy.minQualifyingTurns  (default 1)
-```
-
-`persistence` is computed and recorded for analysis but the gate does not read it. At
-`minQualifyingTurns = 1` the second condition is implied by the first, so the gate reads simply
-as "something in this topic window came close"; raising it is what demands the signal recur.
-
-**Ceiling check — `offersInTopicWindow`** against `maxOffersPerWindow`, checked *before* the paid
-classifier: if no offer can be made, spending a model call to decide whether one would have been
-warranted is pure waste. Fails open — a countable ceiling failing to be counted shouldn't cost
-someone a genuinely useful offer.
-
-**Layer 3 — `classifySuggestionRelevance`.** The one paid call, a `generateObject` returning
-`{shouldSuggest: boolean}` over the **last 8 messages** of the window (the deterministic layers
-above read the whole window; this one only judges whether an offer fits what is being said now,
-so its cost stops scaling with topic length). 4-second ceiling, fails open at the call site.
-
-Its prompt is **deliberately not conservative**, and used to be. The previous version opened with
-"Be conservative" and told the model to answer false when the person was "already being met by
-ordinary conversation" — a clause that is always true here, since the thing making the judgment
-*is* an ordinary conversation. Of 23 classifier calls in production, 22 declined. The current
-prompt states the cost asymmetry outright: the card appears under a reply the person was getting
-anyway and interrupts nothing, so a wrong card costs a glance while silence through the moment a
-technique would have landed is the failure the product exists to prevent. It is still a real
-filter — logistics, factual and product questions, billing admin, small talk, and "I'd rather
-just talk" are enumerated as false, with negative cases in the eval suite. The bar moved from
-"not conclusively distressed enough" to "nothing to work on".
-
-### 4.3 Where the gate's verdict actually goes
-
-It does **not** call the search. It appends `buildSuggestionSignalDirective()` to the system
-prompt for this turn only, and only on a main thread (`thread?.kind !== "session"` — a session
-thread is already scoped to one technique and has no `techniques_search` tool at all). The
-directive tells the model to search, to pass `context`, to say in a sentence what fits and why,
-to never write as though a session is open (it cannot start one — only a tap can), and to end
-the turn having either searched or asked one concrete question.
-
-The card itself is drawn by the tool result: ranked techniques plus **always** a general-session
-tile. When nothing matched, that tile becomes the primary action and reads "Nothing in the
-catalogue matches this". An empty search is an answer, not a dead end.
-
-### 4.4 Scheduling — why this doesn't slow the reply down
-
-- The probe is *started* in the free pre-flight block and *awaited* far below, so the embedding
-  overlaps the entitlement check and the user-turn write instead of adding a round-trip.
-- Both classifiers sit **after** the entitlement check and after the user's message is persisted:
-  a user who can't be served this turn no longer pays for them, and a duplicate submit has
-  already returned.
-- Only the suggestion classifier blocks the stream (its verdict has to be in the system prompt).
-  The topic-shift classifier runs alongside the stream and is read at the finish event.
-
-### 4.5 Fail-open vs fail-closed
-
-| Failure | Direction | Why |
-| --- | --- | --- |
-| Policy row unresolvable | **closed** — no gate this turn | guessing a threshold either offers on no evidence or silently disables the feature |
-| Proximity probe error/timeout | **closed** for that turn | no proximity ⇒ no evidence; paying the classifier through a Gateway outage is worse than a missed offer |
-| `windowTurnProximities` read fails | partial — this turn's own proximity still counts | the current turn is the load-bearing half; only the accumulation branch is lost |
-| `offersInTopicWindow` count fails | **open** | an uncounted ceiling shouldn't cost a useful offer |
-| Classifier error/timeout | **open** at the call site (turn is simply not flagged) | a classifier must never block a reply |
-| `recordTechniqueOffer` fails | best-effort, `offerId: null` | a logging failure must never cost the person their reply |
-| `SuggestionGateEvent` write fails | best-effort, inside `defer` | leaves a hole the window arithmetic already tolerates |
-
----
-
-## 5. What gets recorded, and the feedback loop it buys
-
-Two tables answering two deliberately separate questions — conflating them is how the old setup
-went blind (`TechniqueSearchEvent` stored `hadResults` + `topScore`, had one writer and zero
-readers, so the miss *rate* was visible and its cause never was):
-
-**Is the threshold right? → `SuggestionGateEvent`**, written for **every** main-thread user turn
-that got as far as having a policy, not just the ones that fired — the turns that didn't fire are
-exactly the comparison. Carries `peakProximity`, `turnProximity`, `qualifyingTurns`,
-`windowTurns`, `persistence`, `policyVersion`, `classifierRan`, `classifierVerdict`,
-`suppressedReason`, `complied`, `searchedButNoMatch`. `SuggestionPolicy.version` is bumped on
-every admin save, so a before/after comparison is a filter on a version rather than a guess at
-which day the change landed. Surfaced at `/admin/suggestions`.
-
-`suppressedReason` values actually written today: `already_offered_in_window` (both the window
-hysteresis and the `maxOffersPerWindow` ceiling), `below_proximity_bar`, `classifier_declined`.
-
-**Is the catalogue right? → `TechniqueOffer` + `TechniqueOfferCandidate`**, written from the
-tool's own `execute` rather than from `onFinish`, so the row exists even if the turn later fails
-(it stays `pending` until the retention sweep marks it `ignored`; losing the odd offer would bias
-every conversion rate computed over the table). Each candidate carries its `rank`, `score`, and
-**`matchedCueId` — which cue won the max**. That field is what makes the catalogue improvable on
-evidence: a cue with many matches and no starts attracts the wrong traffic and can be deleted on
-the numbers rather than on taste. Surfaced at `/admin/cues` via `getCuePerformance`, which joins
-the window *inside* the join so untested cues still appear with zeroes.
-
-The offer stores the **query embedding, never the query text** — enough to cluster near-misses
-("these four keep coming up together at 0.31 and always get dismissed") without a record of what
-anyone typed. It is nulled after `OFFER_EMBEDDING_RETENTION_DAYS = 30` by
-`/api/cron/offer-retention`; the analytics rows outlive the vector. The reasoning for taking a
-*wider* privacy posture than the table this replaced is written up in
-[`docs/decisions/technique-offer-privacy.md`](../decisions/technique-offer-privacy.md).
-
-Outcomes: `POST /api/chat/sessions` calls `resolveTechniqueOffer` when someone taps
-(`started` / `started_generic`, and flags `wasChosen` on the candidate); `POST
-/api/chat/offers/dismiss` calls it with `dismissed` when someone taps the card's "Not for me"
-control (`TechniqueCard`'s `onDismissOffer`, wired in `chat-client.tsx` — R6 in §9, fixed in
-Phase 5); `sweepStaleOffers` moves anything untouched for 7 days from `pending` to `ignored`,
-because otherwise `pending` becomes the largest bucket and every conversion rate reads
-flatteringly wrong. `dismissed` and `ignored` together are also what
-`recentlyDeclinedTechniqueIds` filters on for the re-offer cooldown (§6) — before the dismiss
-control existed, that filter only ever saw half its intended signal.
-
----
+One thing did get better here. `topScore` is now recorded on every decision, including the ones
+where nothing was offered, so a turn that came close and matched nothing is visible for the first
+time. Near-miss clustering still reads only the turns that produced an offer, because that is the
+only place the query embedding is stored — a deliberate limit on how much of what people type is
+kept at all (see `docs/decisions/technique-offer-privacy.md`).
 
 ## 6. Every knob, and where it lives
 
-**`SuggestionPolicy`, one row id `"default"` — no admin form.** Through Phase 4 this was eight
-fields an admin edited at `/admin/suggestions`, save-on-blur. Phase 5 removed that form entirely:
-these are advanced settings on a weighted-cosine scale nobody has intuition for, and once a
-nightly job could measure the tradeoff and move the bar itself, a form sitting next to a tuner
-that can silently overwrite it was worse than no form at all — either the admin's edit is gone by
-morning, or it fights the tuner indefinitely. `/admin/suggestions` now shows every field as
-read-only status (current value, who set it last, when) plus the calibration history below;
-`/admin/operations` has the one action left that writes the row (see "Revert last calibration"
-further down this section). Recovery from a bad value is now a deploy, or, for the two tuned
-fields, that revert — a tradeoff made on purpose, not an oversight. The policy cache is unchanged:
-60s TTL, force-refreshed by whichever writer just changed the row.
+**Two rows, both id `"default"`, neither with an admin form.** Through Phase 4 this was eight
+fields an admin edited save-on-blur. That form is gone, and stayed gone for a reason worth
+restating: these are advanced settings on a weighted-cosine scale nobody has intuition for, and a
+form sitting next to a job that can overwrite it on its own schedule is worse than no form —
+either the edit is gone by morning, or it fights the tuner indefinitely.
 
-| Field | Default | What it does | How it changes now |
+What the split into two rows makes visible is that the eight fields were never one kind of thing.
+
+**`RetrievalConfig` — retrieval quality.** Has a ground truth: 53 labelled cases with
+known-acceptable answers. Sweeping a bar against labelled data is ordinary supervised tuning, so
+the nightly job does it.
+
+| Field | Default | What it does | How it changes |
 | --- | --- | --- | --- |
-| `minProximity` | `0.28` | bar for *considering* an offer. Deliberately a shade **under** `minMatchSimilarity` — considering must not be a higher bar than showing | **auto-tuned nightly**, within guardrails |
 | `minMatchSimilarity` | `0.3` | bar for a candidate to be *shown*. Keeps "nothing matches" a real outcome — a vector KNN always returns neighbours | **auto-tuned nightly**, within guardrails |
-| `minQualifyingTurns` | `1` | how many window turns must reach the proximity bar | migration only |
-| `maxResults` | `10` | `LIMIT` on the search | migration only |
-| `maxOffersPerWindow` | `1` | ceiling per topic window | migration only |
-| `reofferCooldownDays` | `7` | days before re-offering the same technique — wired since Phase 2 (R1 in §9, now fixed); no longer inert | migration only |
-| `proactiveTierFloor` | `freely` | most permissive tier a proactive search may return — **safety, not tuning**; the calibration job never touches it | code-owned, migration only |
-| `useUnreviewedCues` | `false` | admits unreviewed `llm_drafted` cues into live search — **safety, not tuning**; the calibration job never touches it | code-owned, migration only |
+| `maxResults` | `10` | `LIMIT` on the scan | migration only |
+| `useUnreviewedCues` | `false` | admits unreviewed `llm_drafted` cues into live search — **safety, not tuning** | migration only |
 
-`SuggestionPolicy.updatedBy` records who last wrote the row: a `User.id` for a manual revert from
+**`PolicyConfig` — safety and cost.** No eval answers any of these numerically, because they are
+not optima. How many times a day it is acceptable to interrupt someone is a decision.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| `proactiveTierFloor` | `freely` | most permissive tier an unprompted offer may reach. What makes acting on thin signal safe rather than reckless |
+| `maxOffersPerDay` | `2` | the cost bound. Also caps paid appropriateness checks, since reaching one spends a slot whether it blocks or not |
+| `minTurnsBetweenOffers` | `3` | so a day's budget cannot go in three consecutive turns |
+| `dosageHalfLifeTurns` | `12` | how fast recent offers stop weighing on the burden term |
+| `reofferCooldownDays` | `7` | days before re-offering a technique somebody passed over |
+| `propensityFloor` / `Ceiling` | `0.05` / `0.95` | every arm stays observable. Without a floor, an arm the policy dislikes leaves the data and its estimate can never be corrected |
+| `learningEnabled` | `false` | the one field a human changes without a migration — a bad policy has to be stoppable in the time it takes to click |
+
+**A third kind, which is not configured at all.** Which technique suits which moment is learned
+into a `PolicyVersion` from what happened afterwards. There is nothing to set.
+
+Two fields that used to be here are gone rather than moved. `minProximity` was the bar for
+*considering* an offer, and `minQualifyingTurns` counted how many window turns had to reach it —
+both belonged to a gate that no longer exists. `maxOffersPerWindow` became `maxOffersPerDay`: a
+topic window is an arbitrary unit for a budget, and a day is the one a person actually
+experiences.
+
+`RetrievalConfig.updatedBy` records who last wrote the row: a `User.id` for a manual revert from
 `/admin/operations`, or the sentinel `"cron:retrieval-calibration"` for an auto-applied change —
-see `SuggestionPolicyAdjustment` just below for the evidence behind either one.
+see `RetrievalConfigAdjustment` just below for the evidence behind either one.
 
 **Per-cue, admin-editable** — `TechniqueCue.weight` at `/admin/cues` or the technique edit form,
 bounded `0 < w <= 1` (tightened from `(0, 2]` — R3 in §9). Applied at query time, so changing it
@@ -458,17 +330,15 @@ eval to tune it against.
 
 | Constant | Value | File |
 | --- | --- | --- |
-| `INTENSITY_PENALTY_SPAN` / `MAX_INTENSITY_PENALTY` | `4` / `0.08` | `technique-search.ts` |
-| `PROXIMITY_TIMEOUT_MS` | `3000` | `suggestion-signal.ts` |
-| `SUGGESTION_TIMEOUT_MS` | `4000` | `suggestion-signal.ts` |
-| `SUGGESTION_CONTEXT_MESSAGES` | `8` | `suggestion-signal.ts` |
+| `INTENSITY_PENALTY_SPAN` / `MAX_INTENSITY_PENALTY` | `4` / `0.08` | `technique-search.ts` — the soft re-rank, and now only for a search somebody asked for. The decision layer takes intensity as a fitted feature instead: the cap was `0.08` precisely because nobody could justify a larger number, which is the signature of a coefficient that should have been learned |
 | `PROJECTED_CUE_WEIGHT` | `0.8` | `seed/technique-cues.ts` |
 | `MAX_PROJECTED_CUES_PER_FIELD` | `3` | `seed/technique-cues.ts` |
 | projected chunk size | 40–260 chars | `seed/technique-cues.ts` |
-| `TECHNIQUE_EMBEDDING_MODEL_ID` | `openai/text-embedding-3-small` | `technique-embedding.ts` |
-| `OFFER_EMBEDDING_RETENTION_DAYS` / pending sweep | `30` / `7` days | `technique-offers.ts` |
+| `EMBEDDING_DIMENSIONS` / `EMBEDDING_MODELS` | `1536` / a three-model allowlist | `embedding-models.ts` — the width is the schema's, not a preference; the model itself moved to `RetrievalConfig.embeddingModelId` |
+| `OFFER_EMBEDDING_RETENTION_DAYS` / pending sweep | `30` / `7` days | `interventions.ts` |
+| `DECISION_STATE_RETENTION_DAYS` | `90` days | `decision-points.ts` — see `docs/decisions/decision-point-privacy.md` |
 | `MAX_STEP_PER_RUN` / `MIN_GRADED_CASES` | `0.03` / `40` | `retrieval-calibration/decide.ts` |
-| `FIELD_BOUNDS` (auto-apply band) | `minProximity` `[0.20, 0.45]`, `minMatchSimilarity` `[0.25, 0.55]` | `retrieval-calibration/decide.ts` |
+| `FIELD_BOUNDS` (auto-apply band) | `minMatchSimilarity` `[0.25, 0.55]` | `retrieval-calibration/decide.ts` |
 
 ### Calibrating rather than guessing
 
@@ -477,8 +347,7 @@ user, no model beyond one embedding per case — cheap enough for every push, bu
 database whose cues are embedded) and sweeps both bars:
 
 - `THRESHOLD_CANDIDATES` `0.2 … 0.7` for `minMatchSimilarity`
-- `GATE_BAR_CANDIDATES` `0.15 … 0.5` for `minProximity`
-
+- 
 Metrics: recall@1, recall@5 (`RECALL_K = 5` — the card shows a handful, so rank 8 was never in
 front of anyone), MRR, `tierViolations`, `durationViolations`, `forbiddenHits`, `gateViolations`,
 `emptyResults`. Cases come in three families: `registers.ts` (does retrieval work on the shapes
@@ -496,21 +365,20 @@ shifted the score distribution upward relative to the single-centroid similarity
 after `cue-embeddings` at 03:15 so it measures a fully embedded catalogue) runs this same eval via
 `runAndPersistRetrievalEval` — the exact function `/admin/evals`' manual run button calls, so the
 button and the unattended job can never measure different things — and applies
-`minProximity`/`minMatchSimilarity` automatically, inside guardrails that are pure and
+`minMatchSimilarity` automatically, inside guardrails that are pure and
 unit-tested in `apps/web/src/features/api/cron/retrieval-calibration/decide.ts`: a per-field band
 (`FIELD_BOUNDS`, above), a step limit per run (`MAX_STEP_PER_RUN`), a minimum-graded-cases floor
-(`MIN_GRADED_CASES`), an outright decline on any tier violation or a rise in `forbiddenHits`, and
-the `minProximity < minMatchSimilarity` invariant checked *after* stepping. Both bars are always
-written in **one** `updateSuggestionPolicy` call — that function bumps `version`, and two saves in
-one run would trip `/admin/suggestions`' "policy changed mid-period" alert for what is really one
-logical change.
+(`MIN_GRADED_CASES`), and an outright decline on any tier violation or a rise in
+`forbiddenHits`. The write goes through **one** `updateRetrievalConfig` call — that function
+bumps `version`, and two saves in one run would trip `/admin/decisions`' "more than one policy
+served this period" alert for what is really one logical change.
 
-Every decision writes a `SuggestionPolicyAdjustment` row **whether or not it applied** — this is
+Every decision writes a `RetrievalConfigAdjustment` row **whether or not it applied** — this is
 the audit table `ModelRateAdjustment` should have been: an existing table in this repo that
 nothing in `apps/web` ever reads, kept unfixed as the cautionary example rather than the pattern.
 `recommendedValue` (what the sweep actually said, before any guardrail touched it) against
 `toValue` (what got written, or would have been) is how a human sees the guardrails working —
-`/admin/suggestions`' calibration history panel reads this table directly, newest first, and
+`/admin/decisions`' calibration history panel reads this table directly, newest first, and
 "Revert last calibration" on `/admin/operations` undoes the most recent **applied** row(s) for
 one run, writing every field back to its `fromValue` in the same one-call, cache-refreshing
 shape. See [`.agents/rules/web/crons-retrieval.md`](../../.agents/rules/web/crons-retrieval.md)
@@ -522,24 +390,25 @@ for the full contract.
 
 | Concern | File |
 | --- | --- |
-| Scoring query, tier logic, intensity penalty, gate probe | `packages/db/src/queries/technique-search.ts` |
-| Offers, policy read/write, calibration history, window proximities, retention | `packages/db/src/queries/technique-offers.ts` |
-| Admin aggregations (gate metrics, cue performance, near-misses) | `packages/db/src/queries/admin-retrieval-metrics.ts` |
-| Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `TechniqueOffer`, `SuggestionPolicy`, `SuggestionPolicyAdjustment`, `SuggestionGateEvent` | `packages/db/prisma/schema.prisma` |
+| Scoring query, tier logic, per-family proximity — `retrieveCandidates` | `packages/db/src/queries/technique-search.ts` |
+| Retrieval config read/write and calibration history | `packages/db/src/queries/retrieval-config.ts` |
+| Offers, their outcomes, embedding retention | `packages/db/src/queries/interventions.ts` |
+| Admin aggregations (decision metrics, cue performance, near-misses) | `packages/db/src/queries/admin-retrieval-metrics.ts` |
+| Schema: `Technique`, `TechniqueCue`, `TechniqueRelation`, `RetrievalConfig`, `RetrievalConfigAdjustment` (the decision layer's tables are in [`jitai.md`](jitai.md)) | `packages/db/prisma/schema.prisma` |
 | Cue seeding + prose projection | `packages/db/prisma/seed/technique-cues.ts` |
 | Embedding, staleness, bulk re-embed | `packages/ai/src/technique-embedding.ts` |
 | Seed + embed in one command (non-zero exit on an incomplete catalogue) | `packages/ai/scripts/seed-content-and-embed.ts` |
-| The three-layer gate | `packages/ai/src/chat/suggestion-signal.ts` |
-| Turn orchestration, where the gate is wired | `packages/ai/src/chat/execute.ts` |
-| `techniques_search` tool + offer write | `packages/ai/src/chat/tools.ts` |
-| The directive text | `packages/ai/src/chat/system-prompt.ts` |
-| Policy cache | `packages/ai/src/suggestion-policy-cache.ts` |
+| The decision layer | `packages/ai/src/jitai/` — see [`jitai.md`](jitai.md) |
+| Turn orchestration, where the decision is wired | `packages/ai/src/chat/execute.ts` |
+| `techniques_search` — a search somebody asked for, writing no offer | `packages/ai/src/chat/tools.ts` |
+| The offer-framing directive | `packages/ai/src/chat/system-prompt.ts` |
+| Config cache | `packages/ai/src/decision-config-cache.ts` |
 | Cue drafting — one function, two callers (CLI prints, cron queues) | `packages/ai/src/cue-drafting.ts`, `packages/ai/scripts/draft-cues.ts` |
 | Weekly cue-drafting cron + its caps and dedup | `apps/web/app/api/cron/cue-drafting/`, `apps/web/src/features/api/cron/cue-drafting/plan.ts` |
 | Nightly threshold-calibration cron + its guardrails | `apps/web/app/api/cron/retrieval-calibration/`, `apps/web/src/features/api/cron/retrieval-calibration/decide.ts` |
-| Policy revert (`/admin/operations`' "Revert last calibration") | `apps/web/app/api/admin/suggestions/revert-calibration/route.ts` |
+| Calibration revert (`/admin/operations`' "Revert last calibration") | `apps/web/app/api/admin/decisions/revert-calibration/route.ts` |
 | The card, and its dismiss control | `packages/ui/src/chat-cards/technique-card.tsx`, resolved by `apps/web/app/api/chat/offers/dismiss/route.ts` |
-| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/suggestions/` (status + calibration history, no editing), `apps/web/app/admin/operations/` (the revert action) |
+| Admin surfaces | `apps/web/app/admin/cues/`, `apps/web/app/admin/decisions/` (status, calibration history and training history, no editing), `apps/web/app/admin/operations/` (every action) |
 | Retrieval eval + calibration | `evals/src/retrieval/` |
 | Other `searchTechniques` callers | `packages/mcp/src/techniques-search.ts`, `apps/web/src/features/articles/article-cta.tsx`, `apps/web/src/features/api/cron/session-invites/resolve-technique.ts` |
 
@@ -579,6 +448,11 @@ into `defer`. Real progress, honestly short of the standard the row set for itse
 The findings are kept in full rather than trimmed because this section is the record of *why* the
 Phase 1–5 changes happened, which is worth more than a tidy list showing only today's gaps.
 
+**File paths below are as of Phase 5**, and several of the files they name no longer exist — the
+decision layer replaced `suggestion-signal.ts`, `technique-offers.ts` and `SuggestionGateEvent`
+outright (see [`jitai.md`](jitai.md)). They are left as written: a finding rewritten to point at
+today's files stops being a record of what was found.
+
 ### The findings
 
 **R1 — The re-offer cooldown is dead code.** `recentlyDeclinedTechniqueIds()`
@@ -605,6 +479,13 @@ restriction is the single safety property keeping a low gate acceptable, and the
 CI-runnable test that it holds. `allowedTiers` is a pure function over an enum; it is three
 assertions away from being covered.
 
+> **Partly resolved (decision layer).** The scoring half that moved is now covered: the feature
+> map, the sampler, the state assembler and the availability rules have 73 unit tests between
+> them, and `intensityMismatch` — the exported successor to `intensityPenalty` — is among them.
+> `allowedTiers` and the SQL in `technique-search.ts` are still only exercised by the retrieval
+> eval. The tier floor matters *more* now, not less: it is what makes acting on thin signal safe,
+> and it is still the one safety property with no cheap CI test.
+
 **R3 — Cue weight silently breaks the "0–1 cosine scale" the thresholds are documented on.**
 The score is `(1 - cos_dist) * weight` with `weight ∈ (0, 2]`. Both `minProximity` and
 `minMatchSimilarity` are documented in `schema.prisma` as being "on the same 0-1 cosine scale",
@@ -614,6 +495,12 @@ weighted scores. Three consequences: a weight-2 cue can score up to 2.0; every p
 sits *under* the match bar (0.28 < 0.3) only holds at weight 1. Nothing is broken today, but the
 thresholds mean something different from what they say, which is how a future recalibration gets
 it wrong.
+
+> **Resolved (clamp, then simplified).** `weight` is clamped to `(0, 1]`, so a weighted score can
+> never leave the 0-1 scale. The invariant this finding worried about — the gate bar sitting under
+> the match bar — no longer exists to be violated: there is only one bar. What remains true, and
+> now matters more, is that every *fitted coefficient* also treats the score as living on that
+> scale.
 
 **R4 — Layer 1 sends unredacted user text to the Gateway; layer 3 redacts.** `execute.ts:591`
 passes `textFromUiMessage(message)` — raw, no `redactPii` — into `probeTurnProximity`, which
@@ -660,11 +547,15 @@ cues are monotonically better") and the retrieval eval's recommended fix for a m
 more cues", so this cost grows precisely as the system succeeds. There is no threshold anywhere
 that says when an `ivfflat`/`hnsw` index becomes worth it, and no metric tracking scan time.
 
-> **Resolved, before Phase 5.** `SuggestionGateEvent.probeMs` records the gate probe's own scan
-> time on every turn, and `technique-search.ts`'s doc comment now names the number to watch it
-> against: revisit an `hnsw`/`ivfflat` index at ~2,000 eligible cue vectors, not before — below
+> **Resolved, before Phase 5.** The gate probe recorded its own scan time on every turn, and
+> `technique-search.ts`'s doc comment names the number to watch it against: revisit an `hnsw`/`ivfflat` index at ~2,000 eligible cue vectors, not before — below
 > that a sequential exact scan beats an approximate index outright. The threshold this finding
-> asked for now exists in the one file that would need to change.
+> asked for exists in the one file that would need to change.
+>
+> **Partly regressed (decision layer).** `probeMs` went with the gate's table and has no successor
+> column, so the scan is no longer timed on every turn. The threshold is still documented and the
+> scan is now *one* statement rather than two, which halves the cost this finding was about — but
+> the metric that would warn us is gone, and that is a real loss rather than a tidy-up.
 
 **R8 — `recordTechniqueOffer` blocks the tool result with three sequential round-trips.**
 Inside `techniques_search`'s `execute`: `resolveProfileId` → `create` (with nested candidates) →
@@ -673,6 +564,13 @@ on analytics. This sits oddly against the codebase's own stated posture — "ana
 cost someone their reply" — which every *other* write on this path honours via `defer`. The
 constraint is real (`offerId` must be in the tool output), but it is solved by generating the
 cuid up front and deferring the writes.
+
+> **Resolved (decision layer), and not the way this finding proposed.** The constraint it worked
+> around is gone: an unprompted offer no longer comes from a tool call at all, so there is no tool
+> result for a write to block. The server decides, records, and writes the card into the stream
+> itself. The decision write *is* awaited — deliberately, because a missing propensity cannot be
+> reconstructed and the turn becomes invisible to every estimator — but it is not on the path of
+> anything the model is waiting for. The embedding attach is still deferred.
 
 **R9 — `embedStaleCues` embeds strictly sequentially.** A `for` loop with an awaited
 `embedAndSaveCue` per cue — ~330 serial Gateway round-trips. Irrelevant for the nightly cron,
@@ -694,6 +592,10 @@ never suppresses for those reasons — which, for `cooldown`, is true but for th
 > **Resolved, before Phase 5.** The schema comment on `suppressedReason` now lists exactly the
 > three values `execute.ts` emits (`already_offered_in_window`, `below_proximity_bar`,
 > `classifier_declined`) and nothing else.
+>
+> **Superseded (decision layer).** The table is gone. Its successor's equivalent column is an
+> `enum` — `UnavailableReason` — so a stale comment is no longer a way to learn a value that
+> cannot occur: the database will not accept one.
 
 ### Severity by effect (1–10, higher = worse today)
 
@@ -745,7 +647,7 @@ on one thing this week, act on R1; if you act on one thing today, act on R4.
 | 5 | R5 | Count only proactive offers against the window budget: add `proactive: true` to `offersInTopicWindow`'s where-clause, and record on the message part whether a search was gate-driven so `suggestionAlreadyOfferedInWindow` can do the same | `technique-offers.ts:206`, `suggestion-signal.ts` | 2.83 | 3.17 | **3.00** | 7 | Done, before Phase 5 |
 | 6 | R6 | Add a dismiss control to the technique card that resolves the offer as `dismissed`; it is a prerequisite for R1 working on the signal it was designed for | `technique-card.tsx`, `api/chat/sessions/route.ts` | 2.67 | 3.17 | **2.92** | 6 | Done, Phase 5 |
 | 7 | R7 | Record cue-scan duration on `SuggestionGateEvent` (or as a log field) and write down the cue count at which an `hnsw` index gets built. Do not build the index yet — at ~330 vectors it would be slower | `technique-search.ts`, `schema.prisma` | 2.67 | 3.00 | **2.83** | 6 | Done, before Phase 5 |
-| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Open |
+| 8 | R8 | Generate the offer cuid in `execute`, return it immediately, and move the three writes into `defer` — matching how every other analytics write on this path already behaves | `technique-offers.ts`, `tools.ts:343` | 2.33 | 2.67 | **2.50** | 6 | Moot — the offer write moved into the decision transaction, and the table it names is gone |
 | 9 | R9 | Give `embedStaleCues` bounded concurrency (8 at a time); per-cue failure counting already works unchanged | `technique-embedding.ts` | 1.83 | 2.00 | **1.92** | 5 | Done, Phase 5 |
 | 10 | R10 | Correct the `suppressedReason` doc comment to the three values actually emitted | `schema.prisma:943` | 1.83 | 2.00 | **1.92** | 6 | Done, before Phase 5 |
 

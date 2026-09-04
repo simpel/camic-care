@@ -33,7 +33,7 @@ export type Feature =
   | "formulation"
   | "intake_extraction"
   | "topic_shift"
-  | "technique_suggestion"
+  | "intervention_veto"
   | "session_topic_brief"
   | "technique_cue_draft"
   | "chat_eval";
@@ -57,7 +57,7 @@ export const ALL_FEATURES: Feature[] = [
   "formulation",
   "intake_extraction",
   "topic_shift",
-  "technique_suggestion",
+  "intervention_veto",
   "session_topic_brief",
   "technique_cue_draft",
   "chat_eval",
@@ -86,7 +86,13 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   formulation: 512,
   intake_extraction: 512,
   topic_shift: 32,
-  technique_suggestion: 32,
+  // A boolean verdict on one concrete action. Replaces the gate's
+  // `technique_suggestion`, which asked an abstract window-level question —
+  // "would a technique help here" — that the thing answering it could not
+  // separate from "am I, an ordinary conversation, already helping". This one
+  // names the technique and asks whether offering *that* right now would be
+  // wrong, which is a far easier judgement and a checkable one.
+  intervention_veto: 32,
   // Four short prose fields (see SessionContextBriefSchema in
   // chat/topic-brief.ts), not a classifier verdict — closer to `formulation`
   // than to `topic_shift`. Loose enough that a reasoning model's thinking

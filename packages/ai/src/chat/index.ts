@@ -15,7 +15,7 @@ export {
   buildIntakeSystemPrompt,
   buildCompactedHistoryPrompt,
   buildTopicShiftMarkerPrompt,
-  buildSuggestionSignalDirective,
+  buildOfferFramingDirective,
   type SessionTechniqueBrief,
   type SessionContextBriefPrompt,
   type SessionContextOriginName,
@@ -36,12 +36,4 @@ export {
   type BuildSessionContextBriefOptions,
 } from "./topic-brief";
 export { classifyTopicShift } from "./topic-shift";
-export {
-  probeTurnProximity,
-  computeWindowSignalScore,
-  clearsSuggestionGate,
-  classifySuggestionRelevance,
-  type ProximityProbe,
-  type WindowSignalScore,
-} from "./suggestion-signal";
 export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";

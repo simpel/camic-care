@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/require-admin";
  * Runs the retrieval eval and returns its calibration recommendation.
  *
  * This exists because the CLI can't be the only entry point. The suite's whole
- * purpose is to calibrate `SuggestionPolicy.minMatchSimilarity`, and doing that
+ * purpose is to calibrate `RetrievalConfig.minMatchSimilarity`, and doing that
  * needs two things at once: a catalogue with embedded cues, and working AI
  * Gateway auth. A deployed environment has both — Gateway auth comes from the
  * platform's OIDC token, the same path the preview build's cue embedding already
@@ -75,8 +75,7 @@ export async function POST() {
     );
   }
 
-  const { metrics, thresholdSweep, gateSweep, recommendedThreshold, recommendedGateBar } =
-    result.summary;
+  const { metrics, thresholdSweep, recommendedThreshold } = result.summary;
   const { policy } = result;
 
   return Response.json({
@@ -92,13 +91,9 @@ export async function POST() {
     tierViolations: metrics.tierViolations,
     durationViolations: metrics.durationViolations,
     forbiddenHits: metrics.forbiddenHits,
-    gateViolations: metrics.gateViolations,
     byRegister: metrics.byRegister,
     currentThreshold: policy.minMatchSimilarity,
     recommendedThreshold: recommendedThreshold?.threshold ?? null,
     sweep: thresholdSweep,
-    currentGateBar: policy.minProximity,
-    recommendedGateBar: recommendedGateBar?.bar ?? null,
-    gateSweep,
   });
 }

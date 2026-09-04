@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSuggestionPolicy, searchTechniques } from "@repo/db/queries";
+import { getTechniqueSearchPolicy, searchTechniques } from "@repo/db/queries";
 import { embedQuery } from "@repo/ai/technique-embedding";
 import { Heading } from "@repo/ui/components/heading";
 import { getCachedSession } from "@/lib/auth";
@@ -39,7 +39,7 @@ export async function ArticleCta({
 	// about, which is editorial curation rather than an unprompted intervention.
 	const [related, session] = await Promise.all([
 		relatedQuery
-			? Promise.all([embedQuery(relatedQuery), getSuggestionPolicy()])
+			? Promise.all([embedQuery(relatedQuery), getTechniqueSearchPolicy()])
 					.then(([queryEmbedding, policy]) =>
 						searchTechniques({ queryEmbedding, policy, proactive: false }),
 					)

@@ -4,12 +4,10 @@ import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { RETRIEVAL_CASES } from "evals/retrieval";
 import {
-	recommendGateBar,
 	recommendThreshold,
 	type CalibrationPoint,
 } from "evals/retrieval/metrics";
 import { describeRetrievalOutcome, retrievalFailureKind } from "evals/retrieval/describe";
-import type { GateBarPoint } from "evals/retrieval/types";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -92,13 +90,11 @@ export default async function AdminRetrievalRunPage({
 			acceptable: result.acceptable,
 			returnedSlugs: result.returnedSlugs,
 			firstAcceptableRank: result.firstAcceptableRank,
-			bestProximity: result.bestProximity,
+			unfilteredTopScore: result.unfilteredTopScore,
 			tierViolation: result.tierViolation,
 			durationViolation: result.durationViolation,
 			forbiddenHit: result.forbiddenHit,
-			gateViolation: result.gateViolation,
 			maxMinutes: testCase?.maxMinutes,
-			gateBar: run.minProximity,
 		};
 		return {
 			result,
@@ -134,11 +130,9 @@ export default async function AdminRetrievalRunPage({
 		.sort((a, b) => a.recallAt5 - b.recallAt5);
 
 	const thresholdSweep = parseSweep<CalibrationPoint>(run.thresholdSweep);
-	const gateSweep = parseSweep<GateBarPoint>(run.gateSweep);
 	// Re-derived on read rather than read from a column, so a change to how the
 	// trade-off is judged applies to every run already recorded.
 	const bestThreshold = recommendThreshold(thresholdSweep);
-	const bestBar = recommendGateBar(gateSweep);
 
 	return (
 		<div className="flex flex-col">
@@ -190,8 +184,7 @@ export default async function AdminRetrievalRunPage({
 					<PageIntro.Description>
 						<code className="text-sm">{run.embeddingModel}</code> · match bar{" "}
 						{run.minMatchSimilarity}
-						{run.minProximity === null ? null : <> · gate bar {run.minProximity}</>} · policy v
-						{run.policyVersion}
+						{" "}· config v{run.configVersion}
 						{run.finishedAt ? null : " · still running"}
 					</PageIntro.Description>
 				</PageIntro.Main>
@@ -299,71 +292,12 @@ export default async function AdminRetrievalRunPage({
 					<Section.Intro>
 						Two different bars, swept from this run&rsquo;s own scores. Both are recommendations
 						only — nothing here changes the live policy. Set them on{" "}
-						<Link href="/admin/suggestions" className="underline">
-							/admin/suggestions
+						<Link href="/admin/decisions" className="underline">
+							/admin/decisions
 						</Link>
 						, where the last run&rsquo;s recommendation is shown beside the field it applies to.
 					</Section.Intro>
 					<Section.Content className="flex flex-col gap-8">
-						<div className="flex flex-col gap-3">
-							<h3 className="text-sm font-semibold">Gate bar (minProximity)</h3>
-							<p className="text-sm text-muted-foreground">
-								How near a turn must come before an offer is <em>considered</em>. Chosen
-								lexicographically, never as a weighted sum: no number of cards someone ignores
-								justifies a missed moment. Among bars that miss the fewest, the highest wins —
-								same coverage, fewer classifier calls.
-							</p>
-							{gateSweep.length === 0 ? (
-								<p className="text-sm text-muted-foreground">
-									This run recorded no gate sweep.
-								</p>
-							) : (
-								<div className="rounded-md border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Bar</TableHead>
-												<TableHead className="text-right">Fires</TableHead>
-												<TableHead className="text-right">Missed</TableHead>
-												<TableHead className="text-right">False fires</TableHead>
-												<TableHead className="text-right">Correctly quiet</TableHead>
-												<TableHead />
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{gateSweep.map((point) => (
-												<TableRow key={point.bar}>
-													<TableCell className="text-sm tabular-nums">
-														{point.bar.toFixed(2)}
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{point.wouldFire}
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{point.missed}
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{point.falseFires}
-													</TableCell>
-													<TableCell className="text-right text-sm tabular-nums">
-														{point.correctlyQuiet}
-													</TableCell>
-													<TableCell className="flex gap-1">
-														{point.bar === run.minProximity ? (
-															<Badge variant="outline">in force</Badge>
-														) : null}
-														{bestBar && point.bar === bestBar.bar ? (
-															<Badge variant="secondary">recommended</Badge>
-														) : null}
-													</TableCell>
-												</TableRow>
-											))}
-										</TableBody>
-									</Table>
-								</div>
-							)}
-						</div>
-
 						<div className="flex flex-col gap-3">
 							<h3 className="text-sm font-semibold">Match bar (minMatchSimilarity)</h3>
 							<p className="text-sm text-muted-foreground">
@@ -500,9 +434,9 @@ export default async function AdminRetrievalRunPage({
 														{result.topScore === null ? "—" : result.topScore.toFixed(3)}
 													</TableCell>
 													<TableCell className="text-right text-sm tabular-nums">
-														{result.bestProximity === null
+														{result.unfilteredTopScore === null
 															? "—"
-															: result.bestProximity.toFixed(3)}
+															: result.unfilteredTopScore.toFixed(3)}
 													</TableCell>
 												</TableRow>
 											))}

@@ -36,3 +36,30 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   `"google/imagen-4.0-ultra-generate-001"`), not the shorter
   `ArticleImageModelId` catalog key, so totaling *historical* spend from
   already-generated rows has to go id → cost rather than key → cost.
+
+- **`./embedding-models`** is the same fix once more: `EMBEDDING_MODELS`,
+  `EMBEDDING_DIMENSIONS` and the cost estimate are read *client-side* by
+  `/admin/operations`' embedding-model picker, and the module they would
+  otherwise live in (`technique-embedding.ts`) is `server-only` and reaches
+  Prisma. Anything needing a database or a Gateway call stays on that side; this
+  file is the allowlist and the arithmetic, and it is also the dimension lock —
+  `TechniqueCue.embedding` is `vector(1536)`, every entry produces exactly that,
+  and a test asserts it.
+
+- `./jitai` is the decision layer's barrel and is server-only by construction —
+  `decide.ts` and `veto.ts` both start with `import "server-only"`, since they
+  reach `@repo/db` and the Gateway. Importing that barrel for a pure function
+  drags the whole server-only surface along with it, and under `apps/web`'s
+  vitest (which does not set the `react-server` condition) it fails at the
+  `server-only` marker rather than anywhere near the cause — same class of
+  problem as `./insights/kinds` and `./admin-image`, and the reason the pure
+  half has a subpath of its own. **`./jitai/policy` is that pure half** — availability, state, features,
+  sampling, the Bayesian fit, the off-policy estimator, the training-row
+  assembler and the promotion rule — and exists because the policy simulator
+  (`evals/src/policy/`) runs the entire decision loop with no database, no
+  Gateway key and no credits, which is the only reason it can run in CI. The
+  `./jitai` barrel is now `export * from "./policy"` plus `decide.ts`/`veto.ts`,
+  so nothing has two names and a server-side caller still has one import. The
+  promotion rule lives there rather than beside its cron for the same reason:
+  the simulator's job is to say whether its floors are set right, and it can
+  only do that by running the rule that ships.

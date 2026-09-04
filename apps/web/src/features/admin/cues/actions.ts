@@ -2,7 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
-import { embedAndSaveCue, embedStaleCues } from "@repo/ai/technique-embedding";
+import { refreshDecisionConfig } from "@repo/ai";
+import {
+  embedAndSaveCue,
+  embedStaleCues,
+  resolveEmbeddingModel,
+} from "@repo/ai/technique-embedding";
+import {
+  embeddingModelLabel,
+  isAllowedEmbeddingModel,
+} from "@repo/ai/embedding-models";
+import { updateRetrievalConfig } from "@repo/db/queries";
 import { seedContent } from "@repo/db/seed/content";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -166,6 +176,68 @@ export async function reembedStaleCues() {
 }
 
 /**
+ * Switches the embedding model, and re-embeds in the same action.
+ *
+ * Two guardrails, both server-side.
+ *
+ * **The dimension lock.** `TechniqueCue.embedding` is `vector(1536)`, so the
+ * model has to produce exactly that width, and the allowlist in
+ * `@repo/ai/embedding-models` is where that is decided — every entry produces
+ * 1536, so membership *is* the check. Validated here rather than trusted from
+ * the picker: the picker offering only allowed options is convenience, and this
+ * is a server action, which is a public endpoint. Same posture as
+ * `/api/admin/models/*` filtering a gated feature's presets in the UI while the
+ * route is what actually enforces it.
+ *
+ * **The re-embed is part of the operation, not a follow-up.** Writing this
+ * column marks every cue stale — the model id is folded into
+ * `cueEmbeddingSourceHash` — so between the save and the next embed, search
+ * returns less than it should. Leaving that to the 03:15 cron would mean a
+ * degraded catalogue for up to a day, and leaving it to the button next door
+ * means relying on somebody noticing. `seedCatalogue` below embeds for exactly
+ * the same reason: seeded-but-unembedded is the half-finished state that
+ * shipped to every preview for weeks.
+ *
+ * `refreshDecisionConfig()` immediately afterwards, because the config is
+ * fronted by a 60-second cache and the whole point of a model switch is
+ * watching the next few searches.
+ */
+export async function setEmbeddingModel(modelId: string, options: { reembed: boolean }) {
+  const session = await requireAdmin();
+
+  if (!isAllowedEmbeddingModel(modelId)) {
+    throw new Error(
+      `"${modelId}" is not an allowed embedding model. The cue index is a vector(1536) ` +
+        `column, so only models producing exactly 1536 dimensions may be selected.`,
+    );
+  }
+
+  const before = await resolveEmbeddingModel();
+  if (before.id === modelId && !options.reembed) {
+    return { changed: false, modelId, label: embeddingModelLabel(modelId), embedded: 0, failed: 0 };
+  }
+
+  await updateRetrievalConfig({ embeddingModelId: modelId }, session.user.id);
+  await refreshDecisionConfig();
+
+  const embedResult = options.reembed
+    ? await embedStaleCues()
+    : { embedded: 0, skipped: 0, failed: 0 };
+
+  revalidateCuePaths();
+  revalidatePath("/admin/operations");
+  revalidatePath("/admin/decisions");
+
+  return {
+    changed: before.id !== modelId,
+    modelId,
+    label: embeddingModelLabel(modelId),
+    embedded: embedResult.embedded,
+    failed: embedResult.failed,
+  };
+}
+
+/**
  * Seeds the canonical catalogue, then embeds it.
  *
  * Production is not seeded by anything automatic — `seed-if-preview.mjs` is
@@ -200,7 +272,7 @@ export async function seedCatalogue() {
   ]);
 
   revalidateCuePaths();
-  revalidatePath("/admin/suggestions");
+  revalidatePath("/admin/decisions");
   revalidatePath("/library/techniques");
   revalidatePath("/library/exercises");
 

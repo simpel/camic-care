@@ -43,6 +43,15 @@ export type OperationCardProps = {
   overwrites?: string;
   /** Current state, so the page is worth reading and not just clicking. */
   status?: ReactNode;
+  /** An input the operation needs before it can run — currently only the
+   * embedding-model picker.
+   *
+   * Deliberately a slot rather than a prop schema: the owning card holds the
+   * selection in its own state and passes `effects`/`cost` derived from it, so
+   * the confirmation dialog describes *this* choice rather than the operation
+   * in general. A generic input abstraction here would have to re-derive that
+   * copy, which is the one thing this card exists to get right. */
+  controls?: ReactNode;
   confirmLabel: string;
   buttonLabel: string;
   /** Emphasises the button when this is the action the current state calls for —
@@ -78,6 +87,7 @@ export function OperationCard({
   cost,
   overwrites,
   status,
+  controls,
   confirmLabel,
   buttonLabel,
   recommended = false,
@@ -127,6 +137,8 @@ export function OperationCard({
       </div>
 
       {status && <div className="text-xs text-muted-foreground">{status}</div>}
+
+      {controls && <div className="flex flex-col gap-2">{controls}</div>}
 
       <div className="flex items-center justify-between gap-3 pt-1">
         {disabled && disabledReason ? (

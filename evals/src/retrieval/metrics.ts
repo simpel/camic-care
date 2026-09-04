@@ -1,5 +1,4 @@
 import type {
-  GateBarPoint,
   Register,
   RetrievalCaseOutcome,
   RetrievalMetrics,
@@ -24,7 +23,6 @@ export function computeMetrics(outcomes: RetrievalCaseOutcome[]): RetrievalMetri
       tierViolations: 0,
       durationViolations: 0,
       forbiddenHits: 0,
-      gateViolations: 0,
       emptyResults: 0,
       passed: 0,
       byRegister: [],
@@ -77,7 +75,6 @@ export function computeMetrics(outcomes: RetrievalCaseOutcome[]): RetrievalMetri
     tierViolations: graded.filter((outcome) => outcome.tierViolation).length,
     durationViolations: graded.filter((outcome) => outcome.durationViolation).length,
     forbiddenHits: graded.filter((outcome) => outcome.forbiddenHit !== null).length,
-    gateViolations: graded.filter((outcome) => outcome.gateViolation).length,
     // Also `scored`: this is a catalogue-coverage signal ("we had nothing for
     // this"), and an empty result on a case that wanted none is the right answer
     // rather than a gap.
@@ -111,13 +108,6 @@ export const THRESHOLD_CANDIDATES = [
   0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
 ];
 
-/** Candidates for the `minProximity` sweep — the bar a turn must clear for an
- * offer to be *considered*. Starts lower than the match sweep because the gate
- * is meant to be the looser of the two: considering an offer must not be a
- * higher bar than showing one. */
-export const GATE_BAR_CANDIDATES = [
-  0.15, 0.2, 0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.4, 0.45, 0.5,
-];
 
 export type CalibrationPoint = {
   threshold: number;
@@ -205,65 +195,3 @@ export function recommendThreshold(points: CalibrationPoint[]): CalibrationPoint
 }
 
 
-/**
- * Sweeps candidate values for `SuggestionPolicy.minProximity` — the bar the
- * suggestion gate clears, as distinct from the bar a technique must clear to be
- * shown.
- *
- * Reads `bestProximity`, which is the floor run's top score and therefore
- * exactly the number `bestCueProximity` hands the gate at request time. So this
- * is not a model of the gate; it is the gate's own input, replayed.
- *
- * Both mistakes are counted separately rather than folded into one score,
- * because they are not interchangeable: a missed moment is the failure the
- * feature exists to close, and a false fire costs a card someone ignores. The
- * caller decides the exchange rate — printing both is what makes that decision
- * visible rather than buried in a weighting.
- */
-export function sweepGateBar(
-  outcomes: RetrievalCaseOutcome[],
-  candidates: number[],
-): GateBarPoint[] {
-  const graded = outcomes.filter((outcome) => !outcome.error);
-
-  return candidates.map((bar) => {
-    let wouldFire = 0;
-    let missed = 0;
-    let falseFires = 0;
-    let correctlyQuiet = 0;
-
-    for (const outcome of graded) {
-      const clears = outcome.bestProximity !== null && outcome.bestProximity >= bar;
-      if (outcome.case.offerWouldBeWrong) {
-        if (clears) falseFires++;
-        else correctlyQuiet++;
-      } else if (clears) {
-        wouldFire++;
-      } else {
-        missed++;
-      }
-    }
-
-    return { bar, wouldFire, missed, falseFires, correctlyQuiet };
-  });
-}
-
-/**
- * The highest bar that still misses nothing.
- *
- * Deliberately lexicographic rather than a weighted sum: no false-fire count
- * justifies a missed moment, since one costs a glance at a card and the other is
- * the thing this feature exists to prevent. Among bars that miss the fewest, the
- * highest wins — a higher bar spends fewer classifier calls for the same
- * coverage.
- *
- * Returns null on an empty sweep rather than a fabricated default.
- */
-export function recommendGateBar(points: GateBarPoint[]): GateBarPoint | null {
-  if (points.length === 0) return null;
-  return [...points].sort((a, b) => {
-    if (a.missed !== b.missed) return a.missed - b.missed;
-    if (a.falseFires !== b.falseFires) return a.falseFires - b.falseFires;
-    return b.bar - a.bar;
-  })[0]!;
-}

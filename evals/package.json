@@ -18,9 +18,10 @@
   },
   "scripts": {
     "check-types": "tsc --noEmit",
-    "validate": "vitest run",
+    "test": "vitest run",
     "eval": "tsx src/run.ts",
-    "eval:retrieval": "tsx --conditions react-server src/retrieval/run.ts"
+    "eval:retrieval": "tsx --conditions react-server src/retrieval/run.ts",
+    "policy": "tsx src/policy/run.ts"
   },
   "dependencies": {
     "@repo/ai": "workspace:*",

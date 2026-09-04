@@ -210,6 +210,16 @@ export function readToolOutput<T>(part: UIMessage["parts"][number]): {
 	failed: boolean;
 	output: T | undefined;
 } {
+	// A server-written data part carries its payload directly and has no
+	// lifecycle: it is written whole or not at all, so there is no pending or
+	// failed state to represent. Reading it here rather than in each card keeps
+	// one normalisation instead of a second branch per component — and the
+	// distinction is invisible downstream, which is the point: a card should not
+	// care whether the model produced its data or the server did.
+	if (part.type.startsWith("data-")) {
+		const dataPart = part as { data?: unknown };
+		return { pending: false, failed: false, output: dataPart.data as T | undefined };
+	}
 	const toolPart = part as { state?: string; output?: unknown };
 	return {
 		pending: toolPart.state !== "output-available" && toolPart.state !== "output-error",

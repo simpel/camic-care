@@ -1,4 +1,4 @@
-import { getSuggestionPolicy, searchTechniques } from "@repo/db/queries";
+import { getTechniqueSearchPolicy, searchTechniques } from "@repo/db/queries";
 import { formatTagPhrase } from "@repo/db/constants";
 import { embedQuery } from "@repo/ai/technique-embedding";
 import type { DetectedPattern } from "./detect";
@@ -36,7 +36,7 @@ const EARLY_WARNING_QUERY = "grounding";
  */
 export async function resolveInviteTechnique(pattern: DetectedPattern): Promise<InviteTechniqueMatch | null> {
   const query = pattern.kind === "early_warning" ? EARLY_WARNING_QUERY : formatTagPhrase(pattern.tag);
-  const [queryEmbedding, policy] = await Promise.all([embedQuery(query), getSuggestionPolicy()]);
+  const [queryEmbedding, policy] = await Promise.all([embedQuery(query), getTechniqueSearchPolicy()]);
 
   // `proactive: true`, and this is the surface where it matters most. An invite
   // is an email to someone who hasn't opened the app in over a week, chosen

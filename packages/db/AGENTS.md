@@ -28,6 +28,14 @@ Prisma schema, migrations, and a shared `PrismaClient` singleton (`src/index.ts`
 
 @../../.agents/rules/db/seeding.md
 
+## The decision layer
+
+Split into `.agents/rules/db/decision-layer.md` — the four invariants the
+database enforces, what the two config rows own, and the retention clocks. Its
+counterpart on the deciding side is `.agents/rules/ai/jitai.md`.
+
+@../../.agents/rules/db/decision-layer.md
+
 ## Technique retrieval & cues
 
 Split into `.agents/rules/db/technique-retrieval.md` — this file was already past

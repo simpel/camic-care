@@ -3,7 +3,7 @@
  * and which of the candidates it got back are worth writing.
  *
  * Pure and synchronous on purpose, the same split (and for the same reason) as
- * `../retrieval-calibration/decide.ts` and `suggestion-signal.ts`'s layer 2: the
+ * `../retrieval-calibration/decide.ts` and the decision layer's pure modules: the
  * arithmetic that decides how much unattended work happens — and how much
  * unattended *spending* — should be the cheapest part of the system to test. Not
  * one line below needs a database, an embedded catalogue or an AI Gateway key.

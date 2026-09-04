@@ -147,18 +147,17 @@ export default async function AdminEvalsPage() {
 													</Link>
 												</TableCell>
 												<TableCell className="text-sm tabular-nums">
-													{run.minMatchSimilarity} match
-													{run.minProximity === null ? null : ` · ${run.minProximity} gate`}{" "}
+													{run.minMatchSimilarity} match{" "}
 													<span className="text-muted-foreground">
-														(policy v{run.policyVersion})
+														(config v{run.configVersion})
 													</span>
 												</TableCell>
 												{/* Ahead of recall because it is the stricter question. A run
 													  can read 100% recall@5 and still fail a third of its cases:
 													  recall covers only the cases that want a result, and says
 													  nothing about a forbidden near-neighbour returned alongside
-													  a correct answer, or the gate opening on a turn where
-													  offering anything is wrong. */}
+													  a correct answer, or a turn nothing should match coming
+													  back with five techniques. */}
 												<TableCell className="text-right text-sm tabular-nums">
 													{run.passedCases === null ? (
 														<span className="text-muted-foreground">—</span>

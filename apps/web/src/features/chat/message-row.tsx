@@ -68,6 +68,14 @@ function isToolPart(part: UIMessage["parts"][number]): boolean {
 	return part.type === "dynamic-tool" || part.type.startsWith("tool-");
 }
 
+/** A part the server wrote straight into the stream rather than a tool
+ * producing it — currently just the offer card. Renders like a tool part and is
+ * dispatched through the same card map (see `card-registry.ts`), but it has no
+ * call id and no lifecycle: it is written whole or not at all. */
+function isDataPart(part: UIMessage["parts"][number]): boolean {
+	return part.type.startsWith("data-");
+}
+
 /** Which option each present_choices set was answered with, keyed by tool
  * call id. A pick is sent verbatim as the user's next message (see
  * chat-client.tsx's selectOption), so the answer is readable straight off the
@@ -687,7 +695,7 @@ export function ChatMessageRow({
 	// (see UI_TOOL_GROUPS) are never folded in, since they render as their
 	// own button row rather than a status line.
 	const renderableParts = message.parts.filter(
-		(p) => (p.type === "text" && p.text.trim().length > 0) || isToolPart(p)
+		(p) => (p.type === "text" && p.text.trim().length > 0) || isToolPart(p) || isDataPart(p)
 	);
 
 	if (renderableParts.length === 0) {
@@ -700,6 +708,9 @@ export function ChatMessageRow({
 	}
 
 	const groups: MessageGroup[] = [];
+	/** Server-placed offers, held back so they land under the reply — see the
+	 * branch below. */
+	const offerParts: UIMessage["parts"][number][] = [];
 	for (const part of renderableParts) {
 		if (part.type === "text") {
 			groups.push({ type: "text", text: part.text });
@@ -719,6 +730,20 @@ export function ChatMessageRow({
 		// from that fold (see DATA_CARD_IDS) and always keeps its own
 		// "card" group instead, since it ends a session on its own turn.
 		const cardId = appCardIdForPart(part);
+		// An offer is not a data pull, so it never joins the tabbed fold below —
+		// same exclusion `session-complete` gets, and for the same reason: it is
+		// a thing to act on rather than a panel of numbers.
+		//
+		// Held back and appended after every other group, whatever order it
+		// arrived in. The server writes it before the model's stream is merged
+		// so it is on screen while the reply is still coming, but it reads as an
+		// offer *about* the reply — the prompt tells the model to frame it as
+		// something below what it just said, and a card above the sentence
+		// introducing it would make that framing a lie.
+		if (part.type === "data-offer") {
+			offerParts.push(part);
+			continue;
+		}
 		if (cardId && DATA_CARD_IDS.has(cardId)) {
 			const last = groups.at(-1);
 			if (last?.type === "card-group") {
@@ -738,6 +763,10 @@ export function ChatMessageRow({
 		} else {
 			groups.push({ type: "tools", parts: [part] });
 		}
+	}
+
+	for (const part of offerParts) {
+		groups.push({ type: "card", part });
 	}
 
 	return (

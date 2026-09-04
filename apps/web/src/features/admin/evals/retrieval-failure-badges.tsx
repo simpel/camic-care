@@ -7,7 +7,6 @@ export type RetrievalAssertionCounts = {
   tierViolations: number;
   durationViolations: number;
   forbiddenHits: number | null;
-  gateViolations: number | null;
 };
 
 /**
@@ -23,11 +22,10 @@ export function RetrievalFailureBadges({ run }: { run: RetrievalAssertionCounts 
   // Distinguish "measured, and there were none" from "never measured". The
   // second is not reassurance, and a green-ish "none" on a run that never
   // counted them would be exactly that.
-  const unmeasured = run.forbiddenHits === null && run.gateViolations === null;
+  const unmeasured = run.forbiddenHits === null;
 
   const kinds = [
     { label: "forbidden", count: run.forbiddenHits ?? 0 },
-    { label: "gate", count: run.gateViolations ?? 0 },
     { label: "tier", count: run.tierViolations },
     { label: "duration", count: run.durationViolations },
   ].filter((kind) => kind.count > 0);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTechniqueOffer } from "@repo/db/queries";
+import { resolveOfferOutcome } from "@repo/db/queries";
 import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
@@ -11,15 +11,15 @@ import { checkAppAccess } from "@/lib/require-app-access";
  * Before this route existed, `dismissed` was declared in `OfferOutcome` and
  * read by `recentlyDeclinedTechniqueIds` but never written by anything — the
  * cooldown that filters on `outcome IN (dismissed, ignored)` only ever saw
- * half its intended signal. See `technique-offers.ts`'s doc comment on
+ * half its intended signal. See `interventions.ts`'s doc comment on
  * `recentlyDeclinedTechniqueIds`, which already named this exact path.
  *
  * Best-effort like every other analytics write on this surface:
- * `resolveTechniqueOffer` swallows and logs its own failures, so a dismiss
+ * `resolveOfferOutcome` swallows and logs its own failures, so a dismiss
  * that fails to record never turns into an error response — there is nothing
  * for the tapper to retry and nothing worth costing them a reaction over.
  * Auth/ownership mirrors `/api/chat/sessions`: a session is required, and
- * `resolveTechniqueOffer`'s own `userId` scoping is the IDOR guard, since an
+ * `resolveOfferOutcome`'s own `userId` scoping is the IDOR guard, since an
  * offer id arrives from the browser on a card the user could have edited.
  */
 export async function POST(req: Request) {
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
-  await resolveTechniqueOffer({
+  await resolveOfferOutcome({
     offerId,
     outcome: "dismissed",
     userId: access.session.user.id,

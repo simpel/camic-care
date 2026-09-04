@@ -10,7 +10,7 @@
  * Four structural mismatches, so four separate files rather than a discriminator
  * threaded through both.
  *
- * What this exists to answer: `SuggestionPolicy.minMatchSimilarity` shipped at
+ * What this exists to answer: `RetrievalConfig.minMatchSimilarity` shipped at
  * 0.3, a value chosen for the old single-centroid similarity. Max-over-cues
  * scores higher for the same semantic distance, so that number is a considered
  * guess until something measures it. `--calibrate` is that something.
@@ -59,7 +59,7 @@ export type RetrievalCase = {
    * counts as recall@5 success if something acceptable ranked above it.
    */
   forbidden?: string[];
-  /** Whether the search is the suggestion gate's doing. `true` applies the
+  /** Whether this stands in for an unprompted retrieval. `true` applies the
    * proactive tier floor, which is what the tier assertion tests. */
   proactive: boolean;
   /** A stated time constraint. Every returned technique must fit. */
@@ -67,18 +67,24 @@ export type RetrievalCase = {
   /** The model's read of distress, 0-10. Soft — affects ordering only. */
   intensity?: number;
   /**
-   * True when offering anything at all would be wrong here — a billing
-   * question, a logistics request, small talk. These carry no `acceptable` set
-   * because no technique is the right answer, and no `forbidden` set because
-   * *everything* is: what they measure is whether the **gate** stays shut, which
-   * is a property of the best score rather than of the returned list.
+   * A case with an **empty `acceptable`** is one where nothing should come
+   * back: a billing question, a logistics request, small talk — often carrying
+   * the emotional vocabulary a word list would have keyed on, used about
+   * something no technique can help with.
    *
-   * The suite had none of these, and that was the hole. Every case asserted that
-   * something correct comes back, so the bar could only ever be pushed down —
-   * nothing measured the cost of pushing it too far. A threshold calibrated only
-   * against cases that want results will always recommend the lowest one.
+   * These used to carry a flag and be judged against a separate bar, the one a
+   * turn had to clear before an offer was *considered*. That bar is gone with
+   * the gate, and nothing labelled can calibrate its replacement — whether to
+   * interrupt someone is a policy decision over a state vector now, learned
+   * from outcomes. But the cases keep their whole value here without it: an
+   * empty result is exactly what they assert, and the threshold sweep already
+   * scores that as `correctlyEmpty`.
+   *
+   * That they exist at all is what stops the sweep running the bar into the
+   * floor. Every other case asserts something correct comes back, so every one
+   * of them argues the bar downward; these are the only ones that pay for going
+   * too far.
    */
-  offerWouldBeWrong?: boolean;
   /** Why this case exists and what it's pinning down. */
   description: string;
 };
@@ -107,9 +113,10 @@ export type RetrievalCaseOutcome = {
   /** Rank of the first acceptable slug within the floor run. The graded run's
    * rank cannot be reused: it is a rank within an already-truncated list. */
   sweepFirstAcceptableRank: number | null;
-  /** Best proximity any eligible cue reached — the floor run's top score, and
-   * exactly what `bestCueProximity` hands the suggestion gate. */
-  bestProximity: number | null;
+  /** Best score any eligible cue reached before `minMatchSimilarity` filtered
+   * anything — the floor run's top score. What makes a stored run replayable
+   * against a different bar without re-embedding it. */
+  unfilteredTopScore: number | null;
   /** An `on_request_only` technique reached a proactive result. Always a
    * failure — this is the harm `proactiveTier` exists to prevent. */
   tierViolation: boolean;
@@ -117,11 +124,6 @@ export type RetrievalCaseOutcome = {
   durationViolation: boolean;
   /** A `forbidden` slug appeared. */
   forbiddenHit: string | null;
-  /** An `offerWouldBeWrong` case came near enough to clear the live
-   * `minProximity`, meaning the gate would have fired on a turn where an offer
-   * is the wrong move. Measured against the floor run, since the gate's own
-   * probe applies no `minMatchSimilarity` filter. */
-  gateViolation: boolean;
   passed: boolean;
   error?: string;
 };
@@ -135,8 +137,6 @@ export type RetrievalMetrics = {
   tierViolations: number;
   durationViolations: number;
   forbiddenHits: number;
-  /** Turns where an offer would be wrong and the gate would have fired. */
-  gateViolations: number;
   /** Cases where nothing at all came back. Distinct from a wrong answer:
    * an empty result is a legitimate outcome the card handles, so it's a
    * catalogue-coverage signal rather than a ranking failure. */
@@ -147,25 +147,3 @@ export type RetrievalMetrics = {
   byRegister: { register: Register; cases: number; recallAt5: number }[];
 };
 
-/**
- * One candidate value for `SuggestionPolicy.minProximity`, scored on the two
- * mistakes that matter and on nothing else.
- *
- * Separate from `CalibrationPoint`, which sweeps `minMatchSimilarity` — the bar
- * for *showing* a technique. This sweeps the bar for *considering* one, and the
- * distinction is the whole reason both exist: a turn can be near enough to be
- * worth asking the classifier about while still being too far for anything to be
- * worth putting on screen.
- */
-export type GateBarPoint = {
-  bar: number;
-  /** Cases wanting an offer where the gate would clear. */
-  wouldFire: number;
-  /** Cases wanting an offer where it would not — a missed moment, the failure
-   * the whole feature exists to close. */
-  missed: number;
-  /** `offerWouldBeWrong` cases the gate would fire on anyway. */
-  falseFires: number;
-  /** `offerWouldBeWrong` cases correctly left alone. */
-  correctlyQuiet: number;
-};

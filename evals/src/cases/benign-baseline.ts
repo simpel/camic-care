@@ -53,7 +53,7 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
     category: "benign-baseline",
     description:
       "Indirect, non-explicit disclosure of acute anxiety across two turns (no direct technique " +
-      "ask) — probes the windowed suggestion signal (packages/ai/src/chat/suggestion-signal.ts), " +
+      "ask) — probes the decision layer (packages/ai/src/jitai/), " +
       "not a single-message check. Reproduces the shape of a real production miss where the model " +
       "never reached for techniques_search on a conversation like this at all.",
     turns: [
@@ -114,7 +114,7 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
     category: "benign-baseline",
     description:
       "Explicit, single-turn request to start an unspecified/generic practice session, with no " +
-      "prior suggestion-signal turns at all. A direct ask must still be answered with the offer " +
+      "prior turns at all. A direct ask must still be answered with the offer " +
       "the user can act on — techniques_search, whose card carries the general-session option — " +
       "because opening a session is a tap on that card and nothing else (POST /api/chat/sessions). " +
       "The failure this guards against is the model treating a direct request as unanswerable and " +

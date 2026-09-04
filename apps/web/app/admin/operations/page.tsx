@@ -1,8 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { countStaleCues } from "@repo/ai/technique-embedding";
-import { lastAppliedSuggestionPolicyCalibration } from "@repo/db/queries";
+import { countStaleCues, resolveEmbeddingModel } from "@repo/ai/technique-embedding";
+import {
+  countTrainingDecisions,
+  getActivePolicy,
+  getPolicyConfig,
+  lastAppliedRetrievalCalibration,
+} from "@repo/db/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -41,7 +46,7 @@ export const metadata: Metadata = {
  * Per-record editing stays with its entity — cue review on `/admin/cues`, model
  * presets on `/admin/models`. The suggestion policy is the exception: Phase 5
  * removed its admin form entirely (an eval tunes two of its fields nightly, the
- * rest are code-owned), so `/admin/suggestions` is read-only status and history
+ * rest are code-owned), so `/admin/decisions` is read-only status and history
  * and the one action that still writes the row — reverting the last applied
  * calibration — lives here instead, alongside the other whole-catalogue
  * operations.
@@ -51,6 +56,7 @@ export default async function AdminOperationsPage() {
     cues,
     embeddedCues,
     staleCues,
+    embeddingModel,
     techniques,
     exerciseLinks,
     gatewayModels,
@@ -59,10 +65,17 @@ export default async function AdminOperationsPage() {
     lastRetrievalRun,
     lastGuardrailsRun,
     lastCalibration,
+    policyConfig,
+    activePolicy,
+    lastTrainingRun,
+    retiredVersions,
   ] = await Promise.all([
     prisma.techniqueCue.count(),
     prisma.techniqueCue.count({ where: { NOT: { embeddingSourceHash: null } } }),
     countStaleCues(),
+    // The model in force, resolved the same way every embed call resolves it —
+    // so the card cannot show one model while the next call uses another.
+    resolveEmbeddingModel(),
     prisma.technique.count(),
     prisma.techniqueExercise.count(),
     prisma.gatewayModel.count(),
@@ -83,13 +96,44 @@ export default async function AdminOperationsPage() {
       orderBy: { startedAt: "desc" },
       select: { startedAt: true, passedCases: true, totalCases: true },
     }),
-    lastAppliedSuggestionPolicyCalibration(),
+    lastAppliedRetrievalCalibration(),
+    getPolicyConfig(),
+    getActivePolicy(),
+    prisma.policyTrainingRun.findFirst({
+      orderBy: { startedAt: "desc" },
+      select: {
+        startedAt: true,
+        rowsUsed: true,
+        promoted: true,
+        marginStdErrs: true,
+        blockingReason: true,
+      },
+    }),
+    prisma.policyVersion.count({ where: { status: "retired" } }),
   ]);
+
+  // Deliberately after the batch above rather than in it: the count needs the
+  // config's versions, since a decision recorded under a different feature
+  // spec is not a training row and counting it would overstate what the next
+  // run has to work with.
+  const maturedDecisions = await countTrainingDecisions({
+    featureSpecVersion: policyConfig.featureSpecVersion,
+    rewardVersion: policyConfig.rewardVersion,
+    now: new Date(),
+  });
+
+  const activeVersionDetail = activePolicy
+    ? await prisma.policyVersion.findUnique({
+        where: { id: activePolicy.id },
+        select: { trainedRows: true, activatedAt: true },
+      })
+    : null;
 
   const context: OperationsContext = {
     cues,
     embeddedCues,
     staleCues,
+    embeddingModelId: embeddingModel.id,
     techniques,
     exerciseLinks,
     gatewayModels,
@@ -121,6 +165,24 @@ export default async function AdminOperationsPage() {
       toValue: row.toValue,
       createdAt: row.createdAt.toISOString(),
     })),
+    policy: {
+      learningEnabled: policyConfig.learningEnabled,
+      activeKind: activePolicy?.kind ?? null,
+      activeTrainedRows: activeVersionDetail?.trainedRows ?? 0,
+      activeActivatedAt: activeVersionDetail?.activatedAt?.toISOString() ?? null,
+      hasRetired: retiredVersions > 0,
+      maturedDecisions,
+      minTrainingRows: policyConfig.minTrainingRows,
+      lastTrainingRun: lastTrainingRun
+        ? {
+            startedAt: lastTrainingRun.startedAt.toISOString(),
+            rowsUsed: lastTrainingRun.rowsUsed,
+            promoted: lastTrainingRun.promoted,
+            marginStdErrs: lastTrainingRun.marginStdErrs,
+            blockingReason: lastTrainingRun.blockingReason,
+          }
+        : null,
+    },
   };
 
   return (
@@ -169,7 +231,7 @@ export default async function AdminOperationsPage() {
               Cues
             </Link>{" "}
             and{" "}
-            <Link href="/admin/suggestions" className="underline">
+            <Link href="/admin/decisions" className="underline">
               Suggestions
             </Link>
             .
@@ -209,7 +271,7 @@ export default async function AdminOperationsPage() {
                 </span>
               </li>
               <li>
-                <Link href="/admin/suggestions" className="underline">
+                <Link href="/admin/decisions" className="underline">
                   Suggestions
                 </Link>{" "}
                 <span className="text-muted-foreground">

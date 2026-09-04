@@ -1,6 +1,6 @@
 import {
   searchTechniques as searchTechniquesQuery,
-  getSuggestionPolicy,
+  getTechniqueSearchPolicy,
   type SearchTechniquesInput as SearchTechniquesQueryInput,
   type TechniqueSearchResult as TechniqueSearchResultRow,
 } from "@repo/db/queries";
@@ -53,7 +53,7 @@ export async function searchTechniques({
 }: SearchTechniquesInput): Promise<TechniqueSearchResult[]> {
   const [queryEmbedding, policy] = await Promise.all([
     query ? embedQuery(query) : undefined,
-    getSuggestionPolicy(),
+    getTechniqueSearchPolicy(),
   ]);
 
   const rows = await searchTechniquesQuery({

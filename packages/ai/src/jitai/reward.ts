@@ -74,8 +74,16 @@ export type RewardWeights = {
   burden: number;
 };
 
+/** A version-numbered table of weight sets.
+ *
+ * Its own type because `computeReward` takes one as a seam — see the parameter
+ * for why. The indirection is the point: a reward is always scored under a
+ * *named version*, never under loose weights handed in at the call site, so a
+ * stored `rewardVersion` always describes how a row was scored. */
+export type RewardWeightTable = Record<number, RewardWeights>;
+
 /** Frozen per version. Add a new entry; never edit an existing one. */
-export const REWARD_WEIGHTS: Record<number, RewardWeights> = {
+export const REWARD_WEIGHTS: RewardWeightTable = {
   1: {
     started: 0.35,
     completed: 0.25,
@@ -117,6 +125,31 @@ export type RewardInputs = {
   dosage: number;
 };
 
+/**
+ * The raw observations behind the two measured terms, before any clamping,
+ * normalisation or weighting.
+ *
+ * Stored alongside the weighted contributions because the weighted ones cannot
+ * answer the question the proximity term has a kill condition for. Recovering
+ * `reliefPoints` from `terms.relief` means dividing by a weight and undoing a
+ * clamp — arithmetic that silently changes meaning the day a weight version
+ * moves, on exactly the rows a validation would want to compare across
+ * versions. So the inputs are kept as inputs.
+ *
+ * Null means no measurement, the same distinction `unmeasured` records. Both
+ * are here because they answer different questions: `unmeasured` says which
+ * terms contributed zero without meaning zero, and this says what the numbers
+ * actually were.
+ */
+export type RewardMeasurements = {
+  /** Distress points removed across the session, `pre - post`. Signed and
+   * unclamped: a technique that reliably makes things worse is the most
+   * important thing this measurement could tell us. */
+  reliefPoints: number | null;
+  /** The proximity difference as the caller supplied it. */
+  proximityDrop: number | null;
+};
+
 export type RewardTerms = {
   started: number;
   completed: number;
@@ -137,6 +170,8 @@ export type RewardBreakdown = {
    * the point: it keeps "no change" and "no reading" distinguishable after the
    * fact. */
   unmeasured: Array<"relief" | "proximityDrop">;
+  /** What the two measured components actually read, unweighted. See the type. */
+  measurements: RewardMeasurements;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -152,8 +187,22 @@ function round4(value: number): number {
 export function computeReward(
   inputs: RewardInputs,
   version: number = CURRENT_REWARD_VERSION,
+  /**
+   * Where the weights for `version` are looked up. Defaults to the released
+   * table, and every production call site omits it.
+   *
+   * The one caller that passes something else is the policy simulator, whose
+   * entire job is to say what the *next* version's weights should be: it scores
+   * a whole simulated cohort under a candidate set and reports how much true
+   * welfare that policy ends up capturing. A seam rather than a `weights`
+   * parameter, deliberately — a candidate weight set is a prospective version,
+   * so it still arrives as a numbered entry in a table, and the invariant that
+   * "a scored row names the version that scored it" survives. Same shape and
+   * the same reasoning as the retrieval runner's `Embedder`.
+   */
+  table: RewardWeightTable = REWARD_WEIGHTS,
 ): RewardBreakdown {
-  const weights = REWARD_WEIGHTS[version];
+  const weights = table[version];
   if (!weights) {
     // A row scored under a version this build doesn't know about is a
     // programming error, not a data problem: training filters by version, so
@@ -206,5 +255,6 @@ export function computeReward(
       burden: round4(terms.burden),
     },
     unmeasured,
+    measurements: { reliefPoints, proximityDrop: inputs.proximityDrop },
   };
 }

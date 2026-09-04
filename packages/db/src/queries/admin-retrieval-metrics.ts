@@ -1,22 +1,23 @@
 import { Prisma, prisma } from "../index";
-import type { CueKind, CueOrigin, OfferOutcome } from "../index";
+import type { CueKind, CueOrigin, DecisionAction, OfferOutcome } from "../index";
 import { countPerDay, type DailyCount } from "./admin-usage-metrics";
 
 /**
- * Aggregations behind `/admin/cues` and `/admin/suggestions`.
+ * Aggregations behind `/admin/cues` and `/admin/decisions`.
  *
  * Two questions, deliberately separated because they have different answers and
  * different fixes:
  *
- * - **Is the threshold right?** `SuggestionGateEvent` — how often the gate is
- *   evaluated, how often it clears, what the classifier costs, whether the model
- *   complies. Tuned at `/admin/suggestions`.
- * - **Is the catalogue right?** `TechniqueOffer` + `TechniqueOfferCandidate` —
+ * - **Is the decision layer behaving?** `DecisionPoint` — how many turns were
+ *   eligible, what was chosen, at what probability, how often the
+ *   appropriateness check blocked something, and what the arms are earning.
+ *   Read at `/admin/decisions`.
+ * - **Is the catalogue right?** `DecisionCandidate` + `InterventionOffer` —
  *   what got offered, from which cue, and whether anyone took it. Fixed by
  *   writing or deleting cues at `/admin/cues`.
  *
- * Conflating them is how the old setup went blind: `TechniqueSearchEvent`
- * recorded a miss rate with no way to ask what missed.
+ * Conflating them is how an earlier version went blind: it recorded a miss rate
+ * with no way to ask what missed.
  */
 
 // ─── Cue performance ─────────────────────────────────────────────────────────
@@ -32,9 +33,12 @@ export type CuePerformanceRow = {
   techniqueId: string;
   techniqueName: string;
   techniqueSlug: string;
-  /** Times this cue won the max-over-cues for a technique on some offer. */
+  /** Times this cue won the max-over-cues for its technique on some decision —
+   * including decisions where nothing was offered. That is the honest
+   * denominator: a cue that keeps winning on turns the policy judged not worth
+   * acting on is attracting attention it cannot convert. */
   matches: number;
-  /** Of those, how many were the candidate the person actually started. */
+  /** Of those, how many were the arm actually offered and started. */
   starts: number;
   /** `starts / matches`, or null with no matches — which is different from 0
    * and must render differently: a cue nobody has been shown yet is untested,
@@ -48,10 +52,10 @@ export type CuePerformanceRow = {
  * This is the view that makes the catalogue improvable on evidence. A cue with
  * many matches and no starts is attracting the wrong traffic and can be deleted
  * on the numbers rather than on taste — which is the whole reason
- * `TechniqueOfferCandidate.matchedCueId` exists.
+ * `DecisionCandidate.matchedCueId` exists.
  *
- * The window is applied inside the join, not in a WHERE: a cue with no offers in
- * the period still has to appear, with zeroes, or the table silently becomes
+ * The window is applied inside the join, not in a WHERE: a cue with no matches
+ * in the period still has to appear, with zeroes, or the table silently becomes
  * "cues that happened to get traffic" and the untested ones — the ones most
  * worth seeing — vanish.
  */
@@ -75,13 +79,13 @@ export async function getCuePerformance(from: Date, to: Date): Promise<CuePerfor
     SELECT c.id, c.text, c.kind, c.origin, c.weight, c."reviewedAt",
            (c.embedding IS NOT NULL) AS embedded,
            t.id AS "techniqueId", t.name AS "techniqueName", t.slug AS "techniqueSlug",
-           COUNT(oc."offerId") AS matches,
-           COUNT(*) FILTER (WHERE oc."wasChosen") AS starts
+           COUNT(dc."decisionPointId") AS matches,
+           COUNT(*) FILTER (WHERE dc."wasChosen") AS starts
     FROM technique_cue c
     JOIN technique t ON t.id = c."techniqueId"
-    LEFT JOIN technique_offer_candidate oc ON oc."matchedCueId" = c.id
-    LEFT JOIN technique_offer o
-           ON o.id = oc."offerId" AND o."createdAt" >= ${from} AND o."createdAt" <= ${to}
+    LEFT JOIN decision_candidate dc ON dc."matchedCueId" = c.id
+    LEFT JOIN decision_point dp
+           ON dp.id = dc."decisionPointId" AND dp."createdAt" >= ${from} AND dp."createdAt" <= ${to}
     GROUP BY c.id, t.id
     ORDER BY matches DESC, t.name ASC, c.kind ASC
   `);
@@ -117,98 +121,149 @@ export async function listUnreviewedCues() {
   });
 }
 
-// ─── Suggestion gate ─────────────────────────────────────────────────────────
+// ─── The decision layer ──────────────────────────────────────────────────────
 
-export type GateMetrics = {
-  /** Turns the gate was evaluated on at all. The denominator that
-   * `SuggestionSignalEvent` never had, and without which no fire rate means
-   * anything. */
+export type DecisionMetrics = {
+  /** Every turn that reached the decision layer. The denominator without which
+   * no rate below means anything — and the thing the telemetry this replaces
+   * could not provide for the arms it never took. */
   evaluated: number;
-  /** Turns where the deterministic gate cleared and the classifier ran. */
-  classifierRan: number;
-  /** Of those, how many the classifier judged worth an offer. */
-  classifierAgreed: number;
-  /** Turns where the directive fired and the model actually searched. */
-  complied: number;
-  /** Turns where it searched and the catalogue had nothing. */
-  searchedButNoMatch: number;
-  /** Why no offer was made despite the gate clearing. */
-  suppressed: { reason: string; count: number }[];
-  /** Mean fraction of a window's measured turns that reached the proximity bar. */
-  avgPersistence: number | null;
-  /** Mean best-in-window cue proximity, over turns that have one. Null for the
-   * whole window when every row predates the semantic gate — those turns were
-   * scored against a word list and never had a proximity, so they are excluded
-   * rather than counted as zero. */
-  avgPeakProximity: number | null;
-  /** How many evaluated turns actually carry a proximity. Alongside
-   * `evaluated`, this is what shows whether an average is drawn from the whole
-   * window or only its recent, semantically-gated tail. */
-  measured: number;
-  /** Policy versions seen in the window — more than one means the threshold
-   * changed mid-window and any single rate over it is mixing two regimes. */
-  policyVersions: number[];
+  /** Turns that were eligible for a decision at all. */
+  available: number;
+  /** Why the rest were not, most common first. A quiet stretch has to be
+   * explainable, and "the day's budget was spent" and "we were in a session"
+   * call for completely different responses. */
+  unavailable: { reason: string; count: number }[];
+  /** What was chosen, across available turns. */
+  byAction: { action: DecisionAction; count: number }[];
+  /** Turns where something was actually put on screen. */
+  offered: number;
+  /** Turns where the appropriateness check blocked a drawn offer. A high rate
+   * here is a cost, not a saving: the check is a paid call, and every veto
+   * spent a slot from the day's budget. */
+  vetoed: number;
+  /** Turns where the drawn arm was not the highest-scoring one. This is the
+   * exploration rate, and it is the number to look at first — if it collapses
+   * to zero the system has stopped learning, whatever else looks healthy. */
+  explored: number;
+  /** Mean probability the policy gave the arm it drew, on turns it offered. */
+  avgPropensityOffered: number | null;
+  /** Distribution of drawn-arm probabilities in ten buckets. Mass piling up
+   * against the clip bounds means the policy is more certain than the guardrails
+   * allow it to act on. */
+  propensityHistogram: { bucket: number; count: number }[];
+  /** Decisions whose outcome window has closed and been scored. */
+  maturedRewards: number;
+  /** Mean reward per action, over matured rows.
+   *
+   * The comparison the whole design exists to make: what a turn earned when
+   * something was offered, against what it earned when nothing was. A
+   * conversion rate cannot express the second column at all. */
+  rewardByAction: { action: DecisionAction; count: number; meanReward: number | null }[];
+  /** Policy versions that appear in the window. More than one means any single
+   * rate above is mixing two regimes. */
+  policyVersions: string[];
   perDay: DailyCount[];
 };
 
-export async function getGateMetrics(from: Date, to: Date): Promise<GateMetrics> {
+export async function getDecisionMetrics(from: Date, to: Date): Promise<DecisionMetrics> {
   const window = { createdAt: { gte: from, lte: to } };
 
-  const [totals, suppressed, averages, versions, perDay] = await Promise.all([
-    prisma.suggestionGateEvent.aggregate({
-      where: window,
+  const [
+    evaluated,
+    available,
+    unavailable,
+    byAction,
+    vetoed,
+    explored,
+    propensity,
+    matured,
+    rewardRows,
+    versions,
+    histogram,
+    perDay,
+  ] = await Promise.all([
+    prisma.decisionPoint.count({ where: window }),
+    prisma.decisionPoint.count({ where: { ...window, available: true } }),
+    prisma.decisionPoint.groupBy({
+      by: ["unavailableReason"],
+      where: { ...window, available: false },
       _count: { _all: true },
     }),
-    prisma.suggestionGateEvent.groupBy({
-      by: ["suppressedReason"],
-      where: { ...window, suppressedReason: { not: null } },
+    prisma.decisionPoint.groupBy({
+      by: ["action"],
+      where: { ...window, available: true },
       _count: { _all: true },
     }),
-    prisma.suggestionGateEvent.aggregate({
-      where: window,
-      _avg: { persistence: true, peakProximity: true },
+    prisma.decisionPoint.count({ where: { ...window, vetoed: true } }),
+    prisma.decisionPoint.count({ where: { ...window, explored: true } }),
+    prisma.decisionPoint.aggregate({
+      where: { ...window, action: { not: "none" } },
+      _avg: { propensity: true },
     }),
-    prisma.suggestionGateEvent.findMany({
-      where: window,
-      select: { policyVersion: true },
-      distinct: ["policyVersion"],
-      orderBy: { policyVersion: "asc" },
+    prisma.decisionPoint.count({ where: { ...window, rewardStatus: "mature" } }),
+    prisma.decisionPoint.groupBy({
+      by: ["action"],
+      where: { ...window, rewardStatus: "mature" },
+      _count: { _all: true },
+      _avg: { reward: true },
     }),
-    countPerDay(Prisma.sql`suggestion_gate_event`, Prisma.sql`"createdAt" >= ${from} AND "createdAt" <= ${to}`, from, to),
+    prisma.decisionPoint.findMany({
+      where: { ...window, policyVersionId: { not: null } },
+      distinct: ["policyVersionId"],
+      select: { policyVersionId: true },
+    }),
+    // Ten buckets over (0, 1). `width_bucket` rather than a CASE ladder: the
+    // bucket count is then one number to change, and the empty buckets are
+    // simply absent rather than silently miscounted.
+    prisma.$queryRaw<{ bucket: number; count: bigint }[]>(Prisma.sql`
+      SELECT width_bucket("propensity", 0, 1, 10) AS bucket, COUNT(*) AS count
+      FROM decision_point
+      WHERE "propensity" IS NOT NULL
+        AND "createdAt" >= ${from} AND "createdAt" <= ${to}
+      GROUP BY bucket
+      ORDER BY bucket ASC
+    `),
+    countPerDay(
+      Prisma.sql`decision_point`,
+      Prisma.sql`"createdAt" >= ${from} AND "createdAt" <= ${to}`,
+      from,
+      to,
+    ),
   ]);
 
-  // Three boolean counts in one pass rather than three `count()` round-trips.
-  const [flags] = await prisma.$queryRaw<
-    {
-      classifier_ran: bigint;
-      classifier_agreed: bigint;
-      complied: bigint;
-      no_match: bigint;
-      measured: bigint;
-    }[]
-  >(Prisma.sql`
-    SELECT COUNT(*) FILTER (WHERE "classifierRan") AS classifier_ran,
-           COUNT(*) FILTER (WHERE "classifierVerdict") AS classifier_agreed,
-           COUNT(*) FILTER (WHERE complied) AS complied,
-           COUNT(*) FILTER (WHERE "searchedButNoMatch") AS no_match,
-           COUNT(*) FILTER (WHERE "peakProximity" IS NOT NULL) AS measured
-    FROM suggestion_gate_event
-    WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
-  `);
+  const actionCounts = new Map(byAction.map((row) => [row.action, row._count._all]));
+  const offered =
+    (actionCounts.get("offer_technique") ?? 0) + (actionCounts.get("offer_generic") ?? 0);
 
   return {
-    evaluated: totals._count._all,
-    classifierRan: Number(flags?.classifier_ran ?? 0),
-    classifierAgreed: Number(flags?.classifier_agreed ?? 0),
-    complied: Number(flags?.complied ?? 0),
-    searchedButNoMatch: Number(flags?.no_match ?? 0),
-    suppressed: suppressed
-      .map((row) => ({ reason: row.suppressedReason ?? "unknown", count: row._count._all }))
+    evaluated,
+    available,
+    unavailable: unavailable
+      .map((row) => ({ reason: row.unavailableReason ?? "unknown", count: row._count._all }))
       .sort((a, b) => b.count - a.count),
-    avgPersistence: averages._avg?.persistence ?? null,
-    avgPeakProximity: averages._avg?.peakProximity ?? null,
-    measured: Number(flags?.measured ?? 0),
-    policyVersions: versions.map((row) => row.policyVersion),
+    byAction: byAction
+      .map((row) => ({ action: row.action, count: row._count._all }))
+      .sort((a, b) => b.count - a.count),
+    offered,
+    vetoed,
+    explored,
+    avgPropensityOffered: propensity._avg.propensity,
+    propensityHistogram: histogram.map((row) => ({
+      bucket: Number(row.bucket),
+      count: Number(row.count),
+    })),
+    maturedRewards: matured,
+    rewardByAction: rewardRows
+      .map((row) => ({
+        action: row.action,
+        count: row._count._all,
+        meanReward: row._avg.reward,
+      }))
+      .sort((a, b) => b.count - a.count),
+    policyVersions: versions
+      .map((row) => row.policyVersionId)
+      .filter((id): id is string => id !== null),
     perDay,
   };
 }
@@ -217,18 +272,15 @@ export async function getGateMetrics(from: Date, to: Date): Promise<GateMetrics>
 
 export type OfferMetrics = {
   total: number;
-  proactive: number;
-  requested: number;
   byOutcome: { outcome: OfferOutcome; count: number }[];
-  /** `started` + `started_generic`. */
+  /** `started` + `started_generic` — a general session is a real acceptance. */
   started: number;
-  /** Started over resolved, where resolved excludes `pending`. Pending offers
-   * are swept to `ignored` after a week (`/api/cron/offer-retention`), so
-   * counting them in the denominator would flatter the rate for exactly as long
-   * as they sit unresolved. */
+  /** Over *resolved* offers only. A pending offer is one nobody has answered
+   * yet, and counting it as a failure makes every rate wrong in the pessimistic
+   * direction while the sweep that resolves it is what makes them wrong in the
+   * flattering direction if it stops running. */
   conversionRate: number | null;
-  /** Offers whose search returned nothing at all — the strongest content-gap
-   * signal in the table. */
+  /** Offers made with nothing matched — the general-session card alone. */
   zeroResult: number;
   zeroResultRate: number | null;
   avgTopScore: number | null;
@@ -238,17 +290,28 @@ export type OfferMetrics = {
 export async function getOfferMetrics(from: Date, to: Date): Promise<OfferMetrics> {
   const window = { createdAt: { gte: from, lte: to } };
 
-  const [total, proactive, byOutcome, zeroResult, scores, perDay] = await Promise.all([
-    prisma.techniqueOffer.count({ where: window }),
-    prisma.techniqueOffer.count({ where: { ...window, proactive: true } }),
-    prisma.techniqueOffer.groupBy({
+  const [total, byOutcome, zeroResult, scores, perDay] = await Promise.all([
+    prisma.interventionOffer.count({ where: window }),
+    prisma.interventionOffer.groupBy({
       by: ["outcome"],
       where: window,
       _count: { _all: true },
     }),
-    prisma.techniqueOffer.count({ where: { ...window, candidateCount: 0 } }),
-    prisma.techniqueOffer.aggregate({ where: window, _avg: { topScore: true } }),
-    countPerDay(Prisma.sql`technique_offer`, Prisma.sql`"createdAt" >= ${from} AND "createdAt" <= ${to}`, from, to),
+    // The candidate count lives on the decision, not the offer — one fact, one
+    // place — so this reads through the relation.
+    prisma.interventionOffer.count({
+      where: { ...window, decisionPoint: { candidateCount: 0 } },
+    }),
+    prisma.decisionPoint.aggregate({
+      where: { ...window, offer: { isNot: null } },
+      _avg: { topScore: true },
+    }),
+    countPerDay(
+      Prisma.sql`intervention_offer`,
+      Prisma.sql`"createdAt" >= ${from} AND "createdAt" <= ${to}`,
+      from,
+      to,
+    ),
   ]);
 
   const counts = new Map(byOutcome.map((row) => [row.outcome, row._count._all]));
@@ -257,8 +320,6 @@ export async function getOfferMetrics(from: Date, to: Date): Promise<OfferMetric
 
   return {
     total,
-    proactive,
-    requested: total - proactive,
     byOutcome: byOutcome
       .map((row) => ({ outcome: row.outcome, count: row._count._all }))
       .sort((a, b) => b.count - a.count),
@@ -267,7 +328,7 @@ export async function getOfferMetrics(from: Date, to: Date): Promise<OfferMetric
     zeroResult,
     zeroResultRate: total > 0 ? zeroResult / total : null,
     avgTopScore: scores._avg.topScore,
-  perDay,
+    perDay,
   };
 }
 
@@ -292,7 +353,10 @@ export type MissCluster = {
  * these cues" or "this technique is missing" rather than a number that goes up.
  *
  * Only offers still holding an embedding are considered: the retention cron
- * nulls it after 30 days, so this view is intentionally recent-only.
+ * nulls it after 30 days, so this view is intentionally recent-only. That also
+ * bounds it to turns where something was offered — the embedding is stored only
+ * then, which is a deliberate limit on how much of what people type is kept at
+ * all (see the privacy record).
  *
  * `CROSS JOIN LATERAL` for the nearest cue rather than a window function: the
  * per-offer KNN is what we want, and at a few hundred cue vectors an exact scan
@@ -310,7 +374,8 @@ export async function getMissClusters(
     SELECT t.id AS "techniqueId", t.name AS "techniqueName", t.slug AS "techniqueSlug",
            COUNT(*) AS misses,
            AVG(nearest.score) AS "avgScore"
-    FROM technique_offer o
+    FROM intervention_offer o
+    JOIN decision_point dp ON dp.id = o."decisionPointId"
     CROSS JOIN LATERAL (
       SELECT c."techniqueId", 1 - (c.embedding <=> o."queryEmbedding") AS score
       FROM technique_cue c
@@ -321,7 +386,7 @@ export async function getMissClusters(
     JOIN technique t ON t.id = nearest."techniqueId"
     WHERE o."queryEmbedding" IS NOT NULL
       AND o."createdAt" >= ${from} AND o."createdAt" <= ${to}
-      AND (o."topScore" IS NULL OR o."topScore" < ${minMatchSimilarity})
+      AND (dp."topScore" IS NULL OR dp."topScore" < ${minMatchSimilarity})
     GROUP BY t.id
     ORDER BY misses DESC
     LIMIT ${limit}

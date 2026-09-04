@@ -19,7 +19,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	formulation: "The summary of what you shared about yourself",
 	intake_extraction: "Post-session intake re-evaluation",
 	topic_shift: "Detecting when you've moved on to a new topic in chat",
-	technique_suggestion: "Deciding when a coping technique or practice session might help",
+	intervention_veto: "Checking whether offering a particular technique is right for the moment",
 	session_topic_brief: "Carrying what you're working on into a practice session",
 	// Never rendered (see PUBLIC_FEATURES below) — still required so this
 	// stays a total map over Feature.

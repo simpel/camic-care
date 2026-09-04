@@ -79,16 +79,39 @@ function getTechniqueImage(tech: TechniqueResult): string {
 	return FALLBACK_IMAGES.mindfulness!;
 }
 
+/** A server-placed offer, written straight into the stream as a `data-offer`
+ * part rather than produced by a tool call — see apps/web/app/api/chat/route.ts
+ * for why delivery stopped being a model behaviour. One technique, because the
+ * policy draws one arm, plus the general-session option the card has always
+ * carried alongside its matches. */
+type OfferOutput = {
+	offerId?: string | null;
+	technique?: TechniqueResult | null;
+	genericTitle?: string | null;
+};
+
 /**
  * Renders technique search & details as a visual grid of cards (no heading
- * block) — and, for a search, the general-session option alongside them.
+ * block) — and the general-session option alongside them.
+ *
+ * Draws two things that arrive by different routes and are deliberately not
+ * two components. A search someone asked for comes back as a tool result with
+ * a list of matches; an unprompted offer is written by the server as a
+ * `data-offer` part with a single technique. A card is chosen by what the data
+ * *is* rather than by what produced it (see `card-registry.ts`), and to a
+ * reader both are the same thing: some techniques, and a way to start one.
+ *
+ * The one visible difference is the decline control, and it is a real
+ * distinction rather than an oversight: "not for me" is an answer to being
+ * offered something. It has no meaning on a search someone asked for, and
+ * recording one would put two different events in the same column.
  *
  * This card is where a practice session begins. Every start button here posts
  * to `POST /api/chat/sessions` via `onStartSession`; no model tool can open a
  * session (see packages/ai/src/chat/tools.ts), so a tap on this grid is the
- * only thing that does. That's also why an empty search still draws a card:
- * "nothing matched" used to be a dead end, and now it's the one case where
- * the general-session option is the whole offer.
+ * only thing that does. That's also why an offer with no match still draws a
+ * card: "nothing fits" used to be a dead end, and it is the one case where the
+ * general-session option is the whole offer.
  */
 export function TechniqueCard({
 	part,
@@ -98,7 +121,7 @@ export function TechniqueCard({
 	onDismissOffer,
 }: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<
-		TechniqueSearchOutput | SingleTechniqueOutput
+		TechniqueSearchOutput | SingleTechniqueOutput | OfferOutput
 	>(part);
 	/** Which button was tapped, so the spinner sits in that one rather than
 	 * every start button on the card (apps/web/AGENTS.md's save-state rules). */
@@ -124,26 +147,35 @@ export function TechniqueCard({
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking technique details…" tool={tool} component={component} />;
 
-	const searchOutput = (output ?? {}) as TechniqueSearchOutput;
-	const singleOutput = output as SingleTechniqueOutput | undefined;
+	// Three shapes, each from a distinct producer and none of them historical:
+	// a server-placed offer (`data-offer`, one technique), a search someone
+	// asked for (`techniques_search`, a list), and one technique looked up by
+	// slug (`techniques_get`). The legacy bare-array shape is gone with the
+	// table that fed it.
+	const isOffer = part.type === "data-offer";
+	const offerOutput = isOffer ? ((output ?? {}) as OfferOutput) : null;
+	const searchOutput = isOffer ? null : ((output ?? {}) as TechniqueSearchOutput);
+	const singleOutput = isOffer ? undefined : (output as SingleTechniqueOutput | undefined);
 
-	// Three output shapes reach here, two of them historical: a search's
-	// current `{ results, sessionContext, generic }`, a bare results array
-	// (what `techniques_search` returned before it carried an offer), and one
-	// technique from `techniques_get`. Old rows keep rendering their matches —
-	// they just have no general-session option to draw, which is exactly what
-	// they showed when they were written.
-	const techniques: TechniqueResult[] = Array.isArray(output)
-		? (output as TechniqueResult[])
-		: Array.isArray(searchOutput.results)
+	const techniques: TechniqueResult[] = offerOutput
+		? offerOutput.technique
+			? [offerOutput.technique]
+			: []
+		: Array.isArray(searchOutput?.results)
 			? searchOutput.results
 			: singleOutput?.slug && !singleOutput.error
 				? [singleOutput]
 				: [];
 
-	const sessionContext = Array.isArray(output) ? null : (searchOutput.sessionContext ?? null);
-	const offerId = Array.isArray(output) ? null : (searchOutput.offerId ?? null);
-	const genericTitle = Array.isArray(output) ? null : (searchOutput.generic?.title?.trim() ?? null);
+	// Only a search carries one. An offer's session opens on the brief composed
+	// at creation from the actual topic window (`scheduleSessionContextBrief`),
+	// which is a better bridge than a sentence written onto a card — it reads
+	// the conversation rather than summarising it in advance.
+	const sessionContext = searchOutput?.sessionContext ?? null;
+	const offerId = offerOutput?.offerId ?? null;
+	const genericTitle = offerOutput
+		? (offerOutput.genericTitle?.trim() ?? null)
+		: (searchOutput?.generic?.title?.trim() ?? null);
 	const canStart = Boolean(onStartSession);
 
 	function startSession(key: string, request: Parameters<NonNullable<typeof onStartSession>>[0]) {

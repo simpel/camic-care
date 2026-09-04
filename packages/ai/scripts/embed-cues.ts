@@ -3,12 +3,14 @@
  * `embedStaleCues` the preview build step, the nightly cron and the admin
  * re-embed action all call, so none of the four can drift apart.
  *
- * Reach for this after switching `TECHNIQUE_EMBEDDING_MODEL_ID`
- * (packages/ai/src/technique-embedding.ts) to a different model: every existing
- * vector belongs to the old model's space. `cueEmbeddingSourceHash` folds the
- * model id in, so a model change invalidates every hash on its own and a plain
- * run picks all of them up — `--force` is only needed to re-embed unchanged
- * text against an unchanged model.
+ * Rarely the right entry point now that the model is configuration:
+ * `/admin/operations`' "Embedding model" card switches
+ * `RetrievalConfig.embeddingModelId` **and re-embeds in the same action**,
+ * which is what a model change should look like. This remains the way to
+ * re-embed from a terminal against an environment with no admin session, and
+ * `--force` the way to re-embed unchanged text against an unchanged model —
+ * a model change needs no flag, since `cueEmbeddingSourceHash` folds the id in
+ * and invalidates every hash on its own.
  *
  * Lives in @repo/ai rather than @repo/db/scripts (where seed-content.ts lives)
  * because it needs the embedding call itself, which is a @repo/ai module —

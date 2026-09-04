@@ -7,7 +7,7 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
 
 - The in-app chat is **short replies + buttons**, and `src/chat/` is where
   that is enforced: `system-prompt.ts` caps a turn at a few sentences and
-  bans multi-section plans, and `present_choices` / `request_mood_rating` in
+  bans multi-section plans, and `present_choices` / `request_mood_rating` / `distress_rating` in
   `tools.ts` exist only so the model can hand the UI something to render as
   buttons (they fetch nothing, and have no MCP counterpart — see
   `apps/web/src/features/chat/chat-client.tsx` for how each is drawn). When adding
@@ -41,4 +41,4 @@ description: "@repo/ai chat conventions — the short-replies-plus-buttons contr
   stream — the chat route flags it on the message metadata and the client
   offers to continue.
 
-- **Session threads and injected context** (why no tool may start a session, the `context`/`contextBrief` bridge, `sanitizeInjectedText` at the leaf) are split into [`.agents/rules/ai/session-context.md`](../../.agents/rules/ai/session-context.md), and **proactive suggestions and the gate** into [`.agents/rules/ai/suggestion-gate.md`](../../.agents/rules/ai/suggestion-gate.md) — this file grew past the ~10,000-character re-split threshold in root `AGENTS.md`. `packages/ai/AGENTS.md` imports both for Claude Code; Antigravity loads them glob-scoped to `packages/ai/src/chat/**`.
+- **Session threads and injected context** (why no tool may start a session, the `context`/`contextBrief` bridge, `sanitizeInjectedText` at the leaf) are split into [`.agents/rules/ai/session-context.md`](../../.agents/rules/ai/session-context.md), and **the decision layer** into [`.agents/rules/ai/jitai.md`](../../.agents/rules/ai/jitai.md) — this file grew past the ~10,000-character re-split threshold in root `AGENTS.md`. `packages/ai/AGENTS.md` imports both for Claude Code; Antigravity loads them glob-scoped to `packages/ai/src/chat/**`.

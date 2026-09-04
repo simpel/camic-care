@@ -21,7 +21,7 @@
  * keeps its two distinct 409 messages verbatim).
  */
 import { prisma } from "@repo/db";
-import type { SuggestionPolicy } from "@repo/db";
+import type { TechniqueSearchPolicy } from "@repo/db/queries";
 import { RETRIEVAL_CASES } from "./cases/index";
 import { retrievalRunCreateData, summariseRetrievalRun, type RetrievalRunSummary } from "./persist";
 import { runRetrievalCases } from "./runner";
@@ -49,7 +49,11 @@ export type RetrievalEvalResult =
       summary: RetrievalRunSummary;
       /** The policy the whole run was graded against — read once, before the
        * first case, so a mid-run admin edit can't split the results. */
-      policy: SuggestionPolicy;
+      policy: TechniqueSearchPolicy;
+      /** `RetrievalConfig.version` the run was measured under. */
+      configVersion: number;
+      /** And the embedding model. */
+      embeddingModelId: string;
       startedAt: Date;
       finishedAt: Date;
     };
@@ -67,17 +71,25 @@ export async function runAndPersistRetrievalEval(
   if (embeddedCount === 0) return { status: "no_embedded_cues", cueCount, embeddedCount };
 
   const startedAt = new Date();
-  const { outcomes, policy } = await runRetrievalCases(cases);
+  const { outcomes, policy, configVersion, embeddingModelId } = await runRetrievalCases(cases);
 
-  // Metrics and both sweeps in one call, shared with the CLI — including the
-  // sweep candidate lists. The sweeps cost nothing beyond the pass that just
+  // Metrics and the sweep in one call, shared with the CLI — including the
+  // candidate list. The sweep costs nothing beyond the pass that just
   // happened: every candidate is scored against the per-case scores already
   // recorded at the floor.
   const summary = summariseRetrievalRun(outcomes);
   const finishedAt = new Date();
 
   const run = await prisma.retrievalEvalRun.create({
-    data: retrievalRunCreateData({ outcomes, summary, policy, startedAt, finishedAt }),
+    data: retrievalRunCreateData({
+      outcomes,
+      summary,
+      policy,
+      configVersion,
+      embeddingModelId,
+      startedAt,
+      finishedAt,
+    }),
     select: { id: true },
   });
 
@@ -86,6 +98,8 @@ export async function runAndPersistRetrievalEval(
     cueCount,
     embeddedCount,
     runId: run.id,
+    configVersion,
+    embeddingModelId,
     outcomes,
     summary,
     policy,
