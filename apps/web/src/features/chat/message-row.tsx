@@ -1,6 +1,6 @@
 "use client";
 
-import { type AnchorHTMLAttributes, type ComponentType } from "react";
+import { useState, type AnchorHTMLAttributes, type ComponentType } from "react";
 import type { UIMessage } from "ai";
 import { Scissors } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
@@ -367,6 +367,7 @@ function DistressScaleButtons({
 	interactive: boolean;
 	onSubmit: (submission: DistressSubmission) => void;
 }) {
+	const [submitting, setSubmitting] = useState(false);
 	const toolPart = part as Extract<typeof part, { type: "dynamic-tool" }> & {
 		state?: string;
 		output?: unknown;
@@ -399,6 +400,12 @@ function DistressScaleButtons({
 	const max = output?.max ?? 10;
 	const ratings = Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
+	const handleClick = (distress: number | null) => {
+		if (submitting || !interactive) return;
+		setSubmitting(true);
+		onSubmit({ threadId, phase, distress });
+	};
+
 	return (
 		<div
 			data-tool="distress_rating"
@@ -415,8 +422,8 @@ function DistressScaleButtons({
 						type="button"
 						variant="outline"
 						size="sm"
-						disabled={!interactive}
-						onClick={() => onSubmit({ threadId, phase, distress: rating })}
+						disabled={!interactive || submitting}
+						onClick={() => handleClick(rating)}
 					>
 						{rating}
 					</Button>
@@ -431,8 +438,8 @@ function DistressScaleButtons({
 					variant="ghost"
 					size="sm"
 					className="h-auto px-1 py-0 text-xs text-muted-foreground/70"
-					disabled={!interactive}
-					onClick={() => onSubmit({ threadId, phase, distress: null })}
+					disabled={!interactive || submitting}
+					onClick={() => handleClick(null)}
 				>
 					Rather not say
 				</Button>

@@ -109,6 +109,7 @@ export function SessionSheet({ session, onDismiss }: { session: SessionStart; on
 						// that already has a reply in it.
 						autoKickoff
 						transcriptLead={technique ? <SessionTechniqueStrip technique={technique} /> : null}
+						technique={technique}
 						history={session.resumed ? { auto: true } : undefined}
 						basePath="/sessions"
 						onSessionComplete={(completed) => {
