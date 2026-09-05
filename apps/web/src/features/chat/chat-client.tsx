@@ -29,6 +29,7 @@ import { consumePendingMessage } from "@/lib/pending-message";
 import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending-direct-action";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
+import { isProduction } from "@/lib/is-production";
 import { SessionSheet } from "./session-sheet";
 import { copySessionDebugToClipboard } from "./session-debug";
 import { NewTopicPrompt } from "./new-topic-prompt";
@@ -1152,24 +1153,26 @@ export function ChatClient({
 									>
 										End session
 									</PromptInputButton>
-									<PromptInputButton
-										size="sm"
-										onClick={handleCopyDebugData}
-										aria-label="Copy debug data"
-										tooltip={{ content: "Copy thread ID, messages, and debug data to clipboard" }}
-									>
-										{hasCopiedDebug ? (
-											<>
-												<Check className="size-4 text-emerald-500" />
-												<span>Copied</span>
-											</>
-										) : (
-											<>
-												<Bug className="size-4" />
-												<span>Debug</span>
-											</>
-										)}
-									</PromptInputButton>
+									{!isProduction() && (
+										<PromptInputButton
+											size="sm"
+											onClick={handleCopyDebugData}
+											aria-label="Copy debug data"
+											tooltip={{ content: "Copy thread ID, messages, and debug data to clipboard" }}
+										>
+											{hasCopiedDebug ? (
+												<>
+													<Check className="size-4 text-emerald-500" />
+													<span>Copied</span>
+												</>
+											) : (
+												<>
+													<Bug className="size-4" />
+													<span>Debug</span>
+												</>
+											)}
+										</PromptInputButton>
+									)}
 								</>
 							) : (
 								// The quick-start row's actions, always reachable here (#118)

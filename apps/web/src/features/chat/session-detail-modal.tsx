@@ -18,6 +18,7 @@ import { ChatClient } from "./chat-client";
 import { ThreadHistoryView } from "./thread-history-view";
 import { SessionTechniqueChips, SessionTechniqueStrip } from "./session-technique";
 import { relativeTime } from "@/lib/relative-time";
+import { isProduction } from "@/lib/is-production";
 import { copySessionDebugToClipboard } from "./session-debug";
 
 /** Whether the model's own session_complete card is already sitting in this
@@ -201,24 +202,28 @@ export function SessionDetailModal({
 				</div>
 				{isCompletedSession && (
 					<DialogFooter className="flex items-center justify-between p-4 sm:p-6">
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							onClick={copyCompletedDebug}
-						>
-							{hasCopiedDebug ? (
-								<>
-									<Check className="mr-1.5 size-4 text-emerald-500" />
-									<span>Copied debug data</span>
-								</>
-							) : (
-								<>
-									<Bug className="mr-1.5 size-4" />
-									<span>Copy debug data</span>
-								</>
-							)}
-						</Button>
+						{!isProduction() ? (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={copyCompletedDebug}
+							>
+								{hasCopiedDebug ? (
+									<>
+										<Check className="mr-1.5 size-4 text-emerald-500" />
+										<span>Copied debug data</span>
+									</>
+								) : (
+									<>
+										<Bug className="mr-1.5 size-4" />
+										<span>Copy debug data</span>
+									</>
+								)}
+							</Button>
+						) : (
+							<div />
+						)}
 						<Button type="button" variant="outline" onClick={onDismiss}>
 							Back to main thread
 						</Button>
