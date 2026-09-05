@@ -917,6 +917,78 @@ export function buildChatTools({
         }
       },
     }),
+
+    exercise_present: tool({
+      description:
+        "Present an interactive exercise widget directly in the chat UI for the user to complete. " +
+        "Pass `exerciseSlug` (e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer'), " +
+        "optional `instructions` for guidance, and optional `initialData` object to pre-fill state based on current conversation.",
+      inputSchema: z.object({
+        exerciseSlug: z
+          .string()
+          .describe("Slug of the exercise to present"),
+        instructions: z
+          .string()
+          .optional()
+          .describe("Optional customized guidance or instructions for the user"),
+        initialData: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("Optional key-value object to prefill exercise fields from conversation context"),
+      }),
+      execute: async ({ exerciseSlug, instructions, initialData }) => {
+        return {
+          exerciseSlug,
+          instructions: instructions ?? null,
+          initialData: initialData ?? null,
+          threadId: threadId ?? null,
+        };
+      },
+    }),
+
+    exercise_save: tool({
+      description:
+        "Save the user's completed exercise submission data, summary, and distress drop. " +
+        "Automatically called when a user completes an interactive exercise card in chat.",
+      inputSchema: z.object({
+        exerciseSlug: z
+          .string()
+          .describe("Slug of the exercise completed"),
+        data: z
+          .record(z.string(), z.unknown())
+          .describe("JSON payload containing user input / completed fields"),
+        summary: z
+          .string()
+          .optional()
+          .describe("Brief summary of what was completed (e.g. balanced thought or key insight)"),
+        distressDrop: z
+          .number()
+          .optional()
+          .describe("Net drop in distress level (e.g., pre-SUDs minus post-SUDs)"),
+      }),
+      execute: async ({ exerciseSlug, data, summary, distressDrop }) => {
+        try {
+          const submission = await saveExerciseSubmission({
+            userId,
+            exerciseSlug,
+            threadId: threadId ?? null,
+            data: data as unknown as Parameters<typeof saveExerciseSubmission>[0]["data"],
+            summary: summary ?? null,
+            distressDrop: distressDrop ?? null,
+          });
+          return {
+            saved: true,
+            submissionId: submission.id,
+            exerciseSlug,
+            summary: submission.summary,
+            distressDrop: submission.distressDrop,
+          };
+        } catch (err) {
+          console.error("[chat] failed to save exercise submission", err);
+          return { error: "Could not save exercise submission just now." };
+        }
+      },
+    }),
   };
 
   // Session-only (#117). Offering session_complete inside the main thread
@@ -1061,84 +1133,13 @@ export function buildChatTools({
           }
         },
       }),
-
-      exercise_present: tool({
-        description:
-          "Present an interactive exercise widget directly in the chat UI for the user to complete. " +
-          "Pass `exerciseSlug` (e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer'), " +
-          "optional `instructions` for guidance, and optional `initialData` object to pre-fill state based on current conversation.",
-        inputSchema: z.object({
-          exerciseSlug: z
-            .string()
-            .describe("Slug of the exercise to present"),
-          instructions: z
-            .string()
-            .optional()
-            .describe("Optional customized guidance or instructions for the user"),
-          initialData: z
-            .record(z.string(), z.unknown())
-            .optional()
-            .describe("Optional key-value object to prefill exercise fields from conversation context"),
-        }),
-        execute: async ({ exerciseSlug, instructions, initialData }) => {
-          return {
-            exerciseSlug,
-            instructions: instructions ?? null,
-            initialData: initialData ?? null,
-            threadId: threadId ?? null,
-          };
-        },
-      }),
-
-      exercise_save: tool({
-        description:
-          "Save the user's completed exercise submission data, summary, and distress drop. " +
-          "Automatically called when a user completes an interactive exercise card in chat.",
-        inputSchema: z.object({
-          exerciseSlug: z
-            .string()
-            .describe("Slug of the exercise completed"),
-          data: z
-            .record(z.string(), z.unknown())
-            .describe("JSON payload containing user input / completed fields"),
-          summary: z
-            .string()
-            .optional()
-            .describe("Brief summary of what was completed (e.g. balanced thought or key insight)"),
-          distressDrop: z
-            .number()
-            .optional()
-            .describe("Net drop in distress level (e.g., pre-SUDs minus post-SUDs)"),
-        }),
-        execute: async ({ exerciseSlug, data, summary, distressDrop }) => {
-          try {
-            const submission = await saveExerciseSubmission({
-              userId,
-              exerciseSlug,
-              threadId: threadId ?? null,
-              data: data as unknown as Parameters<typeof saveExerciseSubmission>[0]["data"],
-              summary: summary ?? null,
-              distressDrop: distressDrop ?? null,
-            });
-            return {
-              saved: true,
-              submissionId: submission.id,
-              exerciseSlug,
-              summary: submission.summary,
-              distressDrop: submission.distressDrop,
-            };
-          } catch (err) {
-            console.error("[chat] failed to save exercise submission", err);
-            return { error: "Could not save exercise submission just now." };
-          }
-        },
-      }),
     });
     return tools;
   }
 
   // Session threads are strictly confined (#114/#117): they get ONLY
-  // session_complete (to close) and present_choices (for button options).
+  // session_complete (to close), present_choices (for button options),
+  // interactive exercises (exercise_present, exercise_save), and distress_rating.
   // All check-ins, goals, insights, billing, historical summaries, and
   // technique searches are stripped to keep the session single-focused.
   return {
