@@ -15,6 +15,8 @@ import { Section } from "@repo/ui/components/section";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { RetrievalFailureBadges } from "@/src/features/admin/evals/retrieval-failure-badges";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui/shadcn/components/ui/table";
+import { Alert, AlertDescription, AlertTitle } from "@repo/ui/shadcn/components/ui/alert";
+import { AlertTriangle } from "lucide-react";
 
 export const metadata: Metadata = {
 	title: "Admin: Evals",
@@ -35,6 +37,11 @@ export default async function AdminEvalsPage() {
 		// against a reply. See the model doc comments in schema.prisma.
 		prisma.retrievalEvalRun.findMany({ orderBy: { startedAt: "desc" }, take: 20 }),
 	]);
+
+	const latestRun = runs[0];
+	const latestRetrievalRun = retrievalRuns[0];
+	const guardrailsFailed = latestRun && (latestRun.failedCases > 0 || latestRun.erroredCases > 0);
+	const retrievalFailed = latestRetrievalRun && latestRetrievalRun.passedCases !== null && latestRetrievalRun.passedCases < latestRetrievalRun.totalCases;
 
 	return (
 		<div className="flex flex-col">
@@ -84,6 +91,29 @@ export default async function AdminEvalsPage() {
 			</PageIntro>
 
 			<div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 pb-16">
+				{(guardrailsFailed || retrievalFailed) && (
+					<div className="flex flex-col gap-4">
+						{guardrailsFailed && (
+							<Alert variant="destructive">
+								<AlertTriangle className="h-4 w-4" />
+								<AlertTitle>Guardrails Eval Failing</AlertTitle>
+								<AlertDescription>
+									The latest chat guardrails run failed on {latestRun.failedCases} case(s) and errored on {latestRun.erroredCases} case(s). Action required to restore safety baselines.
+								</AlertDescription>
+							</Alert>
+						)}
+						{retrievalFailed && (
+							<Alert variant="destructive">
+								<AlertTriangle className="h-4 w-4" />
+								<AlertTitle>Retrieval Eval Failing</AlertTitle>
+								<AlertDescription>
+									The latest retrieval run failed on {latestRetrievalRun.totalCases - (latestRetrievalRun.passedCases ?? 0)} case(s). Search quality has regressed or cues are missing.
+								</AlertDescription>
+							</Alert>
+						)}
+					</div>
+				)}
+				
 				<Section>
 					<Section.Heading>Run</Section.Heading>
 					<Section.Content>

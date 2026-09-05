@@ -60,6 +60,9 @@ export type OperationCardProps = {
   disabled?: boolean;
   disabledReason?: string;
   run: () => Promise<OperationOutcome>;
+  /** Indicates that this operation has pending work that requires admin attention.
+   * Gives the card a destructive border and an "Action Needed" badge. */
+  actionRequired?: boolean;
 };
 
 /**
@@ -93,6 +96,7 @@ export function OperationCard({
   recommended = false,
   disabled = false,
   disabledReason,
+  actionRequired = false,
   run,
 }: OperationCardProps) {
   const router = useRouter();
@@ -118,10 +122,15 @@ export function OperationCard({
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
+    <Card className={`flex flex-col gap-3 p-4 transition-colors ${actionRequired ? "border-destructive/60 bg-destructive/5" : ""}`}>
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          {actionRequired && (
+            <Badge variant="destructive" className="text-[10px]">
+              Action Needed
+            </Badge>
+          )}
           {cost && (
             <Badge variant="outline" className="text-[10px]">
               {cost}
