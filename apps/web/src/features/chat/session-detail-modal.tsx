@@ -1,6 +1,8 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import type { UIMessage } from "ai";
+import { Bug, Check } from "lucide-react";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
@@ -16,6 +18,8 @@ import { ChatClient } from "./chat-client";
 import { ThreadHistoryView } from "./thread-history-view";
 import { SessionTechniqueChips, SessionTechniqueStrip } from "./session-technique";
 import { relativeTime } from "@/lib/relative-time";
+import { isProduction } from "@/lib/is-production";
+import { copySessionDebugToClipboard } from "./session-debug";
 
 /** Whether the model's own session_complete card is already sitting in this
  * transcript (#117) — see app/sessions/[slug]/page.tsx's original comment,
@@ -76,6 +80,15 @@ export function SessionDetailModal({
 	data: SessionDetailModalData;
 	onDismiss: () => void;
 }) {
+	const [hasCopiedDebug, setHasCopiedDebug] = useState(false);
+	const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+		};
+	}, []);
+
 	if (data.kind === "summary") {
 		const { summary } = data;
 		return (
@@ -115,6 +128,27 @@ export function SessionDetailModal({
 		}
 		: null;
 
+	async function copyCompletedDebug() {
+		const success = await copySessionDebugToClipboard({
+			threadId: thread.id,
+			status: thread.status ?? "completed",
+			outcome: {
+				techniqueName: technique?.name,
+				outcomeSummary: thread.outcomeSummary,
+			},
+			technique,
+			messages: thread.messages,
+			url: typeof window !== "undefined" ? window.location.href : undefined,
+			timestamp: new Date().toISOString(),
+			userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+		});
+		if (success) {
+			setHasCopiedDebug(true);
+			if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+			copiedTimeoutRef.current = setTimeout(() => setHasCopiedDebug(false), 2000);
+		}
+	}
+
 	return (
 		<Dialog open onOpenChange={(open) => !open && onDismiss()}>
 			<DialogContent className="top-4 right-4 bottom-4 left-4 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none">
@@ -144,6 +178,7 @@ export function SessionDetailModal({
 							threadId={thread.id}
 							initialMessages={initialMessages}
 							isSession={isSession}
+							technique={technique}
 							// A session reached by its permalink before anyone
 							// replied in it is as unstarted as one just opened
 							// from a card, and gets the same first turn
@@ -166,7 +201,29 @@ export function SessionDetailModal({
 					)}
 				</div>
 				{isCompletedSession && (
-					<DialogFooter className="p-4 sm:p-6">
+					<DialogFooter className="flex items-center justify-between p-4 sm:p-6">
+						{!isProduction() ? (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={copyCompletedDebug}
+							>
+								{hasCopiedDebug ? (
+									<>
+										<Check className="mr-1.5 size-4 text-emerald-500" />
+										<span>Copied debug data</span>
+									</>
+								) : (
+									<>
+										<Bug className="mr-1.5 size-4" />
+										<span>Copy debug data</span>
+									</>
+								)}
+							</Button>
+						) : (
+							<div />
+						)}
 						<Button type="button" variant="outline" onClick={onDismiss}>
 							Back to main thread
 						</Button>

@@ -4,6 +4,9 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["ts", "tsx", "md", "mdx"],
+	env: {
+		NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
+	},
 	// @hookform/resolvers doesn't declare `zod` as a dependency (its zod
 	// adapter imports the bare specifier `zod/v4/core` and relies on Node's
 	// walk-up resolution to find whatever `zod` the consuming app installed).

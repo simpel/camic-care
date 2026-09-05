@@ -32,6 +32,7 @@ export default defineConfig({
       // explicitly keeps this from becoming a component-testing entry point
       // by the back door.
       "src/features/chat/session-kickoff.test.ts",
+      "src/features/chat/session-debug.test.ts",
     ],
   },
 });

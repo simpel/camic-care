@@ -22,12 +22,16 @@ import {
 	PromptInputTools,
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
+import { Bug, Check } from "lucide-react";
+import type { SessionTechniqueSummary } from "@repo/db/queries";
 import { toast } from "sonner";
 import { consumePendingMessage } from "@/lib/pending-message";
 import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending-direct-action";
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
+import { isProduction } from "@/lib/is-production";
 import { SessionSheet } from "./session-sheet";
+import { copySessionDebugToClipboard } from "./session-debug";
 import { NewTopicPrompt } from "./new-topic-prompt";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
 import { SESSION_KICKOFF_MESSAGE } from "./session-kickoff";
@@ -156,6 +160,7 @@ export function ChatClient({
 	isSession = false,
 	autoKickoff = false,
 	transcriptLead,
+	technique,
 }: {
 	threadId?: string;
 	initialMessages: UIMessage[];
@@ -216,9 +221,20 @@ export function ChatClient({
 	 * session and should scroll away once the exercise is under way, unlike
 	 * the header's chips, which don't. */
 	transcriptLead?: ReactNode;
+	/** The session technique summary, passed by session surfaces for rich
+	 * technique orientation and debug export. */
+	technique?: SessionTechniqueSummary | null;
 }) {
 	const [input, setInput] = useState(autoSendInitialInput ? "" : (initialInput ?? ""));
 	const [placeholder, setPlaceholder] = useState(DEFAULT_PLACEHOLDER);
+	const [hasCopiedDebug, setHasCopiedDebug] = useState(false);
+	const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+		};
+	}, []);
 	useEffect(() => {
 		setPlaceholder(getRandomPlaceholder());
 	}, []);
@@ -778,6 +794,29 @@ export function ChatClient({
 		selectOption("I'd like to end this session now.");
 	}
 
+	async function handleCopyDebugData() {
+		const outcome = sessionCompleteFrom(messages.at(-1)) ?? sessionCompleteFrom(older.at(-1));
+		const success = await copySessionDebugToClipboard({
+			threadId: currentThreadId.current,
+			status,
+			isBusy,
+			awaitingChoice,
+			pickedChoices,
+			error: genericError?.message ?? error?.message ?? null,
+			outcome,
+			technique,
+			messages: [...older, ...messages],
+			url: typeof window !== "undefined" ? window.location.href : undefined,
+			timestamp: new Date().toISOString(),
+			userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+		});
+		if (success) {
+			setHasCopiedDebug(true);
+			if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+			copiedTimeoutRef.current = setTimeout(() => setHasCopiedDebug(false), 2000);
+		}
+	}
+
 	/**
 	 * Opens a practice session, from a technique card's "Start session" or its
 	 * general-session option. The one path in the chat UI that creates one:
@@ -875,7 +914,10 @@ export function ChatClient({
 	 * its own summary. It's one indexed upsert, and the send is already
 	 * gated on the composer.
 	 */
+	const distressSubmittingRef = useRef(false);
 	async function submitDistress({ threadId, phase, distress }: DistressSubmission) {
+		if (distressSubmittingRef.current) return;
+		distressSubmittingRef.current = true;
 		try {
 			const res = await fetch("/api/practice-ratings", {
 				method: "POST",
@@ -895,6 +937,8 @@ export function ChatClient({
 			// is already first-class downstream — the reward records it as
 			// unmeasured rather than as no change.
 			console.error("[chat] failed to record practice rating", err);
+		} finally {
+			distressSubmittingRef.current = false;
 		}
 		selectOption(distress === null ? "I'd rather not put a number on it." : String(distress));
 	}
@@ -1100,14 +1144,36 @@ export function ChatClient({
 								// side, so the model still gets to ask its closing question
 								// (system-prompt.ts's "How this session ends") before calling
 								// session_complete.
-								<PromptInputButton
-									size="sm"
-									disabled={isBusy || awaitingChoice}
-									onClick={requestEndSession}
-									aria-label="End session"
-								>
-									End session
-								</PromptInputButton>
+								<>
+									<PromptInputButton
+										size="sm"
+										disabled={isBusy || awaitingChoice}
+										onClick={requestEndSession}
+										aria-label="End session"
+									>
+										End session
+									</PromptInputButton>
+									{!isProduction() && (
+										<PromptInputButton
+											size="sm"
+											onClick={handleCopyDebugData}
+											aria-label="Copy debug data"
+											tooltip={{ content: "Copy thread ID, messages, and debug data to clipboard" }}
+										>
+											{hasCopiedDebug ? (
+												<>
+													<Check className="size-4 text-emerald-500" />
+													<span>Copied</span>
+												</>
+											) : (
+												<>
+													<Bug className="size-4" />
+													<span>Debug</span>
+												</>
+											)}
+										</PromptInputButton>
+									)}
+								</>
 							) : (
 								// The quick-start row's actions, always reachable here (#118)
 								// — so switching a technique or logging a check-in mid-

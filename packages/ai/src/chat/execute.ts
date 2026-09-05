@@ -1,6 +1,7 @@
 import "server-only";
 import {
   convertToModelMessages,
+  hasToolCall,
   safeValidateUIMessages,
   stepCountIs,
   type StopCondition,
@@ -889,7 +890,17 @@ export async function executeChatTurn({
       system,
       messages: await convertToModelMessages(budgeted.messages),
       tools,
-      stopWhen: [stepCountIs(CHAT_MAX_STEPS), withinDeadline(CHAT_STEP_DEADLINE_MS)],
+      stopWhen: [
+        stepCountIs(CHAT_MAX_STEPS),
+        withinDeadline(CHAT_STEP_DEADLINE_MS),
+        hasToolCall(
+          "session_complete",
+          "distress_rating",
+          "present_choices",
+          "request_mood_rating",
+          "exercise_present",
+        ),
+      ],
       // What the reservation is priced against. The prompt is most of a chat
       // turn's bill and used to be estimated at zero, so the gate that is meant
       // to stop an unaffordable call was only ever looking at the reply.
