@@ -294,6 +294,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 <>All {context.cues} cues embedded · {context.staleCues} stale</>
               )
             }
+            actionRequired={context.cues > 0 && context.staleCues > 0}
             recommended={context.cues > 0 && context.staleCues > 0}
             disabled={context.cues === 0}
             disabledReason="Nothing to embed until the catalogue is seeded."
@@ -363,6 +364,7 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 </span>
               )
             }
+            actionRequired={!context.lastRetrievalRun && context.embeddedCues > 0}
             recommended={!context.lastRetrievalRun && context.embeddedCues > 0}
             disabled={context.embeddedCues === 0}
             disabledReason="Needs an embedded catalogue."
@@ -375,13 +377,11 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                 // recall check and still fail a third of its cases — recall is
                 // measured only over the cases that want a result, and cannot
                 // see a forbidden near-neighbour arriving alongside a correct
-                // answer or the gate opening where it should have stayed shut.
-                // "36/53 passed · recall@5 100%" with no breakdown reads as a
+                // answer. "36/53 passed · recall@5 100%" with no breakdown reads as a
                 // contradiction rather than as two different questions.
                 const breakdown = (
                   [
                     ["forbidden", Number(body.forbiddenHits)],
-                    ["gate", Number(body.gateViolations)],
                     ["tier", Number(body.tierViolations)],
                     ["duration", Number(body.durationViolations)],
                   ] as const
@@ -390,26 +390,18 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
                   .map(([label, count]) => `${count} ${label}`);
                 const hard = Number(body.tierViolations) +
                   Number(body.durationViolations) +
-                  Number(body.forbiddenHits) +
-                  Number(body.gateViolations);
+                  Number(body.forbiddenHits);
                 const failed =
                   breakdown.length > 0 ? ` (${breakdown.join(" · ")})` : "";
-                // The gate bar is the number worth reporting first now. The
-                // match threshold decides which techniques get shown; the gate
-                // bar decides whether anything is offered at all, and that is
-                // the one that was silently wrong.
-                const bar = body.recommendedGateBar;
-                const gate =
-                  bar !== null && bar !== body.currentGateBar
-                    ? ` · gate bar suggests ${bar} (now ${body.currentGateBar})`
-                    : ` · gate bar ${body.currentGateBar} looks right`;
+                  
                 const recommended = body.recommendedThreshold;
                 const suggestion =
                   recommended !== null && recommended !== body.currentThreshold
                     ? ` · match suggests ${recommended} (now ${body.currentThreshold})`
                     : "";
+                    
                 return {
-                  message: `${body.passed}/${body.totalCases} passed${failed} · recall@5 ${recall}%${gate}${suggestion}`,
+                  message: `${body.passed}/${body.totalCases} passed${failed} · recall@5 ${recall}%${suggestion}`,
                   incomplete: hard > 0,
                 };
               })

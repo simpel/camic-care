@@ -27,6 +27,7 @@ import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
 import { CalibrationPanel } from "@/src/features/admin/decisions/calibration-panel";
 import { DecisionDiagnostics } from "@/src/features/admin/decisions/diagnostics";
+import { HealthOverview } from "@/src/features/admin/decisions/health-overview";
 import { GroupHeading } from "@/src/features/admin/decisions/group-heading";
 import { ConfigStatus } from "@/src/features/admin/decisions/config-status";
 import {
@@ -250,6 +251,13 @@ export default async function AdminDecisionsPage() {
             allowed to, and the diagnostics say why the rest were not.
           </Section.Intro>
           <Section.Content className="flex flex-col gap-8">
+            <HealthOverview
+              availableTurns={decisions.available}
+              exploreRate={exploreRate}
+              conversionRate={offers.conversionRate}
+              learningEnabled={policyConfig.learningEnabled}
+            />
+
             {mixedPolicy ? (
               <Alert>
                 <AlertTitle>

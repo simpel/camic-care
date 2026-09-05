@@ -15,6 +15,8 @@ import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
 import { StatTile } from "@repo/ui/components/stat-tile";
+import { Alert, AlertDescription, AlertTitle } from "@repo/ui/shadcn/components/ui/alert";
+import { AlertTriangle } from "lucide-react";
 import { CueReviewQueue } from "@/src/features/admin/cues/review-queue";
 import { CuePerformanceTable } from "@/src/features/admin/cues/cue-performance-table";
 import type {
@@ -128,6 +130,29 @@ export default async function AdminCuesPage() {
       </PageIntro>
 
       <div className="mx-auto flex w-full container-standard flex-col gap-6 px-4 pb-16">
+        {(reviewRows.length > 0 || unembedded > 0) && (
+          <div className="flex flex-col gap-4">
+            {reviewRows.length > 0 && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>Cues Awaiting Review</AlertTitle>
+                <AlertDescription>
+                  There {reviewRows.length === 1 ? "is" : "are"} {reviewRows.length} cue{reviewRows.length === 1 ? "" : "s"} awaiting review. They will not appear in search until approved.
+                </AlertDescription>
+              </Alert>
+            )}
+            {unembedded > 0 && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>Missing Vectors</AlertTitle>
+                <AlertDescription>
+                  {unembedded} cue{unembedded === 1 ? "" : "s"} {unembedded === 1 ? "is" : "are"} missing a vector and won&apos;t match anything. Fix it by running <Link href="/admin/operations" className="underline font-medium">Embed cues</Link> on Operations.
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+        )}
+
         {performanceRows.length === 0 && (
           <Section>
             <Section.Content>

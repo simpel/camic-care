@@ -44,7 +44,7 @@ export function DecisionDiagnostics({
 }) {
   return (
     <Accordion multiple className="border-y">
-      <AccordionItem value="gate-per-day">
+      <AccordionItem value="decisions-per-day">
         <AccordionTrigger>
           <DiagnosticLabel label="Decisions per day" summary={`${decisions.evaluated} turns`} />
         </AccordionTrigger>
