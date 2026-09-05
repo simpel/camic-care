@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import type { UIMessage } from "ai";
-import { differenceInCalendarDays, formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Shimmer } from "@repo/ui/components/shimmer";
@@ -243,19 +242,15 @@ export function ChatCardPending({
 	);
 }
 
-/** Formats an ISO date into relative time (e.g. "2 hours ago", "3 days ago") using date-fns. */
-export function relativeTime(iso: string | null | undefined): string {
-	if (!iso) return "—";
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return iso;
-	return formatDistanceToNow(date, { addSuffix: true });
-}
-
-export function shortDate(iso: string): string {
-	return relativeTime(iso);
-}
-
-/** Whole calendar days from now until `iso`, floored at 0 for a date already passed. */
-export function daysUntil(iso: string): number {
-	return Math.max(0, differenceInCalendarDays(new Date(iso), new Date()));
-}
+/** Re-exported so the cards in this directory keep importing them from here.
+ *
+ * They live in `./format` because they are pure and this file is
+ * `"use client"` — a directive applies to every export in a module, so keeping
+ * them here made a date formatter unusable from a server component. See that
+ * file's header; `/admin/decisions` threw on every load in production because
+ * of it.
+ *
+ * Note this re-export is client-side only by construction: anything imported
+ * *through* here is a client reference again. The package barrel therefore
+ * exports them straight from `./format`. */
+export { daysUntil, relativeTime, shortDate } from "./format";
