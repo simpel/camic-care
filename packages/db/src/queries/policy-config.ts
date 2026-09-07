@@ -36,9 +36,10 @@ export async function setLearningEnabled(
   enabled: boolean,
   updatedBy: string,
 ): Promise<PolicyConfig> {
-  return prisma.policyConfig.update({
+  return prisma.policyConfig.upsert({
     where: { id: POLICY_CONFIG_ID },
-    data: { learningEnabled: enabled, updatedBy, version: { increment: 1 } },
+    create: { id: POLICY_CONFIG_ID, learningEnabled: enabled, updatedBy },
+    update: { learningEnabled: enabled, updatedBy, version: { increment: 1 } },
   });
 }
 
