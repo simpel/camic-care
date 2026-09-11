@@ -65,13 +65,19 @@ export async function seedConversationSummaries(
   let count = 0;
 
   for (const thread of sessions.completedThreads) {
-    const created = await prisma.conversationSummary.create({
-      data: {
+    const created = await prisma.conversationSummary.upsert({
+      where: { threadId: thread.threadId },
+      create: {
         profileId: thread.profileId,
         threadId: thread.threadId,
         title: thread.title,
         summary: thread.summary,
         source: "app",
+        createdAt: thread.createdAt,
+      },
+      update: {
+        title: thread.title,
+        summary: thread.summary,
         createdAt: thread.createdAt,
       },
     });
