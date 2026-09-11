@@ -19,9 +19,9 @@ import {
 } from "@repo/ui/chat-cards";
 import { UpgradeRequiredCard } from "./upgrade-required-card";
 import { SessionReferenceCard } from "./session-reference-card";
-import { isSessionKickoff } from "./session-kickoff";
 import { TechniqueAvatarBadge } from "./technique-avatar-badge";
 import type { SessionTechniqueSummary } from "@repo/db/queries";
+import { deleteGoalAction } from "@/src/actions/goals";
 
 // Same card-id → component map as `@repo/ui`'s `CHAT_CARDS`, with two
 // synthetic, app-local additions: `upgrade-required` (its CTA is a dialog
@@ -200,41 +200,6 @@ export type SessionStart = {
 	opener?: string | null;
 };
 
-/** The session-start record a message ends on, if any. Mirrors choiceFrom:
- * only a finished record (state "output-available") has anything to act on —
- * which every one of them is, since the row is written after the session
- * exists rather than streamed while it's being made. */
-export function sessionStartFrom(message: UIMessage | undefined): SessionStart | null {
-	if (!message || message.role !== "assistant") return null;
-	for (const part of [...message.parts].reverse()) {
-		if (part.type !== "tool-sessions_start") continue;
-		const toolPart = part as { toolCallId?: string; state?: string; output?: unknown };
-		if (toolPart.state !== "output-available") return null;
-		const output = toolPart.output as
-			| {
-				threadId?: string;
-				slug?: string | null;
-				techniqueName?: string;
-				techniqueSlug?: string | null;
-				url?: string;
-				resumed?: boolean;
-				opener?: string | null;
-			}
-			| undefined;
-		if (!output?.threadId || !output.techniqueName || !output.url || !toolPart.toolCallId) return null;
-		return {
-			toolCallId: toolPart.toolCallId,
-			threadId: output.threadId,
-			slug: output.slug ?? null,
-			techniqueName: output.techniqueName,
-			techniqueSlug: output.techniqueSlug ?? null,
-			url: output.url,
-			resumed: output.resumed === true,
-			opener: output.opener ?? null,
-		};
-	}
-	return null;
-}
 
 /** What the session sheet needs once a session has been closed (#117):
  * enough to draw the wrap-up, plus the call id so one completion is only
@@ -651,7 +616,7 @@ export function ChatMessageRow({
 	sessionStartPending,
 	onDismissOffer,
 	onSubmitDistress,
-	isSession = false,
+	onDeleteGoal,
 }: {
 	message: UIMessage;
 	/** Whether this is the latest, not-yet-superseded turn — controls
@@ -684,12 +649,11 @@ export function ChatMessageRow({
 	 * buttons, and `DistressScaleButtons` needs somewhere to send a reading
 	 * before it offers any. */
 	onSubmitDistress?: (submission: DistressSubmission) => void;
-	/** Whether this row belongs to a session thread — the one place the
-	 * kickoff turn (session-kickoff.ts) can appear, and so the only place it
-	 * is hidden. */
-	isSession?: boolean;
+	/** Removes a saved goal directly via server action rather than firing a chat message. */
+	onDeleteGoal?: ChatCardProps["onDeleteGoal"];
 }) {
 	const isUser = message.role === "user";
+	const handleDeleteGoal = onDeleteGoal ?? deleteGoalAction;
 	// A quick action's canned message (e.g. "Suggest a technique") — sent to
 	// the model like a real turn, but the user never typed it, so it renders
 	// nothing here rather than faking a user bubble (see chat-client.tsx's
@@ -698,13 +662,6 @@ export function ChatMessageRow({
 	// session — a reloaded thread shows the plain text instead, same
 	// trade-off the truncated-notice metadata already makes.
 	if (isUser && (message.metadata as { hidden?: boolean } | undefined)?.hidden) {
-		return null;
-	}
-	// The session kickoff (session-kickoff.ts) — the same "never typed, never
-	// drawn" case as the metadata check above, but matched on the persisted
-	// text so it still holds on a session reopened long after the tab that
-	// sent it. Only inside a session, where it's the one message it can be.
-	if (isSession && isSessionKickoff(message)) {
 		return null;
 	}
 	// Rendered in original order (not grouped by role) so a tool call that
@@ -851,6 +808,7 @@ export function ChatMessageRow({
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
 								onDismissOffer={onDismissOffer}
+								onDeleteGoal={handleDeleteGoal}
 							/>
 						</div>
 					);
@@ -865,6 +823,7 @@ export function ChatMessageRow({
 								onStartSession={onStartSession}
 								sessionStartPending={sessionStartPending}
 								onDismissOffer={onDismissOffer}
+								onDeleteGoal={handleDeleteGoal}
 							/>
 						</div>
 					);

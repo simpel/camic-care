@@ -67,28 +67,39 @@ const STATUS_CONFIG: Record<
 const STATUS_ORDER: GoalStatus[] = ["mentioned", "progressing", "achieved"];
 
 /** Renders `goals_list` — features StatTiles per goal status (Achieved, In progress, Mentioned),
- * plus "Add goal" and a per-row delete action. Delete goes through `onAction` (a synthetic chat
- * message, same as `TechniqueCard`'s "Start session") so the model can resolve the request
- * against `goals_manage({action: "delete"})` itself. "Add goal" goes through `onDirectMessage` instead — it needs
+ * plus "Add goal" and a per-row delete action. Delete runs directly through `onDeleteGoal`
+ * (a server action removing the goal from the database and optimistically updating the UI),
+ * without firing a chat message turn. "Add goal" goes through `onDirectMessage` instead — it needs
  * open-ended input the model can't resolve from a canned phrase, so rather than faking a user
  * turn ("I'd like to set a new goal.") and waiting on the model to ask the obvious follow-up, it
  * drops the assistant's question straight into the thread. The status ToggleGroup is different
  * again: it's a plain save-on-blur-style write (`PATCH /api/goals/[id]/status`, toasted,
  * optimistic), not a chat action — there's nothing for the model to interpret in a status click.
  */
-export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: ChatCardProps) {
+export function GoalsCard({
+	part,
+	mode = "panel",
+	onAction: _onAction,
+	onDirectMessage,
+	onDeleteGoal,
+}: ChatCardProps) {
 	const { pending, failed, output } = readToolOutput<GoalsListOutput>(part);
 	const [statusOverrides, setStatusOverrides] = useState<Record<string, GoalStatus>>({});
+	const [deletedGoalIds, setDeletedGoalIds] = useState<Set<string>>(new Set());
+	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+	const [isDeleting, setIsDeleting] = useState<Record<string, boolean>>({});
 	const tool = toolNameFromPart(part);
 	const component = "GoalsCard";
 
 	if (failed) return null;
 	if (pending) return <ChatCardPending label="Checking your goals…" tool={tool} component={component} />;
 
-	const goals = (output?.goals ?? []).map((g) => ({
-		...g,
-		status: statusOverrides[g.id] ?? g.status,
-	}));
+	const goals = (output?.goals ?? [])
+		.filter((g) => !deletedGoalIds.has(g.id))
+		.map((g) => ({
+			...g,
+			status: statusOverrides[g.id] ?? g.status,
+		}));
 	const achievedCount = goals.filter((g) => g.status === "achieved").length;
 	const progressingCount = goals.filter((g) => g.status === "progressing").length;
 	const mentionedCount = goals.filter((g) => g.status === "mentioned").length;
@@ -108,6 +119,31 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 		} catch {
 			setStatusOverrides((current) => ({ ...current, [goal.id]: previous }));
 			toast.error("Failed to save", { id: `goal-status-${goal.id}` });
+		}
+	}
+
+	async function handleDelete(goal: GoalRow) {
+		setConfirmDeleteId(null);
+		setDeletedGoalIds((current) => new Set(current).add(goal.id));
+		setIsDeleting((current) => ({ ...current, [goal.id]: true }));
+		toast.loading("Deleting goal…", { id: `goal-delete-${goal.id}` });
+		try {
+			if (onDeleteGoal) {
+				const res = await onDeleteGoal(goal.id);
+				if (res && "ok" in res && !res.ok) {
+					throw new Error(res.error ?? "Failed to delete");
+				}
+			}
+			toast.success("Goal deleted", { id: `goal-delete-${goal.id}` });
+		} catch {
+			setDeletedGoalIds((current) => {
+				const next = new Set(current);
+				next.delete(goal.id);
+				return next;
+			});
+			toast.error("Failed to delete goal", { id: `goal-delete-${goal.id}` });
+		} finally {
+			setIsDeleting((current) => ({ ...current, [goal.id]: false }));
 		}
 	}
 
@@ -185,7 +221,10 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 										);
 									})}
 								</ToggleGroup>
-								<AlertDialog>
+								<AlertDialog
+									open={confirmDeleteId === goal.id}
+									onOpenChange={(open) => setConfirmDeleteId(open ? goal.id : null)}
+								>
 									<Tooltip>
 										<TooltipTrigger
 											render={
@@ -196,6 +235,7 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 															size="icon"
 															className="size-7 text-muted-foreground hover:text-destructive"
 															aria-label={`Delete goal: ${goal.label}`}
+															disabled={isDeleting[goal.id]}
 														/>
 													}
 												/>
@@ -214,10 +254,11 @@ export function GoalsCard({ part, mode = "panel", onAction, onDirectMessage }: C
 											</AlertDialogDescription>
 										</AlertDialogHeader>
 										<AlertDialogFooter>
-											<AlertDialogCancel>Cancel</AlertDialogCancel>
+											<AlertDialogCancel disabled={isDeleting[goal.id]}>Cancel</AlertDialogCancel>
 											<AlertDialogAction
 												variant="destructive"
-												onClick={() => onAction?.(`Delete the "${goal.label}" goal.`)}
+												disabled={isDeleting[goal.id]}
+												onClick={() => void handleDelete(goal)}
 											>
 												Delete
 											</AlertDialogAction>

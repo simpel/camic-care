@@ -7,7 +7,6 @@ const NOW = new Date("2026-09-03T14:00:00");
 /** An ordinary eligible turn — every case below is one deviation from this. */
 function input(overrides: Partial<AvailabilityInput> = {}): AvailabilityInput {
   return {
-    isSessionThread: false,
     isUserTurn: true,
     alreadyDecided: false,
     crisisSignal: false,
@@ -61,14 +60,6 @@ describe("checkAvailability", () => {
     expect(checkAvailability(input())).toEqual({ available: true });
   });
 
-  it("never decides inside a session thread", () => {
-    // A session *is* the intervention. Offering another one mid-exercise is not
-    // a decision worth having, and the thread has no way to render a card.
-    expect(checkAvailability(input({ isSessionThread: true }))).toEqual({
-      available: false,
-      reason: "session_thread",
-    });
-  });
 
   it("lets a crisis turn through to the crisis path untouched", () => {
     // Absolute rather than a feature. A policy that could learn to offer a

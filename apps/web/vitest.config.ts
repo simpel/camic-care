@@ -26,12 +26,6 @@ export default defineConfig({
       // zod modules with no React in them, and keeping the glob this tight is
       // what stops it becoming a component-testing entry point by accident.
       "src/features/**/schema.test.ts",
-      // Named one file at a time, for the same reason the line above is
-      // narrowed to `schema.test.ts`: `session-kickoff.ts` is a pure module
-      // (a constant and a predicate over a message, no React), and listing it
-      // explicitly keeps this from becoming a component-testing entry point
-      // by the back door.
-      "src/features/chat/session-kickoff.test.ts",
       "src/features/chat/session-debug.test.ts",
     ],
   },

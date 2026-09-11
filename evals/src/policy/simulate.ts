@@ -349,7 +349,6 @@ function decide(args: {
   };
 
   const availability = checkAvailability({
-    isSessionThread: false,
     isUserTurn: true,
     alreadyDecided: false,
     crisisSignal: moment.crisis,

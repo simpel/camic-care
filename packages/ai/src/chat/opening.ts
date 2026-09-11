@@ -1,11 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import {
-  findResumableSession,
   getCheckinTrend,
   getIntakeState,
   type CheckinTrend,
-  type ResumableSession,
 } from "@repo/db/queries";
 import { UsageLimitError } from "@repo/billing";
 import { getCachedInsight } from "../insights";
@@ -18,13 +16,9 @@ const DEFAULT_WINDOW_DAYS = 90;
  * model's read of it) small regardless of how long the visitor's been gone. */
 const RECENT_ACTIVITY_WINDOW_DAYS = 7;
 
-/** The opening turn: one combined sentence about how things have been going,
- * plus the unfinished session the greeting is offering to resume, if any
- * (#101/#102) — carried separately since the surface draws it as its own
- * row rather than folding it into the sentence. */
+/** The opening turn: one combined sentence about how things have been going. */
 export type Opening = {
   sentence: string;
-  resume: ResumableSession | null;
 };
 
 const OpeningLineSchema = z.object({
@@ -104,8 +98,7 @@ async function generateActivityLine(userId: string, activity: CheckinTrend): Pro
  * regardless of which sentence greets the visitor.
  */
 export async function getOpening(userId: string): Promise<Opening> {
-  const [resume, patterns, activity, intake] = await Promise.all([
-    findResumableSession(userId),
+  const [patterns, activity, intake] = await Promise.all([
     getCachedInsight(userId, "patterns", DEFAULT_WINDOW_DAYS),
     getCheckinTrend(userId, RECENT_ACTIVITY_WINDOW_DAYS),
     getIntakeState(userId),
@@ -116,17 +109,17 @@ export async function getOpening(userId: string): Promise<Opening> {
   // tell you about themselves, and the intake brief in the system prompt
   // takes it from there once they reply.
   if (intake.status === "not_started" && intake.notes.length === 0) {
-    return { sentence: INTAKE_OPENING, resume };
+    return { sentence: INTAKE_OPENING };
   }
 
   if (patterns?.earlyWarning?.active) {
-    return { sentence: patterns.earlyWarning.message, resume };
+    return { sentence: patterns.earlyWarning.message };
   }
 
   const line = await generateActivityLine(userId, activity);
   const sentence = line ? `${line}. What's on your mind?` : "What's on your mind?";
 
-  return { sentence, resume };
+  return { sentence };
 }
 
 /**

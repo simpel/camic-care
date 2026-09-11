@@ -5,19 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import {
-	PromptInput,
-	PromptInputBody,
-	PromptInputFooter,
-	PromptInputSubmit,
-	PromptInputTextarea,
-	type PromptInputMessage,
-} from "@repo/ui/components/ai-elements/prompt-input";
+import { PromptInput, type PromptInputMessage } from "@/src/components/prompt-input";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
 import { stashPendingDirectAction } from "@/lib/pending-direct-action";
-import { QuickActionCards, type QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
+import { QuickActionCards, QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
@@ -165,21 +158,14 @@ export function HomepageComposer({
 			</div>
 
 			<div ref={promptContainerRef} className="gsap-intro-item flex flex-col gap-4">
-				<PromptInput onSubmit={handleSubmit}>
-					<PromptInputBody>
-						<PromptInputTextarea
-							value={input}
-							onChange={(e) => setInput(e.target.value)}
-							placeholder="Tell me what's on your mind…"
-						/>
-					</PromptInputBody>
-					<PromptInputFooter className="justify-end">
-						<PromptInputSubmit
-							disabled={input.trim().length === 0}
-							aria-label="Send message"
-						/>
-					</PromptInputFooter>
-				</PromptInput>
+				<PromptInput
+					input={input}
+					setInput={setInput}
+					onSubmit={handleSubmit}
+					placeholder="Tell me what's on your mind…"
+					quickActions={loggedIn ? QUICK_ACTIONS : undefined}
+					onQuickAction={runQuickAction}
+				/>
 				<p className="text-center text-xs text-muted-foreground">
 					<AppName />{" "}can make mistakes. It isn&apos;t a substitute for care from a
 					qualified professional.

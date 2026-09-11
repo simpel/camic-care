@@ -15,7 +15,7 @@ export type UtilityCommand = {
 	name: string;
 	description: string;
 	aliases: string[];
-	action: "checkin" | "goals" | "insights" | "reports";
+	action: "checkin" | "goals" | "insights" | "reports" | "sessions";
 };
 
 export const TECHNIQUE_SKILLS: TechniqueSkill[] = [
@@ -335,6 +335,13 @@ export const UTILITY_COMMANDS: UtilityCommand[] = [
 		description: "Review progress summaries and historical check-in trends.",
 		aliases: ["reports", "summary", "progress"],
 		action: "reports",
+	},
+	{
+		command: "sessions",
+		name: "Past Sessions",
+		description: "Review past session history, topics discussed, and techniques practiced.",
+		aliases: ["sessions", "history", "past-sessions"],
+		action: "sessions",
 	},
 ];
 

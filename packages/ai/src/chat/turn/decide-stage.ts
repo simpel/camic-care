@@ -56,7 +56,6 @@ export type DecisionStageInput = {
   turnId: string;
   turnText: string;
   windowMessages: TranscriptMessage[];
-  isSessionThread: boolean;
   isUserTurn: boolean;
   crisisSignal: boolean;
   canUseLlm: boolean;
@@ -138,7 +137,6 @@ export async function runDecisionStage(
       turnId: input.turnId,
       turnText: input.turnText,
       windowMessages: input.windowMessages,
-      isSessionThread: input.isSessionThread,
       isUserTurn: input.isUserTurn,
       alreadyDecided,
       crisisSignal: input.crisisSignal,

@@ -87,7 +87,6 @@ export type DecideInterventionInput = {
    * `buildTranscript` at the leaf when it runs. */
   windowMessages: TranscriptMessage[];
 
-  isSessionThread: boolean;
   isUserTurn: boolean;
   alreadyDecided: boolean;
   crisisSignal: boolean;
@@ -183,7 +182,6 @@ export async function decideIntervention(
   // Before any read, any embedding, any model call. A session thread or a
   // crisis turn costs one comparison.
   const cheapCheck = checkAvailability({
-    isSessionThread: input.isSessionThread,
     isUserTurn: input.isUserTurn,
     alreadyDecided: input.alreadyDecided,
     crisisSignal: input.crisisSignal,
@@ -218,7 +216,6 @@ export async function decideIntervention(
   }
 
   const budgetCheck = checkAvailability({
-    isSessionThread: false,
     isUserTurn: true,
     alreadyDecided: false,
     crisisSignal: false,

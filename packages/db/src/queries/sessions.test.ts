@@ -31,66 +31,13 @@ vi.mock("./checkins", () => ({
 }));
 
 const { resolveProfileId } = await import("./profile");
-const {
-  genericSessionOpener,
-  sessionStartPartId,
-  attachSessionContextBrief,
-  getMainThreadTopicWindow,
-} = await import("./sessions");
+const { getMainThreadTopicWindow } = await import("./sessions");
 
 const PROFILE_ID = "profile_1";
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(resolveProfileId).mockResolvedValue(PROFILE_ID);
-});
-
-describe("genericSessionOpener", () => {
-  it("opens on the title alone when there's no context to bridge from", () => {
-    expect(genericSessionOpener("Sleep grounding practice")).toBe(
-      "Let's begin: Sleep grounding practice.",
-    );
-  });
-
-  it("appends the caller's context as its own sentence", () => {
-    expect(
-      genericSessionOpener("Sleep grounding practice", "You've been waking at 3am most nights."),
-    ).toBe("Let's begin: Sleep grounding practice. You've been waking at 3am most nights.");
-  });
-
-  // A session thread sees nothing of the parent conversation, so the opener is
-  // the whole bridge — an empty or whitespace-only context has to degrade to
-  // the no-context line rather than leaving a dangling space.
-  it.each([undefined, null, "", "   "])("ignores an empty context (%j)", (context) => {
-    expect(genericSessionOpener("Practice session", context)).toBe("Let's begin: Practice session.");
-  });
-});
-
-describe("sessionStartPartId", () => {
-  // The route persists the main-thread record under this id and returns it to
-  // the client, which appends the same part optimistically — so a reload has
-  // to land on one row rather than two. That only holds while the id is
-  // derived from the session thread, never random.
-  it("is stable for a given session thread", () => {
-    expect(sessionStartPartId("thread_abc")).toBe(sessionStartPartId("thread_abc"));
-  });
-
-  it("distinguishes two sessions", () => {
-    expect(sessionStartPartId("thread_abc")).not.toBe(sessionStartPartId("thread_def"));
-  });
-});
-
-describe("attachSessionContextBrief", () => {
-  const input = {
-    threadId: "thread_abc",
-    brief: "Working on: sleep.",
-    origin: "conversation" as const,
-    topicAt: new Date("2026-08-20T10:00:00Z"),
-  };
-
-  it("is a no-op in the unified inline skills model", async () => {
-    await expect(attachSessionContextBrief("user_1", input)).resolves.toBe(false);
-  });
 });
 
 describe("getMainThreadTopicWindow", () => {

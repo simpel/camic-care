@@ -150,42 +150,6 @@ export default async function YouPage({
 		const greeting = greetingForHour(new Date().getHours());
 		const opening = await getOpening(userId);
 		initialMessages = [choicesMessage("opening", `${greeting}, ${firstName}. ${opening.sentence}`, [])];
-
-		// A resumable unfinished session (if any) follows the greeting as the
-		// same "Session in progress / Resume session" row the thread shows
-		// after a session is started (`SessionStartRow`) — tapping it opens
-		// that session's sheet directly.
-		//
-		// It used to be a present_choices option instead ("Resume Box
-		// Breathing"), which sent a chat turn and left the model to resume the
-		// session via its own tool. There is no such tool now — starting or
-		// reopening a session is only ever a tap (see
-		// `POST /api/chat/sessions`) — so routing this through the model would
-		// have meant a search, a card, and a second tap to get back into a
-		// session the user is already mid-way through.
-		if (opening.resume) {
-			const { id, slug, techniqueName, title } = opening.resume;
-			initialMessages.push({
-				id: "opening-resume",
-				role: "assistant",
-				parts: [
-					{
-						type: "tool-sessions_start",
-						toolCallId: `session-start-${id}`,
-						state: "output-available",
-						input: {},
-						output: {
-							threadId: id,
-							slug,
-							techniqueName: techniqueName ?? title ?? "Practice session",
-							url: `/sessions/${slug ?? id}`,
-							resumed: true,
-							opener: null,
-						},
-					},
-				],
-			} as UIMessage);
-		}
 	}
 
 	return (

@@ -18,7 +18,6 @@ vi.mock(import("@repo/db/queries"), async (importOriginal) => {
     deleteGoal: vi.fn(),
     updateGoalStatus: vi.fn(),
     completeSessionThread: vi.fn(),
-    appendSessionCompletionNotice: vi.fn(),
     listRecentCheckins: vi.fn(),
     getCheckinTrend: vi.fn(),
     listNarrativeReports: vi.fn(),
@@ -108,7 +107,6 @@ describe("buildChatTools", () => {
     expect(tools.exercise_save).toBeDefined();
     expect(tools.distress_rating).toBeDefined();
     expect(tools.skill_complete).toBeDefined();
-    expect(tools.session_complete).toBeDefined();
     expect(tools.techniques_search).toBeDefined();
     expect(tools.profile_save).toBeDefined();
     expect(tools.checkins_save).toBeDefined();

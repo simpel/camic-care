@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { UIMessage } from "ai";
 import { Bug, Check } from "lucide-react";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
@@ -14,9 +13,8 @@ import {
 	DialogTitle,
 } from "@repo/ui/shadcn/components/ui/dialog";
 import { SessionWrapUp } from "@repo/ui/chat-cards";
-import { ChatClient } from "./chat-client";
 import { ThreadHistoryView } from "./thread-history-view";
-import { SessionTechniqueChips, SessionTechniqueStrip } from "./session-technique";
+import { SessionTechniqueChips } from "./session-technique";
 import { relativeTime } from "@/lib/relative-time";
 import { isProduction } from "@/lib/is-production";
 import { copySessionDebugToClipboard } from "./session-debug";
@@ -104,12 +102,6 @@ export function SessionDetailModal({
 	}
 
 	const { thread } = data;
-	const initialMessages: UIMessage[] = thread.messages.map((m) => ({
-		id: m.id,
-		role: m.role as UIMessage["role"],
-		parts: m.parts as UIMessage["parts"],
-	}));
-	const isSession = true;
 	const isCompletedSession = Boolean(thread.outcomeSummary);
 	const latestMessageId = thread.messages.at(-1)?.id ?? null;
 	// Flattened to the shape the session-technique components take, which is
@@ -151,39 +143,19 @@ export function SessionDetailModal({
 					<div className="inline-flex w-fit flex-col gap-0.5 rounded-2xl border border-border/50 bg-background/70 px-4 py-2.5 backdrop-blur-2xl">
 						<DialogTitle className="flex items-center gap-2">
 							{thread.title ?? "Untitled conversation"}
-							{isSession && (
-								<Badge variant={isCompletedSession ? "secondary" : "default"}>
-									{isCompletedSession ? "Completed" : "In progress"}
-								</Badge>
-							)}
+							<Badge variant={isCompletedSession ? "secondary" : "default"}>
+								{isCompletedSession ? "Completed" : "In progress"}
+							</Badge>
 						</DialogTitle>
-						{isSession && technique && <DialogDescription>{technique.name}</DialogDescription>}
+						{technique && <DialogDescription>{technique.name}</DialogDescription>}
 					</div>
-					{isSession && technique && <SessionTechniqueChips technique={technique} className="pt-3" />}
+					{technique && <SessionTechniqueChips technique={technique} className="pt-3" />}
 				</DialogHeader>
 				<div className="mx-auto flex w-full container-narrow flex-1 flex-col overflow-y-auto">
-					{isCompletedSession ? (
-						latestMessageId ? (
-							<ThreadHistoryView threadId={thread.id} anchorId={latestMessageId} isSession />
-						) : (
-							<p className="py-8 text-center text-sm text-muted-foreground">Nothing here yet.</p>
-						)
+					{latestMessageId ? (
+						<ThreadHistoryView threadId={thread.id} anchorId={latestMessageId} />
 					) : (
-						<ChatClient
-							threadId={thread.id}
-							initialMessages={initialMessages}
-							isSession={isSession}
-							technique={technique}
-							// A session reached by its permalink before anyone
-							// replied in it is as unstarted as one just opened
-							// from a card, and gets the same first turn
-							// (`SESSION_KICKOFF_MESSAGE`). A no-op on every
-							// session with a reply already in it, which is most.
-							autoKickoff={isSession}
-							transcriptLead={
-								isSession && technique ? <SessionTechniqueStrip technique={technique} /> : null
-							}
-						/>
+						<p className="py-8 text-center text-sm text-muted-foreground">Nothing here yet.</p>
 					)}
 					{isCompletedSession && !hasCompletionCard(thread.messages) && (
 						<div className="pb-8">
@@ -195,8 +167,7 @@ export function SessionDetailModal({
 						</div>
 					)}
 				</div>
-				{isCompletedSession && (
-					<DialogFooter className="flex items-center justify-between p-4 sm:p-6">
+				<DialogFooter className="flex items-center justify-between p-4 sm:p-6">
 						{!isProduction() ? (
 							<Button
 								type="button"
@@ -223,7 +194,6 @@ export function SessionDetailModal({
 							Back to main thread
 						</Button>
 					</DialogFooter>
-				)}
 			</DialogContent>
 		</Dialog>
 	);

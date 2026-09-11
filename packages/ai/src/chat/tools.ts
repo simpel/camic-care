@@ -14,7 +14,6 @@ import {
   searchTechniques,
   type TechniqueSearchPolicy,
   getTechnique,
-  MAX_SESSION_CONTEXT_LENGTH,
   listUnifiedSessions,
   getUnifiedSession,
   analyzeSessions,
@@ -27,7 +26,6 @@ import {
   deleteGoal,
   updateGoalStatus,
   completeSessionThread,
-  appendSessionCompletionNotice,
   listRecentCheckins,
   getCheckinTrend,
   listNarrativeReports,
@@ -59,6 +57,7 @@ import {
 import { getCachedInsightWithMeta } from "../insights/get-insight";
 import type { InsightKind } from "../insights/kinds";
 
+const MAX_SESSION_CONTEXT_LENGTH = 400;
 const DEFAULT_APP_URL = "http://localhost:3030";
 
 /**
@@ -1190,38 +1189,6 @@ export function buildChatTools({
             distressDrop: distressDrop ?? null,
             milestone: milestone ?? "Practice Complete",
           };
-        }
-      },
-    }),
-
-    session_complete: tool({
-      description:
-        "Close this technique practice once its exercise has run its course, or the user " +
-        "says they're done. `outcomeSummary` is the wrap-up the user sees.",
-      inputSchema: z.object({
-        outcomeSummary: z
-          .string()
-          .min(1)
-          .max(MAX_OUTCOME_SUMMARY_LENGTH)
-          .describe(
-            "Two or three plain sentences on what the user worked on and what came of it",
-          ),
-      }),
-      execute: async ({ outcomeSummary }) => {
-        try {
-          if (threadId) {
-            await completeSessionThread(userId, {
-              threadId,
-              outcomeSummary,
-            });
-          }
-          return {
-            outcomeSummary,
-            completed: true,
-          };
-        } catch (err) {
-          console.error("[chat] failed to complete session thread", err);
-          return { error: "Could not close this session right now." };
         }
       },
     }),

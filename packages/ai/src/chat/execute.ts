@@ -16,9 +16,6 @@ import {
   buildClientContextPrompt,
   buildInlineSkillSystemPrompt,
   buildIntakeSystemPrompt,
-  buildSessionSystemPrompt,
-  buildSessionContextPrompt,
-  buildGenericSessionSystemPrompt,
   buildTopicShiftMarkerPrompt,
   buildOfferFramingDirective,
   buildCompactedHistoryPrompt,
@@ -43,9 +40,7 @@ import {
   getCurrentTopicBoundary,
   getIntakeState,
   getThreadCompaction,
-  refineSessionThreadTitle,
   resolveProfileId,
-  GENERIC_SESSION_FALLBACK_TITLE,
 } from "@repo/db/queries";
 
 /** Window size (in user turns, current turn included) for the rolling crisis
@@ -125,16 +120,6 @@ function ageFromBirthYear(birthYear: number | null): number | null {
   return new Date().getFullYear() - birthYear;
 }
 
-/** Whole days since the topic a session's context brief was built from, for
- * `buildSessionContextPrompt`'s framing. Floored, so "yesterday evening" is
- * 0 or 1 rather than 0.6 — the prompt renders this as prose ("2 days ago"),
- * and a session opened hours after the conversation should read as today.
- * Null in, null out: see that function's `ageDays`. */
-function topicAgeInDays(topicAt: Date | null): number | null {
-  if (!topicAt) return null;
-  const elapsed = Date.now() - topicAt.getTime();
-  return Math.max(0, Math.floor(elapsed / 86_400_000));
-}
 
 /** The `UIMessage` counterpart to `textFromMessageParts` — this turn's own
  * incoming message, which carries typed `parts` rather than a stored JSON
@@ -600,8 +585,6 @@ export async function executeChatTurn({
     }
   }
 
-  const isSessionThread = false;
-
   const intakeResult = await intakePromise;
   if ("error" in intakeResult) throw intakeResult.error;
   const intake = intakeResult;
@@ -668,7 +651,6 @@ export async function executeChatTurn({
       ...windowAsTranscript,
       { role: message.role, parts: message.parts },
     ] as { role: string; parts: unknown }[],
-    isSessionThread,
     isUserTurn: message.role === "user",
     crisisSignal,
     canUseLlm: true,
@@ -678,7 +660,7 @@ export async function executeChatTurn({
     // What a general session would be titled if they took that option. The
     // thread's own subject, which is what the model wrote on the card before
     // the server owned it.
-    genericTitle: activeThread.title ?? GENERIC_SESSION_FALLBACK_TITLE,
+    genericTitle: activeThread.title ?? "Practice session",
     defer,
   });
 
@@ -760,7 +742,7 @@ export async function executeChatTurn({
         if (p && typeof p === "object" && "techniqueSlug" in p && typeof (p as { techniqueSlug: unknown }).techniqueSlug === "string") {
           const hasCompleted = parts.some((other) =>
             other && typeof other === "object" && "type" in other &&
-            ((other as { type: string }).type === "tool-skill_complete" || (other as { type: string }).type === "tool-session_complete")
+            (other as { type: string }).type === "tool-skill_complete"
           );
           if (!hasCompleted) {
             activeTechniqueSlug = (p as { techniqueSlug: string }).techniqueSlug;
@@ -867,7 +849,6 @@ export async function executeChatTurn({
         withinDeadline(CHAT_STEP_DEADLINE_MS),
         hasToolCall(
           "skill_complete",
-          "session_complete",
           "distress_rating",
           "present_choices",
           "request_mood_rating",

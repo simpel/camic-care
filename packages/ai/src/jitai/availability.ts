@@ -26,10 +26,6 @@ import { slotsSpentToday, turnsSinceLastSlot, type PriorDecision } from "./state
  */
 
 export type AvailabilityInput = {
-  /** Session threads are never decision points. A session *is* the
-   * intervention; offering another one inside it is not a decision worth
-   * having, and the thread has no tool to render an offer with anyway. */
-  isSessionThread: boolean;
   /** Only a person's own turn is a decision point. */
   isUserTurn: boolean;
   /** A retried submit that has already been decided. Re-deciding it would put
@@ -62,7 +58,6 @@ export type AvailabilityResult =
   | { available: false; reason: UnavailableReason };
 
 export function checkAvailability(input: AvailabilityInput): AvailabilityResult {
-  if (input.isSessionThread) return { available: false, reason: "session_thread" };
   // Not a reason worth recording — a turn that is not a person speaking was
   // never a candidate for a decision — but the caller needs a definite answer,
   // and `duplicate_turn` is the nearest honest one for a turn that will not be

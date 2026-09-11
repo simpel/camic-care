@@ -10,16 +10,8 @@ export type NavSection = {
 	readonly items: readonly NavItem[];
 };
 
-/** Primary main-menu entries when logged in. Neither is a real route
- * anymore (#? — a session/insights view is always a tool card in the main
- * thread, never a standalone page) — `href` is kept only so both still fit
- * `NavItem`; the consuming nav components dispatch on `key` via
- * `header-nav-actions.ts`'s `triggerMainNavAction` instead of rendering a
- * `Link`. */
-export const MAIN_NAV_LINKS: readonly NavItem[] = [
-	{ key: "sessions", href: "/sessions", label: "Sessions" },
-	{ key: "insights", href: "/insights", label: "Insights" },
-] as const;
+/** Primary main-menu entries when logged in. Empty: sessions and insights are skills in chat instead of header menu buttons. */
+export const MAIN_NAV_LINKS: readonly NavItem[] = [] as const;
 
 /** Folded submenu grouping Articles, Techniques, and Exercises under /library. */
 export const LIBRARY_NAV_SECTION: NavSection = {

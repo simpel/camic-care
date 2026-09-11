@@ -197,6 +197,8 @@ export type ChatCardProps = {
 	 * to surface here either. Only `TechniqueCard` draws a control from this;
 	 * every other card ignores it. */
 	onDismissOffer?: (offerId: string) => void;
+	/** Removes a saved goal directly via server action rather than firing a chat message. */
+	onDeleteGoal?: (goalId: string) => Promise<{ ok: boolean; error?: string } | void>;
 };
 
 /**

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const findResumableSession = vi.fn();
 const getCheckinTrend = vi.fn();
 const getCachedInsight = vi.fn();
 const getIntakeState = vi.fn();
@@ -9,7 +8,6 @@ const runGenerateObject = vi.fn();
 class FakeUsageLimitError extends Error {}
 
 vi.mock("@repo/db/queries", () => ({
-  findResumableSession,
   getCheckinTrend,
   getIntakeState,
 }));
@@ -19,8 +17,7 @@ vi.mock("../run-llm", () => ({ runGenerateObject }));
 
 const { getOpening, INTAKE_OPENING } = await import("./opening");
 
-/** No history at all: no cached insights, no check-ins, no unfinished
- * session. */
+/** No history at all: no cached insights, no check-ins. */
 function emptyState() {
   getCachedInsight.mockResolvedValue(null);
   getCheckinTrend.mockResolvedValue({
@@ -32,7 +29,6 @@ function emptyState() {
     trend: "new",
     points: [],
   });
-  findResumableSession.mockResolvedValue(null);
   // Default to an intake that's already been done: the greeting's other
   // branches only exist for someone the app already knows.
   getIntakeState.mockResolvedValue({ status: "complete", notes: [{ topic: "presenting" }] });
@@ -143,54 +139,6 @@ describe("getOpening", () => {
 
     expect(runGenerateObject).not.toHaveBeenCalled();
     expect(opening.sentence).toBe("Your mood has been trending lower.");
-  });
-
-  /** An unfinished session is offered on every landing (#101/#102) — it's
-   * carried separately from the sentence, since the surface draws it as its
-   * own resume row. */
-  it("carries an unfinished session as a resume offer", async () => {
-    const session = {
-      id: "thread_1",
-      slug: "box-breathing-session-thread_1",
-      title: "Box breathing session",
-      techniqueName: "Box breathing",
-      techniqueSlug: "box-breathing",
-      updatedAt: new Date(),
-    };
-    findResumableSession.mockResolvedValue(session);
-
-    const opening = await getOpening("user_1");
-
-    expect(opening.resume).toEqual(session);
-  });
-
-  /** Even the one signal that stands alone doesn't swallow the resume
-   * offer: the session is still open either way. */
-  it("still carries the resume offer under an early warning", async () => {
-    getCachedInsight.mockImplementation(async (_userId: string, kind: string) =>
-      kind === "patterns"
-        ? { earlyWarning: { active: true, message: "Your mood has been trending lower." } }
-        : null,
-    );
-    findResumableSession.mockResolvedValue({
-      id: "thread_1",
-      slug: "box-breathing-session-thread_1",
-      title: "Box breathing session",
-      techniqueName: "Box breathing",
-      techniqueSlug: "box-breathing",
-      updatedAt: new Date(),
-    });
-
-    const opening = await getOpening("user_1");
-
-    expect(opening.sentence).toBe("Your mood has been trending lower.");
-    expect(opening.resume?.techniqueName).toBe("Box breathing");
-  });
-
-  it("has no resume offer when nothing is unfinished", async () => {
-    const opening = await getOpening("user_1");
-
-    expect(opening.resume).toBeNull();
   });
 });
 

@@ -49,6 +49,7 @@ export function ChatCardGroup({
 	onStartSession,
 	sessionStartPending,
 	onDismissOffer,
+	onDeleteGoal,
 }: {
 	parts: UIMessage["parts"][number][];
 	onAction?: (action: string) => void;
@@ -56,6 +57,7 @@ export function ChatCardGroup({
 	onStartSession?: ChatCardProps["onStartSession"];
 	sessionStartPending?: boolean;
 	onDismissOffer?: ChatCardProps["onDismissOffer"];
+	onDeleteGoal?: ChatCardProps["onDeleteGoal"];
 }) {
 	const [active, setActive] = useState(0);
 
@@ -72,6 +74,7 @@ export function ChatCardGroup({
 				onStartSession={onStartSession}
 				sessionStartPending={sessionStartPending}
 				onDismissOffer={onDismissOffer}
+				onDeleteGoal={onDeleteGoal}
 			/>
 		) : null;
 	}
@@ -118,6 +121,7 @@ export function ChatCardGroup({
 						onStartSession={onStartSession}
 						sessionStartPending={sessionStartPending}
 						onDismissOffer={onDismissOffer}
+						onDeleteGoal={onDeleteGoal}
 					/>
 				) : null}
 			</div>

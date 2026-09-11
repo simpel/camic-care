@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Clock, Compass, Gauge } from "lucide-react";
 import type { SessionTechniqueSummary } from "@repo/db/queries";
@@ -114,44 +113,3 @@ export function SessionTechniqueStrip({ technique }: { technique: SessionTechniq
 	);
 }
 
-/**
- * The technique a session surface is showing, hydrating itself when it wasn't
- * handed one.
- *
- * Both live start paths (`POST /api/chat/sessions`, `startSessionForTechnique`)
- * resolve the technique server-side already and pass `initial`, so the header
- * and strip are there in the first paint. What needs the fetch is a session
- * *reopened* from a start row in the main thread: that row is a persisted
- * message, and all it carries is the technique's slug (older rows carry not
- * even that, and this returns null — the surface then shows the name alone,
- * exactly as it did before any of this existed).
- *
- * A failed fetch is the same non-event: a session must never be worse than
- * openable because the decoration around it didn't load.
- */
-export function useSessionTechnique(
-	slug: string | null | undefined,
-	initial?: SessionTechniqueSummary | null,
-): SessionTechniqueSummary | null {
-	const [technique, setTechnique] = useState<SessionTechniqueSummary | null>(initial ?? null);
-
-	useEffect(() => {
-		if (technique || !slug) return;
-		let cancelled = false;
-		void (async () => {
-			try {
-				const res = await fetch(`/api/techniques/${encodeURIComponent(slug)}/session-brief`);
-				if (!res.ok) return;
-				const brief = (await res.json()) as SessionTechniqueSummary;
-				if (!cancelled) setTechnique(brief);
-			} catch {
-				// See the doc comment: nothing about a session depends on this.
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [slug, technique]);
-
-	return technique;
-}
