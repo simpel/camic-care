@@ -781,12 +781,12 @@ export function buildChatTools({
 
     present_choices: tool({
       description:
-        "Offer 2-4 concrete next steps as buttons — the main way to end a turn " +
-        "when the next move is the user picking from named things. `question` " +
-        "carries your entire reply for the turn; labels are the thing that will " +
-        "happen ('Draft a message to Anna', 'Try box breathing'). Not for " +
-        "open-ended questions, and not for a mood rating — that's " +
-        "request_mood_rating. At most once, last in the reply.",
+        "Offer 2-4 concrete next steps as buttons when the user needs to choose between " +
+        "named actions or techniques. Never include 'skip', 'neither', or opt-out options " +
+        "— the UI automatically appends an opt-out row. `question` carries your entire reply " +
+        "for the turn; labels are the thing that will happen ('Draft a message to Anna', 'Try box breathing'). " +
+        "Do not call reflexively on every turn. Not for open-ended questions, and not for a " +
+        "mood rating — that's request_mood_rating. At most once, last in the reply.",
       inputSchema: z.object({
         question: z
           .string()
@@ -798,10 +798,12 @@ export function buildChatTools({
               "'You're feeling steady today — brief or focused?'). Defaults to a neutral prompt.",
           ),
         options: z
-          .array(z.string().min(1).max(40))
+          .array(z.string().min(1).max(200))
           .min(2)
           .max(4)
-          .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
+          .describe(
+            "2-4 concrete option labels for the buttons. Do NOT include 'skip' or opt-out options (the UI adds an opt-out button automatically).",
+          ),
       }),
       // `optional` is the turn's own fact, never the model's claim (see
       // `sessionOpening`): a session's opening card is an invitation with the
