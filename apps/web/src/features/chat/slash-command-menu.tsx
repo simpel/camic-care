@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Sparkles, Activity, Target, Lightbulb, FileText, History, Command, SquareSlash } from "lucide-react";
+import { Sparkles, Activity, Target, Lightbulb, FileText, History, SquareSlash } from "lucide-react";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { ScrollArea } from "@repo/ui/shadcn/components/ui/scroll-area";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { useStableCallback } from "./use-stable-callback";
 import {
 	UTILITY_COMMANDS,
 	searchSkills,
@@ -54,14 +55,17 @@ export function SlashCommandMenu({
 	const isControlled = propSelectedIndex !== undefined;
 	const selectedIndex = isControlled ? propSelectedIndex : uncontrolledIndex;
 
-	function setSelectedIndex(valOrFn: number | ((prev: number) => number)) {
+	// Stable identity: the capture-phase keydown effect below depends on it,
+	// and a fresh function each render would tear down and re-add that global
+	// listener on every render. See `use-stable-callback.ts`.
+	const setSelectedIndex = useStableCallback((valOrFn: number | ((prev: number) => number)) => {
 		if (isControlled) {
 			const nextVal = typeof valOrFn === "function" ? valOrFn(selectedIndex) : valOrFn;
 			onSelectedIndexChange?.(nextVal);
 		} else {
 			setUncontrolledIndex(valOrFn);
 		}
-	}
+	});
 
 	const listRef = useRef<HTMLDivElement>(null);
 	const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -113,7 +117,7 @@ export function SlashCommandMenu({
 		// Capture phase ensures we intercept before form submission if event originated on another element
 		window.addEventListener("keydown", handleKeyDown, { capture: true });
 		return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-	}, [items, selectedIndex, onSelect, onClose]);
+	}, [items, selectedIndex, onSelect, onClose, setSelectedIndex]);
 
 	if (items.length === 0) return null;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
@@ -192,7 +192,21 @@ export function ChatClient({
 	// draws those as a picked state rather than a live offer). Computed over
 	// the whole visible transcript, scrollback included, so the pair is never
 	// split across the two lists rendered below.
-	const pickedChoices = pickedChoicesIn([...older, ...messages]);
+	//
+	// Memoized on the two lengths rather than on the arrays themselves,
+	// because the arrays get a new identity on every streamed token while the
+	// answer set cannot possibly have changed. A set is only ever *closed* by a
+	// user message arriving (see `pickedChoicesIn`: it pairs an open offer with
+	// the next user turn), and a user message arriving is exactly what moves
+	// `messages.length` — tokens landing on the assistant message in flight
+	// never do. Keeping the arrays out of the dependency list is what gives
+	// this a stable identity across a stream, which is what lets the memoized
+	// rows below actually skip.
+	const pickedChoices = useMemo(
+		() => pickedChoicesIn([...older, ...messages]),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[older.length, messages.length]
+	);
 
 	function handlePromptSubmit(message: PromptInputMessage) {
 		const text = message.text.trim();

@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { checkAccessForSession } from "@/lib/require-app-access";
 import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 import { resolveSessionOrSummary } from "@/src/features/sessions/resolve-session";
@@ -23,7 +23,7 @@ export default async function InterceptedSessionModal({
   params: Promise<{ slug: string }>;
 }) {
   const [{ slug }, h] = await Promise.all([params, headers()]);
-  const session = await auth.api.getSession({ headers: h });
+  const session = await getCachedSession();
   if (!session) {
     redirect(signInUrl(h.get(PATHNAME_HEADER)));
   }

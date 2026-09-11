@@ -1,6 +1,5 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { isAdminSession } from "@/lib/require-admin";
 import { getFeedbacks } from "@repo/db/queries";
 import { PageIntro } from "@repo/ui/components/page-intro";
@@ -17,8 +16,7 @@ export default async function AdminFeedbackPage() {
   // together; a non-admin visitor still triggers an unused fetch this way,
   // which is cheap and simpler than threading a cancellation through
   // Promise.all (same trade-off as `app/you/page.tsx`'s access gate).
-  const [h, feedbacks] = await Promise.all([headers(), getFeedbacks()]);
-  const session = await auth.api.getSession({ headers: h });
+  const [session, feedbacks] = await Promise.all([getCachedSession(), getFeedbacks()]);
   if (!session || !isAdminSession(session)) {
     redirect("/");
   }

@@ -11,6 +11,7 @@ import {
   extractIntakeUpdatesFromSession,
   refreshFormulationIfStale,
 } from "@repo/ai/intake";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // One `runGenerateObject` (summary feature) per thread, times up to
 // BATCH_SIZE threads per pass, fits comfortably inside the serverless
@@ -82,13 +83,8 @@ async function summarizeThread(thread: ThreadNeedingSummary): Promise<"saved" | 
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
   let processed = 0;

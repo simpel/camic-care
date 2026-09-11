@@ -13,6 +13,7 @@ import { ProgressReportEmail } from "@repo/ui/emails/progress-report";
 import { articleUrl } from "@/lib/articles";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // Generation (one `runGenerateObject` call for the "report" feature) plus a
 // Resend send per due user, times up to BATCH_SIZE users, comfortably fits
@@ -282,13 +283,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   // Fail fast on missing config: every candidate would fail identically deep
   // in processCandidate (see reportUnsubscribeUrl's fail-closed behavior),

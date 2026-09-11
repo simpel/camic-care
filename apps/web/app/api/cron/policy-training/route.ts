@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runPolicyTraining } from "@/src/features/api/cron/policy-training/train";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Nightly policy training.
@@ -32,13 +33,8 @@ import { runPolicyTraining } from "@/src/features/api/cron/policy-training/train
 export const maxDuration = 300;
 
 export async function GET(request: Request) {
-  // Fail closed: an unset or empty CRON_SECRET rejects every request rather
-  // than reading as "no auth required".
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
 

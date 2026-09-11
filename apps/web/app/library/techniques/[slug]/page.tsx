@@ -1,6 +1,5 @@
 import { APP_NAME } from "@/lib/app-name";
 import { cache } from "react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -16,7 +15,7 @@ import {
 import { Heading } from "@repo/ui/components/heading";
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { publicPageMetadata } from "@/lib/metadata";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { TechniqueCta } from "@/src/features/techniques/technique-cta";
 import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
 import { getTechniqueExplainer } from "@/src/features/techniques/explainers";
@@ -73,7 +72,7 @@ export default async function TechniqueDetailPage({
 
 	const [technique, session, heroImage] = await Promise.all([
 		getTechnique(slug),
-		auth.api.getSession({ headers: await headers() }),
+		getCachedSession(),
 		getTechniqueImage(slug),
 	]);
 

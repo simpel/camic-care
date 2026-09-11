@@ -1,7 +1,6 @@
-import { headers } from "next/headers";
 import type { Metadata } from "next";
 
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/metadata";
 import { HomepageComposer } from "@/src/features/homepage/homepage-composer";
 import { HomepageFeatures } from "@/src/features/homepage/homepage-features";
@@ -45,7 +44,7 @@ export const metadata: Metadata = {
 // it); the content section below grows to fit its content, with the gradient
 // blob animation spanning its full extent behind everything in it.
 export default async function Home() {
-	const session = await auth.api.getSession({ headers: await headers() });
+	const session = await getCachedSession();
 
 	return (
 		<div className="flex flex-col">

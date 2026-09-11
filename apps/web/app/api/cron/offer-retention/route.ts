@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { purgeDecisionState, purgeOfferEmbeddings, sweepStaleOffers } from "@repo/db/queries";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Three daily jobs over the decision layer's tables, all about keeping them
@@ -32,13 +33,8 @@ import { purgeDecisionState, purgeOfferEmbeddings, sweepStaleOffers } from "@rep
  *    `ignored` is what makes the denominator mean something.
  */
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no auth
-  // required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   // One clock for all three, passed in rather than read per function: a run
   // that straddled midnight would otherwise apply two different cutoffs and

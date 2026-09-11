@@ -10,7 +10,7 @@ import {
 	useEffect,
 	useRef,
 } from "react";
-import { Slash, SquareSlash } from "lucide-react";
+import { SquareSlash } from "lucide-react";
 import {
 	PromptInput as BasePromptInput,
 	PromptInputBody,
@@ -27,6 +27,7 @@ import {
 } from "@/src/features/chat/slash-command-menu";
 import type { QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
 import { cn } from "@repo/ui/shadcn/lib/utils";
+import { useStableCallback } from "@/src/features/chat/use-stable-callback";
 
 export interface PromptInputProps {
 	value?: string;
@@ -81,10 +82,13 @@ export function PromptInput({
 		setSelectedIndex(0);
 	}, [currentInput]);
 
-	function handleTextChange(newVal: string) {
+	// Stable identity so the pointerdown effect below can depend on it
+	// honestly instead of omitting it — otherwise the listener re-registers on
+	// every keystroke. See `features/chat/use-stable-callback.ts`.
+	const handleTextChange = useStableCallback((newVal: string) => {
 		setInput?.(newVal);
 		onChange?.(newVal);
-	}
+	});
 
 	function handleSkillSelect(cmd: string) {
 		handleTextChange("");
@@ -157,7 +161,7 @@ export function PromptInput({
 
 		document.addEventListener("pointerdown", handlePointerDown);
 		return () => document.removeEventListener("pointerdown", handlePointerDown);
-	}, [isSlashOpen, currentInput]);
+	}, [isSlashOpen, currentInput, handleTextChange]);
 
 	const isLocked = disabled || isBusy || awaitingChoice;
 	const isToolsDisabled = isLocked || directActionPending;

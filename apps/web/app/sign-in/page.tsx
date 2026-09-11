@@ -1,8 +1,7 @@
 import { Suspense } from "react";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { privatePageMetadata } from "@/lib/metadata";
 import { safeRedirectPath } from "@/lib/redirect";
 import { SignInForm } from "@/src/features/sign-in/sign-in-form";
@@ -14,7 +13,7 @@ export default async function SignInPage({
 }: {
   searchParams: Promise<{ redirect?: string }>;
 }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCachedSession();
 
   if (session) {
     // Already signed in — honor a redirect target (e.g. followed a stale

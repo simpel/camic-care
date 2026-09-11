@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
@@ -17,7 +16,7 @@ import {
 import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
 import { PageIntro } from "@repo/ui/components/page-intro";
 import { Section } from "@repo/ui/components/section";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { UsersTable } from "@/src/features/admin/users/users-table";
 
 export const metadata: Metadata = {
@@ -32,7 +31,7 @@ function monthStart(now: Date): Date {
 export default async function AdminUsersPage() {
   const now = new Date();
   const [session, users, costByProfile, basePriceUsdCents] = await Promise.all([
-    auth.api.getSession({ headers: await headers() }),
+    getCachedSession(),
     prisma.user.findMany({
       // techniqueUsages lives on the user's Profile now, so reach it through
       // the relation and flatten back to the shape the table expects.

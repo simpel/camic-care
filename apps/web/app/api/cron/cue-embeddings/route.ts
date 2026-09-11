@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { embedStaleCues } from "@repo/ai/technique-embedding";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Embeds any `TechniqueCue` whose stored hash no longer matches its text.
@@ -16,13 +17,8 @@ import { embedStaleCues } from "@repo/ai/technique-embedding";
  * Gateway traffic.
  */
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no auth
-  // required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const { embedded, skipped, failed } = await embedStaleCues();
   console.log(

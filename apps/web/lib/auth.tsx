@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
@@ -10,16 +11,81 @@ import { prisma } from "@repo/db";
 import { consumeInviteForSignup, markInviteConsumedBy } from "@repo/db/queries";
 import { activateProfileAccess } from "@repo/billing";
 import { getEmailSender } from "@/lib/email-sender";
-import { isProduction } from "@/lib/is-production";
+import { isDevEnvironment } from "@/lib/environment";
 
 // Dev-only side channel: the dev user switcher (app/api/dev/switch-user)
 // signs in as seeded users via the magic-link flow without an inbox to
 // check, so it tags its request and reads the token back out here instead
 // of sending an email.
 export const DEV_MAGIC_LINK_HEADER = "x-dev-user-switch";
-declare global {
-  var __devMagicLinkToken: string | undefined;
-  var __systemMagicLinkToken: string | undefined;
+/**
+ * The channel a diverted magic-link token travels back on.
+ *
+ * **Why AsyncLocalStorage and not a `globalThis` slot.** This used to be two
+ * `globalThis.__*MagicLinkToken` variables, written by `sendMagicLink` below
+ * and read back by the caller after `signInMagicLink` resolved. That is a
+ * single mutable slot shared by every concurrent request in the process, and
+ * Vercel's Fluid Compute deliberately reuses one instance across concurrent
+ * invocations — so two overlapping callers (the two invite/check-in crons, or
+ * a cron overlapping an admin invite) interleaved their clear/write/read
+ * sequences. The benign outcome was a spurious "failed to mint magic-link
+ * token"; the malign one was reading the *other* caller's token and emailing
+ * one user a sign-in link for another user's account.
+ *
+ * An AsyncLocalStorage store is per-async-context, so each mint gets its own
+ * box and concurrency stops being a correctness question. Every mint must go
+ * through `mintSystemMagicLinkToken`/`mintDevMagicLinkToken` below; nothing
+ * else should know this exists.
+ */
+const magicLinkCapture = new AsyncLocalStorage<{ token?: string }>();
+
+/** Diverts `token` into the caller's capture box. Returns false when there
+ * is no box — i.e. the capture header was present but the request did not
+ * come through a mint helper — in which case `sendMagicLink` falls through
+ * and emails the link as normal rather than swallowing it. */
+function divertMagicLinkToken(token: string): boolean {
+  const box = magicLinkCapture.getStore();
+  if (!box) return false;
+  box.token = token;
+  return true;
+}
+
+/** Runs one `signInMagicLink` call with its token diverted to this async
+ * context instead of an inbox. */
+async function mintCapturedToken(email: string, captureHeaders: Headers): Promise<string | null> {
+  const box: { token?: string } = {};
+  await magicLinkCapture.run(box, () =>
+    auth.api.signInMagicLink({ body: { email }, headers: captureHeaders }),
+  );
+  return box.token ?? null;
+}
+
+/**
+ * Mints a real magic-link token for `email` without Better Auth emailing its
+ * own generic "Sign in" boilerplate, so a caller can embed the verify URL in
+ * an email of its own (the invite, check-in, and session-invite sends all do).
+ *
+ * Returns `null` when CRON_SECRET isn't configured — the capture is gated on
+ * it, so without one there is no way to authorize the diversion. Callers
+ * treat `null` as a hard failure for that send.
+ */
+export async function mintSystemMagicLinkToken(email: string): Promise<string | null> {
+  const captureHeaders = systemMagicLinkCaptureHeaders();
+  if (!captureHeaders) return null;
+  return mintCapturedToken(email, captureHeaders);
+}
+
+/**
+ * The dev user switcher's counterpart: mints a token for a seeded account so
+ * a local developer can become it without an inbox. Refuses outside a local
+ * machine — checked here as well as at the call site, because the gate has to
+ * live in the code path, not only in whether a button rendered.
+ */
+export async function mintDevMagicLinkToken(email: string): Promise<string | null> {
+  if (!isDevEnvironment()) return null;
+  const captureHeaders = new Headers(await headers());
+  captureHeaders.set(DEV_MAGIC_LINK_HEADER, "1");
+  return mintCapturedToken(email, captureHeaders);
 }
 
 // Production-safe counterpart of DEV_MAGIC_LINK_HEADER: lets server-side
@@ -28,17 +94,19 @@ declare global {
 // emailing its own generic "Sign in" boilerplate — the cron builds its own
 // score-specific verify links and puts them in the weekly-checkin email
 // instead. Gated on CRON_SECRET (not just a header *name*, unlike the dev
-// variant, which only needs gating by isProduction()) since this plugin's
+// variant, which only needs gating by isDevEnvironment()) since this plugin's
 // sign-in endpoint is public HTTP surface: without a secret check here,
 // anyone could hit /api/auth/sign-in/magic-link with this header and
 // silently swallow another user's real sign-in email.
 const SYSTEM_MAGIC_LINK_HEADER = "x-system-magic-link-capture";
 
-/** Headers that make the next `sendMagicLink` call capture its token into
- * `globalThis.__systemMagicLinkToken` instead of emailing it, or `null` if
- * CRON_SECRET isn't configured (fails closed — callers must not proceed
- * without a way to gate this). */
-export function systemMagicLinkCaptureHeaders(): Headers | null {
+/** Headers that authorize the next `sendMagicLink` call to divert its token
+ * to the caller instead of emailing it, or `null` if CRON_SECRET isn't
+ * configured (fails closed — callers must not proceed without a way to gate
+ * this). Internal to `mintSystemMagicLinkToken`, which is what call sites
+ * should use; the diversion only takes effect inside that helper's
+ * AsyncLocalStorage context. */
+function systemMagicLinkCaptureHeaders(): Headers | null {
   const secret = process.env.CRON_SECRET;
   if (!secret) return null;
   return new Headers({ [SYSTEM_MAGIC_LINK_HEADER]: secret });
@@ -159,17 +227,15 @@ export const auth = betterAuth({
     admin(),
     magicLink({
       sendMagicLink: async ({ email, token, url }, ctx) => {
-        if (
-          !isProduction() &&
-          ctx?.headers?.get(DEV_MAGIC_LINK_HEADER)
-        ) {
-          globalThis.__devMagicLinkToken = token;
-          return;
+        // Both diversions fail *open* — a capture header with no capture box
+        // means the caller bypassed the mint helpers, and emailing the link is
+        // a better outcome than discarding it into nothing.
+        if (isDevEnvironment() && ctx?.headers?.get(DEV_MAGIC_LINK_HEADER)) {
+          if (divertMagicLinkToken(token)) return;
         }
         const systemSecret = process.env.CRON_SECRET;
         if (systemSecret && ctx?.headers?.get(SYSTEM_MAGIC_LINK_HEADER) === systemSecret) {
-          globalThis.__systemMagicLinkToken = token;
-          return;
+          if (divertMagicLinkToken(token)) return;
         }
 
         // Every magic-link request gets the real sign-in link, invited or
@@ -194,12 +260,21 @@ export const auth = betterAuth({
 });
 
 /**
- * `auth.api.getSession` wrapped in React's per-request `cache()` — for
- * server components that only need a `loggedIn` boolean (e.g. a technique
- * link's hover card, rendered many times per article page) and would
- * otherwise each fire their own session lookup. Every call within one
- * request shares the same underlying lookup; don't use this in a route
- * handler or server action, where there's no request-scoped render pass for
- * `cache()` to dedupe against — call `auth.api.getSession` directly there.
+ * `auth.api.getSession` wrapped in React's per-request `cache()`. **The
+ * default way to read the session on the request path** — prefer it over
+ * calling `auth.api.getSession` directly.
+ *
+ * There is no session cookie cache configured on `betterAuth` above, so every
+ * `getSession` is a real round trip to Neon. A single authed page render used
+ * to make three of them: the root layout, `getHeaderAccountData` inside it,
+ * and then the page's own access gate. `cache()` collapses those to one for
+ * the whole request.
+ *
+ * Safe in route handlers and server actions too — Next scopes React's cache
+ * per request there as well — though each of those typically reads the
+ * session once, so there is nothing to dedupe and either form is equivalent.
+ * The reason to use this one everywhere anyway is that it removes the
+ * judgement call, and with it the chance of a new component on a page that
+ * already resolved the session quietly adding a fourth query.
  */
 export const getCachedSession = cache(async () => auth.api.getSession({ headers: await headers() }));

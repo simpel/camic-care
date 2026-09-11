@@ -8,6 +8,7 @@ import {
   decideRetrievalCalibration,
   type CalibrationField,
 } from "@/src/features/api/cron/retrieval-calibration/decide";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Nightly self-calibration of the suggestion gate's two threshold bars.
@@ -56,13 +57,8 @@ export const maxDuration = 300;
 const CALIBRATION_UPDATED_BY = "cron:retrieval-calibration";
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
 

@@ -9,13 +9,39 @@ import { WaitlistConfirmationEmail } from "@repo/ui/emails/waitlist-confirmation
 import { getEmailSender } from "@/lib/email-sender";
 import { APP_NAME } from "@/lib/app-name";
 import { waitlistSchema } from "./schema";
+import { callerIp, rateLimit } from "@/lib/rate-limit";
 
 export type JoinWaitlistResult = { status: "ok" } | { status: "error"; message: string };
+
+/**
+ * Five signups per IP per hour.
+ *
+ * This action is unauthenticated and sends a Resend email to whatever address
+ * it is handed, so without a ceiling it is a way to have this domain deliver
+ * unsolicited mail to an arbitrary list — reputation damage first, Resend spend
+ * second. The repeat-email case was already safe (`joinWaitlistEntry` returns
+ * `"created"` only once per address, so a resend never fires twice); the open
+ * case was a script walking *distinct* addresses, which this bounds.
+ *
+ * Five is generous for the real flow — one person, one address, maybe a typo
+ * and a correction — and the limiter is per-instance, so see
+ * `lib/rate-limit.ts` on why a Vercel WAF rule belongs alongside it rather
+ * than instead of it.
+ */
+const WAITLIST_LIMIT = { limit: 5, windowMs: 60 * 60 * 1000 };
 
 export async function joinWaitlist(rawEmail: string): Promise<JoinWaitlistResult> {
   const parsed = waitlistSchema.shape.email.safeParse(rawEmail);
   if (!parsed.success) {
     return { status: "error", message: "Enter a valid email address." };
+  }
+
+  const limit = rateLimit(`waitlist:${await callerIp()}`, WAITLIST_LIMIT);
+  if (!limit.ok) {
+    return {
+      status: "error",
+      message: "Too many signups from here just now. Try again in a little while.",
+    };
   }
 
   const outcome = await joinWaitlistEntry(parsed.data);
@@ -47,6 +73,10 @@ export async function joinWaitlistAsCurrentUser(): Promise<JoinWaitlistResult> {
   if (!session) {
     return { status: "error", message: "Your session expired. Sign in again to join." };
   }
+  // Shares `joinWaitlist`'s rate limit. Harmless for this path — the address
+  // is the session's own, so repeat calls are idempotent and never reach the
+  // send — and keeping one entry point means the limit can't be routed around
+  // by signing in first.
   return joinWaitlist(session.user.email);
 }
 

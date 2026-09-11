@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
 import { inter } from "@/lib/fonts";
-import { isProduction } from "@/lib/is-production";
+import { isDevEnvironment } from "@/lib/environment";
 import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
 import { getHeaderAccountData } from "@/src/components/header-nav";
 import { HeaderNavMenu, HeaderNavTrigger } from "@/src/components/header-nav-links";
@@ -109,8 +108,7 @@ export default async function RootLayout({
 	children: React.ReactNode;
 	modal: React.ReactNode;
 }>) {
-	const h = await headers();
-	const session = await auth.api.getSession({ headers: h });
+	const session = await getCachedSession();
 	const account = await getHeaderAccountData(!!session);
 
 	return (
@@ -160,7 +158,7 @@ export default async function RootLayout({
 						<CheckoutUpgradeToast />
 					</Suspense>
 					<Toaster />
-					{!isProduction() && <DevUserSwitcher />}
+					{isDevEnvironment() && <DevUserSwitcher />}
 					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
 					<Analytics />
 				</ThemeProvider>

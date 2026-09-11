@@ -10,6 +10,7 @@ import {
   accrueReward,
   type AccrualObservations,
 } from "@repo/ai/jitai/policy";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Closes the loop: turns decisions whose outcome window has passed into rewards.
@@ -38,13 +39,8 @@ export const maxDuration = 300;
 const BATCH_SIZE = 500;
 
 export async function GET(request: Request) {
-  // Fail closed: an unset or empty CRON_SECRET must never read as "no auth
-  // required" — every request is rejected until it is configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const startedAt = Date.now();
   const now = new Date();

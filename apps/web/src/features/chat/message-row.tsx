@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type AnchorHTMLAttributes, type ComponentType } from "react";
+import { memo, useState, type AnchorHTMLAttributes, type ComponentType } from "react";
 import type { UIMessage } from "ai";
 import { Scissors } from "lucide-react";
 import { Shimmer } from "@repo/ui/components/shimmer";
@@ -605,7 +605,24 @@ const UI_TOOL_GROUPS: Record<
 	"tool-sessions_start": "session-start",
 };
 
-export function ChatMessageRow({
+/**
+ * One turn in the transcript.
+ *
+ * `memo`'d, and that is load-bearing rather than a micro-optimization.
+ * `useChat` re-renders on every streamed token while keeping the message
+ * objects of *earlier* turns referentially stable, so with this wrapper only
+ * the row currently receiving tokens re-renders — instead of every row in both
+ * the live list and the paged-in scrollback, each re-running its `Streamdown`
+ * markdown parse, on every token. The cost was O(messages x tokens) and grew
+ * with how far back the reader had scrolled.
+ *
+ * It only holds because the props hold: the handlers arrive pre-stabilized
+ * from `useChatActions` (see `use-stable-callback.ts`) and `pickedChoices` is
+ * memoized in `chat-client.tsx`. Passing a fresh arrow or a fresh Map in here
+ * silently turns this back into an unmemoized component — no error, just the
+ * old render cost back.
+ */
+function ChatMessageRowImpl({
 	message,
 	interactive,
 	pickedChoices,
@@ -845,3 +862,5 @@ export function ChatMessageRow({
 		</div>
 	);
 }
+
+export const ChatMessageRow = memo(ChatMessageRowImpl);

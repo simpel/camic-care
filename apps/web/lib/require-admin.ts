@@ -1,5 +1,4 @@
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 
 type SessionWithRole = { user: { role?: string | null } } | null | undefined;
 
@@ -33,7 +32,7 @@ export function isAdminSession(session: SessionWithRole): boolean {
  * non-null for the `return` below.
  */
 export async function requireAdmin() {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCachedSession();
   if (!session || !isAdminRole(session.user.role)) {
     throw new Error("Forbidden");
   }

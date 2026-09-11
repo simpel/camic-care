@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useStableCallback } from "./use-stable-callback";
 import type { UIMessage } from "ai";
 import { toast } from "sonner";
 import { touchVisit } from "@/lib/visit-session";
@@ -290,17 +291,23 @@ export function useChatActions({
 		lastMessage?.role === "assistant" &&
 		(lastMessage.metadata as { truncated?: boolean } | undefined)?.truncated === true;
 
+	// Every handler above is re-created each render, and `useChat` re-renders
+	// on every streamed token — so handed down raw they invalidated the props
+	// of every row in the transcript on each token. Stabilized here, at the one
+	// place they leave this hook, rather than by rewriting each declaration
+	// into a `useCallback` with its own dependency list. See
+	// `use-stable-callback.ts` for why that is safe for event handlers.
 	return {
-		commitVisit,
-		selectOption,
-		sendHiddenMessage,
-		sendDirectMessage,
+		commitVisit: useStableCallback(commitVisit),
+		selectOption: useStableCallback(selectOption),
+		sendHiddenMessage: useStableCallback(sendHiddenMessage),
+		sendDirectMessage: useStableCallback(sendDirectMessage),
 		directActionPending,
-		runDirectAction,
-		runQuickAction,
-		startSession,
-		dismissOffer,
-		submitDistress,
+		runDirectAction: useStableCallback(runDirectAction),
+		runQuickAction: useStableCallback(runQuickAction),
+		startSession: useStableCallback(startSession),
+		dismissOffer: useStableCallback(dismissOffer),
+		submitDistress: useStableCallback(submitDistress),
 		activeSkillSlug,
 		awaitingChoice,
 		lastWasTruncated,

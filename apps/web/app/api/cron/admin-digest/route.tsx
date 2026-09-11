@@ -12,6 +12,7 @@ import {
 } from "@repo/db/queries";
 import { AdminDigestEmail, type AdminDigestRow } from "@repo/ui/emails/admin-digest";
 import { getEmailSender } from "@/lib/email-sender";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // One aggregate read (a handful of counts) plus at most one Resend send —
 // no per-row draining needed, unlike the other crons, since this reports one
@@ -30,13 +31,8 @@ function signedDelta(delta: number): string {
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never read as "no auth
-  // required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const windowEnd = new Date();
   const lastLog = await getLastAdminDigestLog();

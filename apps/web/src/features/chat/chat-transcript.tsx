@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useCallback, type RefObject } from "react";
 import type { UIMessage } from "ai";
 import type { useStickToBottom } from "use-stick-to-bottom";
 import {
@@ -73,6 +73,15 @@ export function ChatTranscript({
 	submitDistress,
 	bottomRef,
 }: ChatTranscriptProps) {
+	// Hoisted out of the two `.map` bodies below: an arrow declared inline
+	// there is a new function per row per render, which would invalidate every
+	// memoized `ChatMessageRow` on every streamed token and undo the point of
+	// memoizing them. Unlike the other handlers it closes over nothing, so a
+	// plain empty-dependency `useCallback` is enough.
+	const openSession = useCallback((session: { url?: string | null }) => {
+		if (session.url) window.location.href = session.url;
+	}, []);
+
 	return (
 		<Conversation instance={instance} className="flex-1 min-h-0">
 			{/* pt-16: one-time gap before the first message, matching
@@ -104,9 +113,7 @@ export function ChatTranscript({
 							pickedChoices={pickedChoices}
 							onSelectOption={selectOption}
 							onDirectMessage={sendDirectMessage}
-							onOpenSession={(session) => {
-								if (session.url) window.location.href = session.url;
-							}}
+							onOpenSession={openSession}
 						/>
 					</div>
 				))}
@@ -120,9 +127,7 @@ export function ChatTranscript({
 							pickedChoices={pickedChoices}
 							onSelectOption={selectOption}
 							onDirectMessage={sendDirectMessage}
-							onOpenSession={(session) => {
-								if (session.url) window.location.href = session.url;
-							}}
+							onOpenSession={openSession}
 							// Only this list, not `older` above: starting a session
 							// is a real write now, and it carries the context the
 							// card was written with — so a card paged in from days

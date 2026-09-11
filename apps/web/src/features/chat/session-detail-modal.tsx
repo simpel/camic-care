@@ -16,7 +16,7 @@ import { SessionWrapUp } from "@repo/ui/chat-cards";
 import { ThreadHistoryView } from "./thread-history-view";
 import { SessionTechniqueChips } from "./session-technique";
 import { relativeTime } from "@/lib/relative-time";
-import { isProduction } from "@/lib/is-production";
+import { isDevEnvironment } from "@/lib/environment";
 import { copySessionDebugToClipboard } from "./session-debug";
 
 /** Whether the model's own session_complete card is already sitting in this
@@ -168,7 +168,7 @@ export function SessionDetailModal({
 					)}
 				</div>
 				<DialogFooter className="flex items-center justify-between p-4 sm:p-6">
-						{!isProduction() ? (
+						{isDevEnvironment() ? (
 							<Button
 								type="button"
 								variant="ghost"

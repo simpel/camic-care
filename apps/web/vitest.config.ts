@@ -26,7 +26,20 @@ export default defineConfig({
       // zod modules with no React in them, and keeping the glob this tight is
       // what stops it becoming a component-testing entry point by accident.
       "src/features/**/schema.test.ts",
+      // Named individually, same reasoning as the `schema.test.ts` narrowing
+      // above: these are the pure, non-React modules under `src/features/chat/`
+      // (transcript serialization, error-code mapping), and listing them one by
+      // one is what keeps this from widening into a component-testing glob.
+      //
+      // Both `chat-errors.test.ts` and `src/actions/goals.test.ts` below were
+      // written, committed, and then never run — no glob matched them, and a
+      // test suite that silently collects nothing reports success. Anything
+      // added here needs a matching entry, or it is decoration.
       "src/features/chat/session-debug.test.ts",
+      "src/features/chat/chat-errors.test.ts",
+      // Server actions are route handlers by another name — same public HTTP
+      // surface, same need for their auth and validation to be covered.
+      "src/actions/**/*.test.ts",
     ],
   },
 });

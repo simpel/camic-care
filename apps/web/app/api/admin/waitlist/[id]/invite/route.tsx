@@ -3,23 +3,18 @@ import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { inviteEmail } from "@repo/db/queries";
 import { InviteCodeEmail } from "@repo/ui/emails/invite-code";
-import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
+import { mintSystemMagicLinkToken } from "@/lib/auth";
 import { getEmailSender } from "@/lib/email-sender";
 import { requireAdmin } from "@/lib/require-admin";
 
 /** Mints a real Better Auth magic-link token for `email` without sending its
- * own generic "Sign in" email — the same server-side capture pattern
+ * own generic "Sign in" email — the same server-side capture
  * `app/api/cron/checkin-prompts/route.tsx` uses — so the invite email below
- * can embed the real verify URL directly and be the only email sent. */
+ * can embed the real verify URL directly and be the only email sent. Throws
+ * rather than returning null: an invite with no working link is not worth
+ * sending. */
 async function mintMagicLinkToken(email: string): Promise<string> {
-  const captureHeaders = systemMagicLinkCaptureHeaders();
-  if (!captureHeaders) {
-    throw new Error("CRON_SECRET is not set");
-  }
-  globalThis.__systemMagicLinkToken = undefined;
-  await auth.api.signInMagicLink({ body: { email }, headers: captureHeaders });
-  const token = globalThis.__systemMagicLinkToken;
-  globalThis.__systemMagicLinkToken = undefined;
+  const token = await mintSystemMagicLinkToken(email);
   if (!token) {
     throw new Error("failed to mint magic-link token");
   }

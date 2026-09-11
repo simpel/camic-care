@@ -4,10 +4,11 @@ import { Resend } from "resend";
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma, type CheckinCadence } from "@repo/db";
 import { CheckinEmail } from "@repo/ui/emails/checkin-email";
-import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
+import { mintSystemMagicLinkToken } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // One magic-link mint + one Resend send per due user, times up to
 // BATCH_SIZE users, comfortably fits inside Vercel's max serverless
@@ -184,18 +185,11 @@ function subjectFor(cadence: SendableCadence): string {
 /**
  * Mints a real Better Auth magic-link token for `email` without emailing
  * Better Auth's own boilerplate — the token is captured server-side via
- * `systemMagicLinkCaptureHeaders` (see apps/web/lib/auth.ts) so this route
+ * `mintSystemMagicLinkToken` (see apps/web/lib/auth.tsx) so this route
  * can build its own 10 score-specific verify links instead.
  */
 async function mintMagicLinkToken(email: string): Promise<string> {
-  const captureHeaders = systemMagicLinkCaptureHeaders();
-  if (!captureHeaders) {
-    throw new Error("CRON_SECRET is not set");
-  }
-  globalThis.__systemMagicLinkToken = undefined;
-  await auth.api.signInMagicLink({ body: { email }, headers: captureHeaders });
-  const token = globalThis.__systemMagicLinkToken;
-  globalThis.__systemMagicLinkToken = undefined;
+  const token = await mintSystemMagicLinkToken(email);
   if (!token) {
     throw new Error("failed to mint magic-link token");
   }
@@ -288,13 +282,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   // Fail fast on missing config: every candidate would fail identically deep
   // in processCandidate (see checkinPromptUnsubscribeUrl's fail-closed

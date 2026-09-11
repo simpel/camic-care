@@ -6,6 +6,7 @@ import { Prisma, prisma } from "@repo/db";
 import { UsageAlertEmail } from "@repo/ui/emails/usage-alert";
 import { getEmailSender } from "@/lib/email-sender";
 import { pendingAlertKinds, type AlertKind } from "@/src/features/api/cron/usage-alerts/thresholds";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // No model call and no magic link — one entitlements read plus at most one
 // Resend send per due profile, so this is the cheapest of the crons.
@@ -171,13 +172,8 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never read as "no auth
-  // required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
 

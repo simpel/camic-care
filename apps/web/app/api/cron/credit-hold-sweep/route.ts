@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sweepStaleHolds } from "@repo/billing";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Releases `CreditHold` rows left behind by a call whose process died
@@ -26,13 +27,8 @@ import { sweepStaleHolds } from "@repo/billing";
 const STALE_HOLD_MINUTES = 15;
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const releasedHolds = await sweepStaleHolds(STALE_HOLD_MINUTES);
   console.log(`[cron/credit-hold-sweep] done releasedHolds=${releasedHolds}`);

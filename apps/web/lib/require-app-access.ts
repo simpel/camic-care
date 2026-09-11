@@ -1,9 +1,9 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@repo/db";
-import { hasAccess, resolveProfileId } from "@repo/db/queries";
+import { hasAccess } from "@repo/db/queries";
 import { activateProfileAccess } from "@repo/billing";
-import { auth } from "@/lib/auth";
+import { auth, getCachedSession } from "@/lib/auth";
+import { getCachedProfileId } from "@/lib/profile";
 import { signInUrl } from "@/lib/redirect";
 
 type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
@@ -30,7 +30,7 @@ export type AppAccessResult =
  * sign-in and a previously-blocked profile whose invite just landed.
  */
 export async function checkAppAccess(): Promise<AppAccessResult> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCachedSession();
   if (!session) return { status: "no-session" };
   return checkAccessForSession(session);
 }
@@ -46,9 +46,9 @@ export async function checkAccessForSession(
   session: Session,
 ): Promise<Exclude<AppAccessResult, { status: "no-session" }>> {
   const email = session.user.email;
-  // Independent of each other — `resolveProfileId` doesn't depend on the
+  // Independent of each other — `getCachedProfileId` doesn't depend on the
   // invite-access outcome, just on `session.user.id`.
-  const [accessOk, profileId] = await Promise.all([hasAccess(email), resolveProfileId(session.user.id)]);
+  const [accessOk, profileId] = await Promise.all([hasAccess(email), getCachedProfileId(session.user.id)]);
   if (!accessOk) {
     return { status: "no-access", email };
   }

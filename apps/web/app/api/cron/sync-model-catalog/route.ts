@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { syncGatewayModelCatalog } from "@repo/ai";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Nightly snapshot of the AI Gateway's model catalog into `GatewayModel`
@@ -10,13 +11,8 @@ import { syncGatewayModelCatalog } from "@repo/ai";
  * sync logic and failure-mode rationale.
  */
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const summary = await syncGatewayModelCatalog();
 

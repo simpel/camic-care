@@ -52,7 +52,7 @@ export function FeedbackDialog({ open, onOpenChange, defaultShareData = true }: 
     const toastId = toast.loading("Sending feedback...");
 
     try {
-      await submitFeedback(
+      const result = await submitFeedback(
         content,
         window.location.href,
         window.navigator.userAgent,
@@ -63,6 +63,13 @@ export function FeedbackDialog({ open, onOpenChange, defaultShareData = true }: 
         rating.length > 0 && rating[0] ? parseInt(rating[0]) : null,
         shareData
       );
+      // The action validates and rate-limits server-side and reports back
+      // rather than throwing, so a refusal has to be surfaced here — otherwise
+      // a rejected submission toasted as sent and cleared the form.
+      if (!result.ok) {
+        toast.error(result.error, { id: toastId });
+        return;
+      }
       toast.success("Feedback sent! Thank you.", { id: toastId });
       onOpenChange(false);
       setContent("");

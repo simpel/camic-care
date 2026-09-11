@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
 import { getEntitlements } from "@repo/billing";
 import { INSIGHT_KINDS, refreshInsight } from "@repo/ai/insights";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // Up to three `runGenerateObject` calls (themes/effectiveness/patterns) per
 // candidate profile, times up to CANDIDATE_LIMIT profiles — the heaviest of
@@ -77,13 +78,8 @@ async function loadCandidateUserIds(since: Date): Promise<string[]> {
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
   const since = new Date(started - LOOKBACK_MS);

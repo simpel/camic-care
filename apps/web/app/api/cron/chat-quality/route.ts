@@ -5,6 +5,7 @@ import {
   type TopicNeedingEvaluation,
 } from "@repo/db/queries";
 import { judgeSession } from "@repo/ai/evals";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 export const maxDuration = 300;
 
@@ -47,11 +48,8 @@ async function evaluateTopic(topic: TopicNeedingEvaluation): Promise<"saved" | "
 }
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
   let processed = 0;

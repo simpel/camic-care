@@ -1,11 +1,10 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import type { UIMessage } from "ai";
 
 import { listThreadMessagesPage, getMainThread } from "@repo/db/queries";
 import { getOpening, INVITE_OPENING_OPTIONS } from "@repo/ai/chat";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { checkAccessForSession } from "@/lib/require-app-access";
 import { privatePageMetadata } from "@/lib/metadata";
 import { greetingForHour } from "@/lib/greeting";
@@ -30,7 +29,7 @@ export default async function YouPage({
 	// fetched together rather than one blocking the other — the session
 	// lookup is a DB round-trip, `searchParams` isn't.
 	const [session, { invite: inviteId, input: queryInput, message: queryMessage }] = await Promise.all([
-		headers().then((h) => auth.api.getSession({ headers: h })),
+		getCachedSession(),
 		searchParams,
 	]);
 	const requestedInput = queryInput || queryMessage || undefined;

@@ -1,8 +1,8 @@
 "use server";
 
 import { headers } from "next/headers";
-import { auth, DEV_MAGIC_LINK_HEADER } from "@/lib/auth";
-import { isProduction } from "@/lib/is-production";
+import { auth, mintDevMagicLinkToken } from "@/lib/auth";
+import { isDevEnvironment } from "@/lib/environment";
 import { prisma } from "@repo/db";
 import { resolveProfileId, inviteEmail, getMainThreadConversation } from "@repo/db/queries";
 import { CREDIT_SUBUNITS } from "@repo/billing";
@@ -16,7 +16,7 @@ export type DevUserItem = {
 };
 
 export async function getDevUsersAction(): Promise<DevUserItem[]> {
-  if (isProduction()) return [];
+  if (!isDevEnvironment()) return [];
 
   const devUsers = await prisma.user.findMany({
     where: {
@@ -47,7 +47,7 @@ export async function getDevUsersAction(): Promise<DevUserItem[]> {
 }
 
 export async function getCurrentCreditsAction(): Promise<{ current: number; max: number } | null> {
-  if (isProduction()) return null;
+  if (!isDevEnvironment()) return null;
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) return null;
@@ -66,7 +66,7 @@ export async function getCurrentCreditsAction(): Promise<{ current: number; max:
 }
 
 export async function switchDevUserAction(userId: string): Promise<{ success: boolean; error?: string; token?: string }> {
-  if (isProduction()) {
+  if (!isDevEnvironment()) {
     return { success: false, error: "Not available in production" };
   }
 
@@ -79,21 +79,13 @@ export async function switchDevUserAction(userId: string): Promise<{ success: bo
     return { success: false, error: "Unknown dev user" };
   }
 
-  const reqHeaders = new Headers(await headers());
-  reqHeaders.set(DEV_MAGIC_LINK_HEADER, "1");
-
+  let token: string | null = null;
   try {
-    await auth.api.signInMagicLink({
-      body: { email: devUser.email },
-      headers: reqHeaders,
-    });
+    token = await mintDevMagicLinkToken(devUser.email);
   } catch (err) {
-    console.error("[switchDevUserAction] signInMagicLink threw:", err);
+    console.error("[switchDevUserAction] mintDevMagicLinkToken threw:", err);
   }
 
-  const token = globalThis.__devMagicLinkToken;
-  globalThis.__devMagicLinkToken = undefined;
-  
   if (!token) {
     return { success: false, error: "Failed to mint dev session" };
   }
@@ -102,7 +94,7 @@ export async function switchDevUserAction(userId: string): Promise<{ success: bo
 }
 
 export async function getWaitlistCodeAction(): Promise<{ code: string; email: string } | null> {
-  if (isProduction()) return null;
+  if (!isDevEnvironment()) return null;
 
   const DEV_WAITLIST_EMAIL = "dev-waitlist@local.test";
   const entry = await prisma.waitlistEntry.upsert({
@@ -191,7 +183,7 @@ export async function getMainThreadTranscriptAction(): Promise<{
   success: boolean;
   error?: string;
 }> {
-  if (isProduction()) {
+  if (!isDevEnvironment()) {
     return { transcript: "", success: false, error: "Not available in production" };
   }
 

@@ -10,12 +10,13 @@ import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { formatTagPhrase } from "@repo/db/constants";
 import { SessionInviteEmail } from "@repo/ui/emails/session-invite";
-import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
+import { mintSystemMagicLinkToken } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
 import { detectPattern, type DetectedPattern } from "@/src/features/api/cron/session-invites/detect";
 import { resolveInviteTechnique } from "@/src/features/api/cron/session-invites/resolve-technique";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 // One `runGenerateObject` call (the "session_invite" feature) plus a magic-
 // link mint and one Resend send per due user, times up to BATCH_SIZE users
@@ -233,19 +234,12 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
 /**
  * Mints a real Better Auth magic-link token for `email` without emailing
  * Better Auth's own boilerplate — the token is captured server-side via
- * `systemMagicLinkCaptureHeaders` (see apps/web/lib/auth.ts), exactly like
+ * `mintSystemMagicLinkToken` (see apps/web/lib/auth.tsx), exactly like
  * the check-in prompts cron (apps/web/app/api/cron/checkin-prompts/
  * route.tsx), so this route can build its own signed click link instead.
  */
 async function mintMagicLinkToken(email: string): Promise<string> {
-  const captureHeaders = systemMagicLinkCaptureHeaders();
-  if (!captureHeaders) {
-    throw new Error("CRON_SECRET is not set");
-  }
-  globalThis.__systemMagicLinkToken = undefined;
-  await auth.api.signInMagicLink({ body: { email }, headers: captureHeaders });
-  const token = globalThis.__systemMagicLinkToken;
-  globalThis.__systemMagicLinkToken = undefined;
+  const token = await mintSystemMagicLinkToken(email);
   if (!token) {
     throw new Error("failed to mint magic-link token");
   }
@@ -414,13 +408,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 }
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   // Fail fast on missing config: every candidate would fail identically deep
   // in processCandidate (see sessionInviteUnsubscribeUrl's fail-closed

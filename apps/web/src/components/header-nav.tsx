@@ -1,6 +1,7 @@
-import { headers } from "next/headers";
 import { getEntitlements } from "@repo/billing";
-import { auth } from "@/lib/auth";
+import { prisma } from "@repo/db";
+import { getCachedSession } from "@/lib/auth";
+import { getCachedProfileId } from "@/lib/profile";
 import { isAdminSession } from "@/lib/require-admin";
 
 export type AccountData = {
@@ -22,19 +23,22 @@ export type AccountData = {
 export async function getHeaderAccountData(loggedIn: boolean): Promise<AccountData | null> {
 	if (!loggedIn) return null;
 
-	const h = await headers();
-	const session = await auth.api.getSession({ headers: h });
+	const session = await getCachedSession();
 	if (!session) return null;
 
 	const user = session.user;
-	const entitlements = await getEntitlements(user.id);
-	
-	const { resolveProfileId } = await import("@repo/db/queries");
-	const { prisma } = await import("@repo/db");
-	const profileId = await resolveProfileId(user.id);
-	const feedbackPreference = await prisma.feedbackPreference.findUnique({
-		where: { profileId }
-	});
+
+	// The credit balance and the feedback-sharing preference are unrelated
+	// reads, so they run together rather than one behind the other — this sits
+	// in the root layout, so its latency is on the critical path of every page.
+	// `getCachedProfileId` is request-memoized, so the profile lookup inside
+	// this branch is usually already resolved by the page's own access gate.
+	const [entitlements, feedbackPreference] = await Promise.all([
+		getEntitlements(user.id),
+		getCachedProfileId(user.id).then((profileId) =>
+			prisma.feedbackPreference.findUnique({ where: { profileId } }),
+		),
+	]);
 
 	return {
 		name: user.name || user.email,

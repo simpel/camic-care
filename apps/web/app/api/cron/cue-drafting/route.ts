@@ -9,6 +9,7 @@ import {
   planCueDrafting,
   selectCuesToWrite,
 } from "@/src/features/api/cron/cue-drafting/plan";
+import { requireCronAuth } from "@/lib/cron-auth";
 
 /**
  * Weekly: draft cues for the techniques people keep almost reaching, and park
@@ -83,13 +84,8 @@ const MISS_WINDOW_DAYS = 30;
 const MISS_CLUSTER_LIMIT = MAX_TECHNIQUES_PER_RUN * 3;
 
 export async function GET(request: Request) {
-  // Fail closed: an unset/empty CRON_SECRET must never be treated as "no
-  // auth required" — every request is rejected until it's configured.
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const unauthorized = requireCronAuth(request);
+  if (unauthorized) return unauthorized;
 
   const started = Date.now();
 
