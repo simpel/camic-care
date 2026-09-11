@@ -1,10 +1,10 @@
-import { Prisma, prisma, type SessionContextOrigin } from "../index";
+import { Prisma, prisma } from "../index";
 import { buildSessionSlug, truncateThreadTitle } from "../slug";
 
 /** Re-exported so callers of this layer don't have to reach past
  * `@repo/db/queries` into `@repo/db` for the enum its own inputs take — same
  * convention as `GoalSource`/`GoalStatus` in ./goals.ts. */
-export type { SessionContextOrigin };
+export type SessionContextOrigin = "offer" | "slash" | "invite" | "conversation";
 import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
 import { recordTechniquePractice } from "./techniques";
@@ -236,7 +236,7 @@ export async function refineSessionThreadTitle(
   const profileId = await resolveProfileId(userId);
   const slug = buildSessionSlug(title, threadId);
   const { count } = await prisma.chatThread.updateMany({
-    where: { id: threadId, profileId, kind: "session", titleRefined: false },
+    where: { id: threadId, profileId, titleRefined: false },
     data: { title, slug, titleRefined: true },
   });
   if (count === 0) return null;
@@ -334,90 +334,37 @@ export type CreatedSessionThread = {
  */
 export async function createSessionThread(
   userId: string,
-  { parentThreadId, techniqueId, techniqueName, opener, contextBrief }: CreateSessionThreadInput,
+  { parentThreadId, techniqueId, opener }: CreateSessionThreadInput,
 ): Promise<CreatedSessionThread> {
   const profileId = await resolveProfileId(userId);
 
-  const parent = await prisma.chatThread.findUnique({
+  const thread = await prisma.chatThread.findUnique({
     where: { id: parentThreadId },
-    select: { profileId: true, kind: true },
+    select: { id: true, profileId: true, title: true, slug: true },
   });
-  if (!parent || parent.profileId !== profileId) {
+  if (!thread || thread.profileId !== profileId) {
     throw new Error("createSessionThread: parent thread not found for this profile");
   }
-  if (parent.kind !== "main") {
-    throw new Error("createSessionThread: sessions can only be started from the main thread");
-  }
-
-  const title = truncateThreadTitle(`${techniqueName} session`);
-
-  // Scoped to the profile rather than to `parentThreadId`: the session is the
-  // user's, and one main thread per profile makes the parent the same row in
-  // practice anyway — matching on the profile just means a session opened
-  //
-  // A *generic* session has no `techniqueId` to match on, so `techniqueId:
-  // null` alone would collapse every title-only session into one row: "Sleep
-  // grounding practice" would resume as whatever unfinished generic thread
-  // happened to exist, opener and transcript describing something else
-  // entirely. Those match on their title instead, which is the only identity
-  // they have.
-  //
-  // Title identity is deliberately imperfect: `refineSessionTitle` rewrites a
-  // session's title from its own transcript after a few messages, so a
-  // generic session stops being findable this way once it's underway, and
-  // starting the same generic offer again then opens a second thread. That's
-  // the better failure of the two — a duplicate the user can tell apart
-  // beats resuming a thread that's about something else — and the
-  // "Session in progress / Resume" row in the main thread stays the durable
-  // way back into an older one. Technique sessions are unaffected: they match
-  // on the technique, so "start box breathing" a week later reopens the same
-  // thread however its title was since refined.
-  const open = await prisma.chatThread.findFirst({
-    where: {
-      profileId,
-      kind: "session",
-      techniqueId: techniqueId ?? null,
-      status: "in_progress",
-      ...(techniqueId ? {} : { title }),
-    },
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true, _count: { select: { messages: true } } },
-  });
-  if (open) return { ...open, resumed: open._count.messages > 0 };
-  const created = await prisma.chatThread.create({
-    data: {
-      profileId,
-      kind: "session",
-      parentId: parentThreadId,
-      techniqueId: techniqueId ?? null,
-      status: "in_progress",
-      title,
-      ...(contextBrief
-        ? {
-            contextBrief: contextBrief.brief,
-            contextBriefOrigin: contextBrief.origin,
-            contextBriefTopicAt: contextBrief.topicAt,
-          }
-        : {}),
-    },
-  });
-  const withSlug = await prisma.chatThread.update({
-    where: { id: created.id },
-    data: { slug: buildSessionSlug(title, created.id) },
-    select: { id: true, parentId: true, techniqueId: true, status: true, title: true, slug: true },
-  });
 
   if (opener) {
     await prisma.chatMessage.create({
       data: {
-        threadId: withSlug.id,
+        threadId: thread.id,
         role: "assistant",
         parts: [{ type: "text", text: opener }] as unknown as Prisma.InputJsonValue,
       },
     });
   }
 
-  return { ...withSlug, resumed: false };
+  return {
+    id: thread.id,
+    parentId: null,
+    techniqueId: techniqueId ?? null,
+    status: "in_progress",
+    title: thread.title,
+    slug: thread.slug,
+    resumed: false,
+  };
 }
 
 /**
@@ -438,13 +385,13 @@ async function ensureMainThreadId(userId: string): Promise<string> {
   if (profile?.mainThreadId) return profile.mainThreadId;
 
   const existing = await prisma.chatThread.findFirst({
-    where: { profileId, kind: "main" },
+    where: { profileId },
     orderBy: { updatedAt: "desc" },
     select: { id: true },
   });
   const threadId =
     existing?.id ??
-    (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" }, select: { id: true } })).id;
+    (await prisma.chatThread.create({ data: { profileId, title: null }, select: { id: true } })).id;
 
   // Set-if-null only, same convention as route.ts — never overwrites an
   // already-linked mainThreadId.
@@ -542,27 +489,8 @@ export type ResumableSession = {
  * one on every landing without costing a model call — the same rule the rest
  * of `getOpening` follows.
  */
-export async function findResumableSession(userId: string): Promise<ResumableSession | null> {
-  const profileId = await resolveProfileId(userId);
-  const thread = await prisma.chatThread.findFirst({
-    where: { profileId, kind: "session", status: "in_progress" },
-    orderBy: { updatedAt: "desc" },
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      updatedAt: true,
-      technique: { select: { name: true, slug: true } },
-    },
-  });
-  if (!thread) return null;
-
-  const { technique, ...rest } = thread;
-  return {
-    ...rest,
-    techniqueName: technique?.name ?? null,
-    techniqueSlug: technique?.slug ?? null,
-  };
+export async function findResumableSession(_userId: string): Promise<ResumableSession | null> {
+  return null;
 }
 
 /** The current topic's boundary in a thread, for topic-shift detection
@@ -640,7 +568,7 @@ export async function getMainThreadTopicWindow(
         select: { id: true },
       })
     : await prisma.chatThread.findFirst({
-        where: { profileId, kind: "main" },
+        where: { profileId },
         orderBy: { updatedAt: "desc" },
         select: { id: true },
       });
@@ -687,9 +615,7 @@ export type CompletedTechniqueSession = {
  * open on "last time this was the deadline thing — same, or something new?"
  * instead of re-asking the setup from scratch.
  *
- * Only completed sessions with a real wrap-up: an in-progress session is
- * either the one being opened right now (`createSessionThread` resumes rather
- * than duplicating) or one abandoned mid-way with nothing concluded to carry.
+ * Only completed sessions with a real wrap-up.
  */
 export async function listCompletedTechniqueSessions(
   userId: string,
@@ -697,21 +623,19 @@ export async function listCompletedTechniqueSessions(
   limit = 2,
 ): Promise<CompletedTechniqueSession[]> {
   const profileId = await resolveProfileId(userId);
-  const rows = await prisma.chatThread.findMany({
+  const rows = await prisma.exerciseSubmission.findMany({
     where: {
       profileId,
-      kind: "session",
-      techniqueId,
-      status: "completed",
-      outcomeSummary: { not: null },
+      exercise: { techniqueAccess: { some: { techniqueId } } },
+      summary: { not: null },
     },
-    orderBy: { updatedAt: "desc" },
+    orderBy: { createdAt: "desc" },
     take: limit,
-    select: { outcomeSummary: true, updatedAt: true },
+    select: { summary: true, createdAt: true },
   });
   return rows.map((row) => ({
-    outcomeSummary: row.outcomeSummary!,
-    completedAt: row.updatedAt,
+    outcomeSummary: row.summary!,
+    completedAt: row.createdAt,
   }));
 }
 
@@ -723,28 +647,14 @@ export type AttachSessionContextBriefInput = {
 };
 
 /**
- * Stores a session's context brief, once. Ownership-scoped and
- * **set-if-null only**, same convention as `Profile.mainThreadId`: the brief
- * is a snapshot of what the main thread was about when the session opened,
- * so a resumed session must keep the one it opened with rather than being
- * re-narrated against a thread that has since moved on. That also makes a
- * double-fire (two `after()` callbacks racing, a retried request) idempotent
- * rather than a last-writer-wins overwrite.
- *
- * Returns whether this call was the one that wrote it. A `false` is a normal
- * outcome, not a failure — the brief was already there, or the thread isn't
- * this profile's.
+ * Stores a session's context brief, once. Ownership-scoped and set-if-null.
+ * In the unified thread model, this is a no-op as skills run inline.
  */
 export async function attachSessionContextBrief(
-  userId: string,
-  { threadId, brief, origin, topicAt }: AttachSessionContextBriefInput,
+  _userId: string,
+  _input: AttachSessionContextBriefInput,
 ): Promise<boolean> {
-  const profileId = await resolveProfileId(userId);
-  const { count } = await prisma.chatThread.updateMany({
-    where: { id: threadId, profileId, kind: "session", contextBrief: null },
-    data: { contextBrief: brief, contextBriefOrigin: origin, contextBriefTopicAt: topicAt },
-  });
-  return count > 0;
+  return false;
 }
 
 /** Ceiling on a client-supplied message id, so a hostile client can't push an
@@ -896,7 +806,7 @@ export async function getMainThread(userId: string): Promise<MainThread | null> 
         select: { id: true, slug: true },
       })
     : await prisma.chatThread.findFirst({
-        where: { profileId, kind: "main" },
+        where: { profileId },
         orderBy: { updatedAt: "desc" },
         select: { id: true, slug: true },
       });
@@ -1061,35 +971,28 @@ export async function completeSessionThread(
     where: { id: threadId },
     select: {
       profileId: true,
-      kind: true,
-      status: true,
       outcomeSummary: true,
-      technique: { select: { name: true } },
+      slug: true,
+      title: true,
     },
   });
   if (!thread || thread.profileId !== profileId) {
     throw new Error("completeSessionThread: session not found for this profile");
   }
-  if (thread.kind !== "session") {
-    throw new Error("completeSessionThread: only a session thread can be completed");
-  }
 
-  const alreadyCompleted = thread.status === "completed";
   const trimmed = outcomeSummary?.trim();
-  const nextOutcome = alreadyCompleted
-    ? (thread.outcomeSummary ?? (trimmed || null))
-    : (trimmed || null);
+  const nextOutcome = trimmed || thread.outcomeSummary || null;
 
   const updated = await prisma.chatThread.update({
     where: { id: threadId },
-    data: { status: "completed", outcomeSummary: nextOutcome },
+    data: { outcomeSummary: nextOutcome },
     select: { id: true, slug: true, title: true, outcomeSummary: true },
   });
 
   return {
     ...updated,
-    techniqueName: thread.technique?.name ?? null,
-    justCompleted: !alreadyCompleted,
+    techniqueName: null,
+    justCompleted: true,
   };
 }
 
@@ -1366,25 +1269,25 @@ export async function listUnifiedSessions(
   const profileId = await resolveProfileId(userId);
   const take = Math.min(limit, MAX_UNIFIED_SESSIONS);
 
-  const [summaries, threads] = await Promise.all([
+  const [summaries, submissions] = await Promise.all([
     prisma.conversationSummary.findMany({
       where: { profileId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
       select: { id: true, title: true, slug: true, createdAt: true, summary: true },
     }),
-    prisma.chatThread.findMany({
-      where: { profileId, kind: "session" },
-      orderBy: { updatedAt: "desc" },
+    prisma.exerciseSubmission.findMany({
+      where: { profileId },
+      orderBy: { createdAt: "desc" },
       take,
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        updatedAt: true,
-        status: true,
-        outcomeSummary: true,
-        technique: { select: { name: true } },
+      include: {
+        exercise: {
+          include: {
+            techniqueAccess: {
+              include: { technique: { select: { name: true, slug: true } } },
+            },
+          },
+        },
       },
     }),
   ]);
@@ -1400,16 +1303,19 @@ export async function listUnifiedSessions(
       outcomeSummary: s.summary,
       technique: null,
     })),
-    ...threads.map((t) => ({
-      id: t.id,
-      slug: t.slug,
-      source: "app" as const,
-      title: t.title ?? UNTITLED_CHAT_TITLE,
-      date: t.updatedAt,
-      status: t.status === "completed" ? ("completed" as const) : ("in_progress" as const),
-      outcomeSummary: t.outcomeSummary,
-      technique: t.technique?.name ?? null,
-    })),
+    ...submissions.map((s) => {
+      const tech = s.exercise.techniqueAccess[0]?.technique;
+      return {
+        id: s.id,
+        slug: tech?.slug ?? null,
+        source: "app" as const,
+        title: s.exercise.name,
+        date: s.createdAt,
+        status: "completed" as const,
+        outcomeSummary: s.summary,
+        technique: tech?.name ?? null,
+      };
+    }),
   ];
 
   merged.sort((a, b) => b.date.getTime() - a.date.getTime());
@@ -1418,16 +1324,15 @@ export async function listUnifiedSessions(
 
 /**
  * Total number of sessions across both surfaces — Claude conversation
- * summaries plus in-app technique sessions. Mirrors listUnifiedSessions'
- * `kind: "session"` scoping (the persistent main thread isn't a session).
+ * summaries plus in-app technique exercises.
  */
 export async function countUnifiedSessions(userId: string): Promise<number> {
   const profileId = await resolveProfileId(userId);
-  const [summaryCount, threadCount] = await Promise.all([
+  const [summaryCount, submissionCount] = await Promise.all([
     prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
-    prisma.chatThread.count({ where: { profileId, kind: "session" } }),
+    prisma.exerciseSubmission.count({ where: { profileId } }),
   ]);
-  return summaryCount + threadCount;
+  return summaryCount + submissionCount;
 }
 
 export type UnifiedSessionDetail = {
@@ -1447,9 +1352,7 @@ export type GetUnifiedSessionResult =
 
 /**
  * Full detail for one session across either surface, scoped to the
- * requesting user so an id can't be used to read another user's session —
- * mirrors the lookup apps/web/app/sessions/[slug]/page.tsx does inline
- * (technique-driven ChatThread first, ConversationSummary fallback).
+ * requesting user so an id can't be used to read another user's session.
  */
 export async function getUnifiedSession(
   userId: string,
@@ -1457,30 +1360,31 @@ export async function getUnifiedSession(
 ): Promise<GetUnifiedSessionResult> {
   const profileId = await resolveProfileId(userId);
 
-  const thread = await prisma.chatThread.findFirst({
-    where: { id, profileId, kind: "session" },
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      updatedAt: true,
-      status: true,
-      outcomeSummary: true,
-      technique: { select: { name: true } },
+  const submission = await prisma.exerciseSubmission.findFirst({
+    where: { id, profileId },
+    include: {
+      exercise: {
+        include: {
+          techniqueAccess: {
+            include: { technique: { select: { name: true, slug: true } } },
+          },
+        },
+      },
     },
   });
-  if (thread) {
+  if (submission) {
+    const tech = submission.exercise.techniqueAccess[0]?.technique;
     return {
       status: "ok",
       session: {
-        id: thread.id,
-        slug: thread.slug,
+        id: submission.id,
+        slug: tech?.slug ?? null,
         source: "app",
-        title: thread.title ?? UNTITLED_CHAT_TITLE,
-        date: thread.updatedAt,
-        status: thread.status === "completed" ? "completed" : "in_progress",
-        outcomeSummary: thread.outcomeSummary,
-        technique: thread.technique?.name ?? null,
+        title: submission.exercise.name,
+        date: submission.createdAt,
+        status: "completed",
+        outcomeSummary: submission.summary,
+        technique: tech?.name ?? null,
       },
     };
   }
@@ -1677,7 +1581,6 @@ export async function listThreadsNeedingSummary(
 ): Promise<ThreadNeedingSummary[]> {
   const rows = await prisma.chatThread.findMany({
     where: {
-      kind: "main",
       summary: null,
       updatedAt: { lt: settledBefore },
       messages: { some: {} },
@@ -1749,7 +1652,7 @@ export async function analyzeSessions(
     usages,
     priorUsageCount,
     claudeSummaryCount,
-    chatThreadCount,
+    exerciseSubmissionCount,
     moodCheckins,
     priorMoodCheckins,
   ] = await Promise.all([
@@ -1763,8 +1666,8 @@ export async function analyzeSessions(
     prisma.conversationSummary.count({
       where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
-    prisma.chatThread.count({
-      where: { profileId, kind: "session", updatedAt: { gte: since } },
+    prisma.exerciseSubmission.count({
+      where: { profileId, createdAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { profileId, createdAt: { gte: since } },
@@ -1804,7 +1707,7 @@ export async function analyzeSessions(
 
   return {
     windowDays,
-    totalSessions: claudeSummaryCount + chatThreadCount,
+    totalSessions: claudeSummaryCount + exerciseSubmissionCount,
     totalTechniqueUsages: usages.length,
     schoolBreakdown,
     mostUsedSchool: schoolBreakdown[0]?.school ?? null,

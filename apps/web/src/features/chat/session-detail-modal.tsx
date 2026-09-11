@@ -38,13 +38,8 @@ export type SessionDetailModalData =
 			thread: {
 				id: string;
 				title: string | null;
-				kind: string;
-				status: string | null;
 				outcomeSummary: string | null;
-				/** The technique's facets, selected by `resolveSessionOrSummary`
-				 * — the same `SessionTechniqueSummary` the live sheet is handed
-				 * at start, still nested as Prisma returns it. */
-				technique: {
+				technique?: {
 					slug: string;
 					name: string;
 					tagline: string | null;
@@ -114,8 +109,8 @@ export function SessionDetailModal({
 		role: m.role as UIMessage["role"],
 		parts: m.parts as UIMessage["parts"],
 	}));
-	const isSession = thread.kind === "session";
-	const isCompletedSession = isSession && thread.status === "completed";
+	const isSession = true;
+	const isCompletedSession = Boolean(thread.outcomeSummary);
 	const latestMessageId = thread.messages.at(-1)?.id ?? null;
 	// Flattened to the shape the session-technique components take, which is
 	// the same shape the live start paths return over the wire — the two hosts
@@ -131,7 +126,7 @@ export function SessionDetailModal({
 	async function copyCompletedDebug() {
 		const success = await copySessionDebugToClipboard({
 			threadId: thread.id,
-			status: thread.status ?? "completed",
+			status: isCompletedSession ? "completed" : "active",
 			outcome: {
 				techniqueName: technique?.name,
 				outcomeSummary: thread.outcomeSummary,
@@ -157,8 +152,8 @@ export function SessionDetailModal({
 						<DialogTitle className="flex items-center gap-2">
 							{thread.title ?? "Untitled conversation"}
 							{isSession && (
-								<Badge variant={thread.status === "completed" ? "secondary" : "default"}>
-									{thread.status === "completed" ? "Completed" : "In progress"}
+								<Badge variant={isCompletedSession ? "secondary" : "default"}>
+									{isCompletedSession ? "Completed" : "In progress"}
 								</Badge>
 							)}
 						</DialogTitle>

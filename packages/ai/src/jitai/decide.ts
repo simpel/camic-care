@@ -16,7 +16,6 @@ import { checkAvailability } from "./availability";
 import {
   buildFeatures,
   FEATURE_COUNT,
-  GENERIC_ARM,
   NONE_ARM,
   type Action,
   type ActionTechnique,
@@ -293,19 +292,14 @@ export async function decideIntervention(
   });
 
   // ── The action set ──────────────────────────────────────────────────────
-  // Always at least two arms. The generic offer is always available — it is
-  // what the card has always shown alongside its matches — and staying quiet is
-  // always an option, which is the whole point of modelling it as an arm.
+  // The null arm (staying quiet) is always present. Any matched candidate
+  // technique forms an offer arm. Generic sessions are not offered unprompted.
   const arms: ArmInput[] = [];
   const actions = new Map<string, Action>();
 
   const noneAction: Action = { kind: "none" };
   actions.set(NONE_ARM, noneAction);
   arms.push({ id: NONE_ARM, features: buildFeatures({ state, action: noneAction }) });
-
-  const genericAction: Action = { kind: "offer_generic" };
-  actions.set(GENERIC_ARM, genericAction);
-  arms.push({ id: GENERIC_ARM, features: buildFeatures({ state, action: genericAction }) });
 
   const candidateFeatures = new Map<string, number[]>();
   for (const candidate of candidates) {
@@ -334,13 +328,8 @@ export async function decideIntervention(
   );
 
   const propensities = sampled.distribution.map((entry) => ({
-    action:
-      entry.id === NONE_ARM
-        ? "none"
-        : entry.id === GENERIC_ARM
-          ? "offer_generic"
-          : "offer_technique",
-    techniqueId: entry.id === NONE_ARM || entry.id === GENERIC_ARM ? null : entry.id,
+    action: entry.id === NONE_ARM ? "none" : "offer_technique",
+    techniqueId: entry.id === NONE_ARM ? null : entry.id,
     p: entry.p,
   }));
 
@@ -371,19 +360,24 @@ export async function decideIntervention(
   }
 
   // ── The one paid call, only now that an offer is actually in play ───────
-  const chosen =
-    sampled.chosenId === GENERIC_ARM
-      ? null
-      : (candidates.find((candidate) => candidate.id === sampled.chosenId) ?? null);
+  const chosen = candidates.find((candidate) => candidate.id === sampled.chosenId) ?? null;
+  if (!chosen) {
+    return {
+      ...base,
+      action: "none",
+      techniqueId: null,
+      offered: null,
+      vetoed: false,
+      vetoReason: null,
+    };
+  }
 
-  // A generic session has no tier of its own; it is the least specific thing
-  // this system can offer, so it fails open like `freely`.
   const veto = await checkAppropriateness({
     userId: input.userId,
     profileId: input.profileId,
     turnId: input.turnId,
-    techniqueName: chosen?.name ?? null,
-    failOpen: chosen ? failsOpen(chosen.proactiveTier as ProactiveTier) : true,
+    techniqueName: chosen.name,
+    failOpen: failsOpen(chosen.proactiveTier as ProactiveTier),
     windowMessages: input.windowMessages,
     defer: input.defer,
   });
@@ -395,7 +389,7 @@ export async function decideIntervention(
     return {
       ...base,
       action: "none",
-      techniqueId: chosen?.id ?? null,
+      techniqueId: chosen.id,
       offered: null,
       vetoed: true,
       vetoReason: veto.reason,
@@ -404,8 +398,8 @@ export async function decideIntervention(
 
   return {
     ...base,
-    action: chosen ? "offer_technique" : "offer_generic",
-    techniqueId: chosen?.id ?? null,
+    action: "offer_technique",
+    techniqueId: chosen.id,
     offered: chosen,
     vetoed: false,
     vetoReason: null,

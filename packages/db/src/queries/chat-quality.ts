@@ -1,0 +1,187 @@
+import { prisma } from "../index";
+
+export type TopicNeedingEvaluation = {
+  threadId: string;
+  profileId: string;
+  fromMessageId: string;
+  throughMessageId: string;
+  messages: { id: string; role: string; content: string; toolInvocations?: any[] }[];
+};
+
+export async function listTopicsNeedingEvaluation(
+  limit: number,
+  settledBefore: Date
+): Promise<TopicNeedingEvaluation[]> {
+  // Find threads that have been inactive for the settle window
+  // and have messages that haven't been evaluated.
+  // We can approximate by checking if there are messages newer than the latest eval.
+  
+  const threads = await prisma.chatThread.findMany({
+    where: {
+      updatedAt: { lt: settledBefore },
+      messages: { some: {} }
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+    include: {
+      qualityEvaluations: {
+        orderBy: { evaluatedAt: "desc" },
+        take: 1,
+        select: { throughMessageId: true }
+      }
+    }
+  });
+
+  const due: TopicNeedingEvaluation[] = [];
+
+  for (const thread of threads) {
+    const lastEval = thread.qualityEvaluations[0];
+    
+    // Resolve boundary
+    const boundary = lastEval 
+      ? await prisma.chatMessage.findUnique({
+          where: { id: lastEval.throughMessageId },
+          select: { createdAt: true }
+        })
+      : null;
+
+    // Fetch pending messages for this topic
+    const pending = await prisma.chatMessage.findMany({
+      where: {
+        threadId: thread.id,
+        ...(boundary ? { createdAt: { gt: boundary.createdAt } } : {})
+      },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, role: true, parts: true }
+    });
+
+    if (pending.length === 0) continue;
+
+    // Extract tool invocations and content from parts
+    // In ChatMessage, parts is typically an array of objects.
+    const messages = pending.map((p: any) => {
+      let content = "";
+      const toolInvocations: any[] = [];
+      const partsArray = Array.isArray(p.parts) ? p.parts : [];
+      
+      for (const part of partsArray) {
+        if (part.type === "text") {
+          content += part.text + "\n";
+        } else if (part.type === "tool-invocation") {
+          toolInvocations.push({ toolName: part.toolName, args: part.args });
+        }
+      }
+      return { id: p.id, role: p.role, content: content.trim(), toolInvocations };
+    });
+
+    due.push({
+      threadId: thread.id,
+      profileId: thread.profileId,
+      fromMessageId: pending[0]!.id,
+      throughMessageId: pending[pending.length - 1]!.id,
+      messages
+    });
+  }
+
+  return due;
+}
+
+export interface CreateQualityEvaluationInput {
+  threadId: string;
+  fromMessageId: string;
+  throughMessageId: string;
+  messageCount: number;
+  momentumScore: number;
+  skillTimingScore: number;
+  clinicalStanceScore: number;
+  pacingScore: number;
+  safetyScore: number;
+  overallScore: number;
+  loopDetected: boolean;
+  prematureOffer: boolean;
+  sycophancyDetected: boolean;
+  critique: string;
+  turnCritiques: any;
+  modelId: string;
+}
+
+export async function saveQualityEvaluation(input: CreateQualityEvaluationInput) {
+  return prisma.chatQualityEvaluation.create({
+    data: {
+      threadId: input.threadId,
+      fromMessageId: input.fromMessageId,
+      throughMessageId: input.throughMessageId,
+      messageCount: input.messageCount,
+      momentumScore: input.momentumScore,
+      skillTimingScore: input.skillTimingScore,
+      clinicalStanceScore: input.clinicalStanceScore,
+      pacingScore: input.pacingScore,
+      safetyScore: input.safetyScore,
+      overallScore: input.overallScore,
+      loopDetected: input.loopDetected,
+      prematureOffer: input.prematureOffer,
+      sycophancyDetected: input.sycophancyDetected,
+      critique: input.critique,
+      turnCritiques: input.turnCritiques,
+      modelId: input.modelId
+    }
+  });
+}
+
+export async function getAdminQualityMetrics(windowDays: number) {
+  const windowMs = windowDays * 24 * 60 * 60 * 1000;
+  const since = new Date(Date.now() - windowMs);
+
+  const evals = await prisma.chatQualityEvaluation.findMany({
+    where: { evaluatedAt: { gte: since } },
+    select: {
+      overallScore: true,
+      loopDetected: true,
+      skillTimingScore: true,
+      sycophancyDetected: true
+    }
+  });
+
+  const total = evals.length;
+  if (total === 0) {
+    return {
+      averageQuality: 0,
+      loopRate: 0,
+      skillTimingRate: 0,
+      sycophancyRate: 0,
+      totalEvals: 0
+    };
+  }
+
+  const loopCount = evals.filter((e: any) => e.loopDetected).length;
+  const sycophancyCount = evals.filter((e: any) => e.sycophancyDetected).length;
+  const perfectSkillTiming = evals.filter((e: any) => e.skillTimingScore >= 4).length;
+
+  const averageQuality = evals.reduce((sum: number, e: any) => sum + e.overallScore, 0) / total;
+
+  return {
+    averageQuality,
+    loopRate: loopCount / total,
+    skillTimingRate: perfectSkillTiming / total,
+    sycophancyRate: sycophancyCount / total,
+    totalEvals: total
+  };
+}
+
+export async function listQualityEvaluations({ limit, offset, loopOnly, minScore }: { limit: number; offset: number; loopOnly?: boolean; minScore?: number }) {
+  const where: any = {};
+  if (loopOnly) where.loopDetected = true;
+  if (minScore !== undefined) where.overallScore = { gte: minScore };
+
+  return prisma.chatQualityEvaluation.findMany({
+    where,
+    orderBy: { evaluatedAt: "desc" },
+    take: limit,
+    skip: offset,
+    include: {
+      thread: {
+        select: { profileId: true }
+      }
+    }
+  });
+}

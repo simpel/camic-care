@@ -4,10 +4,8 @@ const prisma = new PrismaClient();
 
 async function main() {
   const threads = await prisma.chatThread.findMany({
-    where: { kind: "session" },
     include: {
       messages: { orderBy: { createdAt: "desc" }, take: 5 },
-      technique: { select: { name: true } }
     },
     orderBy: { createdAt: "desc" },
     take: 2,

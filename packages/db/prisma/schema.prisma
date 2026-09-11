@@ -398,7 +398,7 @@ model Technique {
   area               Area                @relation(fields: [areaId], references: [id], onDelete: Restrict)
   variables          TechniqueVariable[]
   usages             TechniqueUsage[]
-  chatThreads        ChatThread[]
+  practiceRatings    PracticeRating[]
   sessionInvites     SessionInvite[]
   exercises          TechniqueExercise[]
   cues               TechniqueCue[]
@@ -1650,90 +1650,14 @@ enum CheckinCadence {
   off
 }
 
-enum ChatThreadKind {
-  main
-  session
-}
-
-enum ChatThreadStatus {
-  in_progress
-  completed
-}
-
-/// Which entry point opened a session, recorded alongside its context brief
-/// so the prompt can frame that brief correctly (packages/ai/src/chat/
-/// system-prompt.ts's buildSessionContextPrompt). A `conversation` session
-/// was started from a card in a live main-thread exchange, so its brief is
-/// what the person is talking about *now*; the other two are cold starts
-/// where the same text is a record of what they were last working on, which
-/// is a different thing to hand a model. A real enum rather than a free-text
-/// `origin` for the same reason SessionInvitePatternKind is one: a closed,
-/// code-defined set, never LLM output.
-enum SessionContextOrigin {
-  conversation
-  technique_page
-  invite
-}
-
 model ChatThread {
   id                  String                @id @default(cuid())
   profileId           String
   profile             Profile               @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
-  kind                ChatThreadKind
-  parentId            String?
-  parent              ChatThread?           @relation("ChatThreadHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  children            ChatThread[]          @relation("ChatThreadHierarchy")
-  techniqueId         String?
-  technique           Technique?            @relation(fields: [techniqueId], references: [id], onDelete: Restrict)
-  /// Session-only lifecycle state; always null for kind: main threads, no
-  /// separate "abandoned" state — an incomplete session just stays
-  /// in_progress until resumed or explicitly completed.
-  status              ChatThreadStatus?
-  /// The session's own wrap-up, written once when `status` flips to
-  /// completed (#117) — by the model via session_complete, or left null when
-  /// the user ended the session manually with nothing to record. Deliberately
-  /// *not* a ConversationSummary: that stays a separate, thread-agnostic
-  /// recall mechanism, unrelated to a session's outcome record.
   outcomeSummary      String?               @db.Text
   title               String?
-  /// True once `title` has been overwritten with a topic-derived one
-  /// generated from the transcript (session threads only, after a few
-  /// messages — see refineSessionThreadTitle) instead of the placeholder
-  /// "{technique} session" label set at creation. Gates that regeneration
-  /// to run at most once per thread.
   titleRefined        Boolean               @default(false)
-  /// URL-friendly identifier for /you/sessions/{slug}, derived from title +
-  /// a suffix from this row's own id. Null until the thread has a first
-  /// message (same lifecycle as `title`) — set together with it.
   slug                String?               @unique
-  /// Session-only. What the main thread was about when this session opened,
-  /// written once at creation and never refreshed — a snapshot, not a live
-  /// view. A session thread carries none of its parent conversation and has
-  /// no tool to ask with (see tools.ts's session confinement), so without
-  /// this a session knows the technique and the person's intake formulation
-  /// and nothing about why they're here today.
-  ///
-  /// Snapshotted rather than recomputed per turn for three reasons: the
-  /// system prefix stays byte-stable across a session's many short turns, so
-  /// prompt caching holds; a session resumed later keeps the framing it
-  /// opened with instead of being re-narrated against a thread that has
-  /// since moved on; and the composition cost (one LLM call plus a handful
-  /// of reads) is paid once per session rather than once per turn.
-  ///
-  /// Composed by packages/ai/src/chat/topic-brief.ts, which also sanitizes
-  /// it — this is user-derived free text that gets injected into a system
-  /// prompt on every turn of the session, so it goes through the same scrub
-  /// and the same "never an instruction" framing the intake formulation does.
-  contextBrief        String?               @db.Text
-  contextBriefOrigin  SessionContextOrigin?
-  /// `createdAt` of the newest main-thread message the brief was built from.
-  /// Deliberately the *topic's* age rather than the brief's write time: on an
-  /// invite the two differ by a week or more (the cron composes the brief at
-  /// send time, against a thread already dormant for at least
-  /// RECENT_SESSION_SKIP_DAYS), and it's the topic's age that decides whether
-  /// the prompt frames it as what's going on now or as what they were last
-  /// working on.
-  contextBriefTopicAt DateTime?
   exerciseSubmissions ExerciseSubmission[]
   practiceRatings     PracticeRating[]
   decisionPoints      DecisionPoint[]
@@ -1743,10 +1667,9 @@ model ChatThread {
   summary             ConversationSummary?
   compaction          ThreadCompaction?
   mainOfProfile       Profile?              @relation("ProfileMainThread")
+  qualityEvaluations  ChatQualityEvaluation[]
 
   @@index([profileId, updatedAt])
-  @@index([parentId])
-  @@index([techniqueId])
   @@map("chat_thread")
 }
 
@@ -2192,12 +2115,10 @@ model PracticeRating {
   profileId String
   profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
-  /// The session thread this reading belongs to. The technique is not
-  /// duplicated here — `ChatThread.techniqueId` is the one source of truth for
-  /// it (and is null for a generic session), and it is already indexed for the
-  /// join.
-  threadId String
-  thread   ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId    String
+  thread      ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  techniqueId String?
+  technique   Technique? @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
 
   phase RatingPhase
 
@@ -2212,8 +2133,9 @@ model PracticeRating {
 
   createdAt DateTime @default(now())
 
-  @@unique([threadId, phase])
   @@index([profileId, createdAt])
+  @@index([threadId])
+  @@index([techniqueId])
   @@map("practice_rating")
 }
 
@@ -2789,4 +2711,30 @@ enum PolicyStatus {
 enum StateFamily {
   vulnerability
   opportunity
+}
+
+model ChatQualityEvaluation {
+  id                  String     @id @default(cuid())
+  threadId            String
+  thread              ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  fromMessageId       String
+  throughMessageId    String
+  messageCount        Int
+  momentumScore       Int
+  skillTimingScore    Int
+  clinicalStanceScore Int
+  pacingScore         Int
+  safetyScore         Int
+  overallScore        Float
+  loopDetected        Boolean    @default(false)
+  prematureOffer      Boolean    @default(false)
+  sycophancyDetected  Boolean    @default(false)
+  critique            String     @db.Text
+  turnCritiques       Json
+  evaluatedAt         DateTime   @default(now())
+  modelId             String
+
+  @@index([threadId, evaluatedAt])
+  @@index([loopDetected])
+  @@map("chat_quality_evaluation")
 }

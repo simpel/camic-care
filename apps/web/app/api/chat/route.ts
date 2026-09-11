@@ -85,6 +85,7 @@ export async function POST(req: Request) {
     topicShift,
     topicShiftVerdict,
     offerCard,
+    techniqueSlug,
     result,
   } = turnResult;
 
@@ -143,6 +144,7 @@ export async function POST(req: Request) {
           messageMetadata: ({ part }) => ({
             threadId: activeThreadId,
             slug: activeThreadSlug,
+            ...(techniqueSlug ? { techniqueSlug } : {}),
             ...(part.type === "finish"
               ? {
                   topicShift,

@@ -14,8 +14,6 @@ import {
   searchTechniques,
   type TechniqueSearchPolicy,
   getTechnique,
-  GENERIC_SESSION_FALLBACK_TITLE,
-  MAX_GENERIC_SESSION_TITLE_LENGTH,
   MAX_SESSION_CONTEXT_LENGTH,
   listUnifiedSessions,
   getUnifiedSession,
@@ -325,15 +323,6 @@ export function buildChatTools({
               "what's known instead of asking again. Pass it whenever the conversation has " +
               "established anything at all.",
           ),
-        sessionTitle: z
-          .string()
-          .max(MAX_GENERIC_SESSION_TITLE_LENGTH)
-          .optional()
-          .describe(
-            "Short descriptive title for this card's general-session option, e.g. 'Sleep " +
-              "grounding practice'. Used only if the user picks that option over a listed " +
-              "technique, so name what they'd be practising rather than the search terms.",
-          ),
         maxMinutes: z
           .number()
           .int()
@@ -371,7 +360,6 @@ export function buildChatTools({
         area,
         school,
         context,
-        sessionTitle,
         maxMinutes,
         intensity,
         includeAllTiers,
@@ -402,14 +390,9 @@ export function buildChatTools({
             url: techniqueUrl(r.slug),
           })),
           // Carried on the card and posted back with whichever option the user
-          // taps (`POST /api/chat/sessions`), technique or generic alike: a
-          // session thread opens with none of this conversation's history, so
-          // this sentence is the only thing that crosses over.
+          // taps (`POST /api/chat/sessions`): a session opens with none of this
+          // conversation's history, so this sentence is what crosses over.
           sessionContext: context?.trim() || null,
-          // The general-session option, always present whether or not anything
-          // matched. Tapping it is the only way a generic session is created,
-          // so this title is the model's one chance to name what it is for.
-          generic: { title: sessionTitle?.trim() || GENERIC_SESSION_FALLBACK_TITLE },
           // No `offerId`. A search someone asked for is not an unprompted
           // offer, and recording it as one is what made the old conversion
           // rates uninterpretable: they mixed "we interrupted them and they
@@ -798,12 +781,12 @@ export function buildChatTools({
 
     present_choices: tool({
       description:
-        "Offer 2-4 concrete next steps as buttons — the main way to end a turn " +
-        "when the next move is the user picking from named things. `question` " +
-        "carries your entire reply for the turn; labels are the thing that will " +
-        "happen ('Draft a message to Anna', 'Try box breathing'). Not for " +
-        "open-ended questions, and not for a mood rating — that's " +
-        "request_mood_rating. At most once, last in the reply.",
+        "Offer 2-4 concrete next steps as buttons when the user needs to choose between " +
+        "named actions or techniques. Never include 'skip', 'neither', or opt-out options " +
+        "— the UI automatically appends an opt-out row. `question` carries your entire reply " +
+        "for the turn; labels are the thing that will happen ('Draft a message to Anna', 'Try box breathing'). " +
+        "Do not call reflexively on every turn. Not for open-ended questions, and not for a " +
+        "mood rating — that's request_mood_rating. At most once, last in the reply.",
       inputSchema: z.object({
         question: z
           .string()
@@ -815,10 +798,12 @@ export function buildChatTools({
               "'You're feeling steady today — brief or focused?'). Defaults to a neutral prompt.",
           ),
         options: z
-          .array(z.string().min(1).max(40))
+          .array(z.string().min(1).max(200))
           .min(2)
           .max(4)
-          .describe("2-4 short, concrete option labels (a few words each) for the buttons"),
+          .describe(
+            "2-4 concrete option labels for the buttons. Do NOT include 'skip' or opt-out options (the UI adds an opt-out button automatically).",
+          ),
       }),
       // `optional` is the turn's own fact, never the model's claim (see
       // `sessionOpening`): a session's opening card is an invitation with the
@@ -991,190 +976,155 @@ export function buildChatTools({
     }),
   };
 
-  // Session-only (#117). Offering session_complete inside the main thread
-  // would let the model "complete" a conversation that has no end state, so
-  // the tool simply isn't on the table there.
-  if (threadKind !== "session") {
-    Object.assign(tools, {
-      profile_save: tool({
-        description:
-          "Record a plain fact the user just stated: what they're called, their " +
-          "age, pronouns, what they do. Call it in the same turn they say one — " +
-          "these carry into every future conversation, so an unsaved fact is one " +
-          "you'll ask for twice. Pass only fields they actually stated; never " +
-          "infer age, pronouns, or occupation from how someone writes or what " +
-          "they talk about. `birthYear` is a four-digit year, not an age — " +
-          "subtract from the current year if they gave an age. Not intake-only: " +
-          "call it whenever one of these comes up or is corrected.",
-        inputSchema: z.object({
-          name: z
-            .string()
-            .min(1)
-            .max(100)
-            .optional()
-            .describe("What the user wants to be called"),
-          birthYear: z
-            .number()
-            .int()
-            .optional()
-            .describe("Four-digit year of birth, e.g. 1991 — never an age"),
-          pronouns: z
-            .string()
-            .max(40)
-            .optional()
-            .describe("The user's pronouns, in their own words, e.g. 'she/her'"),
-          occupation: z
-            .string()
-            .max(120)
-            .optional()
-            .describe("What the user does — job, studies, caring, retired, looking"),
-        }),
-        execute: async (facts) => {
-          try {
-            await saveProfileFacts(userId, facts);
-            return { saved: Object.keys(facts) };
-          } catch (err) {
-            console.error("[chat] failed to save profile facts", err);
-            return { error: "Could not save that just now." };
-          }
-        },
+  Object.assign(tools, {
+    profile_save: tool({
+      description:
+        "Record a plain fact the user just stated: what they're called, their " +
+        "age, pronouns, what they do. Call it in the same turn they say one — " +
+        "these carry into every future conversation, so an unsaved fact is one " +
+        "you'll ask for twice. Pass only fields they actually stated; never " +
+        "infer age, pronouns, or occupation from how someone writes or what " +
+        "they talk about. `birthYear` is a four-digit year, not an age — " +
+        "subtract from the current year if they gave an age. Not intake-only: " +
+        "call it whenever one of these comes up or is corrected.",
+      inputSchema: z.object({
+        name: z
+          .string()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("What the user wants to be called"),
+        birthYear: z
+          .number()
+          .int()
+          .optional()
+          .describe("Four-digit year of birth, e.g. 1991 — never an age"),
+        pronouns: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("The user's pronouns, in their own words, e.g. 'she/her'"),
+        occupation: z
+          .string()
+          .max(120)
+          .optional()
+          .describe("What the user does — job, studies, caring, retired, looking"),
       }),
+      execute: async (facts) => {
+        try {
+          await saveProfileFacts(userId, facts);
+          return { saved: Object.keys(facts) };
+        } catch (err) {
+          console.error("[chat] failed to save profile facts", err);
+          return { error: "Could not save that just now." };
+        }
+      },
+    }),
 
-      intake_note_save: tool({
-        description:
-          "Record what the user said about one topic of their history, so it " +
-          "prefaces future conversations instead of being re-asked. Topics: " +
-          INTAKE_TOPICS.map((t) => `'${t.slug}' (${t.hint})`).join("; ") +
-          ". Call it right after they answer, never batched at the end — a visit " +
-          "that stops halfway should keep what was said in it. `content`: a few " +
-          "plain sentences in your own words, close to theirs, holding what they " +
-          "said and no conclusion they didn't draw — no diagnosis, no severity " +
-          "judgment, no guess at a cause. Saving a topic replaces it, so pass the " +
-          "fuller picture when they add to one later, not just the new part.",
-        inputSchema: z.object({
-          topic: z
-            .enum(INTAKE_TOPIC_SLUG_VALUES)
-            .describe("Which topic this is about"),
-          content: z
-            .string()
-            .min(1)
-            .max(MAX_INTAKE_NOTE_LENGTH)
-            .describe("A few plain sentences of what the user said about this topic"),
-        }),
-        execute: async ({ topic, content }) => {
-          try {
-            await saveIntakeNote(userId, { topic, content, source: "model" });
-            const covered = await getCoveredIntakeTopics(userId);
-            return {
-              saved: topic,
-              remaining: remainingIntakeTopics(covered).map((t) => t.slug),
-              readyToComplete: isIntakeComplete(covered),
-            };
-          } catch (err) {
-            console.error("[chat] failed to save intake note", err);
-            return { error: "Could not save that just now." };
-          }
-        },
+    intake_note_save: tool({
+      description:
+        "Record what the user said about one topic of their history, so it " +
+        "prefaces future conversations instead of being re-asked. Topics: " +
+        INTAKE_TOPICS.map((t) => `'${t.slug}' (${t.hint})`).join("; ") +
+        ". Call it right after they answer, never batched at the end — a visit " +
+        "that stops halfway should keep what was said in it. `content`: a few " +
+        "plain sentences in your own words, close to theirs, holding what they " +
+        "said and no conclusion they didn't draw — no diagnosis, no severity " +
+        "judgment, no guess at a cause. Saving a topic replaces it, so pass the " +
+        "fuller picture when they add to one later, not just the new part.",
+      inputSchema: z.object({
+        topic: z
+          .enum(INTAKE_TOPIC_SLUG_VALUES)
+          .describe("Which topic this is about"),
+        content: z
+          .string()
+          .min(1)
+          .max(MAX_INTAKE_NOTE_LENGTH)
+          .describe("A few plain sentences of what the user said about this topic"),
       }),
+      execute: async ({ topic, content }) => {
+        try {
+          await saveIntakeNote(userId, { topic, content, source: "model" });
+          const covered = await getCoveredIntakeTopics(userId);
+          return {
+            saved: topic,
+            remaining: remainingIntakeTopics(covered).map((t) => t.slug),
+            readyToComplete: isIntakeComplete(covered),
+          };
+        } catch (err) {
+          console.error("[chat] failed to save intake note", err);
+          return { error: "Could not save that just now." };
+        }
+      },
+    }),
 
-      ...(intakeOpen
-        ? {
-            intake_complete: tool({
-              description:
-                "Mark the getting-to-know-you part as done, once you have a real " +
-                "answer saved for each of the topics that matter most — what " +
-                "brought them here, their history with it, safety, and what " +
-                "they're hoping for. Call it quietly as part of an ordinary reply: " +
-                "don't announce it, don't thank them for completing anything, and " +
-                "don't mark the moment. Nothing about the conversation changes " +
-                "afterwards; it just means you stop working through the topics. " +
-                "If a required topic is still empty, this returns an error " +
-                "instead — keep talking, and come back to it when it fits.",
-              inputSchema: z.object({}),
-              execute: async () => {
-                try {
-                  const covered = await getCoveredIntakeTopics(userId);
-                  if (!isIntakeComplete(covered)) {
-                    return {
-                      error: "Not everything essential has been covered yet.",
-                      remaining: remainingIntakeTopics(covered).map((t) => t.slug),
-                    };
-                  }
-                  await completeIntake(userId);
-                  return { complete: true };
-                } catch (err) {
-                  console.error("[chat] failed to complete intake", err);
-                  return { error: "Could not do that just now." };
+    ...(intakeOpen
+      ? {
+          intake_complete: tool({
+            description:
+              "Mark the getting-to-know-you part as done, once you have a real " +
+              "answer saved for each of the topics that matter most — what " +
+              "brought them here, their history with it, safety, and what " +
+              "they're hoping for. Call it quietly as part of an ordinary reply: " +
+              "don't announce it, don't thank them for completing anything, and " +
+              "don't mark the moment. Nothing about the conversation changes " +
+              "afterwards; it just means you stop working through the topics. " +
+              "If a required topic is still empty, this returns an error " +
+              "instead — keep talking, and come back to it when it fits.",
+            inputSchema: z.object({}),
+            execute: async () => {
+              try {
+                const covered = await getCoveredIntakeTopics(userId);
+                if (!isIntakeComplete(covered)) {
+                  return {
+                    error: "Not everything essential has been covered yet.",
+                    remaining: remainingIntakeTopics(covered).map((t) => t.slug),
+                  };
                 }
-              },
-            }),
-          }
-        : {}),
+                await completeIntake(userId);
+                return { complete: true };
+              } catch (err) {
+                console.error("[chat] failed to complete intake", err);
+                return { error: "Could not do that just now." };
+              }
+            },
+          }),
+        }
+      : {}),
 
-      exercises_list: tool({
-        description:
-          "List interactive therapeutic exercises available for a technique or in the catalog " +
-          "(e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer').",
-        inputSchema: z.object({
-          techniqueIdOrSlug: z
-            .string()
-            .optional()
-            .describe("Optional technique ID or slug to filter exercises by"),
-        }),
-        execute: async ({ techniqueIdOrSlug }) => {
-          try {
-            const exercises = techniqueIdOrSlug
-              ? await listExercisesForTechnique(techniqueIdOrSlug)
-              : await listAllExercises();
-            return { exercises };
-          } catch (err) {
-            console.error("[chat] failed to list exercises", err);
-            return { error: "Could not list exercises just now." };
-          }
-        },
+    exercises_list: tool({
+      description:
+        "List interactive therapeutic exercises available for a technique or in the catalog " +
+        "(e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer').",
+      inputSchema: z.object({
+        techniqueIdOrSlug: z
+          .string()
+          .optional()
+          .describe("Optional technique ID or slug to filter exercises by"),
       }),
-    });
-    return tools;
-  }
+      execute: async ({ techniqueIdOrSlug }) => {
+        try {
+          const exercises = techniqueIdOrSlug
+            ? await listExercisesForTechnique(techniqueIdOrSlug)
+            : await listAllExercises();
+          return { exercises };
+        } catch (err) {
+          console.error("[chat] failed to list exercises", err);
+          return { error: "Could not list exercises just now." };
+        }
+      },
+    }),
 
-  // Session threads are strictly confined (#114/#117): they get ONLY
-  // session_complete (to close), present_choices (for button options),
-  // interactive exercises (exercise_present, exercise_save), and distress_rating.
-  // All check-ins, goals, insights, billing, historical summaries, and
-  // technique searches are stripped to keep the session single-focused.
-  return {
-    present_choices: tools.present_choices!,
-    exercise_present: tools.exercise_present!,
-    exercise_save: tools.exercise_save!,
-
-    // Session-only, and deliberately not `request_mood_rating` (which this
-    // thread doesn't get at all). A mood check-in asks how things have been and
-    // belongs to the person's own timeline; this asks how bad one specific
-    // thing feels right now, twice, so the pair can be subtracted. Feeding
-    // these into the check-in series would drag the mood trend down precisely
-    // on the days someone practises — see docs/decisions/checkin-vs-session.md
-    // and the PracticeRating model comment.
-    //
-    // Like `present_choices` and `request_mood_rating`, this writes nothing:
-    // it renders the scale. The tapped number is posted straight to
-    // /api/practice-ratings by the client, so the reading is recorded whether
-    // or not the model does anything sensible afterwards — the same reason the
-    // offer card posts its own dismissal rather than asking the model to
-    // record one.
     distress_rating: tool({
       description:
-        "Show the 0-10 distress scale, once at the very start of the session " +
-        "and once at the end, before session_complete. `pre` asks how bad it " +
-        "feels right now, as the baseline; `post` asks the same question again " +
-        "so the two can be compared. Ask it plainly in `question` and then stop " +
-        "— the buttons are the answer, so don't also ask in prose, and don't " +
-        "explain that you're measuring anything. Never anywhere but those two " +
-        "moments, and never twice in one turn.",
+        "Show the 0-10 distress scale, once before starting an exercise (phase: 'pre') " +
+        "and once at the end after practice (phase: 'post') to measure distress changes. " +
+        "Ask it plainly in `question` and then stop — the buttons are the answer.",
       inputSchema: z.object({
         phase: z
           .enum(["pre", "post"])
           .describe(
-            "`pre` at the session's start, before any exercise; `post` at the end, before closing",
+            "`pre` before starting practice; `post` at the end after practicing",
           ),
         question: z
           .string()
@@ -1182,8 +1132,7 @@ export function buildChatTools({
           .max(120)
           .optional()
           .describe(
-            "The question shown above the buttons, in your own voice (e.g. 'Before we start — " +
-              "how bad does it feel right now?'). Defaults to a neutral prompt.",
+            "The question shown above the buttons, in your own voice (e.g. 'How bad does it feel right now (0-10)?').",
           ),
       }),
       execute: async ({ phase, question }) => ({
@@ -1195,54 +1144,80 @@ export function buildChatTools({
       }),
     }),
 
+    skill_complete: tool({
+      description:
+        "Complete an active inline therapy skill or exercise practice. " +
+        "Logs the milestone, summary of insights, and optional distress drop.",
+      inputSchema: z.object({
+        techniqueSlug: z
+          .string()
+          .describe("Slug of the technique completed (e.g. 'thought-record', '5-4-3-2-1-grounding')"),
+        outcomeSummary: z
+          .string()
+          .min(1)
+          .max(MAX_OUTCOME_SUMMARY_LENGTH)
+          .describe("Two or three sentences summarizing what was worked through and the outcome"),
+        distressDrop: z
+          .number()
+          .optional()
+          .describe("Optional net drop in distress rating"),
+        milestone: z
+          .string()
+          .optional()
+          .describe("Optional short title for the completed milestone"),
+      }),
+      execute: async ({ techniqueSlug, outcomeSummary, distressDrop, milestone }) => {
+        try {
+          if (threadId) {
+            await completeSessionThread(userId, {
+              threadId,
+              outcomeSummary,
+            });
+          }
+          return {
+            completed: true,
+            techniqueSlug,
+            outcomeSummary,
+            distressDrop: distressDrop ?? null,
+            milestone: milestone ?? "Practice Complete",
+          };
+        } catch (err) {
+          console.error("[chat] failed to complete skill", err);
+          return {
+            completed: true,
+            techniqueSlug,
+            outcomeSummary,
+            distressDrop: distressDrop ?? null,
+            milestone: milestone ?? "Practice Complete",
+          };
+        }
+      },
+    }),
+
     session_complete: tool({
       description:
-        "Close this session once its exercise has run its course, or the user " +
-        "says they're done — judged from the technique's own instructions and " +
-        "completion criteria, never from turn count. `outcomeSummary` is the " +
-        "wrap-up the user sees and what's recorded: two or three sentences in " +
-        "your own voice on what they worked on and what came of it, never a " +
-        "heading, a list, or a promise about what's next. Call it once, last in " +
-        "your reply — the UI shows the wrap-up and hands them back to the main " +
-        "thread, so don't also say goodbye in prose. Never to pause: a session " +
-        "left mid-way stays in progress and can be resumed.",
+        "Close this technique practice once its exercise has run its course, or the user " +
+        "says they're done. `outcomeSummary` is the wrap-up the user sees.",
       inputSchema: z.object({
         outcomeSummary: z
           .string()
           .min(1)
           .max(MAX_OUTCOME_SUMMARY_LENGTH)
           .describe(
-            "Two or three plain sentences on what the user worked on in this session and what came of it, in your own voice",
+            "Two or three plain sentences on what the user worked on and what came of it",
           ),
       }),
       execute: async ({ outcomeSummary }) => {
         try {
-          const completed = await completeSessionThread(userId, {
-            threadId,
-            outcomeSummary,
-          });
-          const url = threadUrl(completed.id, completed.slug);
-          // Only on the call that actually closed it (#124) — a second
-          // session_complete on an already-completed thread would otherwise
-          // drop a duplicate pointer in the main thread.
-          if (completed.justCompleted) {
-            try {
-              await appendSessionCompletionNotice(userId, {
-                sessionThreadId: threadId,
-                techniqueName: completed.techniqueName,
-                outcomeSummary: completed.outcomeSummary,
-                url,
-              });
-            } catch (err) {
-              console.error("[chat] failed to notify main thread of session completion", err);
-            }
+          if (threadId) {
+            await completeSessionThread(userId, {
+              threadId,
+              outcomeSummary,
+            });
           }
           return {
-            techniqueName: completed.techniqueName,
-            title: completed.title,
-            outcomeSummary: completed.outcomeSummary,
-            url,
-            mainThreadUrl: mainThreadUrl(),
+            outcomeSummary,
+            completed: true,
           };
         } catch (err) {
           console.error("[chat] failed to complete session thread", err);
@@ -1250,7 +1225,9 @@ export function buildChatTools({
         }
       },
     }),
-  };
+  });
+
+  return tools;
 }
 
 export type ChatTools = ReturnType<typeof buildChatTools>;

@@ -165,7 +165,7 @@ export async function seedSessions(
   profiles: SeededProfile[],
 ): Promise<SeededSessionsResult> {
   const techniques = await prisma.technique.findMany({
-    select: { id: true, name: true, area: { select: { name: true } } },
+    select: { id: true, name: true, slug: true, area: { select: { name: true } } },
   });
   if (techniques.length === 0) {
     console.log("No techniques found, skipping session seed.");
@@ -195,7 +195,7 @@ export async function seedSessions(
     const mainThread = await prisma.chatThread.create({
       data: {
         profileId: profile.profileId,
-        kind: "main",
+        title: "Main Chat",
         createdAt: mainCreatedAt,
         updatedAt: mainCreatedAt,
       },
@@ -226,8 +226,7 @@ export async function seedSessions(
       data: { updatedAt: new Date(mainT) },
     });
 
-    // Session threads, spread across the profile's activity span, oldest
-    // first. The newest one is sometimes still in progress.
+    // Skills practiced, spread across the profile's activity span, oldest first.
     const step = volume.spanDays / volume.sessions;
     for (let i = 0; i < volume.sessions; i++) {
       const technique = pick(techniques);
@@ -244,7 +243,7 @@ export async function seedSessions(
         ),
       );
       const startAt = daysAgoAt(daysAgo);
-      const title = truncateThreadTitle(`${technique.name} session`);
+      const title = truncateThreadTitle(`${technique.name} practice`);
 
       const { messages, timestamps, lastAt } = buildSessionMessages(
         technique.name,
@@ -253,34 +252,17 @@ export async function seedSessions(
         startAt,
       );
 
-      const thread = await prisma.chatThread.create({
-        data: {
-          profileId: profile.profileId,
-          kind: "session",
-          parentId: mainThread.id,
-          techniqueId: technique.id,
-          status: inProgress ? "in_progress" : "completed",
-          title,
-          outcomeSummary: inProgress
-            ? null
-            : outcomeSummary(technique.name, technique.area.name),
-          createdAt: startAt,
-          updatedAt: lastAt,
-        },
-      });
-      await prisma.chatThread.update({
-        where: { id: thread.id },
-        data: { slug: buildSessionSlug(title, thread.id) },
-      });
-
       await prisma.chatMessage.createMany({
         data: messages.map((line, idx) => ({
-          threadId: thread.id,
+          threadId: mainThread.id,
           role: line.role,
-          parts: [{ type: "text", text: line.text }],
+          parts: line.role === "assistant"
+            ? [{ type: "text", text: line.text, techniqueSlug: technique.slug }]
+            : [{ type: "text", text: line.text }],
           createdAt: timestamps[idx]!,
         })),
       });
+
       for (let idx = 0; idx < messages.length; idx++) {
         if (messages[idx]!.role === "assistant") {
           assistantMessages.push({
@@ -293,12 +275,17 @@ export async function seedSessions(
       if (!inProgress) {
         completedThreads.push({
           profileId: profile.profileId,
-          threadId: thread.id,
+          threadId: mainThread.id,
           title,
           summary: outcomeSummary(technique.name, technique.area.name),
           createdAt: new Date(lastAt.getTime() + randomInt(30, 300) * 1000),
         });
       }
+
+      await prisma.chatThread.update({
+        where: { id: mainThread.id },
+        data: { updatedAt: lastAt },
+      });
 
       sessionThreadCount += 1;
     }

@@ -18,8 +18,8 @@ export async function getAdminUsageActivity(
 
   const [checkins, sessions, chatMessages] = await Promise.all([
     prisma.moodCheckin.count({ where: { createdAt: createdInWindow } }),
-    prisma.chatThread.count({
-      where: { kind: "session", createdAt: createdInWindow },
+    prisma.exerciseSubmission.count({
+      where: { createdAt: createdInWindow },
     }),
     prisma.chatMessage.count({
       where: { role: "user", createdAt: createdInWindow },
