@@ -161,7 +161,7 @@ async function observe(
       ? prisma.chatThread.findUnique({
           where: { id: decision.startedThreadId },
           select: {
-            status: true,
+            outcomeSummary: true,
             practiceRatings: { select: { phase: true, distress: true } },
           },
         })
@@ -174,7 +174,7 @@ async function observe(
   return {
     action: decision.action,
     offerOutcome: decision.offerOutcome,
-    sessionCompleted: session?.status === "completed",
+    sessionCompleted: Boolean(session?.outcomeSummary),
     preDistress: pre,
     postDistress: post,
     vulnerabilityAtDecision: numberOr("vulnerability"),

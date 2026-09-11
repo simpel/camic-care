@@ -8,6 +8,7 @@ import { InsightsCard } from "./insights-card";
 import { ReportsListCard } from "./reports-list-card";
 import { SessionCompleteCard } from "./session-complete-card";
 import { SessionsListCard } from "./sessions-list-card";
+import { SkillCompletedCard } from "./skill-completed-card";
 import { TechniqueCard } from "./technique-card";
 
 /**
@@ -54,6 +55,7 @@ export const CHAT_CARDS: Record<string, ComponentType<ChatCardProps>> = {
 	// end state (#117). It's dispatched here anyway because the contract is the
 	// same one — one card, rendered straight off the tool's own output.
 	"session-complete": SessionCompleteCard,
+	"skill-completed": SkillCompletedCard,
 	// `"upgrade-required"` is deliberately absent: it's a synthetic,
 	// display-only part chat-client.tsx appends locally the moment a turn 402s
 	// with `usage_limit`, but its card lives app-side
@@ -94,6 +96,7 @@ const CARD_BY_TOOL: Record<string, string> = {
 	"tool-techniques_get": "technique",
 	"tool-billing_status": "billing",
 	"tool-session_complete": "session-complete",
+	"tool-skill_complete": "skill-completed",
 };
 
 /**

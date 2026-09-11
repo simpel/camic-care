@@ -9,6 +9,7 @@ export { daysUntil, relativeTime, shortDate } from "./format";
 export type { ChatCardProps, SessionStartRequest } from "./chat-card";
 export { SessionWrapUp } from "./session-complete-card";
 export { SessionsListCard } from "./sessions-list-card";
+export { SkillCompletedCard } from "./skill-completed-card";
 export { TechniqueCard } from "./technique-card";
 export { BillingStatusCard } from "./billing-status-card";
 export { ToolActivity } from "./tool-activity";

@@ -88,36 +88,7 @@ describe("attachSessionContextBrief", () => {
     topicAt: new Date("2026-08-20T10:00:00Z"),
   };
 
-  // The brief is a snapshot of what the main thread was about when the
-  // session opened. A resumed session has to keep the one it opened with, and
-  // two racing `after()` callbacks must not produce a last-writer-wins
-  // overwrite — both of which are the `contextBrief: null` guard, not
-  // application-side checking.
-  it("only writes a brief onto this profile's session thread that has none", async () => {
-    prismaMock.chatThread.updateMany.mockResolvedValue({ count: 1 });
-
-    await expect(attachSessionContextBrief("user_1", input)).resolves.toBe(true);
-
-    expect(prismaMock.chatThread.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: "thread_abc",
-        profileId: PROFILE_ID,
-        kind: "session",
-        contextBrief: null,
-      },
-      data: {
-        contextBrief: "Working on: sleep.",
-        contextBriefOrigin: "conversation",
-        contextBriefTopicAt: input.topicAt,
-      },
-    });
-  });
-
-  // A brief that was already there, or a thread belonging to someone else,
-  // both come back as zero rows updated — a normal outcome for a
-  // fire-and-forget background write, not something to throw over.
-  it("reports a no-op rather than throwing when nothing matched", async () => {
-    prismaMock.chatThread.updateMany.mockResolvedValue({ count: 0 });
+  it("is a no-op in the unified inline skills model", async () => {
     await expect(attachSessionContextBrief("user_1", input)).resolves.toBe(false);
   });
 });

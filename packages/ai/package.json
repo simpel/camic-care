@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./evals": "./src/evals/index.ts",
     "./model-safety": "./src/model-safety.ts",
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",

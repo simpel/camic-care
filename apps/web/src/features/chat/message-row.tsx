@@ -20,6 +20,7 @@ import {
 import { UpgradeRequiredCard } from "./upgrade-required-card";
 import { SessionReferenceCard } from "./session-reference-card";
 import { isSessionKickoff } from "./session-kickoff";
+import { TechniqueAvatarBadge } from "./technique-avatar-badge";
 import type { SessionTechniqueSummary } from "@repo/db/queries";
 
 // Same card-id → component map as `@repo/ui`'s `CHAT_CARDS`, with two
@@ -554,7 +555,15 @@ function MarkdownLink({ ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
 
 const MARKDOWN_COMPONENTS = { a: MarkdownLink };
 
-function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
+function MessageBubble({
+	isUser,
+	text,
+	techniqueSlug,
+}: {
+	isUser: boolean;
+	text: string;
+	techniqueSlug?: string | null;
+}) {
 	return (
 		<Message
 			from={isUser ? "user" : "assistant"}
@@ -578,6 +587,11 @@ function MessageBubble({ isUser, text }: { isUser: boolean; text: string }) {
 					{text}
 				</MessageResponse>
 			</MessageContent>
+			{!isUser && techniqueSlug && (
+				<div className="pt-0.5 pl-1">
+					<TechniqueAvatarBadge techniqueSlug={techniqueSlug} />
+				</div>
+			)}
 		</Message>
 	);
 }
@@ -602,7 +616,7 @@ export function ThinkingIndicator() {
 }
 
 type MessageGroup =
-	| { type: "text"; text: string }
+	| { type: "text"; text: string; techniqueSlug?: string | null }
 	| { type: "tools"; parts: UIMessage["parts"][number][] }
 	| { type: "choice"; part: UIMessage["parts"][number] }
 	| { type: "mood-scale"; part: UIMessage["parts"][number] }
@@ -720,7 +734,11 @@ export function ChatMessageRow({
 	const offerParts: UIMessage["parts"][number][] = [];
 	for (const part of renderableParts) {
 		if (part.type === "text") {
-			groups.push({ type: "text", text: part.text });
+			const partTechniqueSlug =
+				(part as { techniqueSlug?: string }).techniqueSlug ??
+				(message.metadata as { techniqueSlug?: string } | undefined)?.techniqueSlug ??
+				null;
+			groups.push({ type: "text", text: part.text, techniqueSlug: partTechniqueSlug });
 			continue;
 		}
 		const uiToolGroup = UI_TOOL_GROUPS[part.type];
@@ -782,7 +800,7 @@ export function ChatMessageRow({
 				if (group.type === "text")
 					return (
 						<div key={i} className={cn("min-w-0 max-w-prose", isUser && "ml-auto")}>
-							<MessageBubble isUser={isUser} text={group.text} />
+							<MessageBubble isUser={isUser} text={group.text} techniqueSlug={group.techniqueSlug} />
 						</div>
 					);
 				if (group.type === "tools")

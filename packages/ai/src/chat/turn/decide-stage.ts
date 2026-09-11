@@ -29,8 +29,6 @@ import type { TranscriptMessage } from "../../summaries";
  * rather than a lost one. */
 export type OfferCardPayload = {
   offerId: string | null;
-  /** Null when the drawn arm was the general session itself — either because
-   * nothing matched, or because the policy preferred it. */
   technique: {
     slug: string;
     name: string;
@@ -40,9 +38,8 @@ export type OfferCardPayload = {
     durationMinutesMin: number;
     durationMinutesMax: number;
     imageUrl: string | null;
-  } | null;
-  /** The title a general session would open under. */
-  genericTitle: string;
+  };
+  genericTitle?: string | null;
 };
 
 export type DecisionStageResult = {
@@ -202,23 +199,20 @@ export async function runDecisionStage(
     }
 
     const card: OfferCardPayload | null =
-      outcome.action === "none"
+      outcome.action === "none" || !outcome.offered
         ? null
         : {
             offerId: recorded.offerId,
-            technique: outcome.offered
-              ? {
-                  slug: outcome.offered.slug,
-                  name: outcome.offered.name,
-                  tagline: outcome.offered.tagline,
-                  description: outcome.offered.description,
-                  bestForSummary: outcome.offered.bestForSummary,
-                  durationMinutesMin: outcome.offered.durationMinutesMin,
-                  durationMinutesMax: outcome.offered.durationMinutesMax,
-                  imageUrl: outcome.offered.imageUrl,
-                }
-              : null,
-            genericTitle: input.genericTitle,
+            technique: {
+              slug: outcome.offered.slug,
+              name: outcome.offered.name,
+              tagline: outcome.offered.tagline,
+              description: outcome.offered.description,
+              bestForSummary: outcome.offered.bestForSummary,
+              durationMinutesMin: outcome.offered.durationMinutesMin,
+              durationMinutesMax: outcome.offered.durationMinutesMax,
+              imageUrl: outcome.offered.imageUrl,
+            },
           };
 
     return { outcome, decisionPointId: recorded.id, card };

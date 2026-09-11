@@ -10,10 +10,8 @@ export { MIN_DISTRESS, MAX_DISTRESS, relief } from "../constants";
 export type PracticeRatingPhase = RatingPhase;
 
 export type SavePracticeRatingInput = {
-  /** The session thread being rated. Must be a `kind: session` thread owned by
-   * the caller — both are re-checked here rather than trusted, because the id
-   * arrives from a model tool call. */
   threadId: string;
+  techniqueId?: string | null;
   phase: RatingPhase;
   /** 0-10, higher is worse. Omit (or pass null) together with `skipped: true`
    * when the person declined. */
@@ -38,28 +36,16 @@ const RATING_SELECT = {
 } as const;
 
 /**
- * Records one end of a session's distress reading.
- *
- * Upserted on `(threadId, phase)` rather than created, so a session that asks
- * twice — a resumed thread, a retried tool call, a person who corrects
- * themselves — updates the reading instead of stacking a second row that would
- * silently halve every average taken over it.
- *
- * Returns `null` when the thread isn't a session thread the caller owns. That's
- * the same posture `resolveTechniqueOffer` takes: an id that doesn't resolve
- * writes nothing and reports nothing, rather than throwing something a chat
- * turn would have to handle. Refusing on `kind` as well as ownership is what
- * keeps this off the main thread, where a distress reading would be a check-in
- * by another name — see `docs/decisions/checkin-vs-session.md`.
+ * Records one end of a practice skill's distress reading.
  */
 export async function savePracticeRating(
   userId: string,
-  { threadId, phase, distress, skipped }: SavePracticeRatingInput,
+  { threadId, techniqueId, phase, distress, skipped }: SavePracticeRatingInput,
 ): Promise<SavedPracticeRating | null> {
   const profileId = await resolveProfileId(userId);
 
   const thread = await prisma.chatThread.findFirst({
-    where: { id: threadId, profileId, kind: "session" },
+    where: { id: threadId, profileId },
     select: { id: true },
   });
   if (!thread) return null;
@@ -70,21 +56,14 @@ export async function savePracticeRating(
   const declined = skipped === true || distress === null || distress === undefined;
   const value = declined ? null : distress;
 
-  return prisma.practiceRating.upsert({
-    where: { threadId_phase: { threadId, phase } },
-    create: { profileId, threadId, phase, distress: value, skipped: declined },
-    update: { distress: value, skipped: declined },
+  return prisma.practiceRating.create({
+    data: { profileId, threadId, techniqueId: techniqueId ?? null, phase, distress: value, skipped: declined },
     select: RATING_SELECT,
   });
 }
 
 /**
- * Both readings for one session, keyed by phase for the caller's convenience —
- * either or both may be absent, which is the normal state of a session still
- * in progress.
- *
- * Scoped by `profileId` so a thread id can't be used to read another person's
- * readings.
+ * Both readings for one session, keyed by phase for the caller's convenience.
  */
 export async function getSessionPracticeRatings(
   userId: string,
@@ -93,6 +72,8 @@ export async function getSessionPracticeRatings(
   const profileId = await resolveProfileId(userId);
   const rows = await prisma.practiceRating.findMany({
     where: { threadId, profileId },
+    orderBy: { createdAt: "desc" },
+    take: 10,
     select: RATING_SELECT,
   });
   return {
@@ -111,13 +92,8 @@ export type PracticeRatingWithThread = SavedPracticeRating & {
 };
 
 /**
- * A profile's readings, newest first, with the technique each session was
- * running. Joined rather than denormalised onto the row: `ChatThread.techniqueId`
- * is the one source of truth for which technique a session ran (and is null for
- * a generic session), and it is already indexed for this join.
- *
- * This is the read behind "did that help" surfaces — displayed beside check-ins
- * and never folded into them.
+ * A profile's readings, newest first, with the technique each practice was
+ * running.
  */
 export async function listPracticeRatings(
   userId: string,
@@ -131,12 +107,13 @@ export async function listPracticeRatings(
     select: {
       ...RATING_SELECT,
       threadId: true,
-      thread: { select: { techniqueId: true, technique: { select: { name: true } } } },
+      techniqueId: true,
+      technique: { select: { name: true } },
     },
   });
-  return rows.map(({ thread, ...rating }) => ({
+  return rows.map(({ technique, ...rating }) => ({
     ...rating,
-    techniqueId: thread.techniqueId,
-    techniqueName: thread.technique?.name ?? null,
+    techniqueId: rating.techniqueId,
+    techniqueName: technique?.name ?? null,
   }));
 }

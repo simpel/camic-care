@@ -26,3 +26,4 @@ export * from "./technique-images";
 export * from "./admin-users";
 export * from "./exercises";
 
+export * from "./chat-quality";

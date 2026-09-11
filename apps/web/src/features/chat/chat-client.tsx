@@ -22,7 +22,7 @@ import {
 	PromptInputTools,
 	type PromptInputMessage,
 } from "@repo/ui/components/ai-elements/prompt-input";
-import { Bug, Check } from "lucide-react";
+import { Bug, Check, Sparkles } from "lucide-react";
 import type { SessionTechniqueSummary } from "@repo/db/queries";
 import { toast } from "sonner";
 import { consumePendingMessage } from "@/lib/pending-message";
@@ -30,7 +30,10 @@ import { consumePendingDirectAction, MAIN_NAV_ACTION_EVENT } from "@/lib/pending
 import { stashPendingRetry, consumePendingRetry } from "@/lib/pending-retry";
 import { touchVisit } from "@/lib/visit-session";
 import { isProduction } from "@/lib/is-production";
-import { SessionSheet } from "./session-sheet";
+import { Suggestions, Suggestion } from "@repo/ui/components/ai-elements/suggestion";
+import { SlashCommandMenu } from "./slash-command-menu";
+import { ActiveSkillBanner } from "./active-skill-banner";
+import { findSkill } from "./skills-registry";
 import { copySessionDebugToClipboard } from "./session-debug";
 import { NewTopicPrompt } from "./new-topic-prompt";
 import { QUICK_ACTIONS, type DirectQuickAction } from "./quick-action-cards";
@@ -47,13 +50,11 @@ import {
 	blockingChoiceIn,
 	pickedChoicesIn,
 	sessionCompleteFrom,
-	sessionStartFrom,
 	upgradeRequiredFrom,
 	ThinkingIndicator,
 	TruncatedNotice,
 	type DistressSubmission,
 	type SessionOutcome,
-	type SessionStart,
 } from "./message-row";
 import type { SessionStartRequest } from "@repo/ui/chat-cards";
 import { AppName } from "@/src/components/app-name";
@@ -118,10 +119,6 @@ function getRandomPlaceholder() {
 // sides — and the effect below rerolls once the client has actually
 // mounted, past hydration entirely.
 const DEFAULT_PLACEHOLDER = INPUT_PLACEHOLDERS[0];
-
-/** Stable id (apps/web/AGENTS.md save-state rule 3) for the toast fired when
- * a session wraps up and hands back to the main thread. */
-const SESSION_COMPLETE_TOAST = "session-complete";
 
 /** Its counterpart at the other end: one id for the start flow, so tapping
  * two start buttons in a row replaces the toast instead of stacking two. */
@@ -269,10 +266,7 @@ export function ChatClient({
 	// on its own, the first a user knew of a session could be the modal for
 	// one — so the auto-open is gone along with the tool. Opening is a
 	// consequence of tapping now, never of a turn landing.
-	const [sessionToShow, setSessionToShow] = useState<SessionStart | null>(null);
-	/** True while a start button's POST is in flight, so a second tap can't
-	 * open a second session. */
-	const [sessionStartPending, setSessionStartPending] = useState(false);
+	const sessionStartPending = false;
 
 	const [topicProposed, setTopicProposed] = useState(false);
 	// The last assistant message id whose topic metadata has been applied, so
@@ -525,6 +519,19 @@ export function ChatClient({
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [searchParams, messages, pathname, setMessages, sendMessage]);
+
+	// When arriving with ?skill=slug (e.g. from an article CTA, library guide, or invite),
+	// automatically kick off the inline skill in this thread.
+	useEffect(() => {
+		const skillParam = searchParams.get("skill");
+		if (!skillParam || isBusy) return;
+		const skill = findSkill(skillParam);
+		const cmd = skill ? `/${skill.command}` : `/${skillParam}`;
+		window.history.replaceState({}, "", pathname);
+		commitVisit();
+		sendMessage({ text: cmd });
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [searchParams, isBusy, pathname, sendMessage]);
 
 	// Once the server assigns a thread id (a brand-new chat's first
 	// response), track it locally so the transport's `body()` sends it on
@@ -830,52 +837,22 @@ export function ChatClient({
 	 * `toolCallId` matches the row the route persisted, so the part appended
 	 * here is the same message a reload loads rather than a second copy of it.
 	 */
-	async function startSession(request: SessionStartRequest) {
-		// `isBusy` too: appending this session's record into `messages` while a
-		// reply is still streaming risks the stream's own update overwriting it,
-		// and a sheet opening over a half-written reply reads as an
-		// interruption. The buttons say so — they're inactive mid-turn.
-		if (sessionStartPending || isBusy) return;
-		setSessionStartPending(true);
-		toast.loading("Starting a session…", { id: SESSION_START_TOAST });
-		try {
-			const res = await fetch("/api/chat/sessions", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(request),
-			});
-			if (!res.ok) throw new Error(`/api/chat/sessions responded ${res.status}`);
-			const session = (await res.json()) as SessionStart;
-			toast.success(session.resumed ? "Picking up where you left off" : "Session started", {
-				id: SESSION_START_TOAST,
-			});
-			setMessages((current) =>
-				current.some((message) => sessionStartFrom(message)?.toolCallId === session.toolCallId)
-					? current
-					: [
-							...current,
-							{
-								id: `session-start-${session.threadId}`,
-								role: "assistant",
-								parts: [
-									{
-										type: "tool-sessions_start",
-										toolCallId: session.toolCallId,
-										state: "output-available",
-										input: {},
-										output: session,
-									},
-								],
-							} as UIMessage,
-						]
-			);
-			setSessionToShow(session);
-		} catch (err) {
-			console.error("[chat] failed to start session", err);
-			toast.error("Couldn't start a session", { id: SESSION_START_TOAST });
-		} finally {
-			setSessionStartPending(false);
+	/**
+	 * Runs a technique skill inline in the main conversation (#254-#259 inline skills protocol).
+	 *
+	 * Directly triggers the technique skill's slash command or guided practice prompt
+	 * in the unified thread, rendering progress and tools inline.
+	 */
+	function startSession(request: SessionStartRequest) {
+		if (sessionStartPending || isBusy || !request.techniqueSlug) return;
+		if (request.offerId) {
+			dismissOffer(request.offerId);
 		}
+		commitVisit();
+		const skill = findSkill(request.techniqueSlug);
+		const cmd = skill ? `/${skill.command}` : `/${request.techniqueSlug}`;
+		sendMessage({ text: cmd });
+		toast.success(`Starting ${skill?.name ?? "exercise"}`, { id: SESSION_START_TOAST });
 	}
 
 	/**
@@ -976,47 +953,32 @@ export function ChatClient({
 	const blockingChoice = blockingChoiceIn(messages);
 	const awaitingChoice = blockingChoice !== null && !isBusy;
 
+	// Active skill detected from the latest assistant message, unless wrapped up with skill_complete
+	const activeSkillSlug = (() => {
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const m = messages[i];
+			if (m && m.role === "assistant") {
+				const isCompleted = m.parts.some(
+					(p) => p.type === "tool-skill_complete" || p.type === "tool-session_complete"
+				);
+				if (isCompleted) return null;
+				const metaTech = (m.metadata as { techniqueSlug?: string } | undefined)?.techniqueSlug;
+				if (metaTech) return metaTech;
+				for (const p of m.parts) {
+					if (p && typeof p === "object" && "techniqueSlug" in p && typeof (p as { techniqueSlug: unknown }).techniqueSlug === "string") {
+						return (p as { techniqueSlug: string }).techniqueSlug;
+					}
+				}
+			}
+		}
+		return null;
+	})();
+
 
 	// The main thread's own completion handling (#123/#124): the model's
 	// session_complete wrap-up — shown inline in the session dialog itself —
 	// is already the closer, so this doesn't fake a user message ("I
-	// completed the practice session...") to nudge a reaction out of the
-	// model; it just toasts and, alongside `completeSessionThread`'s own
-	// server-side persist (`appendSessionCompletionNotice`), echoes the same
-	// durable "View session" card into this thread's *local* messages —
-	// otherwise it wouldn't show up here until a reload fetched it fresh.
-	// `outcome` is undefined for a plain dismiss (X/Esc/backdrop, or "Back to
-	// main thread" on a session the user never actually finished) — nothing
-	// to react to, the session just stays open for later (#123: leaving a
-	// session isn't the same as ending it).
-	function dismissSessionSheet(outcome?: SessionOutcome) {
-		const session = sessionToShow;
-		setSessionToShow(null);
-		if (outcome && session) {
-			toast.success("Session complete", { id: SESSION_COMPLETE_TOAST });
-			const referenceId = `session-ref-${outcome.toolCallId}`;
-			setMessages((current) => [
-				...current,
-				{
-					id: referenceId,
-					role: "assistant",
-					parts: [
-						{
-							type: "tool-session_reference",
-							toolCallId: referenceId,
-							state: "output-available",
-							input: {},
-							output: {
-								techniqueName: outcome.techniqueName,
-								outcomeSummary: outcome.outcomeSummary,
-								url: `/sessions/${session.slug ?? session.threadId}`,
-							},
-						},
-					],
-				} as UIMessage,
-			]);
-		}
-	}
+
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -1051,7 +1013,9 @@ export function ChatClient({
 								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
-								onOpenSession={setSessionToShow}
+								onOpenSession={(session) => {
+									if (session.url) window.location.href = session.url;
+								}}
 								isSession={isSession}
 							/>
 						</div>
@@ -1066,7 +1030,9 @@ export function ChatClient({
 								pickedChoices={pickedChoices}
 								onSelectOption={selectOption}
 								onDirectMessage={sendDirectMessage}
-								onOpenSession={setSessionToShow}
+								onOpenSession={(session) => {
+									if (session.url) window.location.href = session.url;
+								}}
 								// Only this list, not `older` above: starting a session
 								// is a real write now, and it carries the context the
 								// card was written with — so a card paged in from days
@@ -1093,10 +1059,6 @@ export function ChatClient({
 				</ConversationContent>
 				<ConversationScrollButton />
 			</Conversation>
-
-			{sessionToShow && (
-				<SessionSheet session={sessionToShow} onDismiss={dismissSessionSheet} />
-			)}
 
 			<div className="mx-auto w-full container-narrow px-4">
 				{genericError && (
@@ -1125,79 +1087,168 @@ export function ChatClient({
 					</div>
 				)}
 
-				<PromptInput onSubmit={handlePromptSubmit}>
-					<PromptInputBody>
-						<PromptInputTextarea
-							value={input}
-							onChange={(e) => setInput(e.target.value)}
-							placeholder={awaitingChoice ? "Pick an option above to carry on…" : placeholder}
-							disabled={isBusy || awaitingChoice}
+				{/* Active skill banner */}
+				{activeSkillSlug && (
+					<ActiveSkillBanner
+						techniqueSlug={activeSkillSlug}
+						onDismiss={() => {
+							sendMessage({ text: "Let's wrap up this skill practice." });
+						}}
+					/>
+				)}
+
+				{/* Quick skill suggestions bar when input is empty and no active skill */}
+				{!activeSkillSlug && input.length === 0 && !awaitingChoice && !isBusy && (
+					<div className="mb-2">
+						<Suggestions className="py-0.5">
+							<Suggestion
+								suggestion="/thought-record"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/thought-record
+							</Suggestion>
+							<Suggestion
+								suggestion="/grounding"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/grounding
+							</Suggestion>
+							<Suggestion
+								suggestion="/breathing"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/breathing
+							</Suggestion>
+							<Suggestion
+								suggestion="/stopp"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/stopp
+							</Suggestion>
+							<Suggestion
+								suggestion="/tipp"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/tipp
+							</Suggestion>
+							<Suggestion
+								suggestion="/values"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-primary/20 hover:border-primary/40"
+							>
+								/values
+							</Suggestion>
+							<Suggestion
+								suggestion="/checkin"
+								onClick={(s) => sendMessage({ text: s })}
+								className="text-xs font-mono h-7 border-border/40 hover:border-border"
+							>
+								/checkin
+							</Suggestion>
+						</Suggestions>
+					</div>
+				)}
+
+				<div className="relative">
+					{input.startsWith("/") && (
+						<SlashCommandMenu
+							query={input}
+							onSelect={(cmd) => {
+								setInput("");
+								sendMessage({ text: cmd });
+							}}
+							onClose={() => setInput("")}
 						/>
-					</PromptInputBody>
-					<PromptInputFooter>
-						<PromptInputTools>
-							{isSession ? (
-								// None of the main-thread quick actions (goals, insights, ...)
-								// exist inside a session — swap the row for the one action
-								// that does: asking to end. This sends the request into the
-								// conversation itself rather than closing the thread client-
-								// side, so the model still gets to ask its closing question
-								// (system-prompt.ts's "How this session ends") before calling
-								// session_complete.
-								<>
-									<PromptInputButton
-										size="sm"
-										disabled={isBusy || awaitingChoice}
-										onClick={requestEndSession}
-										aria-label="End session"
-									>
-										End session
-									</PromptInputButton>
-									{!isProduction() && (
+					)}
+
+					<PromptInput onSubmit={handlePromptSubmit}>
+						<PromptInputBody>
+							<PromptInputTextarea
+								value={input}
+								onChange={(e) => setInput(e.target.value)}
+								placeholder={awaitingChoice ? "Pick an option above to carry on…" : placeholder}
+								disabled={isBusy || awaitingChoice}
+							/>
+						</PromptInputBody>
+						<PromptInputFooter>
+							<PromptInputTools>
+								<PromptInputButton
+									key="slash-skills"
+									disabled={isBusy || directActionPending || awaitingChoice}
+									onClick={() => setInput(input.startsWith("/") ? "" : "/")}
+									aria-label="Therapy Skills (/)"
+									tooltip={{ content: "Therapy skills & commands (/)" }}
+								>
+									<Sparkles className="size-4 text-primary" />
+								</PromptInputButton>
+								{isSession ? (
+									// None of the main-thread quick actions (goals, insights, ...)
+									// exist inside a session — swap the row for the one action
+									// that does: asking to end. This sends the request into the
+									// conversation itself rather than closing the thread client-
+									// side, so the model still gets to ask its closing question
+									// (system-prompt.ts's "How this session ends") before calling
+									// session_complete.
+									<>
 										<PromptInputButton
 											size="sm"
-											onClick={handleCopyDebugData}
-											aria-label="Copy debug data"
-											tooltip={{ content: "Copy thread ID, messages, and debug data to clipboard" }}
+											disabled={isBusy || awaitingChoice}
+											onClick={requestEndSession}
+											aria-label="End session"
 										>
-											{hasCopiedDebug ? (
-												<>
-													<Check className="size-4 text-emerald-500" />
-													<span>Copied</span>
-												</>
-											) : (
-												<>
-													<Bug className="size-4" />
-													<span>Debug</span>
-												</>
-											)}
+											End session
 										</PromptInputButton>
-									)}
-								</>
-							) : (
-								// The quick-start row's actions, always reachable here (#118)
-								// — so switching a technique or logging a check-in mid-
-								// conversation is one tap, not a retyped message.
-								QUICK_ACTIONS.map((action) => (
-									<PromptInputButton
-										key={action.label}
-										disabled={isBusy || directActionPending || awaitingChoice}
-										onClick={() => runQuickAction(action)}
-										aria-label={action.label}
-										tooltip={{ content: `${action.label} — ${action.description}` }}
-									>
-										<action.icon className="size-4" />
-									</PromptInputButton>
-								))
-							)}
-						</PromptInputTools>
-						<PromptInputSubmit
-							status={status}
-							disabled={isBusy || awaitingChoice || input.trim().length === 0}
-							aria-label="Send message"
-						/>
-					</PromptInputFooter>
-				</PromptInput>
+										{!isProduction() && (
+											<PromptInputButton
+												size="sm"
+												onClick={handleCopyDebugData}
+												aria-label="Copy debug data"
+												tooltip={{ content: "Copy thread ID, messages, and debug data to clipboard" }}
+											>
+												{hasCopiedDebug ? (
+													<>
+														<Check className="size-4 text-emerald-500" />
+														<span>Copied</span>
+													</>
+												) : (
+													<>
+														<Bug className="size-4" />
+														<span>Debug</span>
+													</>
+												)}
+											</PromptInputButton>
+										)}
+									</>
+								) : (
+									// The quick-start row's actions, always reachable here (#118)
+									// — so switching a technique or logging a check-in mid-
+									// conversation is one tap, not a retyped message.
+									QUICK_ACTIONS.map((action) => (
+										<PromptInputButton
+											key={action.label}
+											disabled={isBusy || directActionPending || awaitingChoice}
+											onClick={() => runQuickAction(action)}
+											aria-label={action.label}
+											tooltip={{ content: `${action.label} — ${action.description}` }}
+										>
+											<action.icon className="size-4" />
+										</PromptInputButton>
+									))
+								)}
+							</PromptInputTools>
+							<PromptInputSubmit
+								status={status}
+								disabled={isBusy || awaitingChoice || input.trim().length === 0}
+								aria-label="Send message"
+							/>
+						</PromptInputFooter>
+					</PromptInput>
+				</div>
 				<p className="pt-2 pb-6 text-center text-xs text-muted-foreground">
 					<AppName />{" "}can make mistakes. It isn&rsquo;t a substitute for care from a
 					qualified professional.

@@ -8,6 +8,7 @@ export {
 } from "./tools";
 export {
   CHAT_SYSTEM_PROMPT,
+  buildInlineSkillSystemPrompt,
   buildSessionSystemPrompt,
   buildSessionContextPrompt,
   buildGenericSessionSystemPrompt,
@@ -16,6 +17,7 @@ export {
   buildCompactedHistoryPrompt,
   buildTopicShiftMarkerPrompt,
   buildOfferFramingDirective,
+  type InlineSkillBrief,
   type SessionTechniqueBrief,
   type SessionContextBriefPrompt,
   type SessionContextOriginName,

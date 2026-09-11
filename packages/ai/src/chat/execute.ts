@@ -14,6 +14,7 @@ import {
   CHAT_SYSTEM_PROMPT,
   buildChatTools,
   buildClientContextPrompt,
+  buildInlineSkillSystemPrompt,
   buildIntakeSystemPrompt,
   buildSessionSystemPrompt,
   buildSessionContextPrompt,
@@ -337,6 +338,7 @@ export type ExecuteChatTurnResult =
        * assistant parts in `onFinish`, so the card survives a reload the same
        * way a tool part always did. */
       offerCard: OfferCardPayload | null;
+      techniqueSlug?: string | null;
       result: Awaited<ReturnType<typeof runStreamText>>;
     };
 
@@ -364,20 +366,8 @@ export async function executeChatTurn({
           // token budget below trims further within it, and anything older is
           // represented by the thread's compaction summary instead.
           messages: { orderBy: { createdAt: "desc" }, take: MODEL_HISTORY_MESSAGES },
-          technique: {
-            select: {
-              name: true,
-              description: true,
-              prompt: true,
-              completionCriteria: true,
-              variables: {
-                select: { name: true, label: true, description: true, required: true },
-                orderBy: { order: "asc" },
-              },
-            },
-          },
-          },
-        })
+        },
+      })
       : null,
   ]);
 
@@ -399,40 +389,8 @@ export async function executeChatTurn({
     parts: m.parts as UIMessage["parts"],
   }));
 
-  // Topic-shift detection AND the windowed technique/session-suggestion
-  // signal (both main-thread only — a session thread is already scoped to
-  // one technique, so neither concept applies there) share one notion of
-  // "the current topic window": everything since the latest message
-  // flagged topicShift (getCurrentTopicBoundary), or the whole thread when
-  // nothing's been flagged yet.
-  //
-  // A topic boundary is only ever something the user did deliberately, and
-  // the two hard signals are exactly that — they never touch the model: a
-  // brand-new main thread (`!thread`, the profile's very first-ever message)
-  // or a message that arrived via the homepage composer's fresh-visit flow
-  // (`isNewTopicEntry`, set client-side — see chat-client.tsx's
-  // autoSendPendingMessage effect), i.e. someone starting fresh from `/`.
-  // Both are boundaries on the spot.
-  //
-  // Everything else is a *proposal*: the classifier runs on every user turn
-  // and, when it thinks the subject moved on, the client asks before anything
-  // is written (`topicShiftProposed`). Nothing about a topic is inferred from
-  // elapsed time any more — the old 8h-gap gate both hid the detection behind
-  // a long absence and then applied its verdict unasked.
-  //
-  // Whether to offer anyone anything is no longer decided here. It is one
-  // call to the decision layer (./turn/decide-stage), placed below the
-  // entitlement check where the classifier it replaces used to run.
-  //
-  // What that block held was a three-layer cascade whose first layer was a hard
-  // threshold on cue proximity. The threshold is not the thing being replaced —
-  // gating on a continuous signal is. It meant the system never observed the
-  // turns below its own bar, so it could never learn whether the bar was right,
-  // and the offers it did make were the only offers in the data.
-  //
-  // Topic-shift detection stays exactly as it was: a different question, still
-  // failing open into an unflagged turn.
-  const isMainThread = !thread || thread.kind === "main";
+  // Topic-shift detection and suggestion signals
+  const isMainThread = true;
   let thisTurnIsTopicShift = false;
   /** True when the user created this boundary themselves, so no classifier is
    * asked whether the subject moved — they already said so. */
@@ -519,8 +477,7 @@ export async function executeChatTurn({
     const currentPlanCredits = currentSubscription?.tier.credits ?? null;
 
     if (thread && !alreadyBlocked) {
-      const returnPath =
-        thread.kind === "session" ? `/sessions/${thread.slug ?? thread.id}` : "/";
+      const returnPath = "/";
       await prisma.$transaction([
         prisma.chatMessage.create({
           data: {
@@ -546,7 +503,7 @@ export async function executeChatTurn({
 
   let activeThread =
     thread ??
-    (await prisma.chatThread.create({ data: { profileId, title: null, kind: "main" } }));
+    (await prisma.chatThread.create({ data: { profileId, title: null } }));
 
   if (!thread && message.role === "user") {
     const title = truncateThreadTitle(textFromUiMessage(message)) || null;
@@ -643,33 +600,13 @@ export async function executeChatTurn({
     }
   }
 
-  // Every session thread, technique-scoped or generic. The intake brief is
-  // suppressed for all of them (below), which is why this keys on the
-  // thread's *kind* rather than on whether a technique is attached: keying on
-  // the technique meant a generic session — `technique: null` by definition —
-  // read as "not a session", so an open intake dropped the interview
-  // directive into a practice session, telling the model to run an intake in
-  // the one place its own brief says to stay strictly on the exercise, and
-  // without the tools to save a note anyway (`buildChatTools` builds those
-  // for the main thread only).
-  const isSessionThread = thread?.kind === "session";
+  const isSessionThread = false;
 
   const intakeResult = await intakePromise;
   if ("error" in intakeResult) throw intakeResult.error;
   const intake = intakeResult;
   const intakeOpen = intake.status !== "complete";
 
-  // A session thread gets no `techniques_search` at all (tools.ts's session
-  // confinement), so the search config only ever matters on the main thread.
-  // Resolved here rather than inside the tool so every search in one turn is
-  // judged against exactly one config version, and so the tool's `execute`
-  // stays free of its own configuration lookups.
-  //
-  // `techniques_search` is now only ever a search someone *asked* for: a
-  // proactive offer no longer goes through the tool at all, so there is no
-  // `proactive` flag to derive and no cooldown list to thread through. That
-  // whole apparatus existed to stop the model asserting a fact about the turn
-  // it had no business asserting; the fact simply is not the tool's any more.
   const decisionConfig = await getDecisionConfigCached();
   const searchConfig = {
     minMatchSimilarity: decisionConfig.retrieval.minMatchSimilarity,
@@ -683,14 +620,8 @@ export async function executeChatTurn({
     profileId,
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
-    threadKind: thread?.kind === "session" ? "session" : "main",
-    // The session's opening turn: a session thread whose stored transcript is
-    // still nothing but the assistant's opener, so the message being answered
-    // is the app's own kickoff rather than anything the user typed
-    // (`SESSION_KICKOFF_MESSAGE`, apps/web). `storedMessages` is the snapshot
-    // read before `appendUserTurn` above wrote this turn's row, so it stays
-    // false from the user's very first real reply onwards.
-    sessionOpening: isSessionThread && !storedMessages.some((m) => m.role === "user"),
+    threadKind: "main",
+    sessionOpening: false,
     intakeOpen,
     searchPolicy: searchConfig,
     turnId,
@@ -812,6 +743,54 @@ export async function executeChatTurn({
     }
   }
 
+  // ── Active Inline Skill Detection ───────────────────────────────────────
+  let activeTechniqueSlug: string | null = null;
+  const userText = message.role === "user" ? textFromUiMessage(message).trim() : "";
+  const slashMatch = userText.match(/^\/([a-z0-9-]+)(?:\s+(.*))?$/i);
+  if (slashMatch) {
+    activeTechniqueSlug = slashMatch[1]!.toLowerCase();
+  }
+
+  // If no slash command was entered, check if an inline skill was already underway
+  if (!activeTechniqueSlug && previousMessages.length > 0) {
+    const lastAssistant = [...previousMessages].reverse().find((m) => m.role === "assistant");
+    if (lastAssistant) {
+      const parts = Array.isArray(lastAssistant.parts) ? lastAssistant.parts : [];
+      for (const p of parts) {
+        if (p && typeof p === "object" && "techniqueSlug" in p && typeof (p as { techniqueSlug: unknown }).techniqueSlug === "string") {
+          const hasCompleted = parts.some((other) =>
+            other && typeof other === "object" && "type" in other &&
+            ((other as { type: string }).type === "tool-skill_complete" || (other as { type: string }).type === "tool-session_complete")
+          );
+          if (!hasCompleted) {
+            activeTechniqueSlug = (p as { techniqueSlug: string }).techniqueSlug;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  const activeTechnique = activeTechniqueSlug
+    ? await prisma.technique.findFirst({
+        where: {
+          OR: [
+            { slug: activeTechniqueSlug },
+            { name: { equals: activeTechniqueSlug, mode: "insensitive" } },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          prompt: true,
+          completionCriteria: true,
+          exercises: { select: { exercise: { select: { slug: true } } }, take: 1 },
+        },
+      })
+    : null;
+
   const system = [
     CHAT_SYSTEM_PROMPT,
     ...(intake.formulation
@@ -825,26 +804,19 @@ export async function executeChatTurn({
           }),
         ]
       : []),
-    // Between "who this person is" and "what this session runs": why they're
-    // here today. Session threads only — the main thread has its own history
-    // in the prompt and its compaction recap below, so it needs none of this.
-    ...(isSessionThread && thread?.contextBrief && thread.contextBriefOrigin
+    ...(activeTechnique
       ? [
-          buildSessionContextPrompt({
-            brief: thread.contextBrief,
-            origin: thread.contextBriefOrigin,
-            ageDays: topicAgeInDays(thread.contextBriefTopicAt),
+          buildInlineSkillSystemPrompt({
+            name: activeTechnique.name,
+            slug: activeTechnique.slug,
+            description: activeTechnique.description,
+            prompt: activeTechnique.prompt,
+            completionCriteria: activeTechnique.completionCriteria,
+            exerciseSlug: activeTechnique.exercises[0]?.exercise?.slug ?? null,
           }),
         ]
       : []),
-    ...(thread?.kind === "session"
-      ? [
-          thread.technique
-            ? buildSessionSystemPrompt(thread.technique)
-            : buildGenericSessionSystemPrompt(thread.title ?? "Practice Session"),
-        ]
-      : []),
-    ...(intakeOpen && !isSessionThread
+    ...(intakeOpen
       ? [
           buildIntakeSystemPrompt({
             covered: intake.notes.map((note) => note.topic),
@@ -857,8 +829,8 @@ export async function executeChatTurn({
     // turn specifically and have to stay closest to the model's attention.
     ...(compactedHistory ? [buildCompactedHistoryPrompt(compactedHistory)] : []),
     ...(crisisSignal ? [CRISIS_SYSTEM_DIRECTIVE] : []),
-    ...(thisTurnIsTopicShift && thread?.kind !== "session" ? [buildTopicShiftMarkerPrompt()] : []),
-    ...(decision.card && thread?.kind !== "session"
+    ...(thisTurnIsTopicShift ? [buildTopicShiftMarkerPrompt()] : []),
+    ...(decision.card
       ? [buildOfferFramingDirective(decision.card.technique?.name ?? null)]
       : []),
   ].join("\n\n");
@@ -894,6 +866,7 @@ export async function executeChatTurn({
         stepCountIs(CHAT_MAX_STEPS),
         withinDeadline(CHAT_STEP_DEADLINE_MS),
         hasToolCall(
+          "skill_complete",
           "session_complete",
           "distress_rating",
           "present_choices",
@@ -960,25 +933,15 @@ export async function executeChatTurn({
           }
         }
 
-        // Belt-and-suspenders for the suggestion signal, same posture as the
-        // crisis-compliance check above: don't just trust that the directive
-        // worked, verify what the turn actually did. Unlike crisis
-        // compliance, there's no server-side patch to apply here — inventing
-        // a technique or forcing a tool call would violate "look things up
-        // before offering them" — so this only ever logs.
-        //
-        // Logged for every turn the gate was *evaluated* on, not only the ones it
-        // fired on. That's the widening from `SuggestionSignalEvent`, and it's
-        // what makes the threshold tunable: a table containing only the turns
-        // that fired can never answer "is this threshold too low", because the
-        // turns that didn't fire are exactly the comparison. The gate's own
-        // inputs and the policy version ride along, so a change is a filter on a
-        // version rather than a guess at which day it landed.
+        const finalParts = activeTechnique
+          ? assistantParts.map((p) => {
+              if (p && typeof p === "object" && (p as { type?: string }).type === "text") {
+                return { ...p, techniqueSlug: activeTechnique.slug };
+              }
+              return p;
+            })
+          : assistantParts;
 
-        // Only the assistant side is written here now — the user's message went
-        // in before the model call (see `appendUserTurn` above), so a turn that
-        // fails between the two leaves the question on the thread rather than
-        // erasing both halves.
         defer(async () => {
           try {
             await prisma.$transaction([
@@ -986,7 +949,7 @@ export async function executeChatTurn({
                 data: {
                   threadId: activeThread.id,
                   role: "assistant",
-                  parts: assistantParts as unknown as Prisma.InputJsonValue,
+                  parts: finalParts as unknown as Prisma.InputJsonValue,
                 },
               }),
               prisma.chatThread.update({
@@ -1000,27 +963,6 @@ export async function executeChatTurn({
         });
 
         defer(() => refreshFormulationIfStale({ userId }));
-
-        if (thread?.kind === "session" && !thread.titleRefined) {
-          const totalMessagesAfterTurn = previousMessages.length + (message.role === "user" ? 2 : 1);
-          if (totalMessagesAfterTurn >= SESSION_RETITLE_AFTER_MESSAGES) {
-            defer(async () => {
-              try {
-                const transcript = [
-                  ...previousMessages.map((m) => ({ role: m.role, parts: m.parts })),
-                  ...(message.role === "user" ? [{ role: message.role, parts: message.parts }] : []),
-                  { role: "assistant", parts: assistantParts },
-                ];
-                const title = await generateSessionTitle({ userId, messages: transcript });
-                if (title) {
-                  await refineSessionThreadTitle(userId, activeThread.id, title);
-                }
-              } catch (err) {
-                console.error("[chat] failed to refine session title", err);
-              }
-            });
-          }
-        }
       },
     });
   } catch (err) {
@@ -1038,8 +980,7 @@ export async function executeChatTurn({
       select: { tier: { select: { credits: true } } },
     });
     const currentPlanCredits = currentSubscription?.tier.credits ?? null;
-    const returnPath =
-      thread?.kind === "session" ? `/sessions/${activeThread.slug ?? activeThread.id}` : "/";
+    const returnPath = "/";
 
     await prisma.$transaction([
       prisma.chatMessage.create({
@@ -1066,6 +1007,7 @@ export async function executeChatTurn({
   return {
     type: "success",
     offerCard: decision.card,
+    techniqueSlug: activeTechnique?.slug ?? null,
     threadId: activeThread.id,
     threadSlug: activeThread.slug,
     topicShift: thisTurnIsTopicShift,

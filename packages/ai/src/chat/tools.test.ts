@@ -79,24 +79,26 @@ describe("buildChatTools", () => {
     expect(tools.exercise_present).toBeDefined();
     expect(tools.exercise_save).toBeDefined();
     expect(tools.techniques_search).toBeDefined();
+    expect(tools.skill_complete).toBeDefined();
+    expect(tools.distress_rating).toBeDefined();
   });
 
-  it("builds session thread tools with no undefined values", () => {
+  it("builds unified chat tools with all inline skill capabilities", () => {
     const tools = buildChatTools({
       userId: "user_1",
       profileId: "prof_1",
-      threadId: "session_thread_1",
-      threadSlug: "session-1",
-      threadKind: "session",
+      threadId: "thread_1",
+      threadSlug: "thread-1",
+      threadKind: "main",
       searchPolicy: mockSearchPolicy,
       defer: vi.fn(),
     });
 
     const entries = Object.entries(tools);
-    expect(entries.length).toBe(5);
+    expect(entries.length).toBeGreaterThan(15);
 
     for (const [name, toolInstance] of entries) {
-      expect(toolInstance, `session tool "${name}" must be defined`).toBeDefined();
+      expect(toolInstance, `tool "${name}" must be defined`).toBeDefined();
       expect(toolInstance).toHaveProperty("description");
       expect(toolInstance).toHaveProperty("execute");
     }
@@ -105,11 +107,10 @@ describe("buildChatTools", () => {
     expect(tools.exercise_present).toBeDefined();
     expect(tools.exercise_save).toBeDefined();
     expect(tools.distress_rating).toBeDefined();
+    expect(tools.skill_complete).toBeDefined();
     expect(tools.session_complete).toBeDefined();
-
-    // Main thread-only tools must not be present on session thread
-    expect(tools).not.toHaveProperty("techniques_search");
-    expect(tools).not.toHaveProperty("profile_save");
-    expect(tools).not.toHaveProperty("checkins_save");
+    expect(tools.techniques_search).toBeDefined();
+    expect(tools.profile_save).toBeDefined();
+    expect(tools.checkins_save).toBeDefined();
   });
 });

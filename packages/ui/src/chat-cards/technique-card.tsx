@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Card } from "@repo/ui/shadcn/components/ui/card";
-import { BookOpen, CheckCircle2, Compass, Loader2, Play, X } from "lucide-react";
+import { BookOpen, CheckCircle2, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -81,9 +81,8 @@ function getTechniqueImage(tech: TechniqueResult): string {
 
 /** A server-placed offer, written straight into the stream as a `data-offer`
  * part rather than produced by a tool call — see apps/web/app/api/chat/route.ts
- * for why delivery stopped being a model behaviour. One technique, because the
- * policy draws one arm, plus the general-session option the card has always
- * carried alongside its matches. */
+ * for why delivery stopped being a model behaviour. One concrete technique,
+ * because the policy draws one arm. */
 type OfferOutput = {
 	offerId?: string | null;
 	technique?: TechniqueResult | null;
@@ -173,9 +172,6 @@ export function TechniqueCard({
 	// the conversation rather than summarising it in advance.
 	const sessionContext = searchOutput?.sessionContext ?? null;
 	const offerId = offerOutput?.offerId ?? null;
-	const genericTitle = offerOutput
-		? (offerOutput.genericTitle?.trim() ?? null)
-		: (searchOutput?.generic?.title?.trim() ?? null);
 	const canStart = Boolean(onStartSession);
 
 	function startSession(key: string, request: Parameters<NonNullable<typeof onStartSession>>[0]) {
@@ -217,68 +213,14 @@ export function TechniqueCard({
 			</div>
 		) : null;
 
-	/** The general-session tile: same shape as a technique's, no image and no
-	 * "read more" — there's no catalogue page behind it to read. */
-	const genericCard =
-		genericTitle && canStart ? (
-			<Card key="__generic" className="justify-between gap-0 p-3.5 transition-all duration-300">
-				<div className="flex flex-col gap-1 pt-1">
-					<h4 className="flex items-center gap-2 text-sm font-semibold leading-snug text-foreground">
-						<Compass className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-						{genericTitle}
-					</h4>
-					<p className="text-xs leading-relaxed text-muted-foreground">
-						{techniques.length === 0
-							? "Nothing in the catalogue matches this — a general session works through it directly."
-							: "Or work through it directly, without a set technique."}
-					</p>
-				</div>
-				<div className="flex items-center justify-end pt-3">
-					<Button
-						variant={techniques.length === 0 ? "default" : "outline"}
-						size="sm"
-						className="text-xs"
-						disabled={sessionStartPending}
-						onClick={() =>
-							startSession("__generic", {
-								title: genericTitle,
-								context: sessionContext,
-								offerId,
-							})
-						}
-					>
-						{startingKey === "__generic" && sessionStartPending ? (
-							<Loader2 className="size-3.5 animate-spin" />
-						) : (
-							<Play className="size-3.5" />
-						)}
-						Start general session
-					</Button>
-				</div>
-			</Card>
-		) : null;
-
 	if (techniques.length === 0) {
-		if (!genericCard) {
-			const content = (
-				<ChatCard.Empty tool={tool} component={component}>
-					No matching techniques found.
-				</ChatCard.Empty>
-			);
-			return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
-		}
-		return (
-			<div className="flex flex-col gap-1.5">
-				{dismissRow}
-				<div
-					data-tool={tool}
-					data-component={component}
-					className="grid grid-cols-1 gap-3.5 py-1 sm:grid-cols-2"
-				>
-					{genericCard}
-				</div>
-			</div>
+		if (isOffer) return null;
+		const content = (
+			<ChatCard.Empty tool={tool} component={component}>
+				No matching techniques found.
+			</ChatCard.Empty>
 		);
+		return mode === "content" ? content : <ChatCard tool={tool} component={component}>{content}</ChatCard>;
 	}
 
 	return (
@@ -356,16 +298,13 @@ export function TechniqueCard({
 										) : (
 											<Play className="size-3.5" />
 										)}
-										Start session
+										Try exercise
 									</Button>
 								)}
 							</div>
 						</Card>
 					);
 				})}
-				{/* Last tile rather than a separate row: it's one of the options,
-				    not an afterthought under them. */}
-				{genericCard}
 			</div>
 		</div>
 	);

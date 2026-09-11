@@ -88,7 +88,7 @@ export async function startSessionForTechnique(
 		userId: session.user.id,
 		threadId: started.id,
 		techniqueId: technique.id,
-		origin: "technique_page",
+		origin: "conversation",
 		resumed: started.resumed,
 	});
 
