@@ -148,7 +148,7 @@ export async function getModel(
  * value it just awaited from `getModel` without a second cache read.
  */
 export function getProviderOptions(modelId: string): Record<string, Record<string, JSONValue>> | undefined {
-  if (modelId.startsWith("openai/gpt-5")) {
+  if (/^openai\/gpt-[56]/.test(modelId)) {
     return { openai: { reasoningEffort: "low", textVerbosity: "low" } };
   }
   return undefined;
