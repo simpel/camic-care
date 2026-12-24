@@ -1,4 +1,4 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
+import { Button, Heading, Section, Text } from "react-email";
 import * as React from "react";
 import type { ReportContent } from "@repo/ai/reports";
 import { articleUrl } from "./lib/article-url";

@@ -24,7 +24,6 @@
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.6.2",
-    "@react-email/render": "^2.3.2",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@storybook/addon-a11y": "^11.1.0",
@@ -42,14 +41,15 @@
     "eslint-plugin-storybook": "^11.1.0",
     "playwright": "^1.66.1",
     "storybook": "^11.1.0",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "^8.4.6"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
     "@gsap/react": "^2.1.2",
     "@number-flow/react": "^0.6.2",
     "@radix-ui/react-use-controllable-state": "^1.3.4",
-    "@react-email/components": "^1.0.12",
+    "react-email": "^6.11.23",
     "@repo/ai": "workspace:*",
     "@repo/db": "workspace:*",
     "@rive-app/react-webgl2": "^4.45.0",

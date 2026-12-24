@@ -162,9 +162,9 @@ export default async function RootLayout({
 					<Toaster />
 					{!isProduction() && <DevUserSwitcher />}
 					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
-					<Analytics />
+					{process.env.VERCEL && <Analytics />}
 				</ThemeProvider>
-				<SpeedInsights/>
+				{process.env.VERCEL && <SpeedInsights />}
 			</body>
 		</html>
 	);

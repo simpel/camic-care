@@ -1,4 +1,4 @@
-import { Heading, Row, Column, Section, Text } from "@react-email/components";
+import { Heading, Row, Column, Section, Text } from "react-email";
 import * as React from "react";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";
 

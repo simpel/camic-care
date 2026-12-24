@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { Resend } from "resend";
 import { joinWaitlist as joinWaitlistEntry } from "@repo/db/queries";
 import { auth } from "@/lib/auth";

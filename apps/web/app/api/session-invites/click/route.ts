@@ -5,8 +5,10 @@ import { checkAppAccess } from "@/lib/require-app-access";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
 import { resolveInviteSession } from "@/src/features/chat/resolve-invite";
 
-function redirectTo(path: string, request: Request): NextResponse {
-  return NextResponse.redirect(new URL(path, request.url));
+// Not `request.url` as the base: self-hosted, its origin is the address the
+// server binds to (0.0.0.0), not the public one.
+function redirectTo(path: string): NextResponse {
+  return NextResponse.redirect(new URL(path, process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030"));
 }
 
 /**
@@ -38,15 +40,15 @@ export async function GET(request: Request) {
   const token = url.searchParams.get("t");
 
   if (!inviteId || !token || !verifySessionInviteClickToken(inviteId, token)) {
-    return redirectTo("/", request);
+    return redirectTo("/");
   }
 
   const access = await checkAppAccess();
   if (access.status === "no-session") {
-    return redirectTo("/sign-in", request);
+    return redirectTo("/sign-in");
   }
   if (access.status === "no-access") {
-    return redirectTo(`/waitlist?email=${encodeURIComponent(access.email)}`, request);
+    return redirectTo(`/waitlist?email=${encodeURIComponent(access.email)}`);
   }
   const userId = access.session.user.id;
   const profileId = await resolveProfileId(userId);
@@ -55,7 +57,7 @@ export async function GET(request: Request) {
   // IDOR guard: an invite id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!invite || invite.profileId !== profileId) {
-    return redirectTo("/", request);
+    return redirectTo("/");
   }
 
   // Idempotent: a second click of an already-clicked invite just redirects
@@ -70,10 +72,8 @@ export async function GET(request: Request) {
   const inviteSession = await resolveInviteSession(userId, invite.id);
   if (inviteSession?.techniqueSlug) {
     return redirectTo(
-      `/you?skill=${encodeURIComponent(inviteSession.techniqueSlug)}&invite=${encodeURIComponent(invite.id)}`,
-      request
-    );
+      `/you?skill=${encodeURIComponent(inviteSession.techniqueSlug)}&invite=${encodeURIComponent(invite.id)}`);
   }
 
-  return redirectTo(`/you?invite=${encodeURIComponent(invite.id)}`, request);
+  return redirectTo(`/you?invite=${encodeURIComponent(invite.id)}`);
 }

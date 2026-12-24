@@ -1,9 +1,14 @@
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["ts", "tsx", "md", "mdx"],
+	// Self-contained server for the Docker image (see /Dockerfile). Vercel does
+	// its own packaging, so it's left alone there.
+	output: process.env.VERCEL ? undefined : "standalone",
+	outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
 	env: {
 		NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
 	},
@@ -48,6 +53,13 @@ const nextConfig: NextConfig = {
 			{
 				source: "/signin",
 				destination: "/sign-in",
+				permanent: true,
+			},
+			// Every email's settings link, and the page unsubscribing lands on,
+			// still use the path from before settings moved under /account.
+			{
+				source: "/profile/settings",
+				destination: "/account/settings",
 				permanent: true,
 			},
 		];

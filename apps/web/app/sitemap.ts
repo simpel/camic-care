@@ -4,6 +4,9 @@ import { getArticles } from "@repo/db/queries";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 
+// Otherwise prerendered, which would need a database at image build time.
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 	const [articles, techniques, areas] = await Promise.all([
 		getArticles(),

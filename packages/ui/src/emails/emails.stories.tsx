@@ -1,5 +1,5 @@
 import * as React from "react";
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReportContent } from "@repo/ai/reports";
 import { AdminDigestEmail, type AdminDigestEmailProps } from "./admin-digest";
@@ -15,7 +15,7 @@ import { WaitlistConfirmationEmail, type WaitlistConfirmationEmailProps } from "
  * the whole set can be previewed here without spinning up the web app or
  * sending real mail through Resend.
  *
- * Each template's root is `@react-email/components`'s <Html>, which renders
+ * Each template's root is `react-email`'s <Html>, which renders
  * a literal <html> tag — mounting that directly into Storybook's own DOM
  * (as any normal component) nests <html> inside a <div> and the browser
  * silently discards it (React logs a hydration-nesting error, the canvas

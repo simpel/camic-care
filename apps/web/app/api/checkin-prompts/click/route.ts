@@ -5,8 +5,10 @@ import { resolveProfileId, saveMoodCheckin } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { verifyCheckinPromptClickToken } from "@/lib/checkin-prompt";
 
-function redirectTo(path: string, request: Request): NextResponse {
-  return NextResponse.redirect(new URL(path, request.url));
+// Not `request.url` as the base: self-hosted, its origin is the address the
+// server binds to (0.0.0.0), not the public one.
+function redirectTo(path: string): NextResponse {
+  return NextResponse.redirect(new URL(path, process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030"));
 }
 
 /**
@@ -37,12 +39,12 @@ export async function GET(request: Request) {
   const score = scoreRaw ? Number(scoreRaw) : NaN;
 
   if (!promptId || !token || !Number.isInteger(score) || !verifyCheckinPromptClickToken(promptId, score, token)) {
-    return redirectTo("/", request);
+    return redirectTo("/");
   }
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
-    return redirectTo("/sign-in", request);
+    return redirectTo("/sign-in");
   }
   const userId = session.user.id;
   const profileId = await resolveProfileId(userId);
@@ -53,14 +55,14 @@ export async function GET(request: Request) {
   // IDOR guard: a prompt id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!prompt || prompt.profileId !== profileId) {
-    return redirectTo("/", request);
+    return redirectTo("/");
   }
 
   // Idempotent: a second click of the same (or another) button on an
   // already-answered prompt just returns to the thread rather than
   // recording a second score.
   if (prompt.clickedAt) {
-    return redirectTo("/you", request);
+    return redirectTo("/you");
   }
 
   const checkin = await saveMoodCheckin(userId, { rating: score });
@@ -70,5 +72,5 @@ export async function GET(request: Request) {
     data: { clickedAt: new Date(), score, checkinId: checkin.id },
   });
 
-  return redirectTo("/you", request);
+  return redirectTo("/you");
 }
