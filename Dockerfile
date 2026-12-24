@@ -39,6 +39,9 @@ COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=node:node /repo/apps/web/vercel.json ./apps/web/vercel.json
 COPY --from=build --chown=node:node /repo/apps/web/scripts ./apps/web/scripts
 COPY --from=build --chown=node:node /migrate /migrate
+# Generated client, for running packages/db/scripts by hand (gitignored, so
+# `pnpm deploy` leaves it out).
+COPY --from=build --chown=node:node /repo/packages/db/generated /migrate/generated
 COPY docker-entrypoint.sh /usr/local/bin/
 USER node
 EXPOSE 3000

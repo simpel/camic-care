@@ -90,9 +90,6 @@ importers:
       '@vercel/analytics':
         specifier: ^2.0.1
         version: 2.0.1(next@16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      '@vercel/blob':
-        specifier: ^3.0.1
-        version: 3.0.1
       '@vercel/speed-insights':
         specifier: ^2.1.1
         version: 2.1.1(next@16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -333,13 +330,13 @@ importers:
       prisma:
         specifier: ^7.10.1
         version: 7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(better-sqlite3@12.11.1)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../config/typescript-config
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4014,30 +4011,15 @@ packages:
       vue-router:
         optional: true
 
-  '@vercel/blob@3.0.1':
-    resolution: {integrity: sha512-UbVK+kefM/ViozGFO1KKEDmICC/6o/LNTYdS+yIbf3sM/S39Z54idEmqt7wgd58qXaIhbABha8T5b0y8hsSjyA==}
-    engines: {node: '>=22.0.0'}
-
   '@vercel/cli-config@0.6.1':
     resolution: {integrity: sha512-2hW9CjHi0Ry+94F6BKIqVJg3s5X9Pe80AOHns3lNHaM3R/GLh5xVsOi0sY2uo97Vd6F50OmKaYKYt12BdMF5Ww==}
-
-  '@vercel/cli-config@0.6.4':
-    resolution: {integrity: sha512-uzzTXQs08K3hrLRXQyk1d2D/5vc8+X4huEpi+p1q4kOka815Cruj2cuaQYeRqTOoxGSU6Vyzl7qTgEWq160g/Q==}
 
   '@vercel/cli-exec@2.0.2':
     resolution: {integrity: sha512-aHF6cO0yruJlX3qAQ3PvPMmOE089gIeWCMFmfqSXOpFPtBaHkh8Tdf2+k7dFDW8qzjWNpG9i7vFNrsYO2m8ywA==}
     engines: {node: '>= 22'}
 
-  '@vercel/cli-exec@2.0.4':
-    resolution: {integrity: sha512-Fxduw9HQo3egHqXGwLKhHLFJDFpAyAqaCRVMo8X5iCqgeMvX6YUYVhXz9pelvGlnFi/izO0x8Bh8NyvBt3/qDw==}
-    engines: {node: '>= 22'}
-
   '@vercel/oidc@6.0.4':
     resolution: {integrity: sha512-hB5/ECra9GkJ4hVlw4aAglLe5B6HTMBcRAJqGUmWD3SoEuSksrKwjajAmnWguNPxMMioMuXN2H6rFlahV4AcaQ==}
-    engines: {node: '>= 22'}
-
-  '@vercel/oidc@6.0.8':
-    resolution: {integrity: sha512-bP/o0Uv2viZ8hy9sz+aRDszVC49Jr9Z1gGfpBuRLCJSmXVHuXa2GOE1R+zgHjw9NTEd0KwFm6GPK7KXEdWitCg==}
     engines: {node: '>= 22'}
 
   '@vercel/speed-insights@2.1.1':
@@ -11978,16 +11960,7 @@ snapshots:
       next: 16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
 
-  '@vercel/blob@3.0.1':
-    dependencies:
-      '@vercel/oidc': 6.0.8
-
   '@vercel/cli-config@0.6.1':
-    dependencies:
-      xdg-app-paths: 5.1.0
-      zod: 4.6.7
-
-  '@vercel/cli-config@0.6.4':
     dependencies:
       xdg-app-paths: 5.1.0
       zod: 4.6.7
@@ -11996,19 +11969,10 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/cli-exec@2.0.4':
-    dependencies:
-      execa: 5.1.1
-
   '@vercel/oidc@6.0.4':
     dependencies:
       '@vercel/cli-config': 0.6.1
       '@vercel/cli-exec': 2.0.2
-
-  '@vercel/oidc@6.0.8':
-    dependencies:
-      '@vercel/cli-config': 0.6.4
-      '@vercel/cli-exec': 2.0.4
 
   '@vercel/speed-insights@2.1.1(next@16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     optionalDependencies:

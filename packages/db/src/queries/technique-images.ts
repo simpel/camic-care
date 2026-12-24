@@ -9,10 +9,7 @@ export type TechniqueImageRow = {
    * per-image cost via `@repo/ai/admin-image`'s `costForGatewayModel`. */
   model: string;
   createdAt: Date;
-  /** Bumped on every regeneration (`@updatedAt`) — use as a cache-busting
-   * query param on any `<img>` rendering `url`, since the pathname (and
-   * therefore the CDN/browser-cached URL) stays the same across a
-   * regenerate. See `hero-image-storage.ts`'s doc comment. */
+  /** Bumped on every regeneration. */
   updatedAt: Date;
 };
 

@@ -2,8 +2,7 @@
 // or production). Neither environment's seed calls the image generator —
 // that costs real AI Gateway spend per image — so this copies the
 // already-generated ArticleImage/TechniqueImage rows straight from dev
-// instead of re-generating them, since their `url` (Vercel Blob, not
-// Neon-branch-scoped) resolves identically from any database.
+// and their HeroImageFile bytes instead of re-generating them.
 //
 // Run only after the target has the current migrations applied, and — for
 // production specifically — after its Article/Technique/School/Area catalog
@@ -31,12 +30,22 @@ const dev = new PrismaClient({ adapter: new PrismaPg({ connectionString: process
 const target = new PrismaClient({ adapter: new PrismaPg({ connectionString: targetUrl }) });
 
 async function main() {
-  const [articleImages, techniqueImages] = await Promise.all([
+  const [articleImages, techniqueImages, files] = await Promise.all([
     dev.articleImage.findMany(),
     dev.techniqueImage.findMany(),
+    dev.heroImageFile.findMany(),
   ]);
 
   console.log(`Copying ${articleImages.length} article image(s), ${techniqueImages.length} technique image(s)…`);
+
+  // Bytes first, so no copied row ever points at a missing file.
+  for (const { kind, slug, hash, mediaType, data } of files) {
+    await target.heroImageFile.upsert({
+      where: { kind_slug: { kind, slug } },
+      create: { kind, slug, hash, mediaType, data },
+      update: { hash, mediaType, data },
+    });
+  }
 
   for (const row of articleImages) {
     await target.articleImage.upsert({

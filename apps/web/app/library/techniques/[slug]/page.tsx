@@ -86,7 +86,7 @@ export default async function TechniqueDetailPage({
 		"@type": "DefinedTerm",
 		name: technique.name,
 		description: technique.description,
-		...(heroImage ? { image: heroImage.url } : {}),
+		...(heroImage ? { image: new URL(heroImage.url, process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").href } : {}),
 		inDefinedTermSet: {
 			"@type": "DefinedTermSet",
 			name: `${APP_NAME} techniques`,

@@ -36,11 +36,12 @@ const nextConfig: NextConfig = {
 	typescript: {
 		ignoreBuildErrors: true,
 	},
-	// Admin-generated hero images (lib/hero-image-storage.ts) live in the
-	// "camic-blob" Vercel Blob store, served from a per-store subdomain of
-	// this host — wildcarded since the subdomain isn't the literal
-	// BLOB_STORE_ID and isn't known until the store is provisioned.
 	images: {
+		// Hero images, stored in Postgres and served by app/hero-images. No query
+		// strings: each distinct one would cost a fresh resize.
+		localPatterns: [{ pathname: "/hero-images/**", search: "" }],
+		// Images not yet moved by packages/db/scripts/import-blob-images.ts.
+		// Remove once that has run in production.
 		remotePatterns: [
 			{
 				protocol: "https",

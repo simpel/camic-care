@@ -21,6 +21,7 @@ export * from "./admin-retrieval-metrics";
 export * from "./billing";
 export * from "./feedback";
 export * from "./article-images";
+export * from "./hero-image-files";
 export * from "./articles";
 export * from "./technique-images";
 export * from "./admin-users";

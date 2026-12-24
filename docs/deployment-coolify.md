@@ -39,7 +39,6 @@ Runtime only:
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
 - `AI_GATEWAY_API_KEY`: required here. Vercel's automatic OIDC login doesn't exist elsewhere.
-- `BLOB_READ_WRITE_TOKEN`: required here, for the same reason.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: from Stripe directly, not Vercel's integration.
 - `SENTRY_DSN`, `AUTH_TRUSTED_ORIGINS`, `MCP_SESSION_IDLE_MINUTES`, `EVAL_USER_ID`: optional.
 
@@ -71,15 +70,21 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
    pg_restore --no-owner --no-acl --exit-on-error -d "$NEW_DATABASE_URL" camic.dump
    ```
 
-7. Set `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` to the real domain, redeploy, and point DNS at the server.
-8. Add the scheduled task, then disable the old Stripe webhook endpoint.
-9. Update the hosting and analytics sections of `apps/web/app/privacy/page.mdx`, which name Neon and Vercel.
+7. Deploy, then move the hero images from Vercel Blob into Postgres. From the app's terminal in Coolify:
+
+   ```sh
+   cd /migrate && node_modules/.bin/tsx scripts/import-blob-images.ts
+   ```
+
+   It needs Blob to still be reachable. If it isn't, regenerate the failed ones on `/admin/images`.
+8. Set `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` to the real domain, redeploy, and point DNS at the server.
+9. Add the scheduled task, then disable the old Stripe webhook endpoint.
+10. Update the hosting and analytics sections of `apps/web/app/privacy/page.mdx`, which name Neon and Vercel.
 
 To roll back before new data has been written, point DNS back at Vercel and restore its `CRON_SECRET`.
 
 ## Still on Vercel afterwards
 
-- **AI Gateway**: all model calls go through it.
-- **Blob**: stores generated hero images. Keep the Vercel project until these have moved.
+AI Gateway: all model calls go through it, so the Vercel account has to stay in good standing.
 
 Vercel Analytics and Speed Insights only load on Vercel, so there are no page-view stats after cutover. Neon's per-PR preview databases also stop being useful; Coolify previews have no equivalent set up.

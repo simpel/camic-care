@@ -2031,6 +2031,23 @@ model TechniqueImage {
   @@map("technique_image")
 }
 
+/// The bytes behind `ArticleImage.url`/`TechniqueImage.url`, served by
+/// apps/web/app/hero-images. A separate table so listing images never loads
+/// them. `kind` is "learn" or "techniques".
+model HeroImageFile {
+  kind      String
+  slug      String
+  /// Content hash, part of the URL — changes whenever the image does.
+  hash      String
+  mediaType String
+  data      Bytes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([kind, slug])
+  @@map("hero_image_file")
+}
+
 model Exercise {
   id              String               @id @default(cuid())
   slug            String               @unique
