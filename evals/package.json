@@ -19,7 +19,7 @@
   "scripts": {
     "check-types": "tsc --noEmit",
     "test": "vitest run",
-    "eval": "tsx src/run.ts",
+    "eval": "tsx --conditions react-server src/run.ts",
     "eval:retrieval": "tsx --conditions react-server src/retrieval/run.ts",
     "policy": "tsx src/policy/run.ts"
   },

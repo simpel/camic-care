@@ -61,7 +61,7 @@ function paramsFor(feature: string) {
   return { params: Promise.resolve({ feature }) };
 }
 
-const REVIEWED_PRESET = { id: "preset_reviewed", name: "Conversation", gatewayModelId: "openai/gpt-5-mini" };
+const REVIEWED_PRESET = { id: "preset_reviewed", name: "Conversation", gatewayModelId: "openai/gpt-6-luna" };
 const UNREVIEWED_PRESET = { id: "preset_cheap", name: "Budget", gatewayModelId: "amazon/nova-micro" };
 
 beforeEach(() => {

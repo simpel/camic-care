@@ -108,7 +108,7 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   "anthropic/claude-sonnet-4.5": { input: 3.0, cachedInput: 0.3, output: 15.0 },
 
   // Mistral — this id is an alias for the current Small release (Small 4).
-  "mistral/mistral-small": { input: 0.15, output: 0.6 },
+  "mistral/mistral-small": { input: 0.15, cachedInput: 0.015, output: 0.6 },
 
   // Google — context-cache pricing is structured differently (storage is
   // billed by the hour), so no cachedInput here.

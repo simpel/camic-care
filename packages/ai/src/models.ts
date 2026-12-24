@@ -92,7 +92,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   // separate from "am I, an ordinary conversation, already helping". This one
   // names the technique and asks whether offering *that* right now would be
   // wrong, which is a far easier judgement and a checkable one.
-  intervention_veto: 32,
+  // Roomy for one boolean because the model reasons before answering.
+  intervention_veto: 512,
   // Four short prose fields (see SessionContextBriefSchema in
   // chat/topic-brief.ts), not a classifier verdict — closer to `formulation`
   // than to `topic_shift`. Loose enough that a reasoning model's thinking
@@ -128,7 +129,7 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
  * `run-llm.ts` itself and `apps/web/src/features/privacy/models-used.tsx`'s
  * `ModelsUsed` — both need their own `await` (issue #166's amendment).
  *
- * Returns `modelId` (the gateway model id, e.g. `"openai/gpt-5-mini"`) and
+ * Returns `modelId` (the gateway model id, e.g. `"openai/gpt-6-luna"`) and
  * `marginPercent` for `run-llm.ts` to price the call at, plus `presetId` so
  * `LlmUsage` can snapshot which preset actually served it for audit
  * traceability (issue #162).
@@ -148,8 +149,13 @@ export async function getModel(
  * value it just awaited from `getModel` without a second cache read.
  */
 export function getProviderOptions(modelId: string): Record<string, Record<string, JSONValue>> | undefined {
-  if (/^openai\/gpt-[56]/.test(modelId)) {
-    return { openai: { reasoningEffort: "low", textVerbosity: "low" } };
+  if (modelId.startsWith("openai/gpt-6")) {
+    return {
+      openai: { reasoningEffort: "low", textVerbosity: "low" },
+      // Never Azure: its content filter rejects messages disclosing suicidal
+      // thoughts, so the person gets a refusal instead of an answer.
+      gateway: { only: ["openai", "bedrock"] },
+    };
   }
   return undefined;
 }

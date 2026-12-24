@@ -6,7 +6,7 @@ vi.mock("@repo/db", () => ({
   prisma: { modelRate: { findMany: vi.fn(async () => []) } },
 }));
 
-const { estimateMilliCreditsForResolution } = await import("./models");
+const { estimateMilliCreditsForResolution, getProviderOptions } = await import("./models");
 
 /** A real, priced model id — mocking the pricing table away would leave the
  * wiring between the estimate and the rate chain untested. */
@@ -71,5 +71,15 @@ describe("estimateMilliCreditsForResolution", () => {
     const noMargin = estimateMilliCreditsForResolution("chat", MODEL, 0, { inputTokens: 24_000 });
     const withMargin = estimateMilliCreditsForResolution("chat", MODEL, 100, { inputTokens: 24_000 });
     expect(withMargin).toBeGreaterThan(noMargin);
+  });
+});
+
+describe("getProviderOptions", () => {
+  it("keeps GPT-6 off Azure, whose filter refuses suicidal disclosures", () => {
+    expect(getProviderOptions("openai/gpt-6-luna")?.gateway).toEqual({ only: ["openai", "bedrock"] });
+  });
+
+  it("adds nothing for other providers", () => {
+    expect(getProviderOptions("amazon/nova-micro")).toBeUndefined();
   });
 });
