@@ -63,6 +63,11 @@ const nextConfig: NextConfig = {
 				destination: "/account/settings",
 				permanent: true,
 			},
+			{
+				source: "/profile/billing",
+				destination: "/account/billing",
+				permanent: true,
+			},
 		];
 	},
 };
