@@ -23,8 +23,6 @@ ARG NEXT_PUBLIC_APP_URL
 ARG NEXT_PUBLIC_APP_NAME
 ARG NEXT_PUBLIC_SENTRY_DSN
 RUN test -n "$NEXT_PUBLIC_APP_URL" || { echo "NEXT_PUBLIC_APP_URL must be set as a build-time variable"; exit 1; }
-# Calls next directly: the turbo/package `build` scripts also migrate and seed
-# whatever database is configured, which must not happen while building an image.
 RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
   pnpm --filter web exec next build
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \

@@ -1,7 +1,7 @@
 /**
  * Bulk (re)embeds every `TechniqueCue` — the manual entry point to the same
- * `embedStaleCues` the preview build step, the nightly cron and the admin
- * re-embed action all call, so none of the four can drift apart.
+ * `embedStaleCues` the nightly cron and the admin re-embed action call, so none of the
+ * three can drift apart.
  *
  * Rarely the right entry point now that the model is configuration:
  * `/admin/operations`' "Embedding model" card switches

@@ -13,7 +13,7 @@ See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature
 - `apps/web` — Next.js 16 App Router app: pages, API routes (Stripe, chat, cron),
   Better Auth, the MCP mount, `/learn` articles, email templates
 - `packages/ui` — shadcn/ui on Base UI primitives + Tailwind
-- `packages/db` — Prisma schema + client (Neon Postgres), shared `./queries`
+- `packages/db` — Prisma schema + client (Postgres), shared `./queries`
   data-access layer
 - `packages/mcp` — stateless MCP server (Streamable HTTP), mounted into `apps/web`
 - `packages/billing` — Stripe: entitlements, subscription state, token metering,
@@ -32,6 +32,22 @@ pnpm build
 pnpm lint
 pnpm run check-types
 ```
+
+## Local database
+
+Postgres with pgvector, in Docker:
+
+```sh
+pnpm db:up       # start it and wait until it's ready
+pnpm db:deploy   # apply migrations
+pnpm db:seed     # demo users and content
+```
+
+Set `DATABASE_URL="postgresql://postgres:postgres@localhost:5432/camic"` in both
+`packages/db/.env` and `apps/web/.env.local`; `pnpm env:pull` does this for you.
+If port 5432 is taken, start with `DB_PORT=5433 pnpm db:up` and change the URL to match.
+
+Production runs on Coolify, see [docs/deployment-coolify.md](./docs/deployment-coolify.md).
 
 ## Environment variables
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Prisma schema, migrations, and a shared `PrismaClient` singleton (`src/index.ts`) backed by Neon Postgres via `@prisma/adapter-pg` (standard Node driver, not the Neon serverless/edge adapter — this app runs on the standard Node.js runtime).
+Prisma schema, migrations, and a shared `PrismaClient` singleton (`src/index.ts`) backed by Postgres (with pgvector) via `@prisma/adapter-pg`.
 
 ## Key commands
 
@@ -15,14 +15,14 @@ Prisma schema, migrations, and a shared `PrismaClient` singleton (`src/index.ts`
 
 ## Conventions
 
-- Connection strings live in `.env` (see `.env.example`): `DATABASE_URL` is the pooled connection used at runtime, `DIRECT_URL` is the direct/unpooled connection used by the Prisma CLI for migrations (configured in `prisma.config.ts`, not in `schema.prisma` — Prisma 7 moved datasource URLs out of the schema file). Vercel's native Neon integration sets its own env var names on deployments — `DATABASE_URL` matches, but it uses `DATABASE_URL_UNPOOLED` instead of `DIRECT_URL`; `prisma.config.ts` falls back to that so `migrate deploy` works there too. Both names are listed in the root `turbo.json`'s `globalEnv` so either one busts the build cache when it changes.
+- `DATABASE_URL` in `.env` is the only connection string: the app and the Prisma CLI (via `prisma.config.ts`) both use it. Locally it points at the Docker database (`pnpm db:up`, see the root `README.md`).
 - The generated client lives in `generated/prisma/` (gitignored) — always import from `@repo/db`, never reach into `generated/` directly from other packages.
 - **Seeding** — which seed modules are safe to run against production, the `BillingAccount`/`InviteCode` every seeded dev user needs, and `seedContent()` as the one content-seeder list — is split into `.agents/rules/db/seeding.md`, to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in at the end of this file; Antigravity loads it independently, glob-scoped to `packages/db/prisma/seed/**`.
 - Better Auth's required models (`Session`, `Account`, `Verification`, plus fields merged onto `User`) were added via `npx auth@1.6.35 generate --config apps/web/lib/auth.ts --output packages/db/prisma/schema.prisma`, run from `apps/web`. Re-run that if Better Auth plugins change.
-- `apps/web/.env` duplicates `DATABASE_URL`/`DIRECT_URL` from here — Next.js doesn't read env files outside its own app directory, so both need updating together.
+- `apps/web/.env` duplicates `DATABASE_URL` from here — Next.js doesn't read env files outside its own app directory, so both need updating together.
 - `src/queries/` (exported as `@repo/db/queries`) holds the shared, pure data-access functions with explicit `userId` params. The MCP tool modules (`@repo/mcp`) and the chat tools (`@repo/ai/chat`) both delegate here — put new user-data reads/writes in this layer so every surface stays behaviorally identical, and keep presentation (URLs, MCP response envelopes) out of it.
 - User-owned data hangs off **`Profile`**, not `User` (see `docs/decisions/profile-vs-user.md`). A `User` is a login credential with a required `profileId`; a `Profile` is the durable owner of everything a person accumulates (data + billing + the `email`/`name`/`onboardedAt` in-app identity). New user-owned tables must reference `profileId` (relation to `Profile`), **not** `userId`. The query layer keeps `userId`-shaped signatures and resolves to `profileId` internally via `resolveProfileId(userId)` (`src/queries/profile.ts`); follow that pattern for new reads/writes. Every new `User` gets a `Profile` minted by the `user.create.before` hook in `auth.ts`. (Anonymous/guest sign-in was removed — every `User` is created via magic-link or a social login, never a guest conversion.)
-- The `build` script runs `prisma migrate deploy` after `prisma generate`. `web`'s turbo build task depends on `^build`, so this runs before every `next build` — including on Vercel, against whatever branch that deployment's `DATABASE_URL`/`DIRECT_URL` point to (Vercel's Neon integration assigns a fresh preview branch per deployment, cloned from `production`, which otherwise never gets this PR's pending migrations applied to it). Safe to run repeatedly: `migrate deploy` is a no-op when there's nothing pending.
+- `build` only generates the client; no build touches a database. Migrations run when the production container starts (`docker-entrypoint.sh`), in CI's `database` job, and locally via `db:deploy`.
 
 ## Seeding
 

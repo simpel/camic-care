@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --port ${PORT:-3030}",
     "dev:stripe": "dotenv -e .env.local -- sh -c 'stripe listen --api-key \"$STRIPE_SECRET_KEY\" --forward-to localhost:${PORT:-3030}/api/stripe/webhook'",
-    "build": "next build && node scripts/embed-cues-if-preview.mjs",
+    "build": "next build",
     "start": "next start --port ${PORT:-3030}",
     "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",

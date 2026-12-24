@@ -1,6 +1,6 @@
 # Self-hosting on Coolify
 
-One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. Vercel deploys keep working from the same code until cutover.
+One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
 
 ## Database
 
@@ -31,7 +31,7 @@ Build-time. Mark **only** these as available during build:
 
 Runtime only:
 
-- `DATABASE_URL`: internal URL of the database above. `DIRECT_URL` falls back to it.
+- `DATABASE_URL`: internal URL of the database above.
 - `BETTER_AUTH_SECRET`: same value as on Vercel, or everyone is signed out.
 - `BETTER_AUTH_URL`: same as `NEXT_PUBLIC_APP_URL`.
 - `REPORT_UNSUBSCRIBE_SECRET`: same value as on Vercel, or links in sent emails break.
@@ -63,10 +63,10 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
 3. In Stripe, add a webhook endpoint for `https://<domain>/api/stripe/webhook` with the same events as the current one. Put its secret in `STRIPE_WEBHOOK_SECRET`.
 4. Lower the DNS TTL.
 5. Remove `CRON_SECRET` on Vercel and redeploy there. Its crons now get 401, so nothing runs twice.
-6. Stop writes to the old site, then copy the data into an **empty** database, using a `pg_dump` at least as new as the Neon server:
+6. Stop writes to the old site, then copy the data into an **empty** database, using a `pg_dump` at least as new as the old server:
 
    ```sh
-   pg_dump --format=custom --no-owner --no-acl "$NEON_DIRECT_URL" > camic.dump
+   pg_dump --format=custom --no-owner --no-acl "$OLD_DATABASE_URL" > camic.dump
    pg_restore --no-owner --no-acl --exit-on-error -d "$NEW_DATABASE_URL" camic.dump
    ```
 
@@ -78,8 +78,7 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
 
    It needs Blob to still be reachable. If it isn't, regenerate the failed ones on `/admin/images`.
 8. Set `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` to the real domain, redeploy, and point DNS at the server.
-9. Add the scheduled task, then disable the old Stripe webhook endpoint.
-10. Update the hosting and analytics sections of `apps/web/app/privacy/page.mdx`, which name Neon and Vercel.
+9. Add the scheduled task, then disable the old Stripe webhook endpoint. Delete the old database once a backup of the new one has been restored successfully.
 
 To roll back before new data has been written, point DNS back at Vercel and restore its `CRON_SECRET`.
 
@@ -87,4 +86,4 @@ To roll back before new data has been written, point DNS back at Vercel and rest
 
 AI Gateway: all model calls go through it, so the Vercel account has to stay in good standing.
 
-Vercel Analytics and Speed Insights only load on Vercel, so there are no page-view stats after cutover. Neon's per-PR preview databases also stop being useful; Coolify previews have no equivalent set up.
+Vercel Analytics and Speed Insights only load on Vercel, so there are no page-view stats after cutover. If you turn on Coolify's PR previews, give them their own `DATABASE_URL`: every container migrates the database it is given.

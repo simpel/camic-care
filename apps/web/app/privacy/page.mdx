@@ -11,7 +11,7 @@ export const metadata = publicPageMetadata({
 
 # Privacy
 
-_Last updated August 9, 2026._
+_Last updated December 24, 2026._
 
 {APP_NAME} is an independent project, built and operated by Joel Sandén based in Sweden (EU). This page describes, in plain language, what data the app collects, what it's used for, who else sees it, and what to do if you want it gone. If anything here is unclear, email <ContactEmail />: that's a real inbox, not a form that goes nowhere.
 
@@ -35,7 +35,7 @@ Optionally, you can also use {APP_NAME}'s technique library, check-ins, and sess
 
 **Usage metering.** For AI features that call a model on our own servers, we record how many tokens each call used: never the raw prompt or response, just token counts and modeled micro-USD costs, so usage (and your remaining monthly AI credits) can be tracked accurately and plan allowances enforced.
 
-We run no advertising or behavioral-tracking scripts. The one exception is [Vercel Web Analytics](https://vercel.com/docs/analytics), which gives us aggregate, cookie-less page-view counts. It doesn't identify you or track you across sites. The only cookies we set are our sign-in system's own: a session cookie plus short-lived helper cookies used during sign-in, nothing for tracking.
+We run no advertising, analytics or behavioral-tracking scripts. The only cookies we set are our sign-in system's own: a session cookie plus short-lived helper cookies used during sign-in, nothing for tracking.
 
 ## How the AI features handle your data
 
@@ -63,8 +63,8 @@ None of this is a clinical read on you. It's reflection tooling built on top of 
 
 We don't sell data, and we don't share it for advertising. The below are the outside services this app relies on to run at all. Each sees only what it needs to do its job:
 
-- **Neon:** hosts the managed Postgres database everything above lives in.
-- **Vercel:** hosts the app infrastructure itself, routes AI model calls through the Vercel AI Gateway described above, and provides the cookie-less page-view analytics mentioned above.
+- **Hetzner:** hosts the servers that run the app and the Postgres database everything above lives in.
+- **Vercel:** routes AI model calls through the Vercel AI Gateway described above.
 - **Anthropic:** if you choose to connect an optional MCP connector inside Claude; see [Interactive web app & optional integrations](#interactive-web-app--optional-integrations).
 - **Whichever model provider(s) are configured for the AI features that run on our own servers:** see the live list in [How the AI features handle your data](#how-the-ai-features-handle-your-data), which is the one place on this page that names specific models, kept accurate automatically rather than hardcoded here.
 - **Resend:** sends every email this app sends to users; see [Emails we send](#emails-we-send) for the full list.
@@ -93,7 +93,7 @@ Every recurring or optional email includes a one-click unsubscribe link that wor
 We take reasonable technical and organizational measures to safeguard your personal data:
 
 - **In transit:** All web traffic and API communications are encrypted using standard TLS/HTTPS.
-- **At rest:** User data is stored in managed Postgres databases provided by Neon with encryption at rest.
+- **At rest:** User data is stored in a Postgres database on servers we run at Hetzner.
 - **Payments:** Payment card data is processed directly by Stripe in compliance with PCI-DSS standards.
 
 ## Retention and deletion

@@ -14,7 +14,7 @@
     "./seed/content": "./prisma/seed/content.ts"
   },
   "scripts": {
-    "build": "prisma generate && prisma migrate deploy && node scripts/seed-if-preview.mjs",
+    "build": "prisma generate",
     "check-types": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

@@ -11,8 +11,8 @@
 // Article/Technique silently creates an orphan that never renders.
 //
 // Usage (from repo root): pnpm --filter @repo/db exec tsx scripts/copy-generated-images-to-target.ts
-// Needs TARGET_DATABASE_URL set to the target's DATABASE_URL (not
-// DIRECT_URL). Deliberately doesn't read packages/db/.env for the target —
+// Needs TARGET_DATABASE_URL set to the target's DATABASE_URL.
+// Deliberately doesn't read packages/db/.env for the target —
 // that's the dev connection string, and a script silently repointing it is
 // exactly the footgun this avoids.
 
@@ -22,7 +22,7 @@ import { PrismaClient } from "../generated/prisma/client";
 
 const targetUrl = process.env.TARGET_DATABASE_URL;
 if (!targetUrl) {
-  console.error("Set TARGET_DATABASE_URL (the target's DATABASE_URL, not DIRECT_URL) and re-run.");
+  console.error("Set TARGET_DATABASE_URL to the target's DATABASE_URL and re-run.");
   process.exit(1);
 }
 

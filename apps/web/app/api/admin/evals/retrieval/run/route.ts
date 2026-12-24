@@ -7,9 +7,7 @@ import { requireAdmin } from "@/lib/require-admin";
  * This exists because the CLI can't be the only entry point. The suite's whole
  * purpose is to calibrate `RetrievalConfig.minMatchSimilarity`, and doing that
  * needs two things at once: a catalogue with embedded cues, and working AI
- * Gateway auth. A deployed environment has both — Gateway auth comes from the
- * platform's OIDC token, the same path the preview build's cue embedding already
- * uses. A laptop generally has neither, which is why the threshold shipped
+ * Gateway auth. A deployed environment has both. A laptop generally has neither, which is why the threshold shipped
  * uncalibrated.
  *
  * Unlike the chat-guardrails run alongside it, this needs no `EVAL_USER_ID` and
@@ -58,8 +56,7 @@ export async function POST() {
           'search. Seed the catalogue first — "Seed catalogue" on /admin/cues, or ' +
           "`pnpm --filter @repo/ai exec tsx --conditions react-server " +
           "scripts/seed-content-and-embed.ts`. Nothing seeds production automatically: " +
-          "seed-if-preview.mjs is preview-only and prisma/seed/index.ts refuses to run in " +
-          "production by design.",
+          "prisma/seed/index.ts refuses to run there by design.",
       },
       { status: 409 },
     );

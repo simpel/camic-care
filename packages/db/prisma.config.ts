@@ -9,7 +9,7 @@ import { defineConfig } from "prisma/config";
  * so any `db:migrate`, `db:reset` or `build` run from this package silently
  * targets whatever that file points at, on any branch, with no confirmation.
  * dotenv doesn't override variables already in the environment, so an explicit
- * `DIRECT_URL=…` on the command line still wins — the danger is the case where
+ * `DATABASE_URL=…` on the command line still wins — the danger is the case where
  * you pass nothing and the file quietly answers for you. That has already caused
  * one production scare in this repo.
  *
@@ -22,7 +22,7 @@ import { defineConfig } from "prisma/config";
 
 // Captured before dotenv runs, so "came from the environment" stays distinguishable
 // from "came from the .env file".
-const fromEnvironment = Boolean(process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED);
+const fromEnvironment = Boolean(process.env.DATABASE_URL);
 
 // `dotenv`'s callable form rather than `import "dotenv/config"` so this ordering
 // works with a static import: a top-level `await import` makes the config module
@@ -32,7 +32,7 @@ const fromEnvironment = Boolean(process.env.DIRECT_URL ?? process.env.DATABASE_U
 // line always wins.
 loadDotenv();
 
-const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED;
+const url = process.env.DATABASE_URL;
 
 /** Host and database only — never the credentials. */
 function describe(target: string | undefined): string {
@@ -46,8 +46,8 @@ if (url) {
   console.log(`[prisma] target: ${describe(url)} (from ${source})`);
   if (!fromEnvironment) {
     console.log(
-      "[prisma] No DIRECT_URL in the environment, so the .env file chose this target. " +
-        "Pass DIRECT_URL explicitly when you mean a specific database.",
+      "[prisma] No DATABASE_URL in the environment, so the .env file chose this target. " +
+        "Pass DATABASE_URL explicitly when you mean a specific database.",
     );
   }
 }
@@ -59,9 +59,6 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    // Direct/unpooled connection — used by Prisma CLI for migrations.
-    // Local dev and the neon_workflow GitHub Action set DIRECT_URL;
-    // Vercel's native Neon integration instead sets DATABASE_URL_UNPOOLED.
     url,
   },
 });
