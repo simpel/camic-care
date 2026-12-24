@@ -30,17 +30,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "4.0.24",
+    "@ai-sdk/gateway": "4.0.180",
     "@repo/billing": "workspace:*",
     "@repo/db": "workspace:*",
-    "ai": "^7.0.32",
+    "ai": "^7.1.20",
     "server-only": "^0.0.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "tsx": "^4.23.0",
-    "typescript": "5.9.3",
-    "vitest": "^4.1.10"
+    "tsx": "^4.23.16",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   }
 }

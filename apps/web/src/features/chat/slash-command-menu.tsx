@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Sparkles, Activity, Target, Lightbulb, FileText, History, Command, SquareSlash } from "lucide-react";
+import { useState, useEffect, useEffectEvent, useRef, useMemo } from "react";
+import { Sparkles, Activity, Target, Lightbulb, FileText, History, SquareSlash } from "lucide-react";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { ScrollArea } from "@repo/ui/shadcn/components/ui/scroll-area";
 import { cn } from "@repo/ui/shadcn/lib/utils";
@@ -84,36 +84,37 @@ export function SlashCommandMenu({
 		}
 	}, [selectedIndex]);
 
-	useEffect(() => {
-		function handleKeyDown(e: KeyboardEvent) {
-			if (items.length === 0) return;
-			if (e.key === "ArrowDown") {
-				e.preventDefault();
-				e.stopPropagation();
-				setSelectedIndex((prev) => (prev + 1) % items.length);
-			} else if (e.key === "ArrowUp") {
-				e.preventDefault();
-				e.stopPropagation();
-				setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
-			} else if (e.key === "Enter" || e.key === "Tab") {
-				e.preventDefault();
-				e.stopPropagation();
-				const selected = items[selectedIndex];
-				if (selected) {
-					const cmd = selected.kind === "skill" ? selected.skill.command : selected.utility.command;
-					onSelect(`/${cmd}`);
-				}
-			} else if (e.key === "Escape") {
-				e.preventDefault();
-				e.stopPropagation();
-				onClose();
+	const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+		if (items.length === 0) return;
+		if (e.key === "ArrowDown") {
+			e.preventDefault();
+			e.stopPropagation();
+			setSelectedIndex((prev) => (prev + 1) % items.length);
+		} else if (e.key === "ArrowUp") {
+			e.preventDefault();
+			e.stopPropagation();
+			setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
+		} else if (e.key === "Enter" || e.key === "Tab") {
+			e.preventDefault();
+			e.stopPropagation();
+			const selected = items[selectedIndex];
+			if (selected) {
+				const cmd = selected.kind === "skill" ? selected.skill.command : selected.utility.command;
+				onSelect(`/${cmd}`);
 			}
+		} else if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			onClose();
 		}
+	});
 
+	useEffect(() => {
+		const listener = (e: KeyboardEvent) => handleKeyDown(e);
 		// Capture phase ensures we intercept before form submission if event originated on another element
-		window.addEventListener("keydown", handleKeyDown, { capture: true });
-		return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-	}, [items, selectedIndex, onSelect, onClose]);
+		window.addEventListener("keydown", listener, { capture: true });
+		return () => window.removeEventListener("keydown", listener, { capture: true });
+	}, []);
 
 	if (items.length === 0) return null;
 

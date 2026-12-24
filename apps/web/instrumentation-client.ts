@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { sentryDataCollection } from "@/lib/sentry-data-collection";
 
 // Public by design — this ships in the client bundle, so it isn't a secret.
 // Falls back to the "camic" (camic-health org) project's DSN when the env
@@ -9,6 +10,7 @@ const DSN =
 
 Sentry.init({
 	dsn: DSN,
+	dataCollection: sentryDataCollection,
 
 	// 100% in dev, 10% in production.
 	tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,

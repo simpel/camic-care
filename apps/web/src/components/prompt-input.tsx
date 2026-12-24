@@ -9,8 +9,9 @@ import {
 	useState,
 	useEffect,
 	useRef,
+	useEffectEvent,
 } from "react";
-import { Slash, SquareSlash } from "lucide-react";
+import { SquareSlash } from "lucide-react";
 import {
 	PromptInput as BasePromptInput,
 	PromptInputBody,
@@ -144,20 +145,18 @@ export function PromptInput({
 		}
 	}
 
+	const handlePointerDown = useEffectEvent((e: PointerEvent) => {
+		if (containerRef.current?.contains(e.target as Node)) return;
+		if (currentInput === "/") handleTextChange("");
+	});
+
 	useEffect(() => {
 		if (!isSlashOpen) return;
 
-		function handlePointerDown(e: PointerEvent) {
-			if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-				if (currentInput === "/") {
-					handleTextChange("");
-				}
-			}
-		}
-
-		document.addEventListener("pointerdown", handlePointerDown);
-		return () => document.removeEventListener("pointerdown", handlePointerDown);
-	}, [isSlashOpen, currentInput]);
+		const listener = (e: PointerEvent) => handlePointerDown(e);
+		document.addEventListener("pointerdown", listener);
+		return () => document.removeEventListener("pointerdown", listener);
+	}, [isSlashOpen]);
 
 	const isLocked = disabled || isBusy || awaitingChoice;
 	const isToolsDisabled = isLocked || directActionPending;

@@ -20,11 +20,10 @@
     "env:pull:production": "node scripts/pull-env.mjs production"
   },
   "devDependencies": {
-    "prettier": "^3.7.4",
-    "ts-morph": "^28.0.0",
-    "turbo": "^2.10.4",
-    "typescript": "5.9.3",
-    "vitest": "^4.1.10"
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {
@@ -32,9 +31,8 @@
   },
   "pnpm": {
     "overrides": {
-      "better-call": "1.3.7",
-      "@vercel/cli-config>zod": "4.4.3",
-      "shadcn>zod": "4.4.3"
+      "@vercel/cli-config>zod": "4.6.7",
+      "shadcn>zod": "4.6.7"
     },
     "onlyBuiltDependencies": [
       "@prisma/client",

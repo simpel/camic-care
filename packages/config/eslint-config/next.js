@@ -47,7 +47,10 @@ export const nextJsConfig = [
     },
     settings: { react: { version: "detect" } },
     rules: {
-      ...pluginReactHooks.configs.recommended.rules,
+      // v7's `recommended` also turns on the React Compiler rules, and this
+      // app doesn't run the compiler. Just the two classic rules, as before.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       // React scope no longer necessary with new JSX transform.
       "react/react-in-jsx-scope": "off",
       // Props are typed by TypeScript here — see react-internal.js.
