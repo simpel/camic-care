@@ -137,7 +137,7 @@ export const auth = betterAuth({
   },
   // Origins Better Auth accepts credentialed requests from (CSRF check
   // compares the request Origin against baseURL + these).
-  //   - AUTH_TRUSTED_ORIGINS — comma-separated extras (see .env.example); in
+  //   - AUTH_TRUSTED_ORIGINS — comma-separated extras (see env.example); in
   //     local dev set it to the MCP Inspector UI origin (http://localhost:6274)
   //     so its OAuth flow isn't rejected.
   //   - VERCEL_URL — the current deployment's own domain. On preview/branch

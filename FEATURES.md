@@ -463,5 +463,5 @@ reflection-tooling-not-clinical-assessment disclaimer.
 | Insight cache TTL / thresholds | `packages/ai/src/insights/` |
 | Report cron schedule | `vercel.json` (daily 06:00 UTC) |
 | Stripe Dashboard setup (tiers, webhook, portal) | `docs/plans/credits-billing-stripe-setup.md` |
-| Required env vars | root `.env.example` |
+| Required env vars | `apps/web/env.example` |
 | Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |

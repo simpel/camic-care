@@ -10,8 +10,8 @@
     "start": "next start --port ${PORT:-3030}",
     "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",
-    "mcp:inspector": "dotenv -e .env -- npx @modelcontextprotocol/inspector",
-    "mcp:inspector:cli": "dotenv -e .env -- npx @modelcontextprotocol/inspector --cli http://localhost:${PORT:-3030}/api/mcp --transport http --method tools/list --header \"Authorization: Bearer $MCP_API_KEY\"",
+    "mcp:inspector": "dotenv -e .env.local -e .env -- npx @modelcontextprotocol/inspector",
+    "mcp:inspector:cli": "dotenv -e .env.local -e .env -- npx @modelcontextprotocol/inspector --cli http://localhost:${PORT:-3030}/api/mcp --transport http --method tools/list --header \"Authorization: Bearer $MCP_API_KEY\"",
     "test": "vitest run"
   },
   "dependencies": {
