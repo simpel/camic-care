@@ -1,14 +1,43 @@
 import { prisma, Prisma } from "../index";
 import type { PracticeSessionOrigin, PracticeSessionStatus } from "../index";
-import { relief } from "../constants";
+import { MAX_DISTRESS, MIN_DISTRESS, relief } from "../constants";
 import { buildSessionSlug, truncateThreadTitle } from "../slug";
 import { resolveProfileId } from "./profile";
+import { appendMainThreadAction } from "./sessions";
 import {
   SESSION_TECHNIQUE_SUMMARY_SELECT,
   recordTechniquePractice,
   toSessionTechniqueSummary,
   type SessionTechniqueSummary,
 } from "./techniques";
+
+/**
+ * The first thing on screen in a new session: the assistant's line, then the
+ * 0-10 scale. Written by the app rather than asked for by the model, so the
+ * "before" reading is taken every time and costs no wait.
+ *
+ * The scale is stored in the shape a finished `distress_rating` call has,
+ * because the closing one is a real call and both are drawn by the same card.
+ */
+function openingParts(opener: string, sessionThreadId: string) {
+  return [
+    { type: "text", text: opener },
+    {
+      type: "tool-distress_rating",
+      toolCallId: `opening-${sessionThreadId}`,
+      state: "output-available",
+      input: { question: OPENING_RATING_QUESTION },
+      output: {
+        phase: "pre",
+        question: OPENING_RATING_QUESTION,
+        min: MIN_DISTRESS,
+        max: MAX_DISTRESS,
+      },
+    },
+  ];
+}
+
+const OPENING_RATING_QUESTION = "First, how strong is what you're feeling right now?";
 
 /** Where a person can start a session from. `backfill` is only ever written by
  * the migration that created the table. */
@@ -20,8 +49,7 @@ export type StartPracticeSessionInput = {
   techniqueId: string;
   techniqueName: string;
   origin: SessionStartOrigin;
-  /** The assistant's first line, stored with a new session so it is on screen
-   * before any model call. Ignored when resuming. */
+  /** The assistant's first line, stored with a new session (`openingParts`). Ignored when resuming. */
   opener: string;
   /** Only the invite path has one ready; the others attach theirs after the
    * response (`attachSessionContext`). */
@@ -102,7 +130,7 @@ export async function startPracticeSession(
         data: {
           threadId: thread.id,
           role: "assistant",
-          parts: [{ type: "text", text: input.opener }] as unknown as Prisma.InputJsonValue,
+          parts: openingParts(input.opener, thread.id) as unknown as Prisma.InputJsonValue,
         },
       });
       return { id: session.id, threadId: thread.id };
@@ -234,6 +262,9 @@ export async function findPracticeSessionId(
  *
  * Idempotent, and a wrap-up that arrives after a bare "End session" still
  * lands: only an outcome already recorded is protected from being replaced.
+ *
+ * Leaves a note of it in the main chat, so that conversation knows what
+ * happened here and links back to it.
  */
 export async function completePracticeSession(
   userId: string,
@@ -252,7 +283,27 @@ export async function completePracticeSession(
       data: { outcomeSummary: outcome },
     });
   }
-  return getPracticeSession(userId, id);
+  const session = await getPracticeSession(userId, id);
+  if (session) await noteInMainThread(userId, session);
+  return session;
+}
+
+/** Keyed on the session, so closing it twice (or adding its summary later)
+ * updates one note. Best-effort: the session is closed either way. */
+async function noteInMainThread(userId: string, session: PracticeSessionDetail): Promise<void> {
+  try {
+    await appendMainThreadAction(userId, {
+      id: `session-note-${session.id}`,
+      toolType: "tool-session_reference",
+      output: {
+        sessionId: session.id,
+        techniqueName: session.technique?.name ?? null,
+        outcomeSummary: session.outcomeSummary,
+      },
+    });
+  } catch (err) {
+    console.error("[sessions] failed to note a finished session in the main chat", err);
+  }
 }
 
 export type PracticeSessionListItem = Pick<

@@ -55,9 +55,10 @@ export function createCrisisComplianceTransform<TOOLS extends ToolSet>(): Stream
         // right, and only, place to check the turn's full reply text.
         if (chunk.type === "finish" && !injected) {
           injected = true;
-          const { compliant, text } = verifyCrisisReply(accumulatedText);
+          const reply = accumulatedText.trim();
+          const { compliant, text } = verifyCrisisReply(reply);
           if (!compliant) {
-            const appended = text.slice(accumulatedText.length);
+            const appended = text.slice(reply.length);
             controller.enqueue({ type: "text-start", id: FALLBACK_TEXT_ID } as TextStreamPart<TOOLS>);
             controller.enqueue({
               type: "text-delta",

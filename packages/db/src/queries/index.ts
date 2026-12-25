@@ -2,6 +2,7 @@ export * from "./profile";
 export * from "./intake";
 export * from "./sessions";
 export * from "./practice-sessions";
+export * from "./session-invites";
 export * from "./home-opening";
 export * from "./checkins";
 export * from "./practice-ratings";

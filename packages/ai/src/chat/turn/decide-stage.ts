@@ -14,19 +14,12 @@ import type { TranscriptMessage } from "../../summaries";
 /**
  * The decision stage of a chat turn: decide, record, and hand back the card.
  *
- * Extracted rather than inlined because `executeChatTurn` is already 1,200
- * lines doing eight jobs, and this is the one of them whose behaviour anybody
- * will want to test. The rest of that function's extraction is deliberately
- * left alone here — mixing a structural refactor into the change that swaps
- * what the system actually does would make both harder to review.
+ * Its own module because it is the one part of a turn whose behaviour anybody
+ * will want to test on its own.
  */
 
-/** What the server puts on screen. A single technique, because the policy
- * draws a single arm — plus the general-practice option, which the card has
- * always carried alongside its matches and which stays available whatever was
- * drawn: someone who does not want our specific suggestion may still want to
- * work on something, and knowing which of the two they took is a real signal
- * rather than a lost one. */
+/** What the server puts on screen: one technique, because the policy draws a
+ * single arm. */
 export type OfferCardPayload = {
   offerId: string | null;
   technique: {
@@ -39,7 +32,6 @@ export type OfferCardPayload = {
     durationMinutesMax: number;
     imageUrl: string | null;
   };
-  genericTitle?: string | null;
 };
 
 export type DecisionStageResult = {
@@ -62,8 +54,6 @@ export type DecisionStageInput = {
   intakeOpen: boolean;
   turnsInTopic: number;
   topicBoundaryAt: Date | null;
-  /** Title for the general-session option, from the thread's own subject. */
-  genericTitle: string;
   defer?: Defer;
 };
 

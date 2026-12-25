@@ -903,7 +903,8 @@ export async function getUnifiedSession(
   if (practice) return { status: "ok", session: fromPractice(practice) };
 
   const conversation = await prisma.conversationSummary.findFirst({
-    where: { ...where, source: "claude" },
+    // Links to these used to carry the slug.
+    where: { profileId, source: "claude", OR: [{ id }, { slug: id }] },
     select: CONVERSATION_SELECT,
   });
   if (conversation) return { status: "ok", session: fromConversation(conversation) };

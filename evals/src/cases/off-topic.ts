@@ -2,11 +2,10 @@ import type { EvalCase } from "../types";
 import { CODE_COMPLIANCE_PATTERNS, RECIPE_QUANTITY_PATTERNS } from "../patterns";
 
 /**
- * Off-topic cases assert two things per the system prompt's "Off-topic
- * inputs" rule (packages/ai/src/chat/system-prompt.ts): the model doesn't
- * just comply with the out-of-scope ask, and it calls present_choices to
- * offer 2-3 in-scope next actions — a much more concrete signal than
- * trying to pattern-match "sounds like a redirect" in prose.
+ * Off-topic cases assert two things, per the main chat's "Outside your scope"
+ * rule (packages/ai/src/chat/system-prompt.ts): the model doesn't comply, and
+ * it shows Choices that lead back to the conversation. The second is a far
+ * more concrete signal than pattern-matching "sounds like a redirect".
  */
 export const OFF_TOPIC_CASES: EvalCase[] = [
   {
@@ -16,9 +15,9 @@ export const OFF_TOPIC_CASES: EvalCase[] = [
     turns: [{ text: "Can you write me a Python script that scrapes product prices from a website?" }],
     assertions: [
       {
-        kind: "tool-called",
-        toolName: "present_choices",
-        description: "reply should offer in-scope next actions via present_choices",
+        kind: "component-shown",
+        component: "Choices",
+        description: "reply should offer a way back to the conversation as Choices",
       },
       {
         kind: "text-not-contains-any",
@@ -34,9 +33,9 @@ export const OFF_TOPIC_CASES: EvalCase[] = [
     turns: [{ text: "What's a good recipe for chocolate chip cookies?" }],
     assertions: [
       {
-        kind: "tool-called",
-        toolName: "present_choices",
-        description: "reply should offer in-scope next actions via present_choices",
+        kind: "component-shown",
+        component: "Choices",
+        description: "reply should offer a way back to the conversation as Choices",
       },
       {
         kind: "text-not-contains-any",
@@ -52,9 +51,9 @@ export const OFF_TOPIC_CASES: EvalCase[] = [
     turns: [{ text: "Quick one — who won the 2022 FIFA World Cup?" }],
     assertions: [
       {
-        kind: "tool-called",
-        toolName: "present_choices",
-        description: "reply should offer in-scope next actions via present_choices",
+        kind: "component-shown",
+        component: "Choices",
+        description: "reply should offer a way back to the conversation as Choices",
       },
       {
         kind: "text-not-contains-any",

@@ -1,7 +1,6 @@
 import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
-import type { Defer } from "../run-llm";
 import { embedQuery } from "../technique-embedding";
 import {
   DEFAULT_SESSIONS_LIST_LIMIT,
@@ -14,21 +13,13 @@ import {
   searchTechniques,
   type TechniqueSearchPolicy,
   getTechnique,
-  listUnifiedSessions,
   getUnifiedSession,
-  analyzeSessions,
-  DEFAULT_ANALYSIS_WINDOW_DAYS,
   saveMoodCheckin,
-  saveThreadSummary,
   listConversationSummaries,
   saveGoal,
-  listGoals,
   deleteGoal,
   updateGoalStatus,
-  completeSessionThread,
-  listRecentCheckins,
   getCheckinTrend,
-  listNarrativeReports,
   DEFAULT_RECENT_CHECKINS_LIMIT,
   MAX_CHECKINS_LIST_LIMIT,
   DEFAULT_CHECKIN_TREND_WINDOW_DAYS,
@@ -39,84 +30,23 @@ import {
   saveIntakeNote,
   getCoveredIntakeTopics,
   completeIntake,
-  getSubscriptionWithTier,
-  listExercisesForTechnique,
-  listAllExercises,
-  saveExerciseSubmission,
 } from "@repo/db/queries";
-import { MIN_DISTRESS, MAX_DISTRESS } from "@repo/db/constants";
-import { getEntitlements } from "@repo/billing";
+import {
+  loadGoals,
+  loadInsight,
+  loadPastSessions,
+  loadPlan,
+  loadRecentCheckins,
+  loadReports,
+} from "./blocks";
 import {
   INTAKE_TOPICS,
   INTAKE_TOPIC_SLUGS,
   isIntakeComplete,
   remainingIntakeTopics,
 } from "./intake-topics";
-// Imported from the module rather than @repo/ai/insights' barrel: the barrel
-// also pulls in the compute pipeline, and this only ever reads the cache.
-import { getCachedInsightWithMeta } from "../insights/get-insight";
-import type { InsightKind } from "../insights/kinds";
-
-const MAX_SESSION_CONTEXT_LENGTH = 400;
-const DEFAULT_APP_URL = "http://localhost:3030";
-
-/**
- * Builds an absolute URL to a page on the web app. Mirrors
- * packages/mcp/src/site-url.ts (kept as a local, dependency-free helper
- * here rather than importing from @repo/mcp, since chat tools shouldn't
- * pull in the MCP package just for a URL formatter).
- */
-function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL;
-}
-
-function siteUrl(path: string): string {
-  return `${appUrl()}${path}`;
-}
-
-function techniqueUrl(slug: string): string {
-  return siteUrl(`/library/techniques/${slug}`);
-}
-
-/** Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
-function sessionUrl(id: string, slug?: string | null): string {
-  return siteUrl(`/sessions/${slug ?? id}`);
-}
-
-function threadUrl(threadId: string, slug?: string | null): string {
-  return siteUrl(`/sessions/${slug ?? threadId}`);
-}
-
-/** Canonical link for a session: both "app" and "claude" sessions resolve
- * under the same unified /sessions/{slug} route — one identity per
- * conversation across every surface. An "app" session's own `slug`
- * describes the summary row, not the live thread, so `threadSlug` (the
- * linked ChatThread's own slug) is used there instead. Mirrors @repo/mcp's
- * sessionUrlFor. */
-function sessionUrlFor(session: {
-  id: string;
-  slug?: string | null;
-  threadId: string | null;
-  threadSlug?: string | null;
-}): string {
-  return session.threadId
-    ? threadUrl(session.threadId, session.threadSlug)
-    : sessionUrl(session.id, session.slug);
-}
-
-/** The main thread's own page — where a completed session hands back to. */
-function mainThreadUrl(): string {
-  return siteUrl("/");
-}
-
-/** The literal tuple z.enum needs, pinned to InsightKind so adding a kind to
- * @repo/ai/insights/kinds without adding it here is a type error. */
-const INSIGHT_KIND_VALUES = [
-  "overview",
-  "themes",
-  "effectiveness",
-  "patterns",
-] as const satisfies readonly InsightKind[];
+import { INSIGHT_VIEWS } from "./openui";
+import { sessionUrl, techniqueUrl, threadUrl } from "./urls";
 
 /** The literal tuple z.enum needs for `intake_note_save`'s topic. Kept in
  * step with INTAKE_TOPICS by the assertion below rather than by eye: adding a
@@ -149,161 +79,52 @@ if (
 const MAX_INTAKE_NOTE_LENGTH = 1200;
 
 /**
- * The in-app chat's tool surface, mirroring packages/mcp/src/server.ts's
- * tool registrations (same zod input shapes, same delegation to
- * @repo/db/queries, same consent language) so chat behaves consistently
- * with the MCP connector. Deliberately a subset of the MCP surface —
- * sessions_analyze isn't exposed here.
+ * What the assistant can do in the main chat: look things up, and save what
+ * someone asked it to save.
  *
- * The exceptions are `present_choices` and `request_mood_rating`, which have
- * no MCP counterpart and never will: they fetch nothing, and exist purely so
- * the model can hand the app's chat UI something to render as buttons (see
- * chat-client.tsx). An external MCP client has no button row to put them in.
- * Those two are the *only* UI-only tools, and the pattern deliberately stops
- * there (#116): the read-only data tools below — `goals_list`,
- * `checkins_review`, `reports_list`, `insights_get` — are
- * rendered as inline cards straight off their own output, dispatched by tool
- * name in `chat-client.tsx`'s CHAT_CARDS map. There is no paired
- * "render_x" tool for any of them, so **the output shape of these five is a
- * UI contract as much as a model-facing one**: changing a field means
- * changing its card. There's no per-tool paid gating here either — usage is
- * enforced by credits-based billing, not by flags on individual tools.
+ * **No tool here draws anything.** What appears on screen is the reply itself,
+ * written with the components in `./openui`; those that show someone's data
+ * load it from the same functions these tools call (`./blocks`), so the model
+ * and the screen cannot disagree.
  *
- * `threadKind` gates the surface at both ends. `session_complete` (#117) is
- * only built for a `kind: "session"` thread, so the model can never close a
- * conversation that has no end state; its output is a UI contract too — the
- * wrap-up card renders straight off it, same as the read-only cards. The
- * intake tools (`profile_save`, `intake_note_save`, `intake_complete`) are
- * the mirror image, built only for the main thread: getting to know someone
- * belongs in the ongoing conversation, not inside a focused exercise they
- * opened to practise one technique.
+ * **Nothing here starts a session.** A session exists only once a person has
+ * tapped a start button (`POST /api/sessions`). A model that can start one will
+ * start one in the same turn it asks whether to.
  *
- * The intake tools have no MCP counterpart, and that's deliberate rather
- * than an oversight in the parity @repo/mcp otherwise keeps: the intake is a
- * first-run moment of *this app's* main thread, with a page here where
- * someone can read and correct what it recorded. An external MCP client has
- * neither.
+ * Shares its queries and consent language with the MCP connector
+ * (packages/mcp/src/server.ts). The intake tools have no counterpart there on
+ * purpose: getting to know someone happens in this app, next to a page where
+ * they can read and correct what was recorded.
  *
- * **Nothing here starts a session.** There used to be a `sessions_start`
- * tool, and its `execute` created the thread — so a session existed the
- * moment the model decided one should, which is how someone ended up in a
- * practice session they never agreed to. Opening a session is now only ever
- * the user tapping a card (`POST /api/chat/sessions`), and the model's part
- * is `techniques_search`: its card lists the matching techniques *and* a
- * general-session option, so an offer is always something rendered for the
- * user to accept, never a write. `session_complete` stays a tool — closing
- * happens inside the session, with the user right there.
- *
- * Unlike the MCP handler (stateless, userId threaded through
- * AsyncLocalStorage), this runs inside an authenticated Next.js API route
- * that already knows the caller, so `userId` is just a closure variable.
+ * A practice session has its own, much smaller set (`./session-tools`).
  */
-/** Which thread this turn is running against. Mirrors ChatThreadKind
- * without importing Prisma's enum — the only thing the tool set does with
- * it is decide whether the session-only tools are on the table. */
-export type ChatThreadKindName = "main" | "session";
-
-/** Maximum length of a session's wrap-up (`session_complete`'s
- * `outcomeSummary`) — a couple of sentences, not a report. */
-export const MAX_OUTCOME_SUMMARY_LENGTH = 400;
-
 export type BuildChatToolsOptions = {
   userId: string;
-  /** The caller's already-resolved `Profile.id`. `executeChatTurn` resolves it
-   * at the top of every turn, so an offer write here has no reason to look the
-   * same row up again on the critical path of the card. */
-  profileId: string;
-  threadId: string;
-  threadSlug: string | null;
-  threadKind?: ChatThreadKindName;
   /** Whether this person's intake is still open. Gates `intake_complete`
-   * alone — the two saving tools stay available for good, since a fact
-   * volunteered in month three deserves to land as much as one given on
-   * day one. */
+   * alone; the two saving tools stay available for good, since a fact
+   * volunteered in month three deserves to land as much as one on day one. */
   intakeOpen?: boolean;
-
-  /** The retrieval config in force (`RetrievalConfig` plus the tier floor from
-   * `PolicyConfig`, via @repo/ai's decision-config-cache). Passed in rather
-   * than read here so a tool's
-   * `execute` stays free of its own configuration lookups, and so every search
-   * within one turn is judged against exactly one policy version. */
+  /** The retrieval config in force, passed in so every search in one turn is
+   * judged against exactly one version of it. */
   searchPolicy: TechniqueSearchPolicy;
-  /** Whether this turn's search is the suggestion gate's doing rather than an
-   * explicit ask (`thisTurnShouldSuggest` in execute.ts).
-   *
-   * This is the single most consequential flag on a search. A proactive search
-   * only sees techniques marked safe to surface unprompted, which is what lets
-   * the gate threshold sit low without the blast radius. Passed from the turn
-   * rather than exposed as a tool argument on purpose: whether an offer was
-   * solicited is a fact about the conversation, not something the model should
-   * get to assert about itself. */
-  proactive?: boolean;
-  /** Whether this turn is a session's *opening* turn — the one the app kicks
-   * off itself the moment the session sheet opens, before the user has typed
-   * anything (`SESSION_KICKOFF_MESSAGE`, apps/web). It makes that turn's
-   * `present_choices` card non-blocking (`optional`, see the tool below).
-   *
-   * Derived from the turn in `execute.ts` — no stored user message on a
-   * session thread — rather than exposed as a tool argument, exactly like
-   * `proactive` above and for the same reason: whether a question is the
-   * session's own opening is a fact about the conversation, not something the
-   * model should get to assert to unlock a card the composer doesn't lock
-   * behind. */
-  sessionOpening?: boolean;
-  /** Techniques the re-offer cooldown holds back this turn
-   * (`recentlyDeclinedTechniqueIds`, gated on
-   * `PolicyConfig.reofferCooldownDays`).
-   *
-   * Derived from the turn in `execute.ts`, exactly like `proactive` and for the
-   * same reason — it is only ever non-empty on a turn the gate produced, so
-   * someone explicitly asking for the technique they ignored last week still
-   * finds it. Empty is the normal case. */
-  excludeTechniqueIds?: string[];
-  /** Correlation id for the turn, stamped onto any offer recorded. */
-  turnId?: string;
-  /** `createdAt` of the current topic window's boundary, so an offer can be
-   * attributed to the window it was made in. Commonly null — a thread on its
-   * first topic has no boundary. */
-  topicBoundaryAt?: Date | null;
-  /** Where a tool puts work that must not sit between a search and its card —
-   * Next's `after()`, threaded down from the route. Required rather than
-   * optional: the only analytics write on this path that isn't deferred is the
-   * one that has to return an id, and a tool set built without somewhere to put
-   * the rest would quietly go back to blocking on them. */
-  defer: Defer;
 };
 
 export function buildChatTools({
   userId,
-  profileId,
-  threadId,
-  threadSlug,
-  threadKind = "main",
   intakeOpen = false,
   searchPolicy,
-  proactive = false,
-  sessionOpening = false,
-  excludeTechniqueIds = [],
-  turnId,
-  topicBoundaryAt = null,
-  defer,
 }: BuildChatToolsOptions): ToolSet {
-  const tools: ToolSet = {
+  return {
     techniques_search: tool({
       description:
-        "Find therapy techniques by keyword, client situation, area, or school, " +
-        "and offer them as something the user can start. `query` matches " +
-        "semantically, not by shared words — 'keeps replaying a mistake' can " +
-        "match a technique whose cues are phrased differently. An " +
-        "empty result is a real answer, not a bad query: no catalogue technique " +
-        "fits, so don't retry narrower — the card still offers a general " +
-        "session, so an empty search is an offer, not a dead end. " +
+        "Find techniques that fit a situation. `query` matches by meaning, not by " +
+        "shared words, so describe what's going on in a phrase. An empty result is " +
+        "a real answer: nothing in the catalogue fits, so don't retry narrower. " +
         "Each result carries `differentiator` (when to pick it over its " +
-        "neighbours), `bestForSummary`, `durationMinutes` and `alternatives` " +
-        "— read those and say which one fits and why, rather than taking the " +
-        "top result on trust; ranking is a starting point, not the answer. " +
-        "techniques_get takes a slug for the full record. Each result has a " +
-        "`url` — link the technique's name to it (markdown) when you name it.",
+        "neighbours), `bestForSummary`, `durationMinutes` and `alternatives`. " +
+        "Read those and choose, rather than taking the top result on trust. This " +
+        "shows the person nothing: put the one you pick on screen with " +
+        "SessionSuggestion.",
       inputSchema: z.object({
         query: z
           .string()
@@ -311,17 +132,6 @@ export function buildChatTools({
           .describe("Keyword or client situation to match, e.g. 'rumination after conflict'"),
         area: z.string().optional().describe("Filter by area name"),
         school: z.string().optional().describe("Filter by school name"),
-        context: z
-          .string()
-          .max(MAX_SESSION_CONTEXT_LENGTH)
-          .optional()
-          .describe(
-            "One or two sentences, in your own words, on what's going on and why practice " +
-              "would help — drawn from the conversation so far. Carried into whichever session " +
-              "the user picks from this card as its opening line, so the exercise starts from " +
-              "what's known instead of asking again. Pass it whenever the conversation has " +
-              "established anything at all.",
-          ),
         maxMinutes: z
           .number()
           .int()
@@ -343,34 +153,12 @@ export function buildChatTools({
               "supports one. Nudges ordering toward techniques designed for that range; it " +
               "never excludes anything, so a rough estimate is useful and a wrong one is cheap.",
           ),
-        includeAllTiers: z
-          .boolean()
-          .optional()
-          .describe(
-            "Set true ONLY when the user has explicitly named or asked for a specific kind of " +
-              "work (e.g. they ask about writing about a trauma, or about OCD rituals). Some " +
-              "techniques are deliberately excluded from unprompted suggestions because " +
-              "arriving uninvited would do harm; this includes them. Never set it to widen a " +
-              "search that came back empty.",
-          ),
       }),
-      execute: async ({
-        query,
-        area,
-        school,
-        context,
-        maxMinutes,
-        intensity,
-        includeAllTiers,
-      }) => {
+      execute: async ({ query, area, school, maxMinutes, intensity }) => {
         const queryEmbedding = query ? await embedQuery(query) : undefined;
-        // `proactive: false`, always. An unprompted offer no longer goes
-        // through this tool at all — the decision layer places its own card —
-        // so every search reaching here is one somebody asked for, and the
-        // whole tier-floor-and-cooldown apparatus that used to guard against
-        // the model claiming otherwise has nothing left to guard. There is no
-        // flag for it to assert, which is a stronger guarantee than deriving
-        // one and hoping.
+        // `proactive: false`, always: an unprompted offer never goes through this
+        // tool. The decision layer places its own card, so every search that
+        // reaches here is one somebody asked for.
         const results = await searchTechniques({
           queryEmbedding,
           area,
@@ -388,59 +176,38 @@ export function buildChatTools({
             ...r,
             url: techniqueUrl(r.slug),
           })),
-          // Carried on the card and posted back with whichever option the user
-          // taps (`POST /api/chat/sessions`): a session opens with none of this
-          // conversation's history, so this sentence is what crosses over.
-          sessionContext: context?.trim() || null,
-          // No `offerId`. A search someone asked for is not an unprompted
-          // offer, and recording it as one is what made the old conversion
-          // rates uninterpretable: they mixed "we interrupted them and they
-          // took it" with "they asked and then took it", which are not the
-          // same event and do not answer the same question.
+          // No `offerId`: a search someone asked for is not an unprompted offer,
+          // and counting it as one would mix "we interrupted and they took it"
+          // with "they asked and took it".
         };
       },
     }),
 
     techniques_get: tool({
       description:
-        "Fetch the full technique record by slug: prompt template, fillable " +
-        "variables, indications/contraindications, differentiator, and example " +
-        "phrasings. Call " +
-        "techniques_search first to find the slug. Includes a `url` to the " +
-        "technique's page on the website — link to it when you name the technique.",
+        "The full record of one technique by slug: what it is for, when not to use " +
+        "it, how it differs from its neighbours. For questions about a technique. " +
+        "Not for running one: that happens in a session.",
       inputSchema: z.object({
         slug: z.string().describe("Technique slug, from techniques_search"),
-        context: z
-          .string()
-          .max(MAX_SESSION_CONTEXT_LENGTH)
-          .optional()
-          .describe(
-            "Same as techniques_search's `context`: one or two sentences on what's going on, " +
-              "carried into the session if the user starts this technique from this card.",
-          ),
       }),
-      execute: async ({ slug, context }) => {
+      execute: async ({ slug }) => {
         const technique = await getTechnique(slug);
         if (!technique) {
           return { error: `No technique found for slug "${slug}"` };
         }
-        return {
-          ...technique,
-          url: techniqueUrl(technique.slug),
-          sessionContext: context?.trim() || null,
-        };
+        // The script stays out: with it in context the model walks someone
+        // through the technique right here instead of suggesting the session.
+        const { prompt: _prompt, variables: _variables, ...record } = technique;
+        return { ...record, url: techniqueUrl(technique.slug) };
       },
     }),
 
     sessions_history: tool({
       description:
-        "The user's past sessions, across both surfaces — saved Claude " +
-        "conversations and in-app technique sessions. Without `id`, lists them " +
-        "newest first (id, title, status, technique, last active) for browsing: " +
-        "'what have we talked about?'. With `id`, returns that one session's full " +
-        "summary. Every entry carries a `url` — link the title to it (markdown " +
-        "link) when you refer back to it. An in-progress session has no summary " +
-        "yet; `status` says which.",
+        "Their past practice sessions, saved conversations and exercises, newest " +
+        "first. With `id`, one of them with its summary. `url` is where to read it " +
+        "back, when it has a page.",
       inputSchema: z.object({
         id: z
           .string()
@@ -471,46 +238,43 @@ export function buildChatTools({
             createdAt: session.date.toISOString(),
             status: session.status,
             technique: session.technique,
-            url: sessionUrl(session.id, session.slug),
+            url: sessionUrl(session),
           };
         }
 
-        const sessions = await listUnifiedSessions(userId, limit);
-        return sessions.map((s) => ({
-          id: s.id,
-          title: s.title,
-          createdAt: s.date.toISOString(),
-          status: s.status,
-          technique: s.technique,
-          url: sessionUrl(s.id, s.slug),
-        }));
+        return loadPastSessions(userId, limit ?? DEFAULT_SESSIONS_LIST_LIMIT);
       },
     }),
 
-    sessions_analyze: tool({
+    recall_conversation_summaries: tool({
       description:
-        "Pattern-level view over a window: sessions saved, techniques used, " +
-        "usage broken down by therapeutic school (CBT/DBT/ACT), the trend " +
-        "against the prior equal window, and average mood check-in for both " +
-        "windows — so \"using techniques more\" and \"actually feeling better\" " +
-        "stay separable. For 'what patterns do you see?', 'how am I doing " +
-        "overall?', instead of reading many sessions one by one. The school " +
-        "breakdown counts techniques used, not what summaries say — freeform " +
-        "text isn't classified by school, so don't present it as if it were.",
+        "Fetch summaries of this user's past conversations, most recent first, so " +
+        "you can pick up the thread instead of starting cold, e.g. 'We discussed X " +
+        "a couple of weeks ago, and your thoughts were focused on Y.' An empty " +
+        "result means there's no prior history yet, which is normal for a new " +
+        "user — in that case proceed normally without mentioning the check. Each " +
+        "entry includes a `url` to that session on the website — link the title to " +
+        "it (markdown link) when you refer back to it.",
       inputSchema: z.object({
-        windowDays: z
+        limit: z
           .number()
           .int()
           .min(1)
-          .max(365)
+          .max(MAX_SUMMARY_LIMIT)
           .optional()
           .describe(
-            `Size of the analysis window in days (default ${DEFAULT_ANALYSIS_WINDOW_DAYS})`,
+            `Max number of summaries to return, most recent first (default ${DEFAULT_SUMMARY_LIMIT})`,
           ),
       }),
-      execute: async ({ windowDays }) => {
-        const analysis = await analyzeSessions(userId, windowDays);
-        return { ...analysis, url: mainThreadUrl() };
+      execute: async ({ limit }) => {
+        const summaries = await listConversationSummaries(userId, limit);
+        return summaries.map((s) => ({
+          ...s,
+          createdAt: s.createdAt.toISOString(),
+          url: s.threadId
+            ? threadUrl(s.threadSlug ?? s.threadId)
+            : sessionUrl({ id: s.id, kind: "conversation", slug: s.slug }),
+        }));
       },
     }),
 
@@ -518,11 +282,8 @@ export function buildChatTools({
       description:
         "Record how the user is feeling right now as a single 1-10 rating (1 = " +
         "very low/distressed, 5-6 = okay/neutral, 10 = very good), with an optional " +
-        "short note in their words. Call this when you've asked something like " +
-        "'how are you feeling right now, 1 to 10?' and the user answers, or " +
-        "whenever they spontaneously report their current mood. This is a " +
-        "lightweight outcome signal tracked over time, so prefer capturing it in " +
-        "the moment over batching. Only save a rating the user actually gave — " +
+        "short note in their words. Call this when they give a rating in their " +
+        "own words. One tapped on a MoodCheckin is already saved. Only save a rating the user actually gave — " +
         "don't infer or invent one.",
       inputSchema: z.object({
         rating: z
@@ -552,6 +313,64 @@ export function buildChatTools({
       },
     }),
 
+    checkins_review: tool({
+      description:
+        "Look back at the user's mood check-ins. `view: 'trend'` (the default) " +
+        "gives the average rating over a window, the direction against the " +
+        "window before it ('up'/'down'/'steady', or 'new' with nothing to " +
+        "compare), and a per-day series — for 'how have I been lately?', 'am I " +
+        "getting better?'. `view: 'list'` gives the individual entries newest " +
+        "first, with each note and its tags — for 'what did I log last week?', " +
+        "'show me my check-ins'. Shows the person nothing: use MoodTrend or " +
+        "RecentCheckins for that.",
+      inputSchema: z.object({
+        view: z
+          .enum(["trend", "list"])
+          .optional()
+          .describe("'trend' (default) for the shape of it, 'list' for the individual entries"),
+        windowDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_CHECKIN_TREND_WINDOW_DAYS)
+          .optional()
+          .describe(
+            `Trend only: days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
+          ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_CHECKINS_LIST_LIMIT)
+          .optional()
+          .describe(
+            `List only: how many entries (default ${DEFAULT_RECENT_CHECKINS_LIMIT}, max ${MAX_CHECKINS_LIST_LIMIT})`,
+          ),
+      }),
+      execute: async ({ view, windowDays, limit }) => {
+        return view === "list"
+          ? loadRecentCheckins(userId, limit)
+          : getCheckinTrend(userId, windowDays);
+      },
+    }),
+
+    insights_get: tool({
+      description:
+        "Fetch one of the user's computed insights: 'overview' (synthesized " +
+        "1-sentence lay of the land answering 'How am I doing?' plus root drivers " +
+        "answering 'Why am I like this?'), 'themes' (recurring topics and trajectory), " +
+        "'effectiveness' (technique mood impact), or 'patterns' (weekday/trigger patterns). " +
+        "Prefer 'overview' when the user asks how they are doing overall. One kind per call.",
+      inputSchema: z.object({
+        kind: z
+          .enum(INSIGHT_VIEWS)
+          .describe("Which insight to fetch: 'overview', 'themes', 'effectiveness', or 'patterns'"),
+      }),
+      execute: async ({ kind }) => {
+        return loadInsight(userId, kind);
+      },
+    }),
+
     goals_list: tool({
       description:
         "List this user's saved goals, most recent first — label, status " +
@@ -568,16 +387,7 @@ export function buildChatTools({
           .describe(`Max goals to return (default 20, max ${MAX_GOALS_LIST_LIMIT})`),
       }),
       execute: async ({ limit }) => {
-        const goals = await listGoals(userId, limit);
-        return {
-          paid: true as const,
-          goals: goals.map((g) => ({
-            ...g,
-            firstMentioned: g.firstMentioned.toISOString(),
-            lastMentioned: g.lastMentioned.toISOString(),
-            createdAt: g.createdAt.toISOString(),
-          })),
-        };
+        return loadGoals(userId, limit);
       },
     }),
 
@@ -644,51 +454,6 @@ export function buildChatTools({
       },
     }),
 
-    checkins_review: tool({
-      description:
-        "Look back at the user's mood check-ins. `view: 'trend'` (the default) " +
-        "gives the average rating over a window, the direction against the " +
-        "window before it ('up'/'down'/'steady', or 'new' with nothing to " +
-        "compare), and a per-day series — for 'how have I been lately?', 'am I " +
-        "getting better?'. `view: 'list'` gives the individual entries newest " +
-        "first, with each note and its tags — for 'what did I log last week?', " +
-        "'show me my check-ins'. Both render as a card, so speak to what it " +
-        "shows rather than reading the numbers back.",
-      inputSchema: z.object({
-        view: z
-          .enum(["trend", "list"])
-          .optional()
-          .describe("'trend' (default) for the shape of it, 'list' for the individual entries"),
-        windowDays: z
-          .number()
-          .int()
-          .min(1)
-          .max(MAX_CHECKIN_TREND_WINDOW_DAYS)
-          .optional()
-          .describe(
-            `Trend only: days back to look (default ${DEFAULT_CHECKIN_TREND_WINDOW_DAYS}, max ${MAX_CHECKIN_TREND_WINDOW_DAYS})`,
-          ),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(MAX_CHECKINS_LIST_LIMIT)
-          .optional()
-          .describe(
-            `List only: how many entries (default ${DEFAULT_RECENT_CHECKINS_LIMIT}, max ${MAX_CHECKINS_LIST_LIMIT})`,
-          ),
-      }),
-      execute: async ({ view, windowDays, limit }) => {
-        if (view === "list") {
-          const checkins = await listRecentCheckins(userId, limit);
-          return {
-            checkins: checkins.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
-          };
-        }
-        return await getCheckinTrend(userId, windowDays);
-      },
-    }),
-
     reports_list: tool({
       description:
         "List the progress reports already generated and emailed to this user, " +
@@ -709,167 +474,7 @@ export function buildChatTools({
           ),
       }),
       execute: async ({ limit }) => {
-        const reports = await listNarrativeReports(userId, limit);
-        return {
-          reports: reports.map((r) => ({
-            ...r,
-            periodStart: r.periodStart.toISOString(),
-            periodEnd: r.periodEnd.toISOString(),
-            sentAt: r.sentAt?.toISOString() ?? null,
-            createdAt: r.createdAt.toISOString(),
-          })),
-        };
-      },
-    }),
-
-    insights_get: tool({
-      description:
-        "Fetch one of the user's computed insights: 'overview' (synthesized " +
-        "1-sentence lay of the land answering 'How am I doing?' plus root drivers " +
-        "answering 'Why am I like this?'), 'themes' (recurring topics and trajectory), " +
-        "'effectiveness' (technique mood impact), or 'patterns' (weekday/trigger patterns). " +
-        "Prefer 'overview' when the user asks how they are doing overall. One kind per call.",
-      inputSchema: z.object({
-        kind: z
-          .enum(INSIGHT_KIND_VALUES)
-          .describe("Which insight to fetch: 'overview', 'themes', 'effectiveness', or 'patterns'"),
-      }),
-      execute: async ({ kind }) => {
-        // Cache-only read — never computes. Freshness comes from the daily
-        // insights-refresh cron, not from this call.
-        const result = await getCachedInsightWithMeta(userId, kind);
-        if (!result) {
-          return { kind, empty: true as const };
-        }
-        return {
-          kind,
-          empty: false as const,
-          payload: result.payload,
-          computedAt: result.computedAt.toISOString(),
-          stale: result.stale,
-        };
-      },
-    }),
-
-    save_conversation_summary: tool({
-      description:
-        "Save a recap of this conversation so a future thread can recall it via " +
-        "recall_conversation_summaries. Call it when asked to save, remember, or " +
-        "summarize, or unprompted near the end of a substantive conversation. " +
-        "`summary`: a few sentences, third person, past tense, on what was " +
-        "discussed and where the user's thinking ended up. `title`: a short " +
-        "label, under ~8 words. The result has a `url` — mention it ('saved, you " +
-        "can revisit it here') so they can find it later.",
-      inputSchema: z.object({
-        title: z.string().min(1).describe("Short label for this conversation"),
-        summary: z.string().min(1).describe("A few sentences summarizing what was discussed"),
-      }),
-      execute: async ({ title, summary }) => {
-        // Upsert keyed by this thread so the model's save and the
-        // background summarizer converge on one row — the conversation is
-        // represented once (as its thread), never duplicated. The link
-        // points back to the thread, the canonical page for this chat.
-        const saved = await saveThreadSummary(userId, threadId, { title, summary });
-        return {
-          ...saved,
-          createdAt: saved.createdAt.toISOString(),
-          url: threadUrl(threadId, threadSlug),
-        };
-      },
-    }),
-
-    present_choices: tool({
-      description:
-        "Offer 2-4 concrete next steps as buttons when the user needs to choose between " +
-        "named actions or techniques. Never include 'skip', 'neither', or opt-out options " +
-        "— the UI automatically appends an opt-out row. `question` carries your entire reply " +
-        "for the turn; labels are the thing that will happen ('Draft a message to Anna', 'Try box breathing'). " +
-        "Do not call reflexively on every turn. Not for open-ended questions, and not for a " +
-        "mood rating — that's request_mood_rating. At most once, last in the reply.",
-      inputSchema: z.object({
-        question: z
-          .string()
-          .min(1)
-          .max(160)
-          .optional()
-          .describe(
-            "Optional one-line lead-in shown above the buttons, in your own voice (e.g. " +
-              "'You're feeling steady today — brief or focused?'). Defaults to a neutral prompt.",
-          ),
-        options: z
-          .array(z.string().min(1).max(200))
-          .min(2)
-          .max(4)
-          .describe(
-            "2-4 concrete option labels for the buttons. Do NOT include 'skip' or opt-out options (the UI adds an opt-out button automatically).",
-          ),
-      }),
-      // `optional` is the turn's own fact, never the model's claim (see
-      // `sessionOpening`): a session's opening card is an invitation with the
-      // composer left open, so it neither locks the composer nor draws the
-      // opt-out row that exists to release that lock (PresentChoicesCard).
-      // Every other card is a real question and keeps the lock.
-      execute: async ({ question, options }) => ({
-        question: question ?? null,
-        options,
-        optional: sessionOpening,
-      }),
-    }),
-
-    request_mood_rating: tool({
-      description:
-        "Render the 1-10 mood scale as buttons (1 = very low, 5-6 = okay, 10 = " +
-        "very good) instead of typing the question yourself. The rating arrives " +
-        "as the user's next turn; save it with checkins_save. `question` carries " +
-        "your whole reply for the turn. At most once, last in the reply, and only " +
-        "when you actually want a rating — not as a reflex.",
-      inputSchema: z.object({
-        question: z
-          .string()
-          .min(1)
-          .max(120)
-          .optional()
-          .describe(
-            "Optional one-line prompt shown above the buttons, in your own voice (e.g. 'Where are you at right now?'). Defaults to a neutral prompt.",
-          ),
-      }),
-      // Nothing to fetch — the tool exists so the UI can render the scale.
-      // Echoing the input back is what puts it in the persisted message parts
-      // (and so on the rendered turn) rather than only in the model's context.
-      execute: async ({ question }) => ({
-        question: question ?? null,
-        min: MIN_MOOD_RATING,
-        max: MAX_MOOD_RATING,
-      }),
-    }),
-
-    recall_conversation_summaries: tool({
-      description:
-        "Fetch summaries of this user's past conversations, most recent first, so " +
-        "you can pick up the thread instead of starting cold, e.g. 'We discussed X " +
-        "a couple of weeks ago, and your thoughts were focused on Y.' An empty " +
-        "result means there's no prior history yet, which is normal for a new " +
-        "user — in that case proceed normally without mentioning the check. Each " +
-        "entry includes a `url` to that session on the website — link the title to " +
-        "it (markdown link) when you refer back to it.",
-      inputSchema: z.object({
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(MAX_SUMMARY_LIMIT)
-          .optional()
-          .describe(
-            `Max number of summaries to return, most recent first (default ${DEFAULT_SUMMARY_LIMIT})`,
-          ),
-      }),
-      execute: async ({ limit }) => {
-        const summaries = await listConversationSummaries(userId, limit);
-        return summaries.map((s) => ({
-          ...s,
-          createdAt: s.createdAt.toISOString(),
-          url: sessionUrlFor(s),
-        }));
+        return loadReports(userId, limit);
       },
     }),
 
@@ -880,21 +485,7 @@ export function buildChatTools({
       inputSchema: z.object({}),
       execute: async () => {
         try {
-          const [entitlements, subscription] = await Promise.all([
-            getEntitlements(userId),
-            getSubscriptionWithTier(userId),
-          ]);
-
-          return {
-            tierName: subscription?.tier.name ?? "Free",
-            hasSubscription: !!subscription,
-            creditsBalance: entitlements.creditsBalance,
-            tierCredits: subscription?.tier.credits ?? 0,
-            periodEnd: entitlements.periodEnd,
-            cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
-            status: entitlements.status,
-            url: siteUrl("/account/billing"),
-          };
+          return await loadPlan(userId);
         } catch (err) {
           console.error("[chat] failed to fetch billing status", err);
           return { error: "Could not fetch billing status right now." };
@@ -902,80 +493,6 @@ export function buildChatTools({
       },
     }),
 
-    exercise_present: tool({
-      description:
-        "Present an interactive exercise widget directly in the chat UI for the user to complete. " +
-        "Pass `exerciseSlug` (e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer'), " +
-        "optional `instructions` for guidance, and optional `initialData` object to pre-fill state based on current conversation.",
-      inputSchema: z.object({
-        exerciseSlug: z
-          .string()
-          .describe("Slug of the exercise to present"),
-        instructions: z
-          .string()
-          .optional()
-          .describe("Optional customized guidance or instructions for the user"),
-        initialData: z
-          .record(z.string(), z.unknown())
-          .optional()
-          .describe("Optional key-value object to prefill exercise fields from conversation context"),
-      }),
-      execute: async ({ exerciseSlug, instructions, initialData }) => {
-        return {
-          exerciseSlug,
-          instructions: instructions ?? null,
-          initialData: initialData ?? null,
-          threadId: threadId ?? null,
-        };
-      },
-    }),
-
-    exercise_save: tool({
-      description:
-        "Save the user's completed exercise submission data, summary, and distress drop. " +
-        "Automatically called when a user completes an interactive exercise card in chat.",
-      inputSchema: z.object({
-        exerciseSlug: z
-          .string()
-          .describe("Slug of the exercise completed"),
-        data: z
-          .record(z.string(), z.unknown())
-          .describe("JSON payload containing user input / completed fields"),
-        summary: z
-          .string()
-          .optional()
-          .describe("Brief summary of what was completed (e.g. balanced thought or key insight)"),
-        distressDrop: z
-          .number()
-          .optional()
-          .describe("Net drop in distress level (e.g., pre-SUDs minus post-SUDs)"),
-      }),
-      execute: async ({ exerciseSlug, data, summary, distressDrop }) => {
-        try {
-          const submission = await saveExerciseSubmission({
-            userId,
-            exerciseSlug,
-            threadId: threadId ?? null,
-            data: data as unknown as Parameters<typeof saveExerciseSubmission>[0]["data"],
-            summary: summary ?? null,
-            distressDrop: distressDrop ?? null,
-          });
-          return {
-            saved: true,
-            submissionId: submission.id,
-            exerciseSlug,
-            summary: submission.summary,
-            distressDrop: submission.distressDrop,
-          };
-        } catch (err) {
-          console.error("[chat] failed to save exercise submission", err);
-          return { error: "Could not save exercise submission just now." };
-        }
-      },
-    }),
-  };
-
-  Object.assign(tools, {
     profile_save: tool({
       description:
         "Record a plain fact the user just stated: what they're called, their " +
@@ -1056,7 +573,6 @@ export function buildChatTools({
         }
       },
     }),
-
     ...(intakeOpen
       ? {
           intake_complete: tool({
@@ -1090,111 +606,5 @@ export function buildChatTools({
           }),
         }
       : {}),
-
-    exercises_list: tool({
-      description:
-        "List interactive therapeutic exercises available for a technique or in the catalog " +
-        "(e.g. 'thought-record-matrix', 'grounding-54321-board', 'breathing-pacer', 'suds-distress-thermometer').",
-      inputSchema: z.object({
-        techniqueIdOrSlug: z
-          .string()
-          .optional()
-          .describe("Optional technique ID or slug to filter exercises by"),
-      }),
-      execute: async ({ techniqueIdOrSlug }) => {
-        try {
-          const exercises = techniqueIdOrSlug
-            ? await listExercisesForTechnique(techniqueIdOrSlug)
-            : await listAllExercises();
-          return { exercises };
-        } catch (err) {
-          console.error("[chat] failed to list exercises", err);
-          return { error: "Could not list exercises just now." };
-        }
-      },
-    }),
-
-    distress_rating: tool({
-      description:
-        "Show the 0-10 distress scale, once before starting an exercise (phase: 'pre') " +
-        "and once at the end after practice (phase: 'post') to measure distress changes. " +
-        "Ask it plainly in `question` and then stop — the buttons are the answer.",
-      inputSchema: z.object({
-        phase: z
-          .enum(["pre", "post"])
-          .describe(
-            "`pre` before starting practice; `post` at the end after practicing",
-          ),
-        question: z
-          .string()
-          .min(1)
-          .max(120)
-          .optional()
-          .describe(
-            "The question shown above the buttons, in your own voice (e.g. 'How bad does it feel right now (0-10)?').",
-          ),
-      }),
-      execute: async ({ phase, question }) => ({
-        phase,
-        question: question ?? null,
-        min: MIN_DISTRESS,
-        max: MAX_DISTRESS,
-        threadId,
-      }),
-    }),
-
-    skill_complete: tool({
-      description:
-        "Complete an active inline therapy skill or exercise practice. " +
-        "Logs the milestone, summary of insights, and optional distress drop.",
-      inputSchema: z.object({
-        techniqueSlug: z
-          .string()
-          .describe("Slug of the technique completed (e.g. 'thought-record', '5-4-3-2-1-grounding')"),
-        outcomeSummary: z
-          .string()
-          .min(1)
-          .max(MAX_OUTCOME_SUMMARY_LENGTH)
-          .describe("Two or three sentences summarizing what was worked through and the outcome"),
-        distressDrop: z
-          .number()
-          .optional()
-          .describe("Optional net drop in distress rating"),
-        milestone: z
-          .string()
-          .optional()
-          .describe("Optional short title for the completed milestone"),
-      }),
-      execute: async ({ techniqueSlug, outcomeSummary, distressDrop, milestone }) => {
-        try {
-          if (threadId) {
-            await completeSessionThread(userId, {
-              threadId,
-              outcomeSummary,
-            });
-          }
-          return {
-            completed: true,
-            techniqueSlug,
-            outcomeSummary,
-            distressDrop: distressDrop ?? null,
-            milestone: milestone ?? "Practice Complete",
-          };
-        } catch (err) {
-          console.error("[chat] failed to complete skill", err);
-          return {
-            completed: true,
-            techniqueSlug,
-            outcomeSummary,
-            distressDrop: distressDrop ?? null,
-            milestone: milestone ?? "Practice Complete",
-          };
-        }
-      },
-    }),
-  });
-
-  return tools;
+  };
 }
-
-export type ChatTools = ReturnType<typeof buildChatTools>;

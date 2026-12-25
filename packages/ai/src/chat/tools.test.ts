@@ -1,114 +1,107 @@
-import { describe, expect, it, vi } from "vitest";
-import { buildChatTools } from "./tools";
-
-vi.mock(import("@repo/db/queries"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    searchTechniques: vi.fn(),
-    getTechnique: vi.fn(),
-    listUnifiedSessions: vi.fn(),
-    getUnifiedSession: vi.fn(),
-    analyzeSessions: vi.fn(),
-    saveMoodCheckin: vi.fn(),
-    saveThreadSummary: vi.fn(),
-    listConversationSummaries: vi.fn(),
-    saveGoal: vi.fn(),
-    listGoals: vi.fn(),
-    deleteGoal: vi.fn(),
-    updateGoalStatus: vi.fn(),
-    completeSessionThread: vi.fn(),
-    listRecentCheckins: vi.fn(),
-    getCheckinTrend: vi.fn(),
-    listNarrativeReports: vi.fn(),
-    saveProfileFacts: vi.fn(),
-    saveIntakeNote: vi.fn(),
-    getCoveredIntakeTopics: vi.fn(),
-    completeIntake: vi.fn(),
-    getSubscriptionWithTier: vi.fn(),
-    listExercisesForTechnique: vi.fn(),
-    listAllExercises: vi.fn(),
-    saveExerciseSubmission: vi.fn(),
-  };
-});
-
-vi.mock("@repo/billing", () => ({
-  getEntitlements: vi.fn(),
-}));
-
-vi.mock("../technique-embedding", () => ({
-  embedQuery: vi.fn(),
-}));
-
-vi.mock("../insights/get-insight", () => ({
-  getCachedInsightWithMeta: vi.fn(),
-}));
-
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TechniqueSearchPolicy } from "@repo/db/queries";
 
-const mockSearchPolicy: TechniqueSearchPolicy = {
+const completePracticeSession = vi.fn();
+const getTechnique = vi.fn();
+
+vi.mock(import("@repo/db/queries"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  completePracticeSession,
+  getTechnique,
+}));
+vi.mock("@repo/billing", () => ({ getEntitlements: vi.fn() }));
+vi.mock("../technique-embedding", () => ({ embedQuery: vi.fn() }));
+vi.mock("../insights/get-insight", () => ({ getCachedInsightWithMeta: vi.fn() }));
+
+const { buildChatTools } = await import("./tools");
+const { buildSessionTools } = await import("./session-tools");
+
+const searchPolicy: TechniqueSearchPolicy = {
   minMatchSimilarity: 0.5,
   maxResults: 5,
   useUnreviewedCues: false,
   proactiveTierFloor: "freely",
 };
 
-describe("buildChatTools", () => {
-  it("builds main thread tools with no undefined values", () => {
-    const tools = buildChatTools({
-      userId: "user_1",
-      profileId: "prof_1",
-      threadId: "thread_1",
-      threadSlug: "thread-1",
-      threadKind: "main",
-      intakeOpen: true,
-      searchPolicy: mockSearchPolicy,
-      defer: vi.fn(),
-    });
+type Runnable = { execute: (input: unknown, options: unknown) => Promise<unknown> };
+const run = (tool: unknown, input: unknown) => (tool as Runnable).execute(input, {});
 
-    const entries = Object.entries(tools);
-    expect(entries.length).toBeGreaterThan(0);
+beforeEach(() => vi.clearAllMocks());
 
-    for (const [name, toolInstance] of entries) {
-      expect(toolInstance, `tool "${name}" must be defined`).toBeDefined();
-      expect(toolInstance).toHaveProperty("description");
-      expect(toolInstance).toHaveProperty("execute");
+describe("main chat tools", () => {
+  it("has no tool that starts a session or draws something", () => {
+    const names = Object.keys(buildChatTools({ userId: "u", searchPolicy }));
+    for (const gone of [
+      "sessions_start",
+      "present_choices",
+      "request_mood_rating",
+      "distress_rating",
+      "exercise_present",
+      "skill_complete",
+      "session_complete",
+    ]) {
+      expect(names).not.toContain(gone);
     }
-
-    expect(tools.exercise_present).toBeDefined();
-    expect(tools.exercise_save).toBeDefined();
-    expect(tools.techniques_search).toBeDefined();
-    expect(tools.skill_complete).toBeDefined();
-    expect(tools.distress_rating).toBeDefined();
+    expect(names).toContain("techniques_search");
+    expect(names).toContain("checkins_save");
   });
 
-  it("builds unified chat tools with all inline skill capabilities", () => {
-    const tools = buildChatTools({
-      userId: "user_1",
-      profileId: "prof_1",
-      threadId: "thread_1",
-      threadSlug: "thread-1",
-      threadKind: "main",
-      searchPolicy: mockSearchPolicy,
-      defer: vi.fn(),
+  it("offers intake_complete only while the intake is open", () => {
+    expect(buildChatTools({ userId: "u", searchPolicy }).intake_complete).toBeUndefined();
+    expect(
+      buildChatTools({ userId: "u", searchPolicy, intakeOpen: true }).intake_complete,
+    ).toBeDefined();
+  });
+
+  // With the script in context the model runs the exercise in the main chat.
+  it("keeps a technique's script out of the main chat", async () => {
+    getTechnique.mockResolvedValue({
+      slug: "tipp-skill",
+      name: "TIPP",
+      prompt: "SCRIPT",
+      variables: [{ name: "x" }],
     });
+    const output = await run(buildChatTools({ userId: "u", searchPolicy }).techniques_get, {
+      slug: "tipp-skill",
+    });
+    expect(JSON.stringify(output)).not.toContain("SCRIPT");
+    expect(output).toMatchObject({ name: "TIPP" });
+  });
+});
 
-    const entries = Object.entries(tools);
-    expect(entries.length).toBeGreaterThan(15);
+describe("session tools", () => {
+  const build = (exerciseSlugs: string[] = []) =>
+    buildSessionTools({ userId: "u", sessionId: "s1", exerciseSlugs });
 
-    for (const [name, toolInstance] of entries) {
-      expect(toolInstance, `tool "${name}" must be defined`).toBeDefined();
-      expect(toolInstance).toHaveProperty("description");
-      expect(toolInstance).toHaveProperty("execute");
-    }
+  it("gives a session no access to the person's history", () => {
+    expect(Object.keys(build(["breathing-pacer"])).sort()).toEqual([
+      "distress_rating",
+      "exercise_present",
+      "present_choices",
+      "session_complete",
+    ]);
+  });
 
-    expect(tools.present_choices).toBeDefined();
-    expect(tools.exercise_present).toBeDefined();
-    expect(tools.exercise_save).toBeDefined();
-    expect(tools.distress_rating).toBeDefined();
-    expect(tools.skill_complete).toBeDefined();
-    expect(tools.techniques_search).toBeDefined();
-    expect(tools.profile_save).toBeDefined();
-    expect(tools.checkins_save).toBeDefined();
+  it("has no exercise tool for a technique without one", () => {
+    expect(build().exercise_present).toBeUndefined();
+  });
+
+  it("only ever asks for the closing reading", async () => {
+    expect(await run(build().distress_rating, { question: "And now?" })).toMatchObject({
+      phase: "post",
+    });
+  });
+
+  it("closes its own session, whatever the model passes", async () => {
+    completePracticeSession.mockResolvedValue({
+      technique: { name: "TIPP" },
+      outcomeSummary: "You did it.",
+    });
+    const output = await run(build().session_complete, {
+      outcomeSummary: "You did it.",
+      sessionId: "someone-else",
+    });
+    expect(completePracticeSession).toHaveBeenCalledWith("u", "s1", "You did it.");
+    expect(output).toMatchObject({ completed: true, techniqueName: "TIPP" });
   });
 });

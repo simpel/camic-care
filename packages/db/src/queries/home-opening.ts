@@ -50,3 +50,32 @@ export async function getOpeningSourceKey(userId: string): Promise<string> {
   ]);
   return `${checkin?.id ?? "-"}:${session?.id ?? "-"}`;
 }
+
+/**
+ * Puts the opening someone is replying to into the main chat, just above their
+ * reply, so the conversation reads back in order and the assistant sees what is
+ * being answered. An opening nobody replies to is never stored there.
+ *
+ * It begins a new topic: opening the app again is a fresh start. Idempotent on
+ * `id`.
+ */
+export async function recordOpeningInThread(input: {
+  threadId: string;
+  id: string;
+  parts: Prisma.InputJsonValue;
+  at: Date;
+}): Promise<void> {
+  await prisma.chatMessage.createMany({
+    data: [
+      {
+        id: input.id,
+        threadId: input.threadId,
+        role: "assistant",
+        parts: input.parts,
+        topicShift: true,
+        createdAt: input.at,
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
