@@ -16,6 +16,7 @@ const DISALLOWED_PATHS = [
 	"/library/exercises",
 	"/sessions",
 	"/sign-in",
+	"/techniques",
 	"/you",
 ];
 

@@ -9,7 +9,7 @@ import {
 	HoverCardContent,
 	HoverCardTrigger,
 } from "@repo/ui/shadcn/components/ui/hover-card";
-import { shortDate } from "./chat-card";
+import { shortDate } from "./format";
 
 const chartConfig = {
 	rating: {

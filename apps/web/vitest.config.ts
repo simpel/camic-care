@@ -9,10 +9,12 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./", import.meta.url)),
     },
   },
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
-    // Route handlers and the plain modules under lib/ — never the app's React
-    // components, which are covered by typechecking and the build and would
-    // drag the whole Next runtime into the test environment.
+    // Route handlers and plain modules, never the app's React components, which
+    // are covered by typechecking and the build. The one exception is the main
+    // chat's reply library: it is a contract with the prompt, and what breaks is
+    // whether a stored reply still draws.
     //
     // `src/features/checkout/` mirrors `app/checkout/` the same way
     // `src/features/api/` mirrors `app/api/` — `/checkout/return` is a route
@@ -26,7 +28,8 @@ export default defineConfig({
       // zod modules with no React in them, and keeping the glob this tight is
       // what stops it becoming a component-testing entry point by accident.
       "src/features/**/schema.test.ts",
-      "src/features/chat/session-debug.test.ts",
+      "src/features/chat/**/*.test.{ts,tsx}",
+      "src/features/sessions/**/*.test.ts",
     ],
   },
 });

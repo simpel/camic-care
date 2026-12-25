@@ -104,10 +104,8 @@ const jsonLd = {
 
 export default async function RootLayout({
 	children,
-	modal,
 }: Readonly<{
 	children: React.ReactNode;
-	modal: React.ReactNode;
 }>) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
@@ -155,7 +153,6 @@ export default async function RootLayout({
 						{children}
 					</main>
 
-					{modal}
 					<Suspense fallback={null}>
 						<CheckoutUpgradeToast />
 					</Suspense>

@@ -15,23 +15,13 @@ import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { Separator } from "@repo/ui/shadcn/components/ui/separator";
 import { toast } from "sonner";
 
-/** What a surface has to say about a thread's stored scrollback (#102).
- * Present at all = there is a thread behind whatever is on screen; the
- * transcript itself is never rendered up front. */
+/** The stored messages above whatever is on screen. */
 export type ChatHistory = {
-	/** The message the first page walks back from. Null means the thread is
-	 * empty, so there's nothing to offer. Omit it to just take the newest
-	 * page, which is what the session sheet does on a resume. */
-	anchorId?: string | null;
-	/** Whether the first page includes `anchorId` itself. Defaults to true —
-	 * the return-landing case, where the anchor is the newest message at
-	 * render time and nothing has drawn it yet. `/you` passes false instead:
-	 * it already renders the newest page inline, so its anchor is the *oldest*
-	 * message on screen and including it again would duplicate it. */
-	inclusive?: boolean;
-	/** Load the first page straight away instead of waiting for the button —
-	 * a resumed session opens on what the user already did in it. */
-	auto?: boolean;
+	/** The message the first page walks back from. */
+	anchorId: string;
+	/** Whether that page includes the anchor itself: true when it isn't on
+	 * screen yet, false when it is the oldest one that is. */
+	inclusive: boolean;
 };
 
 type HistoryPage = {
@@ -67,8 +57,7 @@ function scrollBySelfOrWindow(el: HTMLElement | null, delta: number) {
 export function useThreadHistory(
 	threadId: string | undefined,
 	history: ChatHistory | undefined,
-	scrollRef: RefObject<HTMLElement | null>,
-	bottomRef: RefObject<HTMLDivElement | null>
+	scrollRef: RefObject<HTMLElement | null>
 ) {
 	const [older, setOlder] = useState<UIMessage[]>([]);
 	const [loading, setLoading] = useState(false);
@@ -77,24 +66,16 @@ export function useThreadHistory(
 	// The next page's cursor, and whether it includes the cursor message
 	// itself (only the first page does — see ChatHistory.anchorId).
 	const cursor = useRef<{ before?: string; inclusive: boolean }>({
-		before: history?.anchorId ?? undefined,
+		before: history?.anchorId,
 		inclusive: history?.inclusive ?? true,
 	});
 	const inFlight = useRef(false);
 	// Captured before a page is prepended, applied once the DOM has it.
 	const heightBefore = useRef<number | null>(null);
-	// An auto-loaded first page is the transcript the user came back to, so
-	// it lands at the bottom (the latest exchange) rather than holding the
-	// position of an empty screen.
-	const jumpToBottom = useRef(false);
-	const startedRef = useRef(false);
-	const autoRef = useRef(history?.auto === true);
 
 	const loadMore = useCallback(async () => {
 		if (!threadId || inFlight.current) return;
-		const firstAutoPage = autoRef.current && !startedRef.current;
 		inFlight.current = true;
-		startedRef.current = true;
 		setLoading(true);
 		setStarted(true);
 		try {
@@ -105,11 +86,7 @@ export function useThreadHistory(
 			if (!res.ok) throw new Error(`history request failed: ${res.status}`);
 			const page = (await res.json()) as HistoryPage;
 
-			if (firstAutoPage) {
-				jumpToBottom.current = true;
-			} else {
-				heightBefore.current = scrollHeightOf(scrollRef.current);
-			}
+			heightBefore.current = scrollHeightOf(scrollRef.current);
 			setOlder((current) => [
 				...page.messages.map((m) => ({
 					id: m.id,
@@ -133,54 +110,21 @@ export function useThreadHistory(
 	// Keep the reading position put: the page just grew upwards, so scroll
 	// down by exactly how much it grew.
 	useLayoutEffect(() => {
-		if (jumpToBottom.current) {
-			jumpToBottom.current = false;
-			heightBefore.current = null;
-			bottomRef.current?.scrollIntoView({ block: "end" });
-			return;
-		}
 		if (heightBefore.current === null) return;
 		const grew = scrollHeightOf(scrollRef.current) - heightBefore.current;
 		heightBefore.current = null;
 		scrollBySelfOrWindow(scrollRef.current, grew);
-	}, [older, scrollRef, bottomRef]);
-
-	const auto = history?.auto === true;
-	useEffect(() => {
-		if (!auto || startedRef.current) return;
-		void loadMore();
-	}, [auto, loadMore]);
+	}, [older, scrollRef]);
 
 	return { older, loading, hasMore, started, loadMore };
 }
 
-// `visitStartIdsIn`/`VisitDivider` used to live here: a "New visit" seam
-// drawn wherever two messages sat more than IDLE_LIMIT_MS apart. Both are
-// gone, along with the idle cutoff that used to truncate `/you`. Nothing
-// about the transcript is derived from elapsed time any more — the only seam
-// it draws is `TopicShiftDivider` below, and a topic boundary exists solely
-// because someone deliberately made one (`/`'s fresh start, or confirming
-// the "start a new topic?" card). Time still decides one unrelated thing:
-// whether `/` bounces a returning visitor to `/you` (`@/lib/visit-session`).
-
-/**
- * Ids of messages that open a new topic (topic-shift detection, see
- * packages/ai/src/chat/execute.ts) — unlike `visitStartIdsIn`, this is a
- * real persisted fact rather than a computed gap, so it checks
- * `metadata.topicShift` directly. `metadata.isNewTopicEntry` also counts:
- * that's the hard-signal case set client-side at send time (the homepage
- * composer's fresh-visit flow, chat-client.tsx's autoSendPendingMessage
- * effect) — known immediately, before the server's `x-topic-shift` response
- * header round trip has a chance to land, so the divider doesn't have to
- * wait on anything for that case.
- */
+/** Messages that open a new topic: marked by the server when someone starts over
+ * or confirms one, never derived from elapsed time. */
 export function topicShiftIdsIn(messages: UIMessage[]): Set<string> {
 	const ids = new Set<string>();
 	for (const message of messages) {
-		const metadata = message.metadata as
-			| { topicShift?: boolean; isNewTopicEntry?: boolean }
-			| undefined;
-		if (metadata?.topicShift || metadata?.isNewTopicEntry) ids.add(message.id);
+		if ((message.metadata as { topicShift?: boolean } | undefined)?.topicShift) ids.add(message.id);
 	}
 	return ids;
 }
