@@ -1,6 +1,6 @@
 # camic-health — agent instructions
 
-Camic Health is a therapy-support web app: users work through evidence-based CBT/DBT/ACT techniques via in-app chat or a bundled MCP server, backed by a free tier and five paid credit tiers (every account gets every feature — credits only gate how much AI it can run). Turborepo monorepo, `pnpm`-managed, Next.js + Prisma/Neon Postgres + Stripe + Vercel AI SDK. See `README.md`/`FEATURES.md` for the full product description.
+Camic Health is a therapy-support web app: users work through evidence-based CBT/DBT/ACT techniques via in-app chat or a bundled MCP server, backed by a free tier and five paid credit tiers (every account gets every feature — credits only gate how much AI it can run). Turborepo monorepo, `pnpm`-managed, Next.js + Prisma/Postgres + Stripe + Vercel AI SDK. See `README.md`/`FEATURES.md` for the full product description.
 
 Cross-tool project instructions — Claude Code loads this file automatically via the `@AGENTS.md` import in `CLAUDE.md`; other agents (Antigravity, Codex, Cursor, Copilot, etc.) read it directly.
 
@@ -36,16 +36,17 @@ The scannable version of the rules with real, hard-to-reverse consequences if sk
 
 ## Testing
 
-- **Default to verifying via the PR's preview deployment, not local infrastructure.** Pushing a branch triggers a Vercel preview build against a real, freshly-cloned Neon Postgres branch — migrations, env wiring, and the built app all get exercised for real, without any local setup. The person who owns this repo tests in preview themselves; don't spend turns provisioning a local dev server or a throwaway database to pre-verify something the preview loop already covers for free. Push, then check build/runtime results (Vercel MCP tools) rather than reproducing the environment locally first.
-- Unit/type tests that don't need real infrastructure (`check-types`, package `test` scripts against mocked data) are cheap and fine to run locally as you go — this is about not standing up a database, dev server, or other real backing service just to self-verify before a push.
-- Reserve local environment setup (a throwaway Postgres, a running dev server) for when the preview loop is genuinely too slow for what you're debugging, or the user explicitly asks for local verification.
+- Unit and type tests (`check-types`, package `test` scripts against mocked data) are cheap; run them locally as you go.
+- CI replays every migration from empty on a throwaway Postgres and seeds it (`database` in `.github/workflows/ci.yml`).
+- For anything that needs a real database, use the Docker one: `pnpm db:up`, then `pnpm db:deploy` and `pnpm db:seed`. Never point local tools at production.
+- The person who owns this repo tests features themselves; don't automate the full feature flow.
 
 ## Monorepo structure
 
 Each package documents its own commands and conventions in its own package-level file — read the linked file before working in that area rather than relying on a summary here, so there's one place these can't drift out of sync:
 
 - [`apps/web`](apps/web/AGENTS.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
-- [`packages/db`](packages/db/AGENTS.md) — Prisma schema/migrations, Neon Postgres client, shared query layer
+- [`packages/db`](packages/db/AGENTS.md) — Prisma schema/migrations, Postgres client, shared query layer
 - [`packages/ai`](packages/ai/AGENTS.md) — Server-side LLM calls via Vercel AI SDK + AI Gateway, metered wrappers, insights, chat tools
 - [`packages/billing`](packages/billing/AGENTS.md) — Stripe integration, subscription tiers, credit holds, entitlements
 - [`packages/ui`](packages/ui/AGENTS.md) — Shared UI primitives (shadcn + Base UI) and composed components

@@ -34,7 +34,7 @@ export function getStripe(): Stripe {
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) {
     throw new Error(
-      "STRIPE_SECRET_KEY is not set. Add it to your environment (see .env.example) to use Stripe.",
+      "STRIPE_SECRET_KEY is not set. Add it to your environment (see apps/web/env.example) to use Stripe.",
     );
   }
 

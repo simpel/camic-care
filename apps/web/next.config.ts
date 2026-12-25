@@ -1,9 +1,14 @@
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["ts", "tsx", "md", "mdx"],
+	// Self-contained server for the Docker image (see /Dockerfile). Vercel does
+	// its own packaging, so it's left alone there.
+	output: process.env.VERCEL ? undefined : "standalone",
+	outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
 	env: {
 		NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
 	},
@@ -31,11 +36,12 @@ const nextConfig: NextConfig = {
 	typescript: {
 		ignoreBuildErrors: true,
 	},
-	// Admin-generated hero images (lib/hero-image-storage.ts) live in the
-	// "camic-blob" Vercel Blob store, served from a per-store subdomain of
-	// this host — wildcarded since the subdomain isn't the literal
-	// BLOB_STORE_ID and isn't known until the store is provisioned.
 	images: {
+		// Hero images, stored in Postgres and served by app/hero-images. No query
+		// strings: each distinct one would cost a fresh resize.
+		localPatterns: [{ pathname: "/hero-images/**", search: "" }],
+		// Images not yet moved by packages/db/scripts/import-blob-images.ts.
+		// Remove once that has run in production.
 		remotePatterns: [
 			{
 				protocol: "https",
@@ -48,6 +54,18 @@ const nextConfig: NextConfig = {
 			{
 				source: "/signin",
 				destination: "/sign-in",
+				permanent: true,
+			},
+			// Every email's settings link, and the page unsubscribing lands on,
+			// still use the path from before settings moved under /account.
+			{
+				source: "/profile/settings",
+				destination: "/account/settings",
+				permanent: true,
+			},
+			{
+				source: "/profile/billing",
+				destination: "/account/billing",
 				permanent: true,
 			},
 		];

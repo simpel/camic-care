@@ -24,7 +24,7 @@ export async function ArticleSchema({ slug }: { slug: string }) {
 		headline: article.title,
 		description: article.tagline,
 		url,
-		...(ogImage ? { image: ogImage.url } : {}),
+		...(ogImage ? { image: new URL(ogImage.url, base).href } : {}),
 		mainEntityOfPage: { "@type": "WebPage", "@id": url },
 		isPartOf: { "@type": "WebSite", name: APP_NAME, url: base },
 		publisher: { "@type": "Organization", name: APP_NAME, url: base },

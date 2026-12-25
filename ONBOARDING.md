@@ -19,7 +19,6 @@ Top Skills & Commands:
 
 Top MCP Servers:
   claude-in-chrome   ████████████████████  283 calls
-  Neon               ██░░░░░░░░░░░░░░░░░░░░   35 calls
   Vercel             █░░░░░░░░░░░░░░░░░░░░   14 calls
   Stripe             █░░░░░░░░░░░░░░░░░░░░   11 calls
 
@@ -30,7 +29,6 @@ Top MCP Servers:
 
 ### MCP Servers to Activate
 - [ ] claude-in-chrome — Drives Chrome to check UI, read console/network, capture screenshots. Install the Claude in Chrome extension and grant per-site permissions. Note: on this team, manual testing is preferred — reach for browser automation only when something needs verifying that you can't check any other way (see CLAUDE.md).
-- [ ] Neon — The Postgres database (schema, branches, running SQL). Ask for access to the Neon project, then connect the Neon MCP server. Heads-up: the production branch is deliberately old — never touch it; dev/preview branches are safe.
 - [ ] Vercel — Deployments, build logs, runtime errors. Get added to the Vercel team, then connect the Vercel MCP server.
 - [ ] Stripe — Billing, subscriptions, and payment debugging. Get access to the Stripe account, then connect the Stripe MCP server.
 

@@ -9,6 +9,7 @@
     "strictNullChecks": true,
     "declaration": false,
     "declarationMap": false,
+    "types": ["node", "mdx"],
     "paths": {
       "@/*": ["./*"]
     }

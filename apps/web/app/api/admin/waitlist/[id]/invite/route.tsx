@@ -1,4 +1,4 @@
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { inviteEmail } from "@repo/db/queries";

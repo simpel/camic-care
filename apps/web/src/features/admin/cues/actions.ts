@@ -163,10 +163,9 @@ export async function createCue(input: {
 /**
  * Embeds every cue whose stored hash no longer matches its text.
  *
- * Same `embedStaleCues` the preview build step and the nightly cron call, so
- * this can't drift from them. The button exists because the other two are
- * invisible from here: after a model change, or on an environment the build step
- * never ran in, this is the way to see the catalogue become searchable.
+ * Same `embedStaleCues` the nightly cron calls, so this can't drift from it. The
+ * button exists because the cron is invisible from here: after a model change, or
+ * on a freshly seeded database, this is the way to see the catalogue become searchable.
  */
 export async function reembedStaleCues() {
   await requireAdmin();
@@ -240,8 +239,8 @@ export async function setEmbeddingModel(modelId: string, options: { reembed: boo
 /**
  * Seeds the canonical catalogue, then embeds it.
  *
- * Production is not seeded by anything automatic — `seed-if-preview.mjs` is
- * preview-only and `prisma/seed/index.ts` refuses to run there by design — so a
+ * Production is not seeded by anything automatic —
+ * `prisma/seed/index.ts` refuses to run there by design — so a
  * fresh production database has techniques but **no cues at all**. That state is
  * genuinely confusing from the admin UI: "Embed stale" correctly reports
  * "0 embedded, 0 already current" because there is nothing to embed, which reads

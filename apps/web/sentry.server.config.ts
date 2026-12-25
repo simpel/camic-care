@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { sentryDataCollection } from "@/lib/sentry-data-collection";
 
 // Server DSN — not the client bundle, but still not a secret (a DSN only
 // accepts events, it can't read anything back). Same fallback rationale as
@@ -9,6 +10,7 @@ const DSN =
 
 Sentry.init({
 	dsn: DSN,
+	dataCollection: sentryDataCollection,
 
 	tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
 
@@ -16,6 +18,6 @@ Sentry.init({
 	// recommendation): a crash inside chat/insights code could have
 	// unredacted therapy content sitting in local scope, and this app's own
 	// rule is that content like that never leaves the server unredacted
-	// (packages/ai/AGENTS.md). `sendDefaultPii` is left at its default
-	// (false) for the same reason.
+	// (packages/ai/AGENTS.md). `dataCollection` above is locked down for the
+	// same reason.
 });

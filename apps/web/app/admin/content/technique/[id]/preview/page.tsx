@@ -88,7 +88,7 @@ export default async function TechniquePreviewPage({
         {image && (
           <div className="relative aspect-video w-full overflow-hidden rounded-lg border">
             <Image
-              src={`${image.url}?v=${image.updatedAt.getTime()}`}
+              src={image.url}
               alt={technique.name}
               fill
               sizes="(max-width: 65ch) 100vw, 65ch"

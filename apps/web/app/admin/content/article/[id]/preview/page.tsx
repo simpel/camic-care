@@ -89,7 +89,7 @@ export default async function ArticlePreviewPage({
               {image && (
                 <div className="relative aspect-video w-full overflow-hidden rounded-lg border">
                   <Image
-                    src={`${image.url}?v=${image.updatedAt.getTime()}`}
+                    src={image.url}
                     alt={article.title}
                     fill
                     sizes="(max-width: 640px) 100vw, 448px"

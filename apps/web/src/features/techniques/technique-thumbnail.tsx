@@ -25,9 +25,7 @@ export function TechniqueThumbnail({
 }) {
   if (!image) return null;
 
-  // Cache-bust: the pathname (and CDN/browser-cached URL) stays identical
-  // across a regenerate — see lib/hero-image-storage.ts's doc comment.
-  const src = `${image.url}?v=${image.updatedAt.getTime()}`;
+  const src = image.url;
 
   return (
     <div className={cn("relative aspect-video overflow-hidden rounded-lg border bg-muted", className)}>

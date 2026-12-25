@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Menu, Star } from "lucide-react";
 import { toast } from "sonner";
-import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { type ColumnDef, tableFeatures, useTable } from "@tanstack/react-table";
 import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
@@ -34,6 +34,9 @@ import {
 } from "@repo/ui/shadcn/components/ui/table";
 import { PresetDialog } from "./preset-dialog";
 import type { LanguageModelOption, PresetRow } from "./types";
+
+// No optional features: these tables only render rows.
+const features = tableFeatures({});
 
 const DEFAULT_TOAST = "preset-default";
 const DELETE_TOAST = "preset-delete";
@@ -155,7 +158,7 @@ export function PresetTable({
 }) {
   const [pending, setPending] = useState<string | null>(null);
 
-  const columns: ColumnDef<PresetRow>[] = [
+  const columns: ColumnDef<typeof features, PresetRow>[] = [
     {
       accessorKey: "name",
       header: "Name",
@@ -199,7 +202,7 @@ export function PresetTable({
     },
   ];
 
-  const table = useReactTable({ data: presets, columns, getCoreRowModel: getCoreRowModel() });
+  const table = useTable({ features, data: presets, columns });
 
   return (
     <Table>
@@ -208,7 +211,7 @@ export function PresetTable({
           <TableRow key={headerGroup.id}>
             {headerGroup.headers.map((header) => (
               <TableHead key={header.id}>
-                {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                {header.isPlaceholder ? null : <table.FlexRender header={header} />}
               </TableHead>
             ))}
           </TableRow>
@@ -217,8 +220,8 @@ export function PresetTable({
       <TableBody>
         {table.getRowModel().rows.map((row) => (
           <TableRow key={row.id}>
-            {row.getVisibleCells().map((cell) => (
-              <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+            {row.getAllCells().map((cell) => (
+              <TableCell key={cell.id}><table.FlexRender cell={cell} /></TableCell>
             ))}
           </TableRow>
         ))}

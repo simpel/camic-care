@@ -1,4 +1,4 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
+import { Button, Heading, Section, Text } from "react-email";
 import * as React from "react";
 import { APP_NAME } from "./lib/app-name";
 import { EMAIL_COLORS, EmailLayout } from "./components/layout";

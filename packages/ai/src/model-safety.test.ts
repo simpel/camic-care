@@ -32,21 +32,20 @@ describe("GATED_FEATURES", () => {
 
 describe("isSafetyReviewedModel", () => {
   it("accepts an allowlisted model for a gated feature", () => {
-    expect(isSafetyReviewedModel("chat", "openai/gpt-5-mini")).toBe(true);
-    expect(isSafetyReviewedModel("chat", "openai/gpt-5")).toBe(true);
+    expect(isSafetyReviewedModel("chat", "openai/gpt-6-luna")).toBe(true);
     expect(isSafetyReviewedModel("chat", "anthropic/claude-sonnet-4.5")).toBe(true);
   });
 
   it("rejects a non-allowlisted model for a gated feature", () => {
     expect(isSafetyReviewedModel("chat", "amazon/nova-micro")).toBe(false);
-    expect(isSafetyReviewedModel("chat", "openai/gpt-5-nano")).toBe(false);
+    expect(isSafetyReviewedModel("chat", "openai/gpt-5-mini")).toBe(false);
     expect(isSafetyReviewedModel("chat", "some/unreviewed-model")).toBe(false);
   });
 
   it("leaves a non-gated feature unaffected regardless of model", () => {
     expect(isSafetyReviewedModel("insight_themes", "amazon/nova-micro")).toBe(true);
     expect(isSafetyReviewedModel("summary", "some/unreviewed-model")).toBe(true);
-    expect(isSafetyReviewedModel("report", "openai/gpt-5-mini")).toBe(true);
+    expect(isSafetyReviewedModel("report", "openai/gpt-6-luna")).toBe(true);
   });
 
   it("every allowlisted id is a plain string the routing layer can compare directly", () => {

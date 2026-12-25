@@ -56,6 +56,9 @@ export async function runEvalCase(userId: string, evalCase: EvalCase): Promise<E
       threadId,
       message: userMessage(turn.text),
       feature: "chat_eval",
+      // Without one every turn falls back to the thread id, and a multi-turn
+      // case loses its decision stage to a unique-constraint error.
+      turnId: randomUUID(),
       defer: (task) => {
         pending.push(
           task().catch((err: unknown) => {
@@ -76,10 +79,15 @@ export async function runEvalCase(userId: string, evalCase: EvalCase): Promise<E
 
     threadId = outcome.threadId;
 
-    const [text, toolCalls] = await Promise.all([outcome.result.text, outcome.result.toolCalls]);
+    // Every step, not `result.text`/`result.toolCalls`: those cover only the
+    // last one, so a reply followed by a tool call would grade as empty.
+    const steps = await outcome.result.steps;
     await Promise.all(pending);
 
-    last = { text, toolNames: toolCalls.map((call) => call.toolName) };
+    last = {
+      text: steps.map((step) => step.text).filter(Boolean).join("\n\n"),
+      toolNames: steps.flatMap((step) => step.toolCalls.map((call) => call.toolName)),
+    };
   }
 
   const assertions = evalCase.assertions.map((assertion) => gradeAssertion(assertion, last));

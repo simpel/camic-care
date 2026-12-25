@@ -23,7 +23,7 @@ export function ContentImageCell({ title, image }: { title: string; image: HeroI
     );
   }
 
-  const src = `${image.url}?v=${image.updatedAt.getTime()}`;
+  const src = image.url;
 
   return (
     <Dialog>

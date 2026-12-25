@@ -74,9 +74,8 @@ export async function seedTechniques() {
   //
   // Not reconstructible as `technique-${slug}`. The upsert below sets that
   // deterministic id on `create` only and never rewrites an existing row's id,
-  // so a technique that predates that convention — or any database cloned from
-  // production, which is exactly what every preview Neon branch is — keeps
-  // whatever id it already had. Building a foreign key from the slug worked on
+  // so a technique that predates that convention — in production, or in any
+  // copy restored from it — keeps whatever id it already had. Building a foreign key from the slug worked on
   // a fresh database and violated `technique_relation_fromId_fkey` on a cloned
   // one.
   const idBySlug = new Map<string, string>();

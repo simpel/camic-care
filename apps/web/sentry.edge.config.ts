@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { sentryDataCollection } from "@/lib/sentry-data-collection";
 
 const DSN =
 	process.env.SENTRY_DSN ??
@@ -6,6 +7,7 @@ const DSN =
 
 Sentry.init({
 	dsn: DSN,
+	dataCollection: sentryDataCollection,
 
 	tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
 });

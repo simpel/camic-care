@@ -22,7 +22,7 @@ export function ImageGallery({ images }: { images: GalleryImage[] }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {images.map((image) => {
-        const src = `${image.url}?v=${image.updatedAt.getTime()}`;
+        const src = image.url;
 
         return (
           <Dialog key={`${image.kind}-${image.slug}`}>

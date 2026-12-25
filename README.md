@@ -13,7 +13,7 @@ See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature
 - `apps/web` — Next.js 16 App Router app: pages, API routes (Stripe, chat, cron),
   Better Auth, the MCP mount, `/learn` articles, email templates
 - `packages/ui` — shadcn/ui on Base UI primitives + Tailwind
-- `packages/db` — Prisma schema + client (Neon Postgres), shared `./queries`
+- `packages/db` — Prisma schema + client (Postgres), shared `./queries`
   data-access layer
 - `packages/mcp` — stateless MCP server (Streamable HTTP), mounted into `apps/web`
 - `packages/billing` — Stripe: entitlements, subscription state, token metering,
@@ -35,10 +35,32 @@ pnpm run check-types
 
 ## Environment variables
 
-See `.env.example` at the root, `apps/web/.env.example`, and
-`packages/db/.env.example`. Billing additionally needs `STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`,
-`AI_GATEWAY_API_KEY`, `CRON_SECRET`, and `REPORT_UNSUBSCRIBE_SECRET`.
+```sh
+cp apps/web/env.example apps/web/.env.local
+cp packages/db/env.example packages/db/.env
+```
+
+That's enough to run the app and sign in as a seeded user. Chat, billing and email
+need their own keys, see the comments in `apps/web/env.example`. Production's
+variables are in [docs/deployment-coolify.md](./docs/deployment-coolify.md).
+
+## Local database
+
+Postgres with pgvector, in Docker:
+
+```sh
+pnpm db:up       # start it and wait until it's ready
+pnpm db:deploy   # apply migrations
+pnpm db:seed     # demo users and content
+```
+
+Then start the app on http://localhost:3030 with `pnpm --filter web dev`, or `pnpm dev`
+to also forward Stripe webhooks (needs the Stripe CLI and a test key).
+
+If port 5432 is taken, start with `DB_PORT=5433 pnpm db:up` and change
+`DATABASE_URL` in both env files to match.
+
+Production runs on Coolify, see [docs/deployment-coolify.md](./docs/deployment-coolify.md).
 
 ## Stripe setup
 

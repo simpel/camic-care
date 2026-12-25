@@ -23,7 +23,7 @@ import { prisma } from "../../src/index";
 
 const SEED_GATEWAY_MODELS = [
   { id: "amazon/nova-micro", name: "Nova Micro", provider: "amazon" },
-  { id: "openai/gpt-5-mini", name: "GPT-5 Mini", provider: "openai" },
+  { id: "openai/gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
 ] as const;
 
 const EXTRACTION_PRESET_ID = "model_preset_extraction_seed";
@@ -31,7 +31,7 @@ const CONVERSATION_PRESET_ID = "model_preset_conversation_seed";
 
 const SEED_PRESETS = [
   { id: EXTRACTION_PRESET_ID, name: "Extraction", gatewayModelId: "amazon/nova-micro", marginPercent: 100, isDefault: false },
-  { id: CONVERSATION_PRESET_ID, name: "Conversation", gatewayModelId: "openai/gpt-5-mini", marginPercent: 100, isDefault: true },
+  { id: CONVERSATION_PRESET_ID, name: "Conversation", gatewayModelId: "openai/gpt-6-luna", marginPercent: 100, isDefault: true },
 ] as const;
 
 // Translates today's (pre-preset-system) FEATURE_TIERS 1:1 — see the
@@ -50,7 +50,8 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   formulation: EXTRACTION_PRESET_ID,
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,
-  intervention_veto: EXTRACTION_PRESET_ID,
+  // Safety-gated, so it needs a model on `SAFETY_REVIEWED_MODEL_IDS`.
+  intervention_veto: CONVERSATION_PRESET_ID,
   // Structured extraction over a transcript, like every other entry here —
   // and worth stating because the *absence* of this line was not a crash but
   // a silent cost regression: an unassigned feature falls back to whichever

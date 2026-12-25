@@ -93,9 +93,8 @@ actually serving live users. `LlmUsage` rows from a run are tagged
 in `/admin/billing`.
 
 This makes real network calls, writes real `ChatThread`/`ChatMessage`/
-`LlmUsage` rows, and spends real credits. Point it at a dev or preview
-database (see the repo's Neon-branches convention — prod is off limits),
-not production.
+`LlmUsage` rows, and spends real credits. Point it at the local
+database, never production.
 
 Output is a plain pass/fail report per case per assertion, plus the reply
 text and tool calls, printed to stdout — read it, there's no dashboard.

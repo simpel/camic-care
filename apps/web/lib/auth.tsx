@@ -137,7 +137,7 @@ export const auth = betterAuth({
   },
   // Origins Better Auth accepts credentialed requests from (CSRF check
   // compares the request Origin against baseURL + these).
-  //   - AUTH_TRUSTED_ORIGINS — comma-separated extras (see .env.example); in
+  //   - AUTH_TRUSTED_ORIGINS — comma-separated extras (see env.example); in
   //     local dev set it to the MCP Inspector UI origin (http://localhost:6274)
   //     so its OAuth flow isn't rejected.
   //   - VERCEL_URL — the current deployment's own domain. On preview/branch
@@ -158,6 +158,12 @@ export const auth = betterAuth({
   plugins: [
     admin(),
     magicLink({
+      // Security-critical, don't remove while on better-auth < 1.7.7: with the
+      // default "plain", an OAuth `state` value is accepted as a magic-link
+      // token, which signs an attacker in as any email they can name
+      // (GHSA-965c-763c-88jm). `verification.storeIdentifier` must also stay
+      // unset — hashing both stores reopens it.
+      storeToken: "hashed",
       sendMagicLink: async ({ email, token, url }, ctx) => {
         if (
           !isProduction() &&

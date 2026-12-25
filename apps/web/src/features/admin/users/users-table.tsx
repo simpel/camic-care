@@ -3,16 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  SortingState,
-  getSortedRowModel,
-  ColumnFiltersState,
-  getFilteredRowModel,
-} from "@tanstack/react-table";
+import { type ColumnDef, tableFeatures, useTable } from "@tanstack/react-table";
 import {
   Table,
   TableBody,
@@ -49,6 +40,9 @@ import {
   AlertDialogTitle,
 } from "@repo/ui/shadcn/components/ui/alert-dialog";
 import { Loader2, Menu } from "lucide-react";
+
+// No optional features: these tables only render rows.
+const features = tableFeatures({});
 
 const ROLES = ["user", "admin"] as const;
 type Role = (typeof ROLES)[number];
@@ -177,8 +171,6 @@ export function UsersTable({
 }) {
   const router = useRouter();
   const [users, setUsers] = useState<User[]>(initialUsers);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -189,7 +181,7 @@ export function UsersTable({
   const [creditsAmountInput, setCreditsAmountInput] = useState<string>("");
   const [creditsNoteInput, setCreditsNoteInput] = useState<string>("");
 
-  const columns: ColumnDef<User>[] = [
+  const columns: ColumnDef<typeof features, User>[] = [
     {
       accessorKey: "name",
       header: "Name",
@@ -406,19 +398,7 @@ export function UsersTable({
     },
   ];
 
-  const table = useReactTable({
-    data: users,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    onSortingChange: setSorting,
-    getSortedRowModel: getSortedRowModel(),
-    onColumnFiltersChange: setColumnFilters,
-    getFilteredRowModel: getFilteredRowModel(),
-    state: {
-      sorting,
-      columnFilters,
-    },
-  });
+  const table = useTable({ features, data: users, columns });
 
   const runUserAction = async <T,>({
     userId,
@@ -550,10 +530,7 @@ export function UsersTable({
                 <TableHead key={header.id}>
                   {header.isPlaceholder
                     ? null
-                    : flexRender(
-                        header.column.columnDef.header,
-                        header.getContext(),
-                      )}
+                    : <table.FlexRender header={header} />}
                 </TableHead>
               ))}
             </TableRow>
@@ -562,9 +539,9 @@ export function UsersTable({
         <TableBody>
           {table.getRowModel().rows.map((row) => (
             <TableRow key={row.id}>
-              {row.getVisibleCells().map((cell) => (
+              {row.getAllCells().map((cell) => (
                 <TableCell key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  <table.FlexRender cell={cell} />
                 </TableCell>
               ))}
             </TableRow>

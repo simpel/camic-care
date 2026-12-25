@@ -49,21 +49,20 @@ export const GATED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
 ]);
 
 /**
- * Gateway model ids reviewed for use behind a gated feature. Currently the
- * frontier instruction-following models this app has evaluated for
- * open-ended, safety-sensitive conversation: `openai/gpt-5-mini` (chat's
- * shipped default, see `model-presets.ts`'s seed) plus `openai/gpt-5` and
- * `anthropic/claude-sonnet-4.5` as reviewed step-up options. Deliberately
- * excludes every cheaper "extraction tier" model (`amazon/nova-micro`,
- * `openai/gpt-5-nano`, `openai/gpt-4.1-nano`, ...) — those are exactly the
- * models this app already found too unreliable at instruction-following and
- * tool-calling discipline for chat (see `MAX_OUTPUT_TOKENS`/`models.ts`'s
- * conversation-tier reasoning), which is also why they're not safety-review
- * candidates for it.
+ * Gateway model ids reviewed for use behind a gated feature.
+ *
+ * - `openai/gpt-6-luna` is chat's shipped default (see `model-presets.ts`'s
+ *   seed). `getProviderOptions` keeps it off Azure.
+ * - `anthropic/claude-sonnet-4.5` is the step-up option until Bedrock retires
+ *   it in April 2027.
+ *
+ * Don't re-add the GPT-5 family: only Azure still serves it, and Azure's
+ * content filter answers a suicidal disclosure with a refusal. Cheaper
+ * extraction-tier models (`amazon/nova-micro`, ...) stay out because they
+ * were too unreliable at following instructions and calling tools for chat.
  */
 export const SAFETY_REVIEWED_MODEL_IDS: ReadonlySet<string> = new Set<string>([
-  "openai/gpt-5-mini",
-  "openai/gpt-5",
+  "openai/gpt-6-luna",
   "anthropic/claude-sonnet-4.5",
 ]);
 

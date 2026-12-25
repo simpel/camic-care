@@ -16,9 +16,7 @@ export type HeroImageRow = {
 };
 
 export function HeroImageThumbnail({ title, row }: { title: string; row: HeroImageRow }) {
-  // Cache-bust: the pathname (and CDN/browser-cached URL) stays identical
-  // across a regenerate — see lib/hero-image-storage.ts's doc comment.
-  const src = `${row.url}?v=${row.updatedAt.getTime()}`;
+  const src = row.url;
 
   return (
     <Dialog>

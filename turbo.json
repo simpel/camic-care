@@ -2,8 +2,6 @@
 	"$schema": "https://turborepo.dev/schema.json",
 	"globalEnv": [
 		"DATABASE_URL",
-		"DIRECT_URL",
-		"DATABASE_URL_UNPOOLED",
 		"BETTER_AUTH_SECRET",
 		"BETTER_AUTH_URL",
 		"GOOGLE_CLIENT_ID",
@@ -15,6 +13,7 @@
 		"MCP_API_KEY",
 		"MCP_SESSION_IDLE_MINUTES",
 		"AUTH_TRUSTED_ORIGINS",
+		"VERCEL",
 		"VERCEL_URL",
 		"VERCEL_ENV",
 		"NODE_ENV",
@@ -25,14 +24,12 @@
 		"AI_GATEWAY_API_KEY",
 		"CRON_SECRET",
 		"REPORT_UNSUBSCRIBE_SECRET",
-		"BLOB_READ_WRITE_TOKEN",
-		"BLOB_STORE_ID",
-		"BLOB_WEBHOOK_PUBLIC_KEY",
 		"EVAL_USER_ID",
 		"NEXT_RUNTIME",
 		"SENTRY_DSN",
 		"SENTRY_AUTH_TOKEN",
-		"CI"
+		"CI",
+		"PORT"
 	],
 	"tasks": {
 		"build": {

@@ -94,10 +94,11 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   "amazon/nova-micro": { input: 0.035, output: 0.14 },
   "amazon/nova-lite": { input: 0.06, output: 0.24 },
 
-  // OpenAI — cache reads are 10% of the input rate across the GPT-5 family.
+  // OpenAI — cache reads are 10% of the input rate across the GPT-5 and GPT-6 families.
   "openai/gpt-5-nano": { input: 0.05, cachedInput: 0.005, output: 0.4 },
   "openai/gpt-5-mini": { input: 0.25, cachedInput: 0.025, output: 2.0 },
   "openai/gpt-5": { input: 1.25, cachedInput: 0.125, output: 10.0 },
+  "openai/gpt-6-luna": { input: 0.1, cachedInput: 0.01, output: 0.5 },
   "openai/gpt-4.1-nano": { input: 0.1, cachedInput: 0.025, output: 0.4 },
   "openai/gpt-4.1-mini": { input: 0.4, cachedInput: 0.1, output: 1.6 },
 
@@ -105,6 +106,9 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   // input, and aren't modeled here; they only apply with explicit caching).
   "anthropic/claude-haiku-4.5": { input: 1.0, cachedInput: 0.1, output: 5.0 },
   "anthropic/claude-sonnet-4.5": { input: 3.0, cachedInput: 0.3, output: 15.0 },
+
+  // Mistral — this id is an alias for the current Small release (Small 4).
+  "mistral/mistral-small": { input: 0.15, cachedInput: 0.015, output: 0.6 },
 
   // Google — context-cache pricing is structured differently (storage is
   // billed by the hour), so no cachedInput here.

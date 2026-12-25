@@ -165,7 +165,7 @@ The event id is inserted into `stripe_webhook_event` first, then `syncSubscripti
 Stripe retry forever.
 
 The cost of that trade is not bounded the way the comment assumes. **Any** failure is permanent:
-a transient Stripe 500, a DB connection blip during a Neon scale-to-zero wake, a deploy restart
+a transient Stripe 500, a DB connection blip, a deploy restart
 mid-handler. When it happens on `customer.subscription.deleted`, a cancelled user keeps paid access
 indefinitely. When it happens on `customer.subscription.created`, a paying customer never gets
 access and support has to fix it by hand. There is no retry, no alert, and no reconciliation job —

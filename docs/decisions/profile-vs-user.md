@@ -276,7 +276,7 @@ Every `profileId` index/FK name and the `profile` table shape were verified
 offline against Prisma's own expected output
 (`prisma migrate diff --from-empty --to-schema … --script`) — they match exactly,
 so Prisma won't see drift after it applies. It has **not** been executed against
-a live database, so run it once against a Neon **preview/branch** DB before
+a live database, so run it once against a **local** DB before
 production to confirm.
 
 ## Status
@@ -312,6 +312,6 @@ Not built: prompting conversion at value moments (product/UX).
 
 **Untested caveat:** the whole convert/claim path (onLinkAccount, finalize
 merge, empty-profile guard) has only been type/lint-checked — there's no DB in
-the build env. Exercise it on a Neon preview branch before relying on it in
+the build env. Exercise it on a local database before relying on it in
 prod, especially the `isProfileEmpty` guard, since a false "empty" there would
 delete a profile's data.

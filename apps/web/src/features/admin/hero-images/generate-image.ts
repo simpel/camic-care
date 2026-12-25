@@ -1,8 +1,12 @@
 import { prisma } from "@repo/db";
 import { generateHeroImage } from "@repo/ai/admin-image-generate";
 import type { ArticleImageModelId } from "@repo/ai/admin-image";
-import { upsertArticleImage, upsertTechniqueImage } from "@repo/db/queries";
-import { uploadHeroImage, type HeroImageKind } from "@/lib/hero-image-storage";
+import {
+  storeHeroImageFile,
+  upsertArticleImage,
+  upsertTechniqueImage,
+  type HeroImageKind,
+} from "@repo/db/queries";
 import type { ContentKind } from "./schema";
 
 export type Subject = {
@@ -10,7 +14,7 @@ export type Subject = {
   imagePrompt: string | null;
 };
 
-const BLOB_KIND: Record<ContentKind, HeroImageKind> = {
+const FILE_KIND: Record<ContentKind, HeroImageKind> = {
   article: "learn",
   technique: "techniques",
 };
@@ -34,8 +38,8 @@ export async function loadSubject(kind: ContentKind, id: string): Promise<Subjec
 }
 
 /**
- * Generates the one image for a (kind, subject, model) combination, uploads
- * it to Blob, and upserts its image row. Throws if the subject has no
+ * Generates the one image for a (kind, subject, model) combination, stores
+ * it, and upserts its image row. Throws if the subject has no
  * prompt set yet — every call site runs this inside `Promise.allSettled` so
  * one bad subject never loses the rest of the batch it's part of.
  */
@@ -51,8 +55,8 @@ export async function generateAndStoreImage(args: {
   }
 
   const generated = await generateHeroImage({ kind: args.kind, imagePrompt, model: args.model });
-  const url = await uploadHeroImage({
-    kind: BLOB_KIND[args.kind],
+  const url = await storeHeroImageFile({
+    kind: FILE_KIND[args.kind],
     slug: args.subject.slug,
     bytes: generated.bytes,
     mediaType: generated.mediaType,

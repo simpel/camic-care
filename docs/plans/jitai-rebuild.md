@@ -56,7 +56,7 @@ PR2, PR3 and PR4 share one branch and one pull request, at the user's request
 > landed (`20260903230000_exploration_temper`,
 > `20260903235000_embedding_model_config`), both plain `ADD COLUMN`s with
 > defaults, and no local Postgres was stood up for them — per `AGENTS.md`, the
-> preview build's `prisma migrate deploy` against a freshly cloned Neon branch
+> preview build's `prisma migrate deploy` against a freshly cloned database
 > is the verification. It is item 1 of the checklist below.
 
 ---
@@ -517,8 +517,8 @@ Not yet done — the branch has not been exercised by a human against a running
 deployment. Per `AGENTS.md`, verify in preview rather than standing up local
 infrastructure.
 
-1. Confirm the Vercel build and **all five** migrations against the fresh Neon
-   branch — including PR4's two, which have not been replayed from empty
+1. Confirm the Vercel build and **all five** migrations against the fresh
+   database — including PR4's two, which have not been replayed from empty
    anywhere yet (`20260903230000_exploration_temper`,
    `20260903235000_embedding_model_config`; both plain `ADD COLUMN`s with
    defaults, one with a `CHECK`).

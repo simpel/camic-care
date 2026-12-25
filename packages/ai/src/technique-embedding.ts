@@ -227,8 +227,8 @@ export async function embedAndSaveCue(
 /** How many cues are embedded at once by `embedStaleCues`.
  *
  * Chosen to cut a cold catalogue's wall-clock by roughly an order of magnitude
- * without becoming a thundering herd: this runs unattended (a nightly cron, a
- * preview build) against a shared Gateway account that user-facing chat traffic
+ * without becoming a thundering herd: this runs unattended (a nightly
+ * cron) against a shared Gateway account that user-facing chat traffic
  * is also spending, so the ceiling matters more than the throughput. Raise it
  * only with a rate-limit story. */
 const EMBED_CONCURRENCY = 8;
@@ -241,16 +241,11 @@ export type EmbedStaleCuesResult = {
 
 /**
  * Embeds every cue whose stored hash doesn't match its current text — the one
- * function behind all three automated entry points (the preview build step, the
- * nightly cron, and the admin "re-embed" action), so none of them can drift
- * from the others.
+ * function behind both automated entry points (the nightly cron and the admin
+ * "re-embed" action), so they can't drift apart.
  *
- * This closes a real gap rather than adding a nicety. `@repo/db`'s `build`
- * runs `prisma generate && prisma migrate deploy && seed-if-preview` and never
- * embedded anything, and the old bulk script was in no build chain at all — so
- * every preview deployment came up with `embedding = NULL` on every row and
- * semantic search silently returned nothing there. A seeded catalogue is not a
- * searchable one until this has run.
+ * Seeding creates cues with `embedding = NULL`, and search silently returns
+ * nothing until this has run: a seeded catalogue is not a searchable one.
  *
  * Per-cue failures are counted and logged rather than thrown: one bad row
  * shouldn't cost the rest of the batch, and a partially embedded catalogue
@@ -258,10 +253,8 @@ export type EmbedStaleCuesResult = {
  *
  * Stale cues are embedded `EMBED_CONCURRENCY` at a time rather than one after
  * another. This used to be a plain `for` loop with an awaited call in it, which
- * is ~330 serial Gateway round-trips on a cold catalogue — tolerable for the
- * nightly cron, but this same function runs in the preview build step, where it
- * sits on the critical path of a deployment becoming usable at all (an
- * unembedded catalogue returns nothing from search). Failure semantics are
+ * is ~330 serial Gateway round-trips on a cold catalogue — too slow for
+ * an admin waiting on a freshly seeded catalogue. Failure semantics are
  * unchanged because they were already per-cue: each task owns its own
  * try/catch, so a bad row still costs only itself.
  */

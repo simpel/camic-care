@@ -81,6 +81,8 @@ an admin cannot change.
   *already-resolved* model id (not a `Feature` — `run-llm.ts` passes the
   same `modelId` it just got back from `getModel`, rather than triggering a
   second cache read), keyed by provider name (`{ openai: {...} }`) so a
-  cross-provider override ignores them instead of erroring. Chat's GPT-5
-  entries (`reasoningEffort`/`textVerbosity` low) are the model-level half of
-  the short-reply contract — keep prompt rules and these in sync.
+  cross-provider override ignores them instead of erroring. GPT-6's
+  `reasoningEffort`/`textVerbosity` low entries are the model-level half of
+  the short-reply contract — keep prompt rules and these in sync. Its
+  `gateway.only` keeps requests off Azure, whose content filter refuses
+  messages disclosing suicidal thoughts — never remove it.

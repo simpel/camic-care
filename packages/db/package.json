@@ -14,7 +14,7 @@
     "./seed/content": "./prisma/seed/content.ts"
   },
   "scripts": {
-    "build": "prisma generate && prisma migrate deploy && node scripts/seed-if-preview.mjs",
+    "build": "prisma generate",
     "check-types": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -25,15 +25,16 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.9.1",
-    "@prisma/client": "^7.9.1"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "prisma": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "dotenv": "^17.2.3",
-    "prisma": "^7.9.1",
-    "tsx": "^4.23.0",
-    "typescript": "5.9.3",
-    "vitest": "^4.1.10"
+    "typescript": "6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

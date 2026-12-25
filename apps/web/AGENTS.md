@@ -15,8 +15,8 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 ## Conventions
 
 - Brand, color tokens, and motion conventions (e.g. `NumberFlow` for standalone metrics/stats) live in root [`.design-system.md`](../../.design-system.md) — read it before building or reviewing UI.
-- Env vars live in `.env` (local) — see `.env.example` for the full list. `DATABASE_URL`/`DIRECT_URL` are duplicated here from `packages/db/.env` because Next.js only loads env files from the app directory, not the monorepo root.
-- **`apps/web/vercel.json` is the only `vercel.json`** — cron schedules and any other Vercel config belong here, not at the repo root. Vercel reads exactly one `vercel.json`: the one inside the project's Root Directory, which is `apps/web`. A root-level `vercel.json` used to exist alongside this one; it was inert (every cron added to it never ran), the two silently drifted, and one commit had to reconcile them by hand before the root copy was deleted. Do not re-add it.
+- Env vars live in `.env.local` — copy `env.example`, which lists them all. `DATABASE_URL` is duplicated here from `packages/db/.env` because Next.js only loads env files from the app directory, not the monorepo root.
+- **`apps/web/vercel.json` is the only `vercel.json`** — cron schedules and any other Vercel config belong here, not at the repo root. Vercel reads exactly one `vercel.json`: the one inside the project's Root Directory, which is `apps/web`. A root-level `vercel.json` used to exist alongside this one; it was inert (every cron added to it never ran), the two silently drifted, and one commit had to reconcile them by hand before the root copy was deleted. Do not re-add it. Self-hosted, `scripts/run-crons.mjs` reads the same file, so schedules still go here (`docs/deployment-coolify.md`).
 - Import shadcn primitives from `@repo/ui/shadcn/components/ui/*`, composed components from `@repo/ui/components/*`. Never edit `@repo/ui`'s `src/shadcn/` directly from this app.
 - **Forms are always shadcn `Form` + react-hook-form + zod.** `useForm({ resolver: zodResolver(schema) })` with `FormField`/`FormItem`/`FormLabel`/`FormControl`/`FormDescription`/`FormMessage` — never `useState`-backed inputs with a hand-written validation branch, however small the form (`src/features/waitlist/join-waitlist-form.tsx` is the minimal reference, `src/features/profile/intake/` the save-on-blur one). The schema lives in its own module next to the form, **not** inside the client component, because the server action that receives the values re-parses it: the resolver is what makes the error land under the right field, the server parse is the actual check, and a server action is a public endpoint either way. Keep schemas non-transforming (`z.string()`, not `.transform(v => v === "" ? null : v)`) and normalize after parsing — a transforming schema makes react-hook-form's input and output types diverge, which then infects every generic in the component. Validation messages belong in `FormMessage`; the toast reports the *write*, not the validation.
 - **Save-state UI flow** — one pattern for every user-triggered write (server action, form save, preference toggle, admin row action). Reference implementations: `src/features/profile/settings/*` (cadence/toggle pickers), `app/admin/users/users-table.tsx`. The rules:
@@ -43,3 +43,21 @@ Split into separate files under `.agents/rules/web/` — each independently unde
 @../../.agents/rules/web/crons-decision.md
 @../../.agents/rules/web/main-thread-content.md
 @../../.agents/rules/web/admin-cms.md
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -169,11 +169,10 @@ to a real miss survives a reseed.
   against `EVAL_USER_ID`.
 - Recompute is gated by `embeddingSourceHash` = sha256 of `modelId + text`. Folding the model
   id in means swapping the embedding model invalidates every stored hash on its own.
-- `embedStaleCues()` is the single entry point behind all three automated paths: the preview
-  build step, the nightly `/api/cron/cue-embeddings`, and the admin "re-embed" action.
-  **A seeded catalogue is not a searchable one until this has run** — before it existed, every
-  preview deployment came up with `embedding = NULL` and semantic search silently returned
-  nothing there. For a complete catalogue in one command, `scripts/seed-content-and-embed.ts`
+- `embedStaleCues()` is the single entry point behind both automated paths: the nightly
+  `/api/cron/cue-embeddings` and the admin "re-embed" action.
+  **A seeded catalogue is not a searchable one until this has run**: every cue has
+  `embedding = NULL` and semantic search silently returns nothing. For a complete catalogue in one command, `scripts/seed-content-and-embed.ts`
   runs `seedContent()` then `embedStaleCues` and **exits non-zero if any cue ends up without a
   vector or unreviewed**. `/admin/cues` surfaces `countStaleCues()` so the stale state is visible
   rather than silent.

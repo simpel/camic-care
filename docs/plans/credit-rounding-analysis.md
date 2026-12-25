@@ -12,13 +12,12 @@ proposal is meant to fix. See "Decision" at the bottom before shipping.**
 
 ## 1. Data provenance
 
-- **Reachable: yes**, via the Neon MCP connection. Project `Camic Health`
-  (`super-poetry-91139209`, org `simpel`), default branch, table `llm_usage`
+- **Reachable: yes**, via a read-only connection to the hosted database, table `llm_usage`
   (Prisma model `LlmUsage`, snake-cased). No writes/schema changes were made — every
   query below was a read-only `SELECT`.
 - `.env` files were checked for `DATABASE_URL` (`.vercel/.env.preview.local`,
   `apps/web/.env.local`, `packages/db/.env`) only to confirm a connection target
-  existed; no values were read or printed. The Neon MCP tools connect independently of
+  existed; no values were read or printed. The connection used is independent of
   those files, so `DATABASE_URL`'s actual value was never needed.
 - **⚠️ Sample size, stated loudly: 32 rows total, from 1 distinct `profileId`, spanning
   2026-07-22 to 2026-08-03 (12 days).** `costEstimated` is `false` on every row (no
