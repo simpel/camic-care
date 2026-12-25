@@ -177,6 +177,10 @@ export async function seedSessions(
     where: { id: { in: profileIds } },
     data: { mainThreadId: null },
   });
+  // Sessions without a thread are not covered by the cascade.
+  await prisma.practiceSession.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
   await prisma.chatThread.deleteMany({
     where: { profileId: { in: profileIds } },
   });
@@ -226,7 +230,7 @@ export async function seedSessions(
       data: { updatedAt: new Date(mainT) },
     });
 
-    // Skills practiced, spread across the profile's activity span, oldest first.
+    // Sessions, spread across the profile's activity span, oldest first.
     const step = volume.spanDays / volume.sessions;
     for (let i = 0; i < volume.sessions; i++) {
       const technique = pick(techniques);
@@ -243,7 +247,7 @@ export async function seedSessions(
         ),
       );
       const startAt = daysAgoAt(daysAgo);
-      const title = truncateThreadTitle(`${technique.name} practice`);
+      const title = truncateThreadTitle(technique.name);
 
       const { messages, timestamps, lastAt } = buildSessionMessages(
         technique.name,
@@ -252,13 +256,62 @@ export async function seedSessions(
         startAt,
       );
 
+      const summary = inProgress
+        ? null
+        : outcomeSummary(technique.name, technique.area.name);
+      const thread = await prisma.chatThread.create({
+        data: {
+          profileId: profile.profileId,
+          title,
+          titleRefined: true,
+          createdAt: startAt,
+          updatedAt: lastAt,
+        },
+      });
+      await prisma.chatThread.update({
+        where: { id: thread.id },
+        data: { slug: buildSessionSlug(title, thread.id), updatedAt: lastAt },
+      });
+      const session = await prisma.practiceSession.create({
+        data: {
+          profileId: profile.profileId,
+          techniqueId: technique.id,
+          threadId: thread.id,
+          origin: pick(["main_chat", "technique_page", "invite"] as const),
+          status: inProgress ? "in_progress" : "completed",
+          outcomeSummary: summary,
+          startedAt: startAt,
+          completedAt: inProgress ? null : lastAt,
+        },
+      });
+      const before = randomInt(4, 9);
+      await prisma.practiceRating.createMany({
+        data: [
+          { phase: "pre" as const, distress: before, createdAt: startAt },
+          // Mostly helps, sometimes does nothing, now and then goes the other way.
+          ...(inProgress
+            ? []
+            : [
+                {
+                  phase: "post" as const,
+                  distress: Math.max(0, before - randomInt(-1, 4)),
+                  createdAt: lastAt,
+                },
+              ]),
+        ].map((rating) => ({
+          ...rating,
+          profileId: profile.profileId,
+          threadId: thread.id,
+          sessionId: session.id,
+          techniqueId: technique.id,
+        })),
+      });
+
       await prisma.chatMessage.createMany({
         data: messages.map((line, idx) => ({
-          threadId: mainThread.id,
+          threadId: thread.id,
           role: line.role,
-          parts: line.role === "assistant"
-            ? [{ type: "text", text: line.text, techniqueSlug: technique.slug }]
-            : [{ type: "text", text: line.text }],
+          parts: [{ type: "text", text: line.text }],
           createdAt: timestamps[idx]!,
         })),
       });
@@ -272,20 +325,15 @@ export async function seedSessions(
         }
       }
 
-      if (!inProgress) {
+      if (summary) {
         completedThreads.push({
           profileId: profile.profileId,
-          threadId: mainThread.id,
+          threadId: thread.id,
           title,
-          summary: outcomeSummary(technique.name, technique.area.name),
+          summary,
           createdAt: new Date(lastAt.getTime() + randomInt(30, 300) * 1000),
         });
       }
-
-      await prisma.chatThread.update({
-        where: { id: mainThread.id },
-        data: { updatedAt: lastAt },
-      });
 
       sessionThreadCount += 1;
     }

@@ -227,7 +227,7 @@ async function ensureMainThreadId(userId: string): Promise<string> {
   if (profile?.mainThreadId) return profile.mainThreadId;
 
   const existing = await prisma.chatThread.findFirst({
-    where: { profileId },
+    where: { profileId, practiceSession: null },
     orderBy: { updatedAt: "desc" },
     select: { id: true },
   });
@@ -319,7 +319,7 @@ export async function getMainThreadTopicWindow(
         select: { id: true },
       })
     : await prisma.chatThread.findFirst({
-        where: { profileId },
+        where: { profileId, practiceSession: null },
         orderBy: { updatedAt: "desc" },
         select: { id: true },
       });
@@ -352,10 +352,7 @@ export async function getMainThreadTopicWindow(
 
 export type CompletedTechniqueSession = {
   outcomeSummary: string;
-  /** The completion time, as close as this table gets to one: `status` flips
-   * to completed and `outcomeSummary` is written in the same update, so
-   * `updatedAt` is that moment for a finished session that nothing touches
-   * afterwards. Only ever rendered at day granularity. */
+  /** Only ever rendered at day granularity. */
   completedAt: Date;
 };
 
@@ -374,19 +371,15 @@ export async function listCompletedTechniqueSessions(
   limit = 2,
 ): Promise<CompletedTechniqueSession[]> {
   const profileId = await resolveProfileId(userId);
-  const rows = await prisma.exerciseSubmission.findMany({
-    where: {
-      profileId,
-      exercise: { techniqueAccess: { some: { techniqueId } } },
-      summary: { not: null },
-    },
-    orderBy: { createdAt: "desc" },
+  const rows = await prisma.practiceSession.findMany({
+    where: { profileId, techniqueId, status: "completed", outcomeSummary: { not: null } },
+    orderBy: { completedAt: "desc" },
     take: limit,
-    select: { summary: true, createdAt: true },
+    select: { outcomeSummary: true, completedAt: true },
   });
   return rows.map((row) => ({
-    outcomeSummary: row.summary!,
-    completedAt: row.createdAt,
+    outcomeSummary: row.outcomeSummary!,
+    completedAt: row.completedAt!,
   }));
 }
 
@@ -539,7 +532,7 @@ export async function getMainThread(userId: string): Promise<MainThread | null> 
         select: { id: true, slug: true },
       })
     : await prisma.chatThread.findFirst({
-        where: { profileId },
+        where: { profileId, practiceSession: null },
         orderBy: { updatedAt: "desc" },
         select: { id: true, slug: true },
       });
@@ -662,74 +655,6 @@ export async function listThreadMessagesPage(
   };
 }
 
-export type CompleteSessionThreadInput = {
-  threadId: string;
-  /** The session's wrap-up in the model's words. Omitted (or blank) for a
-   * manual "End session" with nothing recorded — the column stays null and
-   * the wrap-up card falls back to its own copy. */
-  outcomeSummary?: string;
-};
-
-export type CompletedSessionThread = {
-  id: string;
-  slug: string | null;
-  title: string | null;
-  techniqueName: string | null;
-  outcomeSummary: string | null;
-  /** True when this call is what flipped the status — false when the session
-   * was already completed (a second End session tap, or the model calling
-   * session_complete twice). Either way the row ends up completed. */
-  justCompleted: boolean;
-};
-
-/**
- * Closes a session thread (#117): flips `status` to "completed" and records
- * the wrap-up on `outcomeSummary`. One path for both triggers — the model's
- * `session_complete` chat tool and the user's manual "End session" control —
- * since there's no third outcome to encode (no separate abandoned state, see
- * #114).
- *
- * Idempotent: completing an already-completed session doesn't overwrite the
- * outcome that was recorded the first time, so a stray second call can't
- * blank out a real wrap-up. Ownership and kind are re-checked here rather
- * than trusted from the caller, exactly like createSessionThread.
- */
-export async function completeSessionThread(
-  userId: string,
-  { threadId, outcomeSummary }: CompleteSessionThreadInput,
-): Promise<CompletedSessionThread> {
-  const profileId = await resolveProfileId(userId);
-
-  const thread = await prisma.chatThread.findUnique({
-    where: { id: threadId },
-    select: {
-      profileId: true,
-      outcomeSummary: true,
-      slug: true,
-      title: true,
-    },
-  });
-  if (!thread || thread.profileId !== profileId) {
-    throw new Error("completeSessionThread: session not found for this profile");
-  }
-
-  const trimmed = outcomeSummary?.trim();
-  const nextOutcome = trimmed || thread.outcomeSummary || null;
-
-  const updated = await prisma.chatThread.update({
-    where: { id: threadId },
-    data: { outcomeSummary: nextOutcome },
-    select: { id: true, slug: true, title: true, outcomeSummary: true },
-  });
-
-  return {
-    ...updated,
-    techniqueName: null,
-    justCompleted: true,
-  };
-}
-
-
 export type MainThreadActionInput = {
   /** The id the browser already rendered this row under, so the optimistic
    * card and the persisted row are one message rather than two after a
@@ -814,50 +739,113 @@ export async function appendMainThreadAction(
   }
 }
 
-const UNTITLED_CHAT_TITLE = "Untitled conversation";
-
 /**
- * A single entry in the source-agnostic session list. `source` says where
- * it came from; `id` addresses the underlying record (a ConversationSummary
- * for "claude", a ChatThread for "app"), which the caller uses to build the
- * right detail link. `date` is the timestamp to sort and display by
- * (a summary's createdAt, a thread's last-active updatedAt).
+ * A single entry in the source-agnostic session list. `kind` says which record
+ * `id` addresses, and so whether there is a page for it:
+ * - `practice`: a `PracticeSession`, at `/sessions/{id}`.
+ * - `conversation`: a Claude `ConversationSummary`, at `/sessions/{slug}`.
+ * - `exercise`: an older saved exercise no session could be found for. It has
+ *   no page of its own.
  */
 export type UnifiedSessionListItem = {
   id: string;
-  /** URL-friendly identifier for /sessions/{slug}. Null only for a
-   * pre-backfill legacy row — callers fall back to `id` in that case. */
+  kind: "practice" | "conversation" | "exercise";
   slug: string | null;
   source: SessionSource;
   title: string;
   date: Date;
-  /** Resumable vs. wrapped-up. A "claude" summary is always a finished,
-   * read-only record, so it reports "completed"; an "app" entry mirrors its
-   * ChatThread's own status. */
   status: "in_progress" | "completed";
-  /** The session's own wrap-up line — ChatThread.outcomeSummary for an
-   * "app" entry, the ConversationSummary text for a "claude" one. Null for
-   * an in-progress "app" session, which has no outcome yet. */
   outcomeSummary: string | null;
-  /** Technique name, when the entry is a technique-driven session — null
-   * for a "claude" summary (no technique relation) and for a legacy "app"
-   * thread saved without one. */
   technique: string | null;
+  techniqueSlug: string | null;
 };
 
 /** Upper bound for the human-facing session history page (which asks for
  * its whole list, unlike the assistant's paged MAX_SESSIONS_LIST_LIMIT). */
 export const MAX_UNIFIED_SESSIONS = 200;
 
+const PRACTICE_SELECT = {
+  id: true,
+  status: true,
+  startedAt: true,
+  outcomeSummary: true,
+  thread: { select: { slug: true } },
+  technique: { select: { name: true, slug: true } },
+} satisfies Prisma.PracticeSessionSelect;
+
+function fromPractice(
+  row: Prisma.PracticeSessionGetPayload<{ select: typeof PRACTICE_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "practice",
+    slug: row.thread?.slug ?? null,
+    source: "app",
+    title: row.technique?.name ?? "Practice session",
+    date: row.startedAt,
+    status: row.status,
+    outcomeSummary: row.outcomeSummary,
+    technique: row.technique?.name ?? null,
+    techniqueSlug: row.technique?.slug ?? null,
+  };
+}
+
+const CONVERSATION_SELECT = {
+  id: true,
+  title: true,
+  slug: true,
+  createdAt: true,
+  summary: true,
+} satisfies Prisma.ConversationSummarySelect;
+
+function fromConversation(
+  row: Prisma.ConversationSummaryGetPayload<{ select: typeof CONVERSATION_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "conversation",
+    slug: row.slug,
+    source: "claude",
+    title: row.title,
+    date: row.createdAt,
+    status: "completed",
+    outcomeSummary: row.summary,
+    technique: null,
+    techniqueSlug: null,
+  };
+}
+
+const EXERCISE_SELECT = {
+  id: true,
+  createdAt: true,
+  summary: true,
+  exercise: { select: { name: true } },
+} satisfies Prisma.ExerciseSubmissionSelect;
+
+function fromExercise(
+  row: Prisma.ExerciseSubmissionGetPayload<{ select: typeof EXERCISE_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "exercise",
+    slug: null,
+    source: "app",
+    title: row.exercise.name,
+    date: row.createdAt,
+    status: "completed",
+    outcomeSummary: row.summary,
+    technique: null,
+    techniqueSlug: null,
+  };
+}
+
 /**
- * The user's sessions across every surface, most recent first: Claude
- * conversations (saved ConversationSummary rows) merged with in-app
- * technique sessions (`kind: "session"` ChatThread rows — **not** the one
- * persistent `kind: "main"` thread, which is the ongoing chat itself and
- * has no place in a session history).
+ * The user's sessions across every surface, most recent first: in-app practice
+ * sessions, Claude conversations, and older exercises that belong to neither.
+ * The main thread is the ongoing conversation itself and is never listed.
  *
- * Fetches up to `limit` from each side, then merges and trims — so the
- * combined result is the true `limit` most-recent across both.
+ * Fetches up to `limit` from each, then merges and trims, so the result is the
+ * true `limit` most recent across all of them.
  */
 export async function listUnifiedSessions(
   userId: string,
@@ -866,89 +854,42 @@ export async function listUnifiedSessions(
   const profileId = await resolveProfileId(userId);
   const take = Math.min(limit, MAX_UNIFIED_SESSIONS);
 
-  const [summaries, submissions] = await Promise.all([
+  const [sessions, conversations, exercises] = await Promise.all([
+    prisma.practiceSession.findMany({
+      where: { profileId },
+      orderBy: { startedAt: "desc" },
+      take,
+      select: PRACTICE_SELECT,
+    }),
     prisma.conversationSummary.findMany({
       where: { profileId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, title: true, slug: true, createdAt: true, summary: true },
+      select: CONVERSATION_SELECT,
     }),
     prisma.exerciseSubmission.findMany({
-      where: { profileId },
+      where: { profileId, sessionId: null },
       orderBy: { createdAt: "desc" },
       take,
-      include: {
-        exercise: {
-          include: {
-            techniqueAccess: {
-              include: { technique: { select: { name: true, slug: true } } },
-            },
-          },
-        },
-      },
+      select: EXERCISE_SELECT,
     }),
   ]);
 
-  const merged: UnifiedSessionListItem[] = [
-    ...summaries.map((s) => ({
-      id: s.id,
-      slug: s.slug,
-      source: "claude" as const,
-      title: s.title,
-      date: s.createdAt,
-      status: "completed" as const,
-      outcomeSummary: s.summary,
-      technique: null,
-    })),
-    ...submissions.map((s) => {
-      const tech = s.exercise.techniqueAccess[0]?.technique;
-      return {
-        id: s.id,
-        slug: tech?.slug ?? null,
-        source: "app" as const,
-        title: s.exercise.name,
-        date: s.createdAt,
-        status: "completed" as const,
-        outcomeSummary: s.summary,
-        technique: tech?.name ?? null,
-      };
-    }),
-  ];
-
-  merged.sort((a, b) => b.date.getTime() - a.date.getTime());
-  return merged.slice(0, take);
+  return [
+    ...sessions.map(fromPractice),
+    ...conversations.map(fromConversation),
+    ...exercises.map(fromExercise),
+  ]
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .slice(0, take);
 }
-
-/**
- * Total number of sessions across both surfaces — Claude conversation
- * summaries plus in-app technique exercises.
- */
-export async function countUnifiedSessions(userId: string): Promise<number> {
-  const profileId = await resolveProfileId(userId);
-  const [summaryCount, submissionCount] = await Promise.all([
-    prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
-    prisma.exerciseSubmission.count({ where: { profileId } }),
-  ]);
-  return summaryCount + submissionCount;
-}
-
-export type UnifiedSessionDetail = {
-  id: string;
-  slug: string | null;
-  source: SessionSource;
-  title: string;
-  date: Date;
-  status: "in_progress" | "completed";
-  outcomeSummary: string | null;
-  technique: string | null;
-};
 
 export type GetUnifiedSessionResult =
   | { status: "not_found" }
-  | { status: "ok"; session: UnifiedSessionDetail };
+  | { status: "ok"; session: UnifiedSessionListItem };
 
 /**
- * Full detail for one session across either surface, scoped to the
+ * Full detail for one session across every surface, scoped to the
  * requesting user so an id can't be used to read another user's session.
  */
 export async function getUnifiedSession(
@@ -956,55 +897,19 @@ export async function getUnifiedSession(
   id: string,
 ): Promise<GetUnifiedSessionResult> {
   const profileId = await resolveProfileId(userId);
+  const where = { id, profileId };
 
-  const submission = await prisma.exerciseSubmission.findFirst({
-    where: { id, profileId },
-    include: {
-      exercise: {
-        include: {
-          techniqueAccess: {
-            include: { technique: { select: { name: true, slug: true } } },
-          },
-        },
-      },
-    },
+  const practice = await prisma.practiceSession.findFirst({ where, select: PRACTICE_SELECT });
+  if (practice) return { status: "ok", session: fromPractice(practice) };
+
+  const conversation = await prisma.conversationSummary.findFirst({
+    where: { ...where, source: "claude" },
+    select: CONVERSATION_SELECT,
   });
-  if (submission) {
-    const tech = submission.exercise.techniqueAccess[0]?.technique;
-    return {
-      status: "ok",
-      session: {
-        id: submission.id,
-        slug: tech?.slug ?? null,
-        source: "app",
-        title: submission.exercise.name,
-        date: submission.createdAt,
-        status: "completed",
-        outcomeSummary: submission.summary,
-        technique: tech?.name ?? null,
-      },
-    };
-  }
+  if (conversation) return { status: "ok", session: fromConversation(conversation) };
 
-  const summary = await prisma.conversationSummary.findFirst({
-    where: { id, profileId, source: "claude" },
-    select: { id: true, title: true, slug: true, createdAt: true, summary: true },
-  });
-  if (!summary) return { status: "not_found" };
-
-  return {
-    status: "ok",
-    session: {
-      id: summary.id,
-      slug: summary.slug,
-      source: "claude",
-      title: summary.title,
-      date: summary.createdAt,
-      status: "completed",
-      outcomeSummary: summary.summary,
-      technique: null,
-    },
-  };
+  const exercise = await prisma.exerciseSubmission.findFirst({ where, select: EXERCISE_SELECT });
+  return exercise ? { status: "ok", session: fromExercise(exercise) } : { status: "not_found" };
 }
 
 /** How many messages have to sit past the current compaction watermark
@@ -1249,7 +1154,8 @@ export async function analyzeSessions(
     usages,
     priorUsageCount,
     claudeSummaryCount,
-    exerciseSubmissionCount,
+    practiceSessionCount,
+    looseExerciseCount,
     moodCheckins,
     priorMoodCheckins,
   ] = await Promise.all([
@@ -1263,8 +1169,11 @@ export async function analyzeSessions(
     prisma.conversationSummary.count({
       where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
+    prisma.practiceSession.count({
+      where: { profileId, startedAt: { gte: since } },
+    }),
     prisma.exerciseSubmission.count({
-      where: { profileId, createdAt: { gte: since } },
+      where: { profileId, sessionId: null, createdAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { profileId, createdAt: { gte: since } },
@@ -1304,7 +1213,7 @@ export async function analyzeSessions(
 
   return {
     windowDays,
-    totalSessions: claudeSummaryCount + exerciseSubmissionCount,
+    totalSessions: claudeSummaryCount + practiceSessionCount + looseExerciseCount,
     totalTechniqueUsages: usages.length,
     schoolBreakdown,
     mostUsedSchool: schoolBreakdown[0]?.school ?? null,

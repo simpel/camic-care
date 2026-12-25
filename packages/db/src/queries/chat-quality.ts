@@ -19,7 +19,10 @@ export async function listTopicsNeedingEvaluation(
   const threads = await prisma.chatThread.findMany({
     where: {
       updatedAt: { lt: settledBefore },
-      messages: { some: {} }
+      messages: { some: {} },
+      // The rubric grades the main chat (when to offer, how to pace). A session
+      // follows its technique's script and would be marked down for it.
+      practiceSession: null
     },
     orderBy: { updatedAt: "asc" },
     take: limit,

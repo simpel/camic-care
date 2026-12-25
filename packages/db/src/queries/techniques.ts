@@ -41,7 +41,7 @@ export type SessionTechniqueSummary = {
   modality: string;
 };
 
-const SESSION_TECHNIQUE_SUMMARY_SELECT = {
+export const SESSION_TECHNIQUE_SUMMARY_SELECT = {
   slug: true,
   name: true,
   tagline: true,
@@ -67,7 +67,7 @@ type SessionTechniqueSummaryRow = {
   modality: string;
 };
 
-function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): SessionTechniqueSummary {
+export function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): SessionTechniqueSummary {
   const { school, area, ...rest } = row;
   return { ...rest, school: school.name, area: area.name };
 }
