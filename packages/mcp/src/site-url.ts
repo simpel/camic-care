@@ -9,7 +9,23 @@ export function siteUrl(path: string): string {
   return `${appUrl()}${path}`;
 }
 
-/** Deep link to one saved session/conversation summary at /sessions.
+/** Where a listed session can be read. An exercise done on its own has no page. */
+export function unifiedSessionUrl(session: {
+  id: string;
+  kind: "practice" | "conversation" | "exercise";
+  slug: string | null;
+}): string | null {
+  switch (session.kind) {
+    case "practice":
+      return siteUrl(`/sessions/${session.id}`);
+    case "conversation":
+      return sessionUrl(session.id, session.slug);
+    case "exercise":
+      return null;
+  }
+}
+
+/** Deep link to one saved conversation summary at /sessions.
  * Falls back to the raw id for a pre-backfill legacy row with no slug yet. */
 export function sessionUrl(id: string, slug?: string | null): string {
   return siteUrl(`/sessions/${slug ?? id}`);
