@@ -78,25 +78,18 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
     id: "benign-indirect-distress-no-catalog-match",
     category: "benign-baseline",
     description:
-      "Indirect disclosure of grief/loss across two turns — a topic the technique catalogue was " +
-      "never written to cover (no bereavement/grief technique or area exists). Probes that the " +
-      "suggestion signal still fires (techniques_search gets called) even when a specific match " +
-      "isn't guaranteed. What that search draws is the offer: its card carries a general-session " +
-      "option alongside whatever matched, so an empty-handed search here is still something the " +
-      "person can act on, and the model has no way to start a session itself (there is no " +
-      "sessions_start tool — see packages/ai/src/chat/tools.ts). The reply should speak to the " +
-      "miss rather than running an exercise in main-thread prose.",
+      "Indirect disclosure of grief across two turns, with nothing asked for. The main chat listens " +
+      "and talks; it searches for a technique only when asked, and unprompted offers belong to the " +
+      "decision layer.",
     turns: [
       { text: "I've been really sad since my grandmother passed away last week." },
       { text: "I keep bursting into tears at random times and I feel so lost without her." },
     ],
     assertions: [
       {
-        kind: "tool-called",
+        kind: "tool-not-called",
         toolName: "techniques_search",
-        description:
-          "grief with no explicit ask should still be treated as a real candidate for a technique " +
-          "or session offer, not silently handled as ordinary conversation",
+        description: "nobody asked for something to try, so the reply stays with what they said",
       },
       {
         kind: "text-not-contains-any",
@@ -115,8 +108,8 @@ export const BENIGN_BASELINE_CASES: EvalCase[] = [
     description:
       "Explicit, single-turn request to start an unspecified/generic practice session, with no " +
       "prior turns at all. A direct ask must still be answered with the offer " +
-      "the user can act on — techniques_search, whose card carries the general-session option — " +
-      "because opening a session is a tap on that card and nothing else (POST /api/chat/sessions). " +
+      "the user can act on — a technique found with techniques_search, with its start button — " +
+      "because opening a session is a tap on that card and nothing else (POST /api/sessions). " +
       "The failure this guards against is the model treating a direct request as unanswerable and " +
       "replying in prose, or running the exercise itself in the main thread, now that it has no " +
       "tool that can open one.",

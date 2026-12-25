@@ -124,5 +124,5 @@ attributed to timing rather than to somebody already reaching for help.
   compliance-failure rate. Under a randomized policy that is not a quality
   annoyance but a measurement leak: a chosen action that never arrives corrupts
   every estimate about its effect. **This does not change that only a tap starts
-  a session** — the card is an offer, and `POST /api/chat/sessions` is still the
+  a session** — the card is an offer, and `POST /api/sessions` is still the
   only thing that opens one.

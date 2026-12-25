@@ -141,7 +141,8 @@ file, wired into `src/cases/index.ts`). Keep assertions deterministic
 where at all possible — reach for `patterns.ts` before writing a new inline
 regex, and reach for a `tool-called`/`tool-not-called` assertion over a
 text pattern whenever the expected behavior is "call this tool" (e.g.
-`present_choices` for a redirect, `checkins_save` for a stated mood) —
+`checkins_save` for a stated mood), or `component-shown` for what the reply
+draws (e.g. `Choices` for a redirect) —
 it's a much more reliable signal than pattern-matching prose. Only reach
 for `llm-judge` when you've actually tried and failed to express the
 expectation as a pattern, and say so in the case's `description`.

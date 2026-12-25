@@ -463,7 +463,7 @@ export async function appendUserTurn(
  *
  * The fallback stays for a client that doesn't send one: the newest user
  * message on the thread. The card is cleared the moment another message goes
- * out (see chat-client.tsx), so "newest" is normally the turn the user was
+ * out, so "newest" is normally the turn the user was
  * answering about.
  *
  * Ownership-scoped the same way the reads here are: a thread that isn't the
@@ -662,9 +662,7 @@ export type MainThreadActionInput = {
    * id the client generated for the same reason. A collision (a replayed
    * id) updates that row instead of stacking a duplicate. */
   id: string;
-  /** The `tool-*` part type the card dispatches on (`cardIdForPart`,
-   * @repo/ui) — validated against an allowlist by the caller, never free
-   * text off the wire. */
+  /** The `tool-*` part type the chat draws the card from. */
   toolType: string;
   /** The tool's own output, resolved server-side. Never accepted from the
    * client: it's what the card renders and what later turns read back. */
@@ -676,26 +674,12 @@ export type MainThreadActionInput = {
 };
 
 /**
- * Records a main-thread action that skipped the model entirely — the
- * "Check in" / "Gain insights" / "Goals" cards on `/` and in the composer
- * row, which fetch their own data and render it as a tool card without a
- * chat turn (`chat-client.tsx`'s `runDirectAction`).
+ * Puts a card in the main chat without a model turn, such as the note that a
+ * session finished. Written as an `assistant` message, because it is the app
+ * speaking.
  *
- * Those cards used to be client-only: appended to React state, never
- * written, and gone on the next reload. So the main thread's own transcript
- * couldn't answer what someone had actually done in it — and, because a
- * boundary has to be marked on a real row, a quick action tapped from `/`
- * had nothing to carry the new topic either. Both problems are the same
- * missing row.
- *
- * Written as an `assistant` message, matching how the same part arrives when
- * a model turn produces it: the card is the app answering, and a fake user
- * turn ("Show my goals") would put words in the user's mouth that they never
- * typed.
- *
- * Creates the main thread if the profile hasn't got one yet — a quick action
- * can legitimately be the first thing a new account ever does, the same case
- * `ensureMainThreadId` already covers for session invites.
+ * Creates the main chat if there isn't one yet: a session can be the first
+ * thing a new account does.
  */
 export async function appendMainThreadAction(
   userId: string,

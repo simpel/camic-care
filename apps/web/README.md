@@ -1,9 +1,8 @@
 # web
 
 The Next.js 16 App Router app for the Camic Health monorepo: public pages
-(`/`, `/techniques`, `/learn`), the authed chat-first home
-(`/` doubles as the signed-in main thread, plus `/sessions/{slug}` and
-`/profile/{settings,billing}`), the admin area, and all API routes (MCP at
+(`/`, `/library`), the signed-in app (`/you` is the main chat, plus
+`/techniques`, `/sessions/{id}` and `/account`), the admin area, and all API routes (MCP at
 `/api/mcp`, Stripe, chat, cron, unsubscribe).
 
 ```sh

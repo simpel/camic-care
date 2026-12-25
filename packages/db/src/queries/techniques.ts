@@ -73,39 +73,6 @@ export function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): Sess
   return { ...rest, school: school.name, area: area.name };
 }
 
-/**
- * The brief for one technique, by slug — what a session opened from a card
- * tap or a technique page hands its own UI, and what
- * `GET /api/techniques/[slug]/session-brief` re-fetches for a session
- * reopened from a start row persisted before this existed (that row only
- * ever stored the technique's *name*).
- *
- * Read-only and usage-free, same contract as `resolveTechniqueRef` above:
- * drawing a header is not using a technique.
- */
-export async function getSessionTechniqueSummary(
-  slug: string,
-): Promise<SessionTechniqueSummary | null> {
-  const row = await prisma.technique.findUnique({
-    where: { slug },
-    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
-  });
-  return row ? toSessionTechniqueSummary(row) : null;
-}
-
-/** The same brief by technique id, for the paths that already resolved the
- * technique for a foreign-key write (`ChatThread.techniqueId`) and would
- * otherwise have to carry a slug around just to look it up again. */
-export async function getSessionTechniqueSummaryById(
-  id: string,
-): Promise<SessionTechniqueSummary | null> {
-  const row = await prisma.technique.findUnique({
-    where: { id },
-    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
-  });
-  return row ? toSessionTechniqueSummary(row) : null;
-}
-
 /** The first line of every session. What the technique is stands right above it
  * on screen, so this only opens. */
 export function techniqueSessionOpener(name: string): string {
@@ -260,8 +227,8 @@ export type TechniqueUsageSource = "app" | "mcp";
  * - `TechniqueUsage` feeds `fingerprint()` in the insights cache, so a bare
  *   lookup invalidated every insight a profile had.
  *
- * Usage is now recorded where practice actually happens — `launchSession`
- * (./sessions) — via `recordTechniquePractice` below. The `userId`/`source`
+ * Usage is now recorded where practice actually happens, `startPracticeSession`
+ * (./practice-sessions), via `recordTechniquePractice` below. The `userId`/`source`
  * parameters are gone rather than kept and ignored: a parameter that no longer
  * does anything is how the next caller comes to believe it still does.
  */

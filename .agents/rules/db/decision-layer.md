@@ -110,7 +110,7 @@ schema enforces and why.
 - **`TechniqueUsage` means somebody practised something.** It used to be written
   by `getTechnique()`, i.e. whenever anything *read* a technique record, so the
   only outcome learner in the product was correlating mood against lookups.
-  It is now written by `launchSession` (new sessions only) and, at its own
+  It is now written by `startPracticeSession` (new sessions only) and, at its own
   surface, by the MCP connector — where a lookup genuinely *is* practice
   starting, since it hands the full technique prompt to an assistant about to
   run it. Do not move it back onto a read.
