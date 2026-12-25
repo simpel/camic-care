@@ -71,6 +71,15 @@ describe("getOpening", () => {
     expect(db.saveHomeOpening).toHaveBeenCalledWith("u", expect.objectContaining({ generated: true }));
   });
 
+  // Ratings by date next to anything else by date get told as cause and effect.
+  it("hands the model statements, never dates or ratings", async () => {
+    stubPatterns(patterns({ weekday: weekday([4, 6, 6, 6, 6, 6, 6]) }));
+    await getOpening("u");
+    const { prompt } = runGenerateObject.mock.calls.at(-1)![0] as { prompt: string };
+    expect(JSON.parse(prompt).noticed).toContain("Their mood tends to be lower on Sundays.");
+    expect(prompt).not.toMatch(/\d/);
+  });
+
   // The opening starts a conversation; offers are the policy's to make.
   it("never contains a session suggestion", async () => {
     expect(componentsIn(await getOpening("u"))).not.toContain("SessionSuggestion");

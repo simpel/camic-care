@@ -15,7 +15,7 @@ const FEATURE_LABELS: Record<Feature, string> = {
 	session_invite: "Pattern-triggered session-invite emails",
 	session_title: "Naming your practice sessions",
 	checkin_tags: "Your personal check-in tag suggestions",
-	opening_greeting: "Your homepage greeting's check-in activity line",
+	opening_greeting: "What the chat opens with",
 	formulation: "The summary of what you shared about yourself",
 	intake_extraction: "Post-session intake re-evaluation",
 	topic_shift: "Detecting when you've moved on to a new topic in chat",
