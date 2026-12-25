@@ -3,7 +3,7 @@ import { getTechniqueSearchPolicy, searchTechniques } from "@repo/db/queries";
 import { embedQuery } from "@repo/ai/technique-embedding";
 import { Heading } from "@repo/ui/components/heading";
 import { getCachedSession } from "@/lib/auth";
-import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
+import { StartSessionTrigger } from "@/src/features/techniques/start-session-trigger";
 import { APP_NAME } from "@/lib/app-name";
 
 /**
@@ -15,9 +15,8 @@ import { APP_NAME } from "@/lib/app-name";
  * When `relatedQuery` is set, it surfaces up to three matching techniques
  * from the catalog — the same semantic search the chat uses
  * (`searchTechniques`, non-mutating, no usage logged) — each with its own
- * "Try in a session" trigger that opens the session dialog directly
- * (`StartSessionTrigger`), assistant-first, rather than a prefilled main
- * thread. This is the top-of-funnel → session path, and it keeps /learn
+ * "Try in a session" link to that technique's page (`StartSessionTrigger`).
+ * This is the top-of-funnel → session path, and it keeps /learn
  * structurally linked to the technique library that gives it SEO weight.
  */
 export async function ArticleCta({

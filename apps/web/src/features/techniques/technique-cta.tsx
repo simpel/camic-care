@@ -1,14 +1,6 @@
-import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
+import { StartSessionTrigger } from "./start-session-trigger";
 
-/**
- * Technique detail page CTA (#121, page-agnostic follow-up): opens a
- * session directly in the same dialog every other "start a session" trigger
- * in the app uses (`StartSessionTrigger`/`session-sheet.tsx`), rather than
- * sending the visitor through `/`'s landing composer first — the click
- * already says "start this", nothing left to confirm. Just the floating
- * positioning here; the gate-then-dialog logic itself lives in the shared
- * trigger.
- */
+/** The public technique page's call to action, floating over the write-up. */
 export function TechniqueCta({
 	techniqueSlug,
 	loggedIn,

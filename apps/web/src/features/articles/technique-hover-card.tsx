@@ -7,12 +7,12 @@ import {
 	HoverCardContent,
 	HoverCardTrigger,
 } from "@repo/ui/shadcn/components/ui/hover-card";
-import { StartSessionTrigger } from "@/src/features/chat/start-session-trigger";
+import { StartSessionTrigger } from "@/src/features/techniques/start-session-trigger";
 
 /**
  * Wraps an inline /library/techniques/* link in an article with a hover/preview card
  * showing the technique's name, a one-line description, and a "Try in a
- * session" trigger that opens the session dialog directly. The trigger is
+ * session" link to the technique's own page. The trigger is
  * the original inline link itself — hovering previews, clicking still
  * navigates to the full technique page. Data is fetched server-side by
  * `TechniqueLink`; this is only the interactive shell.
