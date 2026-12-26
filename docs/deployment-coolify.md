@@ -2,6 +2,8 @@
 
 One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
 
+Create everything below by hand the first time. After that, the application settings, the scheduled task and the names of the environment variables are managed from the private repo [`simpel/infra`](https://github.com/simpel/infra), in `coolify/apps/camic-health.mjs`. Change them there: its next `apply` undoes changes made in Coolify. A new or renamed environment variable needs its name added there too.
+
 ## Database
 
 - New PostgreSQL resource with image `pgvector/pgvector:pg17`. The plain `postgres` image fails on the `vector` migration.
@@ -50,6 +52,7 @@ Add one scheduled task:
 
 | Setting | Value |
 | --- | --- |
+| Name | `crons` (`simpel/infra` looks for this name; another one gets you a second task) |
 | Command | `node apps/web/scripts/run-crons.mjs` |
 | Frequency | `*/5 * * * *` |
 | Timeout | `900` |
@@ -78,7 +81,7 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
 
    It needs Blob to still be reachable. If it isn't, regenerate the failed ones on `/admin/images`.
 8. Set `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` to the real domain, redeploy, and point DNS at the server.
-9. Add the scheduled task, then disable the old Stripe webhook endpoint. Delete the old database once a backup of the new one has been restored successfully.
+9. Set `enabled: true` on the scheduled task in `simpel/infra` (`coolify/apps/camic-health.mjs`) and run `apply`, then disable the old Stripe webhook endpoint. Delete the old database once a backup of the new one has been restored successfully.
 
 To roll back before new data has been written, point DNS back at Vercel and restore its `CRON_SECRET`.
 
