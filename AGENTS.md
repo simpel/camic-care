@@ -52,7 +52,6 @@ Each package documents its own commands and conventions in its own package-level
 - [`packages/ui`](packages/ui/AGENTS.md) — Shared UI primitives (shadcn + Base UI) and composed components
 - [`packages/mcp`](packages/mcp/AGENTS.md) — Stateless MCP server
 - [`packages/config`](packages/config/AGENTS.md) — Shared ESLint/TypeScript configs
-- [`infra`](infra/README.md) — Production's Coolify settings as code, applied by hand from the Infra workflow
 
 Every package's conventions live in its own `AGENTS.md`, same status as this file — a package's `CLAUDE.md` is always just a one-line `@AGENTS.md` import, so Claude Code and Antigravity end up with identical content everywhere in the tree, not just at the root.
 
