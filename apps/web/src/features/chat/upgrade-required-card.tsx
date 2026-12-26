@@ -1,13 +1,6 @@
 "use client";
 
-import {
-	ChatCard,
-	daysUntil,
-	readToolOutput,
-	shortDate,
-	toolNameFromPart,
-	type ChatCardProps,
-} from "@repo/ui/chat-cards";
+import { ChatCard, daysUntil, shortDate } from "@repo/ui/chat-cards";
 import { UpgradeButton } from "@/src/components/upgrade-button";
 import { BuyCreditsButton } from "@/src/components/buy-credits-button";
 
@@ -25,37 +18,19 @@ export type UpgradeRequiredOutput = {
 	 * named "Credits Subscription", see upgrade-card.tsx), so this is how the
 	 * card identifies "your current plan" rather than by name. */
 	currentPlanCredits: number | null;
-	/** Set client-side (never persisted) once `ChatClient` sees `?upgraded=1`
-	 * come back from `/checkout/return` for this thread — flips the card from
-	 * the paywall stop to a one-line "you're set" notice while the thread
-	 * auto-continues with the message that got blocked. */
+	/** Set in the browser, never stored, on the way back from checkout
+	 * (`useConversation`). */
 	resolved?: boolean;
 };
 
 /**
- * The paywall's hard stop (#106): rendered as a synthetic, display-only
- * `tool-upgrade_required` part — never a real model tool call, never
- * persisted, never sent back to the server — the moment `/api/chat` answers
- * a turn with 402 `usage_limit` (see chat-client.tsx).
- *
- * App-local (not `packages/ui/src/chat-cards`, unlike every other card)
- * because its CTA is `UpgradeButton` — a dialog, not a page link — and that
- * dialog fetches `/api/billing/tiers` and posts to `/api/billing/checkout`
- * / `/api/billing/switch-tier`, all app routes `@repo/ui` has no business
- * knowing about. `message-row.tsx` swaps this in for `@repo/ui`'s registry
- * entry rather than the shared card dispatching straight to a page.
- *
- * Always "available" — there's no pending/failed state to draw, since this
- * card exists only once the 402 has already landed.
+ * Out of credits, as the last thing in the conversation. The server stores it
+ * when a turn is refused and the browser draws the same one at once.
  */
-export function UpgradeRequiredCard({ part }: ChatCardProps) {
-	const { output } = readToolOutput<UpgradeRequiredOutput>(part);
-	const tool = toolNameFromPart(part);
-	const component = "UpgradeRequiredCard";
-
-	if (output?.resolved) {
+export function UpgradeRequiredCard({ data: output }: { data: UpgradeRequiredOutput }) {
+	if (output.resolved) {
 		return (
-			<ChatCard tool={tool} component={component}>
+			<ChatCard component="UpgradeRequiredCard">
 				<ChatCard.Header title="Upgrade successful" />
 				<ChatCard.Body>
 					<p className="text-balance">You&apos;re all set. Continuing your conversation.</p>
@@ -64,25 +39,25 @@ export function UpgradeRequiredCard({ part }: ChatCardProps) {
 		);
 	}
 
-	const returnPath = output?.returnPath || "/";
-	const resetDays = output?.periodEnd ? daysUntil(output.periodEnd) : null;
+	const returnPath = output.returnPath || "/";
+	const resetDays = output.periodEnd ? daysUntil(output.periodEnd) : null;
 	const heading =
 		resetDays != null
 			? `Out of credits - resets in ${resetDays} ${resetDays === 1 ? "day" : "days"}`
 			: "Out of credits";
 
 	return (
-		<ChatCard tool={tool} component={component}>
+		<ChatCard component="UpgradeRequiredCard">
 			<ChatCard.Header title={heading} />
 			<ChatCard.Body>
 				<p className="text-balance">
 					This account is out of credits for the current billing period, so chat
 					can&apos;t reply right now.
-					{output?.periodEnd
+					{output.periodEnd
 						? ` More credits arrive when it resets on ${shortDate(output.periodEnd)}, or upgrade for more now.`
 						: " Upgrade for more credits, or wait for the next period to reset."}
 				</p>
-				{output?.currentPlanCredits != null && (
+				{output.currentPlanCredits != null && (
 					<p className="text-sm text-muted-foreground">
 						Current plan: {output.currentPlanCredits} credits/month.
 					</p>

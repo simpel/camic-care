@@ -1,6 +1,6 @@
 import { getUnifiedSession } from "@repo/db/queries";
 import { requestContext } from "./request-context";
-import { sessionUrl } from "./site-url";
+import { unifiedSessionUrl } from "./site-url";
 
 const NO_SUMMARY_YET = "This session is still in progress; no summary yet.";
 
@@ -11,7 +11,8 @@ export type SessionDetail = {
   createdAt: Date;
   status: "in_progress" | "completed";
   technique: string | null;
-  url: string;
+  /** Null for an exercise done on its own, which has no page. */
+  url: string | null;
 };
 
 export type GetSessionResult =
@@ -41,7 +42,7 @@ export async function getSession(id: string): Promise<GetSessionResult> {
       createdAt: session.date,
       status: session.status,
       technique: session.technique,
-      url: sessionUrl(session.id, session.slug),
+      url: unifiedSessionUrl(session),
     },
   };
 }

@@ -535,7 +535,7 @@ intended signal.
 > **Resolved, Phase 5.** `TechniqueCard` draws a "Not for me" control whenever an offer id is
 > present; it posts to `POST /api/chat/offers/dismiss`, which resolves the offer via
 > `resolveTechniqueOffer({ outcome: "dismissed" })` — same auth/ownership shape as
-> `POST /api/chat/sessions`, best-effort like every other write on this path. `recentlyDeclinedTechniqueIds`
+> `POST /api/sessions`, best-effort like every other write on this path. `recentlyDeclinedTechniqueIds`
 > now sees both halves of the signal it was designed for.
 
 **R7 — Two full scans of the cue table per main-thread turn, growing with the encouraged

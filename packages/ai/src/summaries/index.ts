@@ -11,6 +11,7 @@
 // only ever read the resulting summary, never the raw transcript — the
 // invariant the rest of the pipeline depends on.
 import { z } from "zod";
+import { replyToPlainText } from "../chat/openui";
 import { redactPii } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
 
@@ -39,7 +40,9 @@ const ThreadSummarySchema = z.object({
 
 /**
  * Pulls the plain text out of a stored message's `parts` JSON, ignoring
- * tool-call/tool-result entries.
+ * tool-call/tool-result entries. A main-chat reply is stored as the small UI
+ * program it was written in; its words are read out of it here, so nothing
+ * downstream ever sees the program.
  *
  * The one copy of this in the package, exported because three callers had
  * grown their own — and two of them had named theirs `textFromParts` while
@@ -57,8 +60,8 @@ export function textFromMessageParts(parts: unknown): string {
         (part as { type?: unknown }).type === "text" &&
         typeof (part as { text?: unknown }).text === "string",
     )
-    .map((part) => part.text)
-    .join("");
+    .map((part) => replyToPlainText(part.text))
+    .join("\n\n");
 }
 
 /** Renders a transcript as redacted "User:" / "Assistant:" lines, dropping

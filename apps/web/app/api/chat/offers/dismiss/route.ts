@@ -4,9 +4,7 @@ import { checkAppAccess } from "@/lib/require-app-access";
 
 /**
  * Resolves a `TechniqueOffer` as `dismissed` — the card's "Not for me"
- * control, wired the same way `POST /api/chat/sessions` wires the card's
- * start buttons (`TechniqueCard`'s `onDismiss`, threaded through
- * `chat-client.tsx`; the UI package never calls a route directly).
+ * control, called by `main-chat.tsx`.
  *
  * Before this route existed, `dismissed` was declared in `OfferOutcome` and
  * read by `recentlyDeclinedTechniqueIds` but never written by anything — the
@@ -18,7 +16,7 @@ import { checkAppAccess } from "@/lib/require-app-access";
  * `resolveOfferOutcome` swallows and logs its own failures, so a dismiss
  * that fails to record never turns into an error response — there is nothing
  * for the tapper to retry and nothing worth costing them a reaction over.
- * Auth/ownership mirrors `/api/chat/sessions`: a session is required, and
+ * Auth/ownership mirrors `/api/sessions`: a session is required, and
  * `resolveOfferOutcome`'s own `userId` scoping is the IDOR guard, since an
  * offer id arrives from the browser on a card the user could have edited.
  */

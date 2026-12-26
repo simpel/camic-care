@@ -1,195 +1,171 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { componentsIn, replyToPlainText } from "./openui";
 
-const getCheckinTrend = vi.fn();
+const db = {
+  getCheckinTrend: vi.fn(),
+  getHomeOpening: vi.fn(),
+  getIntakeState: vi.fn(),
+  getOpeningSourceKey: vi.fn(),
+  listGoals: vi.fn(),
+  listPracticeSessions: vi.fn(),
+  recordOpeningInThread: vi.fn(),
+  saveHomeOpening: vi.fn(),
+};
 const getCachedInsight = vi.fn();
-const getIntakeState = vi.fn();
 const runGenerateObject = vi.fn();
-
 class FakeUsageLimitError extends Error {}
 
-vi.mock("@repo/db/queries", () => ({
-  getCheckinTrend,
-  getIntakeState,
-}));
+vi.mock("@repo/db/queries", () => db);
 vi.mock("@repo/billing", () => ({ UsageLimitError: FakeUsageLimitError }));
 vi.mock("../insights", () => ({ getCachedInsight }));
 vi.mock("../run-llm", () => ({ runGenerateObject }));
 
-const { getOpening, INTAKE_OPENING } = await import("./opening");
+const { getOpening, recordOpening, INTAKE_OPENING } = await import("./opening");
 
-/** No history at all: no cached insights, no check-ins. */
-function emptyState() {
-  getCachedInsight.mockResolvedValue(null);
-  getCheckinTrend.mockResolvedValue({
-    windowDays: 7,
-    checkinCount: 0,
-    averageRating: null,
-    priorAverageRating: null,
-    delta: null,
-    trend: "new",
-    points: [],
-  });
-  // Default to an intake that's already been done: the greeting's other
-  // branches only exist for someone the app already knows.
-  getIntakeState.mockResolvedValue({ status: "complete", notes: [{ topic: "presenting" }] });
+const trend = (over = {}) => ({
+  windowDays: 14,
+  checkinCount: 6,
+  averageRating: 6,
+  priorAverageRating: 5,
+  delta: 1,
+  trend: "up",
+  points: [],
+  ...over,
+});
+const weekday = (averages: number[], checkinCount = 4) =>
+  averages.map((avgRating, day) => ({ weekday: day, avgRating, checkinCount }));
+const patterns = (over = {}) => ({
+  weekday: [],
+  earlyWarning: null,
+  tagCorrelations: [],
+  ...over,
+});
+const written = {
+  message: "It's been lighter lately. Sundays still look heavy. What happens on Sundays?",
+  starters: ["I dread Monday", "Nothing really", "Something else"],
+};
+
+function stubPatterns(value: unknown) {
+  getCachedInsight.mockImplementation(async (_u: string, kind: string) =>
+    kind === "patterns" ? value : null,
+  );
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  emptyState();
+  vi.resetAllMocks();
+  db.getCheckinTrend.mockResolvedValue(trend());
+  db.getHomeOpening.mockResolvedValue(null);
+  db.getIntakeState.mockResolvedValue({ status: "complete", notes: [{ topic: "presenting" }] });
+  db.getOpeningSourceKey.mockResolvedValue("c1:s1");
+  db.listGoals.mockResolvedValue([]);
+  db.listPracticeSessions.mockResolvedValue([]);
+  stubPatterns(patterns());
+  runGenerateObject.mockResolvedValue(written);
 });
 
 describe("getOpening", () => {
-  it("uses the model's line even with nothing to say (checkinCount 0)", async () => {
-    runGenerateObject.mockResolvedValue({ line: "It's a fresh start" });
-
-    const opening = await getOpening("user_1");
-
-    expect(runGenerateObject).toHaveBeenCalled();
-    expect(opening.sentence).toBe("It's a fresh start. What's on your mind?");
+  it("shows what the model wrote, with the chart and the starters", async () => {
+    const opening = await getOpening("u");
+    expect(replyToPlainText(opening)).toContain("What happens on Sundays?");
+    expect(componentsIn(opening)).toEqual(["Reply", "Text", "MoodTrend", "Choices"]);
+    expect(db.saveHomeOpening).toHaveBeenCalledWith("u", expect.objectContaining({ generated: true }));
   });
 
-  it("uses the model's line, grounded in the 7-day check-in trend", async () => {
-    getCheckinTrend.mockResolvedValue({
-      windowDays: 7,
-      checkinCount: 3,
-      averageRating: 7,
-      priorAverageRating: 5,
-      delta: 2,
-      trend: "up",
-      points: [],
-    });
-    runGenerateObject.mockResolvedValue({ line: "You've been checking in a lot lately" });
-
-    const opening = await getOpening("user_1");
-
-    expect(runGenerateObject).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "user_1", feature: "opening_greeting" }),
-    );
-    expect(opening.sentence).toBe("You've been checking in a lot lately. What's on your mind?");
+  // Ratings by date next to anything else by date get told as cause and effect.
+  it("hands the model statements, never dates or ratings", async () => {
+    stubPatterns(patterns({ weekday: weekday([4, 6, 6, 6, 6, 6, 6]) }));
+    await getOpening("u");
+    const { prompt } = runGenerateObject.mock.calls.at(-1)![0] as { prompt: string };
+    expect(JSON.parse(prompt).noticed).toContain("Their mood tends to be lower on Sundays.");
+    expect(prompt).not.toMatch(/\d/);
   });
 
-  /** The 7-day cap is enforced by the query itself (getCheckinTrend is
-   * called with a fixed window), not by the greeting re-filtering — this
-   * pins that it's asked for a week, not the trend card's 90-day default. */
-  it("asks for a 7-day window, not the trend card's default", async () => {
-    await getOpening("user_1");
-
-    expect(getCheckinTrend).toHaveBeenCalledWith("user_1", 7);
+  // The opening starts a conversation; offers are the policy's to make.
+  it("never contains a session suggestion", async () => {
+    expect(componentsIn(await getOpening("u"))).not.toContain("SessionSuggestion");
   });
 
-  it("falls back to a templated line when the model call fails", async () => {
-    getCheckinTrend.mockResolvedValue({
-      windowDays: 7,
-      checkinCount: 2,
-      averageRating: 4,
-      priorAverageRating: 6,
-      delta: -2,
-      trend: "down",
-      points: [],
-    });
-    runGenerateObject.mockRejectedValue(new Error("out of usage"));
+  it("is reused for the rest of the day, without a model call", async () => {
+    await getOpening("u");
+    db.getHomeOpening.mockResolvedValue(db.saveHomeOpening.mock.calls[0]![1]);
+    runGenerateObject.mockClear();
 
-    const opening = await getOpening("user_1");
-
-    expect(opening.sentence).toBe("Check-ins show a bit of a dip lately. What's on your mind?");
-  });
-
-  it("says nothing about check-ins in the fallback when there weren't any", async () => {
-    runGenerateObject.mockRejectedValue(new Error("out of usage"));
-
-    const opening = await getOpening("user_1");
-
-    expect(opening.sentence).toBe("What's on your mind?");
-  });
-
-  /** An out-of-credits user hits this on every plain landing — expected and
-   * frequent, so it falls back without logging an error. */
-  it("falls back quietly (no error log) on a usage-limit rejection", async () => {
-    getCheckinTrend.mockResolvedValue({
-      windowDays: 7,
-      checkinCount: 2,
-      averageRating: 4,
-      priorAverageRating: 6,
-      delta: -2,
-      trend: "down",
-      points: [],
-    });
-    runGenerateObject.mockRejectedValue(new FakeUsageLimitError("You're out of AI credits."));
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const opening = await getOpening("user_1");
-
-    expect(opening.sentence).toBe("Check-ins show a bit of a dip lately. What's on your mind?");
-    expect(errorSpy).not.toHaveBeenCalled();
-    errorSpy.mockRestore();
-  });
-
-  /** An active early warning is the one signal strong enough to stand
-   * alone, replacing the sentence entirely — and skips the model call, since
-   * there's nothing left for it to add. */
-  it("returns the early warning alone, without calling the model", async () => {
-    getCachedInsight.mockImplementation(async (_userId: string, kind: string) =>
-      kind === "patterns"
-        ? { earlyWarning: { active: true, message: "Your mood has been trending lower." } }
-        : null,
-    );
-
-    const opening = await getOpening("user_1");
-
+    expect(replyToPlainText(await getOpening("u"))).toContain("What happens on Sundays?");
     expect(runGenerateObject).not.toHaveBeenCalled();
-    expect(opening.sentence).toBe("Your mood has been trending lower.");
+  });
+
+  it("is rewritten when there is something new to say", async () => {
+    await getOpening("u");
+    db.getHomeOpening.mockResolvedValue(db.saveHomeOpening.mock.calls[0]![1]);
+    db.getOpeningSourceKey.mockResolvedValue("c2:s1");
+    runGenerateObject.mockClear();
+
+    await getOpening("u");
+    expect(runGenerateObject).toHaveBeenCalledOnce();
+  });
+
+  it("falls back quietly when out of credits, and tries again next visit", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    runGenerateObject.mockRejectedValue(new FakeUsageLimitError());
+
+    expect(replyToPlainText(await getOpening("u"))).toContain("climbing");
+    expect(error).not.toHaveBeenCalled();
+
+    db.getHomeOpening.mockResolvedValue(db.saveHomeOpening.mock.calls[0]![1]);
+    runGenerateObject.mockResolvedValue(written);
+    expect(replyToPlainText(await getOpening("u"))).toContain("Sundays");
+  });
+
+  it("names a low day in the template only when the numbers support it", async () => {
+    runGenerateObject.mockRejectedValue(new FakeUsageLimitError());
+
+    stubPatterns(patterns({ weekday: weekday([4, 6, 6, 6, 6, 6, 6]) }));
+    expect(replyToPlainText(await getOpening("u"))).toContain("Sundays");
+
+    stubPatterns(patterns({ weekday: weekday([4, 6, 6, 6, 6, 6, 6], 1) }));
+    expect(replyToPlainText(await getOpening("u"))).not.toContain("Sundays");
+  });
+
+  it("spends nothing and draws no chart when there is no history", async () => {
+    db.getCheckinTrend.mockResolvedValue(trend({ checkinCount: 0, trend: "new" }));
+    const opening = await getOpening("u");
+    expect(runGenerateObject).not.toHaveBeenCalled();
+    expect(componentsIn(opening)).not.toContain("MoodTrend");
+  });
+
+  it("shows a dip in its own words, without a model call", async () => {
+    stubPatterns(patterns({ earlyWarning: { active: true, message: "Lower than last week." } }));
+    expect(replyToPlainText(await getOpening("u"))).toContain("Lower than last week.");
+    expect(runGenerateObject).not.toHaveBeenCalled();
+  });
+
+  it("greets a new account by asking about them, ahead of anything else", async () => {
+    db.getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
+    stubPatterns(patterns({ earlyWarning: { active: true, message: "Lower." } }));
+    expect(replyToPlainText(await getOpening("u"))).toBe(INTAKE_OPENING);
+    expect(runGenerateObject).not.toHaveBeenCalled();
+  });
+
+  it("still opens when it can't be stored", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    db.saveHomeOpening.mockRejectedValue(new Error("db"));
+    expect(replyToPlainText(await getOpening("u"))).toContain("Sundays");
   });
 });
 
-describe("a brand-new account", () => {
-	it("is greeted with the intake opening", async () => {
-		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
+describe("recordOpening", () => {
+  it("stores our own copy, keyed on the reply", async () => {
+    db.getHomeOpening.mockResolvedValue({ content: { ...written, showTrend: false } });
+    const message = await recordOpening("u", "t1", "m1");
+    expect(message).toMatchObject({ id: "opening-m1", role: "assistant" });
+    expect(db.recordOpeningInThread).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: "t1", id: "opening-m1" }),
+    );
+  });
 
-		const opening = await getOpening("user-1");
-
-		expect(opening.sentence).toBe(INTAKE_OPENING);
-	});
-
-	// There is nothing to reflect on before anyone has said anything, and the
-	// greeting is the one place a new account has no reason to be spending a
-	// model call.
-	it("costs no model call", async () => {
-		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
-
-		await getOpening("user-1");
-
-		expect(runGenerateObject).not.toHaveBeenCalled();
-	});
-
-	// An early warning can't exist yet for someone with no history, but the
-	// ordering matters if one ever did: being told about a worrying pattern
-	// before being asked your name would be backwards.
-	it("takes precedence over an early warning", async () => {
-		getIntakeState.mockResolvedValue({ status: "not_started", notes: [] });
-		getCachedInsight.mockResolvedValue({
-			earlyWarning: { active: true, message: "Things look like they've dipped." },
-		});
-
-		const opening = await getOpening("user-1");
-
-		expect(opening.sentence).toBe(INTAKE_OPENING);
-	});
-});
-
-describe("an intake that was started and abandoned", () => {
-	// Someone who told us one thing and left shouldn't be greeted as a
-	// stranger on the way back in — the intake brief resumes them mid-list,
-	// and the greeting shouldn't contradict that by starting over.
-	it("is not greeted as a new account", async () => {
-		getIntakeState.mockResolvedValue({
-			status: "in_progress",
-			notes: [{ topic: "presenting" }],
-		});
-		runGenerateObject.mockResolvedValue({ line: "Good to see you again" });
-
-		const opening = await getOpening("user-1");
-
-		expect(opening.sentence).not.toBe(INTAKE_OPENING);
-	});
+  it("does nothing when there is no opening to store", async () => {
+    db.getHomeOpening.mockResolvedValue(null);
+    expect(await recordOpening("u", "t1", "m1")).toBeNull();
+    expect(db.recordOpeningInThread).not.toHaveBeenCalled();
+  });
 });

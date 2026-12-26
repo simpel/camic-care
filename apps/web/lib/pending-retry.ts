@@ -1,10 +1,10 @@
 /**
  * Carries the user message that triggered a `usage_limit` 402 across the trip
  * to Stripe Checkout and back (`/checkout/return`) — that message is never
- * persisted server-side (see `app/api/chat/route.ts`), so `ChatClient` stashes
+ * persisted server-side (see `app/api/chat/route.ts`), so `useChatErrors` stashes
  * it here right before it would otherwise be lost, and resends it once the
  * upgrade completes. Keyed by pathname rather than thread id since a blocked
- * main thread (`/you`) and a blocked session thread (`/sessions/{slug}`) can
+ * main thread (`/you`) and a blocked session thread (`/sessions/{id}`) can
  * coexist and must not clobber each other.
  */
 const PREFIX = "camic:pending-retry:";

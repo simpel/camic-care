@@ -11,7 +11,6 @@ export type PracticeRatingPhase = RatingPhase;
 
 export type SavePracticeRatingInput = {
   threadId: string;
-  techniqueId?: string | null;
   phase: RatingPhase;
   /** 0-10, higher is worse. Omit (or pass null) together with `skipped: true`
    * when the person declined. */
@@ -36,28 +35,43 @@ const RATING_SELECT = {
 } as const;
 
 /**
- * Records one end of a practice skill's distress reading.
+ * Records one end of a session's before-and-after pair, or a decline.
+ *
+ * The session is found from its thread rather than taken from the caller, which
+ * is also the ownership check: a thread that isn't the caller's, or isn't a
+ * session, returns null. A second reading for the same end replaces the first,
+ * because these two numbers get subtracted from each other and only one of each
+ * can be meant.
  */
 export async function savePracticeRating(
   userId: string,
-  { threadId, techniqueId, phase, distress, skipped }: SavePracticeRatingInput,
+  { threadId, phase, distress, skipped }: SavePracticeRatingInput,
 ): Promise<SavedPracticeRating | null> {
   const profileId = await resolveProfileId(userId);
 
-  const thread = await prisma.chatThread.findFirst({
-    where: { id: threadId, profileId },
-    select: { id: true },
+  const session = await prisma.practiceSession.findFirst({
+    where: { threadId, profileId },
+    select: { id: true, techniqueId: true },
   });
-  if (!thread) return null;
+  if (!session) return null;
 
   // The DB enforces the same invariant (practice_rating_skipped_xor_distress),
   // so this normalisation is about never sending it a pair it would reject:
   // a declined reading has no number, and a number means it wasn't declined.
   const declined = skipped === true || distress === null || distress === undefined;
-  const value = declined ? null : distress;
+  const reading = { distress: declined ? null : distress, skipped: declined };
 
-  return prisma.practiceRating.create({
-    data: { profileId, threadId, techniqueId: techniqueId ?? null, phase, distress: value, skipped: declined },
+  return prisma.practiceRating.upsert({
+    where: { sessionId_phase: { sessionId: session.id, phase } },
+    create: {
+      profileId,
+      threadId,
+      sessionId: session.id,
+      techniqueId: session.techniqueId,
+      phase,
+      ...reading,
+    },
+    update: reading,
     select: RATING_SELECT,
   });
 }

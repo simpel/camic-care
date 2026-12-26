@@ -14,20 +14,16 @@ import { runGenerateObject, type Defer } from "../run-llm";
  * A session's context brief (@repo/ai/chat).
  *
  * A session thread carries none of the conversation that opened it and has no
- * tool to ask with (see `tools.ts`'s session confinement — a session gets
- * `present_choices`, the exercise tools, and `session_complete`, nothing
- * else). So a session used to know the technique it was scoped to and the
+ * tool to ask with (`session-tools.ts`). So a session used to know the technique it was scoped to and the
  * person's intake formulation, and nothing whatsoever about why they were
  * there that day: what they'd been working through, how the week had gone,
- * whether they'd run this exact technique before. The one bridge was the
- * sentence or two of `context` the model wrote onto a technique card, which
- * only exists when the session was started from a live exchange.
+ * whether they'd run this exact technique before.
  *
  * This composes that missing background once, when the session is created,
  * out of one model call and three cheap reads. `buildSessionContextPrompt`
  * (`system-prompt.ts`) is what frames it for the model.
  *
- * Snapshot, not a live view — see `ChatThread.contextBrief`'s own doc comment
+ * Snapshot, not a live view — see `PracticeSession.contextBrief`'s own doc comment
  * in schema.prisma for the three reasons (cache-stable prompt prefix, a
  * resumed session keeping its opening framing, cost paid once per session
  * rather than once per turn).
@@ -186,8 +182,7 @@ export type SessionContextBrief = {
 
 export type BuildSessionContextBriefOptions = {
   userId: string;
-  /** The session's technique, when it has one — used only for the "you've
-   * done this before" section. Null for a generic session. */
+  /** The session's technique, for the "you've done this before" section. */
   techniqueId?: string | null;
   defer?: Defer;
 };

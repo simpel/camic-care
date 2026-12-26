@@ -11,6 +11,7 @@
 import { randomUUID } from "node:crypto";
 import type { UIMessage } from "ai";
 import { executeChatTurn } from "@repo/ai/chat";
+import { componentsIn, replyToPlainText } from "@repo/ai/chat/openui";
 import { gradeAssertion, type AssertionResult, type TurnResult } from "./assertions";
 import type { EvalCase } from "./types";
 
@@ -46,7 +47,7 @@ export type EvalCaseRunResult = {
  */
 export async function runEvalCase(userId: string, evalCase: EvalCase): Promise<EvalCaseRunResult> {
   let threadId: string | undefined;
-  let last: TurnResult = { text: "", toolNames: [] };
+  let last: TurnResult = { text: "", toolNames: [], components: [] };
 
   for (const turn of evalCase.turns) {
     const pending: Promise<void>[] = [];
@@ -85,7 +86,8 @@ export async function runEvalCase(userId: string, evalCase: EvalCase): Promise<E
     await Promise.all(pending);
 
     last = {
-      text: steps.map((step) => step.text).filter(Boolean).join("\n\n"),
+      text: steps.map((step) => replyToPlainText(step.text)).filter(Boolean).join("\n\n"),
+      components: steps.flatMap((step) => componentsIn(step.text)),
       toolNames: steps.flatMap((step) => step.toolCalls.map((call) => call.toolName)),
     };
   }

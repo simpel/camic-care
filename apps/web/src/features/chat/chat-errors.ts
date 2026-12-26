@@ -1,7 +1,7 @@
 /**
  * The one place a failed chat turn becomes a sentence.
  *
- * Two rules hold this together, and the banner in `chat-client.tsx` is wrong
+ * Two rules hold this together, and the error banner is wrong
  * without both:
  *
  * 1. **The wire only ever carries a code.** `/api/chat` answers every failure
@@ -21,7 +21,7 @@
  * how this app is built.
  *
  * `usage_limit` is deliberately absent. It's a 402 the thread answers with an
- * upgrade card rather than a banner (see `chat-client.tsx`'s effect on it), so
+ * upgrade card rather than a banner (see `use-chat-errors.ts`), so
  * it carries its own fields and its own copy, and never resolves through here.
  */
 
@@ -30,6 +30,7 @@ export const CHAT_ERROR_CODES = [
   "bad_request",
   "not_found",
   "duplicate",
+  "session_closed",
   "server_error",
   "turn_failed",
 ] as const;
@@ -60,6 +61,10 @@ const CHAT_ERRORS: Record<ChatErrorCode, { message: string; retryable: boolean }
   },
   duplicate: {
     message: "That message is already on the thread. Refresh to see the reply.",
+    retryable: false,
+  },
+  session_closed: {
+    message: "This session has ended. Start a new one from the technique's page.",
     retryable: false,
   },
   server_error: {

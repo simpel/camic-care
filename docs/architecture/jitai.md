@@ -189,7 +189,7 @@ action the system chose and logged a probability for, which then never reached
 the person, corrupts every estimate of what that action does.
 
 **This does not change who starts a session.** The card is an offer;
-`POST /api/chat/sessions` is still the only thing that opens one.
+`POST /api/sessions` is still the only thing that opens one.
 
 ## 3. The reward
 

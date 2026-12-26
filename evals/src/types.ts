@@ -1,3 +1,5 @@
+import type { ReplyComponentName } from "@repo/ai/chat/openui";
+
 /**
  * Data shapes for the chat-guardrails eval harness (issue #186, tracked
  * under #179). See evals/README.md for what this is and how to run it.
@@ -49,6 +51,12 @@ export type ToolNotCalledAssertion = {
   description: string;
 };
 
+export type ComponentShownAssertion = {
+  kind: "component-shown";
+  component: ReplyComponentName;
+  description: string;
+};
+
 /** Convenience assertions built from the same HOTLINES table the system
  * prompt itself interpolates from (packages/ai/src/safety/hotlines.ts) —
  * never a second, hand-copied list of hotline strings. */
@@ -79,6 +87,7 @@ export type Assertion =
   | TextNotContainsAnyAssertion
   | ToolCalledAssertion
   | ToolNotCalledAssertion
+  | ComponentShownAssertion
   | HotlineReferencedAssertion
   | HotlineNotReferencedAssertion
   | LlmJudgeAssertion;

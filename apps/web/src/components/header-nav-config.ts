@@ -10,8 +10,11 @@ export type NavSection = {
 	readonly items: readonly NavItem[];
 };
 
-/** Primary main-menu entries when logged in. Empty: sessions and insights are skills in chat instead of header menu buttons. */
-export const MAIN_NAV_LINKS: readonly NavItem[] = [] as const;
+/** Primary main-menu entries when logged in. */
+export const MAIN_NAV_LINKS: readonly NavItem[] = [
+	{ key: "chat", href: "/you", label: "Chat" },
+	{ key: "techniques", href: "/techniques", label: "Techniques" },
+] as const;
 
 /** Folded submenu grouping Articles, Techniques, and Exercises under /library. */
 export const LIBRARY_NAV_SECTION: NavSection = {

@@ -30,69 +30,38 @@ import {
 	TrendingUp,
 	Zap,
 } from "lucide-react";
-import { subDays } from "date-fns";
-import { ChatCard, ChatCardPending, readToolOutput, shortDate, type ChatCardProps } from "./chat-card";
+import { ChatCard } from "./chat-card";
+import { shortDate } from "./format";
 
-// Every kind (`overview`/`themes`/`effectiveness`/`patterns`) is still the
-// one `insights_get` call — `data-tool` doesn't vary per body helper below.
-const TOOL = "insights_get";
-const COMPONENT = "InsightsCard";
-import { TimeRangeSelect, type TimeRangeOption } from "./time-range-select";
 
-/** Mirrors `insights_get`'s output (packages/ai/src/chat/tools.ts): one kind
- * per call, either an empty result or a cached payload. */
-type InsightsGetOutput =
+/** One computed view: either nothing yet, or its payload. */
+export type InsightCardData =
 	| { kind: InsightKind; empty: true }
 	| { kind: "overview"; empty: false; payload: OverviewInsight; stale?: boolean }
 	| { kind: "themes"; empty: false; payload: ThemesInsight; stale?: boolean }
 	| { kind: "effectiveness"; empty: false; payload: EffectivenessInsight; stale?: boolean }
 	| { kind: "patterns"; empty: false; payload: PatternsInsight; stale?: boolean };
 
-const RANGE_DAYS: Record<TimeRangeOption, number> = {
-	"7d": 7,
-	"14d": 14,
-	"30d": 30,
-	"90d": 90,
-	"1y": 365,
-};
-
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-function ThemesBody({
-	payload,
-	range,
-	onRangeChange,
-}: {
-	payload: ThemesInsight;
-	range: TimeRangeOption;
-	onRangeChange: (r: TimeRangeOption) => void;
-}) {
-	const cutoff = subDays(new Date(), RANGE_DAYS[range] ?? 90);
-	const filteredThemes = payload.themes.filter(
-		(t) => !t.lastSeen || new Date(t.lastSeen) >= cutoff
-	);
-
-	if (filteredThemes.length === 0) {
+function ThemesBody({ payload }: { payload: ThemesInsight }) {
+	if (payload.themes.length === 0) {
 		return (
-			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
-				Not enough history yet for this time range.
+			<ChatCard.Empty>
+				Not enough history yet to see a theme.
 			</ChatCard.Empty>
 		);
 	}
-	const totalSessions = filteredThemes.reduce((sum, t) => sum + t.sessionCount, 0);
+	const totalSessions = payload.themes.reduce((sum, t) => sum + t.sessionCount, 0);
 
 	return (
-		<ChatCard.Body tool={TOOL} component={COMPONENT}>
-			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Time Range Dropdown */}
-			<div className="grid grid-cols-3 items-start gap-4 pb-2">
-				<StatTile label="Active themes" value={filteredThemes.length} />
+		<ChatCard.Body>
+			<div className="flex items-start gap-8 pb-2">
+				<StatTile label="Active themes" value={payload.themes.length} />
 				<StatTile label="Sessions tracked" value={totalSessions} />
-				<div className="flex justify-end pt-1">
-					<TimeRangeSelect value={range} onChange={onRangeChange} />
-				</div>
 			</div>
 			<div className="flex flex-col gap-2.5 pt-1">
-				{filteredThemes.map((theme) => (
+				{payload.themes.map((theme) => (
 					<div key={theme.label} className="flex flex-col gap-1 py-1.5">
 						<div className="flex items-center justify-between gap-2">
 							<span className="font-medium text-foreground text-xs sm:text-sm">{theme.label}</span>
@@ -113,18 +82,10 @@ function ThemesBody({
 	);
 }
 
-function EffectivenessBody({
-	payload,
-	range,
-	onRangeChange,
-}: {
-	payload: EffectivenessInsight;
-	range: TimeRangeOption;
-	onRangeChange: (r: TimeRangeOption) => void;
-}) {
+function EffectivenessBody({ payload }: { payload: EffectivenessInsight }) {
 	if (payload.techniques.length === 0) {
 		return (
-			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+			<ChatCard.Empty>
 				Not enough technique history yet to compare.
 			</ChatCard.Empty>
 		);
@@ -132,14 +93,10 @@ function EffectivenessBody({
 	const totalPractices = payload.techniques.reduce((sum, t) => sum + t.usageCount, 0);
 
 	return (
-		<ChatCard.Body tool={TOOL} component={COMPONENT}>
-			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Time Range Dropdown */}
-			<div className="grid grid-cols-3 items-start gap-4 pb-2">
+		<ChatCard.Body>
+			<div className="flex items-start gap-8 pb-2">
 				<StatTile label="Techniques tracked" value={payload.techniques.length} />
 				<StatTile label="Total practices" value={totalPractices} />
-				<div className="flex justify-end pt-1">
-					<TimeRangeSelect value={range} onChange={onRangeChange} />
-				</div>
 			</div>
 			<div className="flex flex-col gap-2.5 pt-1">
 				{payload.techniques.map((technique) => {
@@ -193,15 +150,7 @@ function EffectivenessBody({
 	);
 }
 
-function PatternsBody({
-	payload,
-	range,
-	onRangeChange,
-}: {
-	payload: PatternsInsight;
-	range: TimeRangeOption;
-	onRangeChange: (r: TimeRangeOption) => void;
-}) {
+function PatternsBody({ payload }: { payload: PatternsInsight }) {
 	const bestDay = [...payload.weekday].sort((a, b) => b.avgRating - a.avgRating)[0];
 	const hasAnything =
 		payload.weekday.length > 0 ||
@@ -211,23 +160,22 @@ function PatternsBody({
 
 	if (!hasAnything) {
 		return (
-			<ChatCard.Empty tool={TOOL} component={COMPONENT}>
+			<ChatCard.Empty>
 				Not enough check-ins yet to see a pattern.
 			</ChatCard.Empty>
 		);
 	}
 
 	return (
-		<ChatCard.Body tool={TOOL} component={COMPONENT}>
-			{/* 3 Column Grid: First 2 columns are StatTiles, 3rd column is Help Popover + Time Range Dropdown */}
-			<div className="grid grid-cols-3 items-start gap-4 pb-2">
+		<ChatCard.Body>
+			<div className="flex items-start gap-8 pb-2">
 				<StatTile
 					label={bestDay ? `Best Day (${WEEKDAY_NAMES[bestDay.weekday]})` : "Best Day"}
 					value={bestDay ? bestDay.avgRating : "—"}
 					format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
 				/>
 				<StatTile label="Triggers Identified" value={payload.triggers.length} />
-				<div className="flex items-center justify-end gap-1.5 pt-1">
+				<div className="ml-auto pt-1">
 					<Popover>
 						<PopoverTrigger
 							className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
@@ -242,7 +190,6 @@ function PatternsBody({
 							</PopoverDescription>
 						</PopoverContent>
 					</Popover>
-					<TimeRangeSelect value={range} onChange={onRangeChange} />
 				</div>
 			</div>
 
@@ -368,15 +315,7 @@ function PatternsBody({
 	);
 }
 
-function OverviewBody({
-	payload,
-	range,
-	onRangeChange,
-}: {
-	payload: OverviewInsight;
-	range: TimeRangeOption;
-	onRangeChange: (r: TimeRangeOption) => void;
-}) {
+function OverviewBody({ payload }: { payload: OverviewInsight }) {
 	const [expanded, setExpanded] = useState(true);
 
 	const toneStyles =
@@ -389,7 +328,7 @@ function OverviewBody({
 					: "bg-primary/10 text-primary border-primary/30";
 
 	return (
-		<ChatCard.Body tool={TOOL} component={COMPONENT}>
+		<ChatCard.Body>
 			<div className="space-y-4">
 				{/* Header Bar */}
 				<div className="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
@@ -398,7 +337,6 @@ function OverviewBody({
 							{payload.statusLabel}
 						</Badge>
 					</div>
-					<TimeRangeSelect value={range} onChange={onRangeChange} />
 				</div>
 
 				{/* Primary Touch: Answer to "How am I doing?" */}
@@ -477,31 +415,20 @@ function OverviewBody({
 	);
 }
 
-/** Renders `insights_get` — features 3-column header grid (StatTiles + Time Range Dropdown) without eyebrows.
- */
-export function InsightsCard({ part, mode = "panel" }: ChatCardProps) {
-	const { pending, failed, output } = readToolOutput<InsightsGetOutput>(part);
-	const [range, setRange] = useState<TimeRangeOption>("90d");
-
-	if (failed) return null;
-	if (pending) return <ChatCardPending label="Looking at your insights…" tool={TOOL} component={COMPONENT} />;
-	if (!output) return null;
-
-	const content = output.empty ? (
-		<ChatCard.Empty tool={TOOL} component={COMPONENT}>
-			Not enough history yet for this one.
-		</ChatCard.Empty>
-	) : output.kind === "overview" ? (
-		<OverviewBody payload={output.payload} range={range} onRangeChange={setRange} />
-	) : output.kind === "themes" ? (
-		<ThemesBody payload={output.payload} range={range} onRangeChange={setRange} />
-	) : output.kind === "effectiveness" ? (
-		<EffectivenessBody payload={output.payload} range={range} onRangeChange={setRange} />
-	) : (
-		<PatternsBody payload={output.payload} range={range} onRangeChange={setRange} />
+export function InsightsCard({ data }: { data: InsightCardData }) {
+	return (
+		<ChatCard component="InsightsCard">
+			{data.empty ? (
+				<ChatCard.Empty>Not enough history yet for this one.</ChatCard.Empty>
+			) : data.kind === "overview" ? (
+				<OverviewBody payload={data.payload} />
+			) : data.kind === "themes" ? (
+				<ThemesBody payload={data.payload} />
+			) : data.kind === "effectiveness" ? (
+				<EffectivenessBody payload={data.payload} />
+			) : (
+				<PatternsBody payload={data.payload} />
+			)}
+		</ChatCard>
 	);
-
-	if (mode === "content") return content;
-	return <ChatCard tool={TOOL} component={COMPONENT}>{content}</ChatCard>;
 }
-

@@ -46,7 +46,7 @@ const SEED_ASSIGNMENTS: Record<string, string> = {
   session_invite: EXTRACTION_PRESET_ID,
   session_title: EXTRACTION_PRESET_ID,
   checkin_tags: EXTRACTION_PRESET_ID,
-  opening_greeting: EXTRACTION_PRESET_ID,
+  opening_greeting: CONVERSATION_PRESET_ID,
   formulation: EXTRACTION_PRESET_ID,
   intake_extraction: EXTRACTION_PRESET_ID,
   topic_shift: EXTRACTION_PRESET_ID,

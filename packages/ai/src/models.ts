@@ -82,7 +82,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   session_invite: 512,
   session_title: 64,
   checkin_tags: 256,
-  opening_greeting: 256,
+  // A few sentences and three short replies, with room for a reasoning model.
+  opening_greeting: 768,
   formulation: 512,
   intake_extraction: 512,
   topic_shift: 32,

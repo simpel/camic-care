@@ -13,7 +13,7 @@ import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 // Without this, an expired-session visitor could see the header's avatar
 // (last rendered before expiry) right up until the page-level check bounces
 // them to /sign-in.
-const PROTECTED_PREFIXES = ["/account", "/history", "/sessions"];
+const PROTECTED_PREFIXES = ["/account", "/history", "/sessions", "/techniques", "/you"];
 
 function isProtectedPath(pathname: string) {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -23,11 +23,7 @@ function isProtectedPath(pathname: string) {
 // behind a redeemed-invite cookie (see git history — the site-access gate).
 // That's gone: the invite gate is now enforced at actual account-creation
 // time (lib/auth.ts's `user.create.before` hook), not at page-visit time.
-// `PROTECTED_PREFIXES` above is a narrower, session-only gate covering just
-// `/account/*`, `/history`, `/sessions/*` — `/you` deliberately isn't in it:
-// logged-out visitors there redirect to `/` (the shared logged-in/out
-// landing), not `/sign-in`, so there's no stale-authed-header flash to guard
-// against. Every page under a protected prefix still does its own
+// `PROTECTED_PREFIXES` above is a narrower, session-only gate. Every page under a protected prefix still does its own
 // `auth.api.getSession` check and redirects to `/sign-in` itself — that
 // remains the actual security boundary; this middleware only short-circuits
 // the no-cookie case earlier.

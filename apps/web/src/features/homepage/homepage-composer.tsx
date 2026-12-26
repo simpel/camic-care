@@ -2,15 +2,12 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { PromptInput, type PromptInputMessage } from "@/src/components/prompt-input";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { AppName } from "@/src/components/app-name";
 import { stashPendingMessage } from "@/lib/pending-message";
-import { stashPendingDirectAction } from "@/lib/pending-direct-action";
-import { QuickActionCards, QUICK_ACTIONS } from "@/src/features/chat/quick-action-cards";
+import { ChatComposer } from "@/src/features/chat/chat-composer";
 import { JoinWaitlistDialog } from "./join-waitlist-dialog";
 
 gsap.registerPlugin(useGSAP);
@@ -19,25 +16,17 @@ const PREFIX_WORDS = ["Welcome", "to"];
 const BODY_WORDS =
 	"Whether you're feeling overwhelmed, stuck, or just need to process your day, I'm here to guide you step-by-step through proven therapeutic techniques.".split(" ");
 
-export function HomepageComposer({
-	loggedIn = false,
-}: {
-	loggedIn?: boolean;
-}) {
-	const router = useRouter();
-	const [input, setInput] = useState("");
+/** The landing page's first screen. Signed-in visitors never see it. */
+export function HomepageComposer() {
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const questionRef = useRef<HTMLParagraphElement>(null);
 	const promptContainerRef = useRef<HTMLDivElement>(null);
-	const cardsRef = useRef<HTMLDivElement>(null);
 
 	useGSAP(
 		() => {
 			const root = rootRef.current;
 			if (!root || !questionRef.current || !promptContainerRef.current) return;
-
-			const cards = cardsRef.current ? Array.from(cardsRef.current.children) : [];
 
 			// Hands the intro's targets back to normal CSS: while the root is
 			// `pending`, globals.css keeps every `.gsap-intro-item` at opacity 0
@@ -61,7 +50,7 @@ export function HomepageComposer({
 			// the handoff happens within this one layout effect — the browser
 			// never paints a frame with the elements visible-but-unanimated.
 			gsap.set(questionRef.current, { opacity: 0, y: 10 });
-			gsap.set([...cards, promptContainerRef.current], { opacity: 0, y: 14 });
+			gsap.set(promptContainerRef.current, { opacity: 0, y: 14 });
 			reveal();
 
 			const tl = gsap.timeline();
@@ -75,55 +64,22 @@ export function HomepageComposer({
 				clearProps: "opacity,transform",
 			});
 
-			// 2. Directly after, fade in cards & prompt input
-			tl.to([...cards, promptContainerRef.current], {
+			// 2. Directly after, fade in the prompt input
+			tl.to(promptContainerRef.current, {
 				opacity: 1,
 				y: 0,
 				duration: 0.5,
-				stagger: 0.06,
 				ease: "power2.out",
 				clearProps: "opacity,transform",
 			});
 		},
-		{ scope: rootRef, dependencies: [loggedIn] }
+		{ scope: rootRef }
 	);
 
-	function sendText(text: string, hidden = false) {
-		const trimmed = text.trim();
-		if (!trimmed) return;
-		stashPendingMessage({ text: trimmed, hidden });
-		setInput("");
-		if (loggedIn) {
-			router.push("/you");
-			return;
-		}
+	// Kept for after they sign in, when the main chat picks it up.
+	function handleSend(text: string) {
+		stashPendingMessage(text);
 		setDialogOpen(true);
-	}
-
-	function handleSubmit(message: PromptInputMessage) {
-		sendText(message.text);
-	}
-
-	// A quick-action card's `direct` action (see quick-action-cards.tsx) is
-	// stashed the same way sendText stashes typed text — `/you` doesn't exist
-	// yet here, so there's no live thread to render the tool card into until
-	// after the navigation. Only reachable while logged in (the cards render
-	// only then, below), so unlike sendText there's no sign-in dialog branch.
-	// A card without `direct` (Suggest a technique) still needs the model, so
-	// it goes through sendText too — but `hidden: true`, since the card's
-	// canned message ("Suggest a technique") isn't something the user typed
-	// and shouldn't render as if they had.
-	function runQuickAction(action: (typeof QUICK_ACTIONS)[number]) {
-		if (!action.direct) {
-			sendText(action.message, true);
-			return;
-		}
-		// `newTopic`: arriving from `/` is always a fresh start, the same hard
-		// signal `sendText`'s stashed message carries as `isNewTopicEntry`. The
-		// tap is the first thing in the new topic, so the row `/api/chat/actions`
-		// writes for it is what the boundary gets marked on.
-		stashPendingDirectAction(action.direct, { newTopic: true });
-		router.push("/you");
 	}
 
 	return (
@@ -151,25 +107,10 @@ export function HomepageComposer({
 						What&rsquo;s on your mind?
 					</p>
 				</div>
-
-				{loggedIn && (
-					<QuickActionCards ref={cardsRef} onAction={runQuickAction} className="gsap-intro-item" />
-				)}
 			</div>
 
 			<div ref={promptContainerRef} className="gsap-intro-item flex flex-col gap-4">
-				<PromptInput
-					input={input}
-					setInput={setInput}
-					onSubmit={handleSubmit}
-					placeholder="Tell me what's on your mind…"
-					quickActions={loggedIn ? QUICK_ACTIONS : undefined}
-					onQuickAction={runQuickAction}
-				/>
-				<p className="text-center text-xs text-muted-foreground">
-					<AppName />{" "}can make mistakes. It isn&apos;t a substitute for care from a
-					qualified professional.
-				</p>
+				<ChatComposer onSend={handleSend} />
 				<div className="flex flex-col gap-6 items-center mt-4">
 					<div className="flex gap-3 items-center justify-center flex-wrap">
 

@@ -23,25 +23,16 @@ import {
 	TooltipTrigger,
 } from "@repo/ui/shadcn/components/ui/tooltip";
 import { CheckCircle2, CircleDashed, Plus, TrendingUp, Trash2 } from "lucide-react";
-import {
-	ChatCard,
-	ChatCardPending,
-	readToolOutput,
-	toolNameFromPart,
-	type ChatCardProps,
-} from "./chat-card";
+import { ChatCard } from "./chat-card";
 
 type GoalStatus = "mentioned" | "progressing" | "achieved";
 
-type GoalRow = {
+export type GoalRow = {
 	id: string;
 	label: string;
 	status: GoalStatus;
 	lastMentioned: string;
-	url?: string;
 };
-
-type GoalsListOutput = { goals?: GoalRow[] };
 
 const STATUS_CONFIG: Record<
 	GoalStatus,
@@ -66,35 +57,27 @@ const STATUS_CONFIG: Record<
 
 const STATUS_ORDER: GoalStatus[] = ["mentioned", "progressing", "achieved"];
 
-/** Renders `goals_list` — features StatTiles per goal status (Achieved, In progress, Mentioned),
- * plus "Add goal" and a per-row delete action. Delete runs directly through `onDeleteGoal`
- * (a server action removing the goal from the database and optimistically updating the UI),
- * without firing a chat message turn. "Add goal" goes through `onDirectMessage` instead — it needs
- * open-ended input the model can't resolve from a canned phrase, so rather than faking a user
- * turn ("I'd like to set a new goal.") and waiting on the model to ask the obvious follow-up, it
- * drops the assistant's question straight into the thread. The status ToggleGroup is different
- * again: it's a plain save-on-blur-style write (`PATCH /api/goals/[id]/status`, toasted,
- * optimistic), not a chat action — there's nothing for the model to interpret in a status click.
+/**
+ * Someone's saved goals. Status and delete are ordinary writes with their own
+ * toasts; adding one needs words, so that goes back to the conversation.
  */
 export function GoalsCard({
-	part,
-	mode = "panel",
-	onAction: _onAction,
-	onDirectMessage,
-	onDeleteGoal,
-}: ChatCardProps) {
-	const { pending, failed, output } = readToolOutput<GoalsListOutput>(part);
+	goals: saved,
+	onAdd,
+	onDelete,
+}: {
+	goals: GoalRow[];
+	/** Left out where nothing can be said back, which hides the button. */
+	onAdd?: () => void;
+	/** Throws when it fails. */
+	onDelete: (goalId: string) => Promise<void>;
+}) {
 	const [statusOverrides, setStatusOverrides] = useState<Record<string, GoalStatus>>({});
 	const [deletedGoalIds, setDeletedGoalIds] = useState<Set<string>>(new Set());
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [isDeleting, setIsDeleting] = useState<Record<string, boolean>>({});
-	const tool = toolNameFromPart(part);
-	const component = "GoalsCard";
 
-	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking your goals…" tool={tool} component={component} />;
-
-	const goals = (output?.goals ?? [])
+	const goals = saved
 		.filter((g) => !deletedGoalIds.has(g.id))
 		.map((g) => ({
 			...g,
@@ -128,12 +111,7 @@ export function GoalsCard({
 		setIsDeleting((current) => ({ ...current, [goal.id]: true }));
 		toast.loading("Deleting goal…", { id: `goal-delete-${goal.id}` });
 		try {
-			if (onDeleteGoal) {
-				const res = await onDeleteGoal(goal.id);
-				if (res && "ok" in res && !res.ok) {
-					throw new Error(res.error ?? "Failed to delete");
-				}
-			}
+			await onDelete(goal.id);
 			toast.success("Goal deleted", { id: `goal-delete-${goal.id}` });
 		} catch {
 			setDeletedGoalIds((current) => {
@@ -147,12 +125,12 @@ export function GoalsCard({
 		}
 	}
 
-	const addButton = (
+	const addButton = onAdd && (
 		<Button
 			variant="default"
 			size="sm"
 			className="text-xs"
-			onClick={() => onDirectMessage?.("What goal would you like to set?")}
+			onClick={onAdd}
 		>
 			<Plus className="size-3.5" />
 			Add goal
@@ -160,14 +138,14 @@ export function GoalsCard({
 	);
 
 	const content = goals.length === 0 ? (
-		<ChatCard.Body tool={tool} component={component}>
+		<ChatCard.Body>
 			<div className="flex items-center justify-between gap-3">
 				<ChatCard.Empty>No goals saved yet.</ChatCard.Empty>
 				{addButton}
 			</div>
 		</ChatCard.Body>
 	) : (
-		<ChatCard.Body tool={tool} component={component}>
+		<ChatCard.Body>
 			{/* StatTiles per goal status (Achieved last), Add goal to the right */}
 			<div className="flex items-center justify-between gap-4 pb-2">
 				<div className="grid grid-cols-3 gap-4 flex-1">
@@ -273,6 +251,5 @@ export function GoalsCard({
 		</ChatCard.Body>
 	);
 
-	if (mode === "content") return content;
-	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
+	return <ChatCard component="GoalsCard">{content}</ChatCard>;
 }

@@ -1,4 +1,5 @@
 import { prisma } from "../index";
+import { resolveProfileId } from "./profile";
 
 export type TechniqueRef = {
   id: string;
@@ -41,7 +42,7 @@ export type SessionTechniqueSummary = {
   modality: string;
 };
 
-const SESSION_TECHNIQUE_SUMMARY_SELECT = {
+export const SESSION_TECHNIQUE_SUMMARY_SELECT = {
   slug: true,
   name: true,
   tagline: true,
@@ -67,74 +68,95 @@ type SessionTechniqueSummaryRow = {
   modality: string;
 };
 
-function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): SessionTechniqueSummary {
+export function toSessionTechniqueSummary(row: SessionTechniqueSummaryRow): SessionTechniqueSummary {
   const { school, area, ...rest } = row;
   return { ...rest, school: school.name, area: area.name };
 }
 
-/**
- * The brief for one technique, by slug — what a session opened from a card
- * tap or a technique page hands its own UI, and what
- * `GET /api/techniques/[slug]/session-brief` re-fetches for a session
- * reopened from a start row persisted before this existed (that row only
- * ever stored the technique's *name*).
- *
- * Read-only and usage-free, same contract as `resolveTechniqueRef` above:
- * drawing a header is not using a technique.
- */
-export async function getSessionTechniqueSummary(
+/** The first line of every session. What the technique is stands right above it
+ * on screen, so this only opens. */
+export function techniqueSessionOpener(name: string): string {
+  return `Let's work through **${name}** together.`;
+}
+
+export type TechniqueSuggestion = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string;
+  bestForSummary: string | null;
+  durationMinutesMin: number;
+  durationMinutesMax: number;
+  imageUrl: string | null;
+  /** The unfinished session a tap would continue, if there is one. */
+  openSessionId: string | null;
+};
+
+/** One technique as a card with a start button shows it. */
+export async function getTechniqueForSuggestion(
+  userId: string,
   slug: string,
-): Promise<SessionTechniqueSummary | null> {
-  const row = await prisma.technique.findUnique({
-    where: { slug },
-    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
-  });
-  return row ? toSessionTechniqueSummary(row) : null;
+): Promise<TechniqueSuggestion | null> {
+  const profileId = await resolveProfileId(userId);
+  const [technique, image] = await Promise.all([
+    prisma.technique.findUnique({
+      where: { slug },
+      select: {
+        slug: true,
+        name: true,
+        tagline: true,
+        description: true,
+        bestForSummary: true,
+        durationMinutesMin: true,
+        durationMinutesMax: true,
+        practiceSessions: {
+          where: { profileId, status: "in_progress" },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    }),
+    prisma.techniqueImage.findUnique({ where: { slug }, select: { url: true } }),
+  ]);
+  if (!technique) return null;
+  const { practiceSessions, ...rest } = technique;
+  return {
+    ...rest,
+    imageUrl: image?.url ?? null,
+    openSessionId: practiceSessions[0]?.id ?? null,
+  };
 }
 
-/** The same brief by technique id, for the paths that already resolved the
- * technique for a foreign-key write (`ChatThread.techniqueId`) and would
- * otherwise have to carry a slug around just to look it up again. */
-export async function getSessionTechniqueSummaryById(
-  id: string,
-): Promise<SessionTechniqueSummary | null> {
-  const row = await prisma.technique.findUnique({
-    where: { id },
-    select: SESSION_TECHNIQUE_SUMMARY_SELECT,
-  });
-  return row ? toSessionTechniqueSummary(row) : null;
-}
+/** What the assistant is given to run a session with. The `prompt` is for the
+ * model, never the screen. */
+export type TechniqueScript = {
+  name: string;
+  description: string;
+  prompt: string;
+  completionCriteria: string | null;
+  variables: { name: string; label: string; description: string }[];
+  exercises: { slug: string; name: string; description: string }[];
+};
 
-/**
- * The line a session opens on when nobody (human or model) has typed
- * anything into it yet — shared by every entry point that starts a fresh
- * technique session — `startSessionForTechnique` from a technique page, the
- * chat card's start button via `POST /api/chat/sessions`, a session
- * invite's click route — so the assistant's first word is the same
- * regardless of which one opened it.
- *
- * `context` is optional because not every entry point has any: a cold
- * click on a technique's own detail page has no prior conversation to draw
- * from, so `startSessionForTechnique` never passes one. A start from the chat
- * card does: the model wrote that sentence onto the card as
- * `techniques_search`'s `context`, and the tap posts it back — which is what
- * lets a session open already grounded in the conversation instead of
- * re-asking. It's appended as its own sentence
- * rather than woven into the lead-in, since it's the caller's own
- * free-written text, not a fixed phrase this function controls the
- * grammar of.
- */
-export function techniqueSessionOpener(
-  name: string,
-  tagline: string | null,
-  bestForSummary: string | null,
-  context?: string | null,
-): string {
-  const lead = tagline || bestForSummary;
-  const intro = lead
-    ? `Let's work through **${name}** together — ${lead}`
-    : `Let's work through **${name}** together.`;
-  return context ? `${intro} ${context}` : intro;
+export async function getTechniqueScript(techniqueId: string): Promise<TechniqueScript | null> {
+  const technique = await prisma.technique.findUnique({
+    where: { id: techniqueId },
+    select: {
+      name: true,
+      description: true,
+      prompt: true,
+      completionCriteria: true,
+      variables: {
+        orderBy: { order: "asc" },
+        select: { name: true, label: true, description: true },
+      },
+      exercises: {
+        select: { exercise: { select: { slug: true, name: true, description: true } } },
+      },
+    },
+  });
+  if (!technique) return null;
+  return { ...technique, exercises: technique.exercises.map((e) => e.exercise) };
 }
 
 export type TechniqueSummary = { slug: string; name: string; description: string };
@@ -205,8 +227,8 @@ export type TechniqueUsageSource = "app" | "mcp";
  * - `TechniqueUsage` feeds `fingerprint()` in the insights cache, so a bare
  *   lookup invalidated every insight a profile had.
  *
- * Usage is now recorded where practice actually happens — `launchSession`
- * (./sessions) — via `recordTechniquePractice` below. The `userId`/`source`
+ * Usage is now recorded where practice actually happens, `startPracticeSession`
+ * (./practice-sessions), via `recordTechniquePractice` below. The `userId`/`source`
  * parameters are gone rather than kept and ignored: a parameter that no longer
  * does anything is how the next caller comes to believe it still does.
  */

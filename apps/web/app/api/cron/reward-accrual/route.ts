@@ -158,23 +158,23 @@ async function observe(
       },
     }),
     decision.startedThreadId
-      ? prisma.chatThread.findUnique({
-          where: { id: decision.startedThreadId },
+      ? prisma.practiceSession.findUnique({
+          where: { threadId: decision.startedThreadId },
           select: {
-            outcomeSummary: true,
-            practiceRatings: { select: { phase: true, distress: true } },
+            status: true,
+            ratings: { select: { phase: true, distress: true } },
           },
         })
       : Promise.resolve(null),
   ]);
 
-  const pre = session?.practiceRatings.find((r) => r.phase === "pre")?.distress ?? null;
-  const post = session?.practiceRatings.find((r) => r.phase === "post")?.distress ?? null;
+  const pre = session?.ratings.find((r) => r.phase === "pre")?.distress ?? null;
+  const post = session?.ratings.find((r) => r.phase === "post")?.distress ?? null;
 
   return {
     action: decision.action,
     offerOutcome: decision.offerOutcome,
-    sessionCompleted: Boolean(session?.outcomeSummary),
+    sessionCompleted: session?.status === "completed",
     preDistress: pre,
     postDistress: post,
     vulnerabilityAtDecision: numberOr("vulnerability"),

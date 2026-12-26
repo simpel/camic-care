@@ -39,7 +39,7 @@ webhook-synced into the local `PriceTier` table
 `docs/plans/credits-billing-stripe-setup.md` for the Dashboard setup and
 `packages/billing/AGENTS.md` for the full architecture. There is no public
 marketing pricing page (`/pricing` was removed) — tiers are shown, and
-upgraded/switched, on `/profile/billing`.
+upgraded/switched, on `/account/billing`.
 
 Almost nothing in the product actually spends credits directly — most
 reads (session history, goals, check-ins, techniques) are plain database
@@ -62,7 +62,7 @@ Auth's `mcp` plugin issues per-user tokens). Every tool runs for every user
 handler, not via conditional registration (stateless mode gives no reliable
 per-request registration point); currently only `insights_deep` has an
 explicit out-of-credits early return (`packages/mcp/src/paid-gate.ts`'s
-`outOfCreditsMessage`, linking to `/profile/billing`). Chat/report/insight
+`outOfCreditsMessage`, linking to `/account/billing`). Chat/report/insight
 generation elsewhere runs through `@repo/ai`'s `run-llm.ts` wrappers, which
 reserve credits before calling the model and throw `UsageLimitError` when
 the balance can't cover it.
@@ -97,30 +97,24 @@ never content). Admin statistics build on this.
 
 ### Web app
 
-The main thread is post-login home, split across three routes: **`/`** is
-purely the start-a-visit landing (cards + composer), never the live thread.
-A logged-in visitor with an ongoing visit is redirected server-side from `/`
-straight to **`/you`** — the actual persistent main thread, showing only the
-current visit's messages. **`/history`** is the full scrollback instead,
-read-only, no composer. **`/sessions`** is the index of every
-session/summary across both surfaces, split into "Ongoing" and "Finished";
-**`/sessions/{slug}`** is the detail view. Everything that used to live on
-an old `/you/*` dashboard (mood check-ins, goals, insights, session history
-— pages, not the current chat-first `/you`) is chat-tool-driven instead: the
-model surfaces that data itself via the MCP/chat tools above, rendered as
-inline cards (`packages/ui/src/chat-cards/`), not dedicated pages.
+**`/you`** is home: the main chat. It opens on how you've been lately and one
+thing worth talking about, then it's a conversation. Charts, goals, insights,
+past sessions and the plan are shown inside the replies, on request.
 
-- **Techniques** (`/techniques`) — Public browsing; admin CRUD at `/admin`.
-- **`/you`** — The check-in widget, streak, and mood chart render as chat
-  cards driven by tool calls, not a fixed layout — see the main-thread
-  description above.
-- **Check-in email score buttons** — land the recipient back on `/`
-  (via a magic-link sign-in), never on a dedicated confirm page: the score
-  is logged and the recipient sees it surfaced through the chat
-  (`checkins_review`) rather than a separate page. See
-  `docs/decisions/checkin-vs-session.md` for why a check-in never becomes a
-  session.
-- **`/profile/settings`** / **`/profile/billing`** — The two remaining
+- **Techniques** (`/techniques`): every technique, the ones you've used first.
+  Each has its own page (`/techniques/{slug}`) where you start or continue a
+  session, see past ones and what changed, and find related techniques. The
+  public versions are under `/library/techniques`; admin CRUD at `/admin`.
+- **Practice sessions** (`/sessions/{id}`): one technique, one step at a time,
+  with answers to tap, interactive exercises, and a 0-10 rating before and
+  after. Opens on its own page or in a panel over the main chat, and can be
+  left and continued. Only you can start one.
+- **Check-in email score buttons** log the score and land on `/you` (via a
+  magic-link sign-in). See `docs/decisions/checkin-vs-session.md` for why a
+  check-in never becomes a session.
+- **Session invites** (email, when a pattern shows up) lead to the technique's
+  page with the reason shown. Starting is still a tap.
+- **`/account/settings`** / **`/account/billing`** — The two remaining
   account-management pages: email cadence + the MCP connector URL, and
   Stripe subscription/credits/tier-switching.
 - **Anonymous → real accounts** — guests get a working account immediately;
@@ -152,7 +146,7 @@ over your **redacted** data and cached per user:
   misleadingly precise number.
 - The LLM only phrases the computed numbers into 2–3 grounded
   recommendations; it never sees your summary text for this insight.
-- Your top-performing technique is also proactively surfaced in the chat greeting and at the lead of your weekly or monthly progress report, grounded only in these same computed statistics.
+- Your top-performing technique also leads your weekly or monthly progress report, grounded only in these same computed statistics.
 
 **Patterns, triggers & goals** (`patterns`)
 - Weekday and time-of-day mood averages (computed in code, not by the LLM).
@@ -174,7 +168,7 @@ entirely.
 
 **Via MCP** — the `insights_deep` tool returns all three payloads to any
 connected assistant; an out-of-credits account gets `outOfCreditsMessage`'s
-copy instead, linking to `/profile/billing`.
+copy instead, linking to `/account/billing`.
 
 ### 2. In-app AI chat (`/you`, the chat-first home)
 
@@ -185,22 +179,17 @@ reach for, when to stop) is the product, so it's deliberately not the cheap
 tier the background extraction calls use; `/privacy` always names the exact
 models in use.
 
-- Same capabilities as the MCP surface: the chat model has tools to search
-  and read techniques, list/read your sessions, save summaries, recall past
-  conversations, and save mood check-ins (same consent language — it never
-  invents a rating).
-- The chat greeting may reference your most recent saved session ("last time
-  we talked about X") when that session was within the past week, adding
-  continuity without requiring you to scroll back. It also opens with up to
-  three quick-start buttons ("Pick up from last time", "Log how I'm feeling",
-  "Try &lt;technique&gt;"), so a session can start with a tap.
-- **Replies are short, and offers are buttons.** The companion answers in a
-  few sentences rather than a written plan, and when there are several ways
-  forward it offers them as choices instead of listing them in prose — they
-  slide up as a sheet from the bottom of the screen, one tap picks one, and
-  closing it leaves the same options in the thread if you'd rather type.
-  Asking how you're feeling renders the 1–10 scale as buttons too, so a
-  check-in is a tap and not a typed number.
+- **It draws its answers.** The reply is made of components (OpenUI): text,
+  answers to tap, the mood scale, charts, insights, goals, past sessions, a
+  session suggestion. The model picks what to show; the app fills in the
+  numbers.
+- **The opening** is written once a day, and again after a new check-in or
+  finished session. It names how things have been and one recurring thing worth
+  raising, and ends on a question. It never suggests a technique. Out of
+  credits, a plain version over the same numbers takes its place.
+- **Suggestions.** Ask, and it finds a session that fits. Unprompted, it offers
+  one at most as often as the daily cap allows (`docs/architecture/jitai.md`).
+- It can also save check-ins, goals and summaries, and never invents a rating.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
   This persona and its ground rules (not-a-therapist framing, the
@@ -238,12 +227,11 @@ models in use.
   equally recallable from either surface. The summarizer redacts the
   transcript and only stores the title + summary — the "only summaries reach
   the model, never raw transcripts" rule still holds; recall/insights never
-  read the transcript. App summaries deep-link to their thread (the canonical
-  page), Claude summaries to the sessions page.
+  read the transcript. Each links to its own page.
 - Tool loops are capped at 8 steps per response; output tokens capped per
   feature — spend can't run away.
 - Every user can open chat; an out-of-credits account gets a clear message
-  linking to `/profile/billing` instead of a model response (402).
+  linking to `/account/billing` instead of a model response (402).
 
 ### 3. Progress reports (email)
 
@@ -252,7 +240,7 @@ models in use.
   invented claims and diagnosis. Structure: subject, greeting, 3–5 sections
   (each optionally linking a `/learn` article), encouragement.
 - **Cadence**: weekly (previous ISO week) by default; monthly (previous
-  calendar month) or off in `/profile/settings`, available to every user.
+  calendar month) or off in `/account/settings`, available to every user.
 - **Delivery**: React Email template via Resend, with the non-clinical
   disclaimer, a settings link, and a one-click unsubscribe link (HMAC-signed,
   no login needed) + `List-Unsubscribe` header.
@@ -311,7 +299,7 @@ on `/`, where the chat surfaces the score rather than a dedicated confirm page.
 Nothing on this path calls an LLM.
 
 It's **off by default**, with a cadence of off / daily / weekly set in
-`/profile/settings` or at onboarding, available to every user, and it's a
+`/account/settings` or at onboarding, available to every user, and it's a
 separate subscription from progress reports. Only opted-in users who haven't
 already checked in that period get one — check in today, and you won't be
 asked today.
@@ -406,7 +394,7 @@ with if they click through, so accepting still costs zero extra credits.
 - **Enforcement** is entirely local (`getEntitlements`: a plain read of
   `BillingAccount.creditMilliBalance`) — no Stripe API call ever sits on a
   request path.
-- **Checkout & management**: `/profile/billing` shows the tier catalog,
+- **Checkout & management**: `/account/billing` shows the tier catalog,
   current tier, credit balance, a usage bar with a per-feature breakdown,
   and buttons for upgrade/switch/manage (Portal).
 - **Webhooks** keep the local `Subscription`/`PriceTier` rows in sync

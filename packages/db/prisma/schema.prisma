@@ -100,6 +100,8 @@ model Profile {
   sessionInvites          SessionInvite[]
   exerciseSubmissions     ExerciseSubmission[]
   practiceRatings         PracticeRating[]
+  practiceSessions        PracticeSession[]
+  homeOpening             HomeOpening?
 
   @@map("profile")
 }
@@ -399,6 +401,7 @@ model Technique {
   variables          TechniqueVariable[]
   usages             TechniqueUsage[]
   practiceRatings    PracticeRating[]
+  practiceSessions   PracticeSession[]
   sessionInvites     SessionInvite[]
   exercises          TechniqueExercise[]
   cues               TechniqueCue[]
@@ -1651,22 +1654,25 @@ enum CheckinCadence {
 }
 
 model ChatThread {
-  id                  String                @id @default(cuid())
+  id                  String                  @id @default(cuid())
   profileId           String
-  profile             Profile               @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
-  outcomeSummary      String?               @db.Text
+  profile             Profile                 @relation("ChatThreadOwner", fields: [profileId], references: [id], onDelete: Cascade)
+  outcomeSummary      String?                 @db.Text
   title               String?
-  titleRefined        Boolean               @default(false)
-  slug                String?               @unique
+  titleRefined        Boolean                 @default(false)
+  slug                String?                 @unique
   exerciseSubmissions ExerciseSubmission[]
   practiceRatings     PracticeRating[]
   decisionPoints      DecisionPoint[]
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
   messages            ChatMessage[]
   summary             ConversationSummary?
   compaction          ThreadCompaction?
-  mainOfProfile       Profile?              @relation("ProfileMainThread")
+  mainOfProfile       Profile?                @relation("ProfileMainThread")
+  /// Set when this thread belongs to a practice session. Anything that looks
+  /// for "the profile's main thread" without the pointer has to exclude these.
+  practiceSession     PracticeSession?
   qualityEvaluations  ChatQualityEvaluation[]
 
   @@index([profileId, updatedAt])
@@ -2078,22 +2084,27 @@ model TechniqueExercise {
 }
 
 model ExerciseSubmission {
-  id           String      @id @default(cuid())
+  id           String           @id @default(cuid())
   profileId    String
   exerciseId   String
   threadId     String?
+  /// The practice session it was done in. Null for older inline practice that
+  /// could not be tied to one technique.
+  sessionId    String?
+  session      PracticeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   data         Json
-  summary      String?     @db.Text
+  summary      String?          @db.Text
   distressDrop Int?
-  profile      Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  exercise     Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
-  thread       ChatThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  profile      Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  exercise     Exercise         @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  thread       ChatThread?      @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   @@index([profileId])
   @@index([exerciseId])
   @@index([threadId])
+  @@index([sessionId])
   @@map("exercise_submission")
 }
 
@@ -2133,9 +2144,12 @@ model PracticeRating {
   profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   threadId    String
-  thread      ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  thread      ChatThread       @relation(fields: [threadId], references: [id], onDelete: Cascade)
   techniqueId String?
-  technique   Technique? @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+  technique   Technique?       @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+  /// Null only for older readings no session could be found for.
+  sessionId   String?
+  session     PracticeSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   phase RatingPhase
 
@@ -2150,10 +2164,89 @@ model PracticeRating {
 
   createdAt DateTime @default(now())
 
+  /// One reading per end of a session: a second tap corrects the first.
+  @@unique([sessionId, phase])
   @@index([profileId, createdAt])
   @@index([threadId])
   @@index([techniqueId])
   @@map("practice_rating")
+}
+
+/// One practice of one technique, from the person starting it to its wrap-up.
+///
+/// Only a person's tap creates one (`startPracticeSession`); no model tool can.
+/// It runs in a thread of its own, so the main thread stays the place for
+/// talking and a session can be opened as a page or beside the main chat.
+///
+/// At most one is `in_progress` per profile and technique, which the database
+/// enforces with a partial unique index (Prisma cannot express it): starting
+/// again resumes, and a double tap cannot open two.
+model PracticeSession {
+  id        String  @id @default(cuid())
+  profileId String
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  /// Null only if the technique has since left the catalogue.
+  techniqueId String?
+  technique   Technique? @relation(fields: [techniqueId], references: [id], onDelete: SetNull)
+
+  /// Null for a `backfill` row whose practice happened inline in the main thread.
+  threadId String?     @unique
+  thread   ChatThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  status PracticeSessionStatus @default(in_progress)
+  origin PracticeSessionOrigin
+
+  /// A snapshot of what the person had been talking about when this opened,
+  /// composed once (@repo/ai/chat's `buildSessionContextBrief`). Never
+  /// refreshed: a resumed session keeps the framing it opened with.
+  contextBrief        String?   @db.Text
+  /// `createdAt` of the newest message the brief was built from.
+  contextBriefTopicAt DateTime?
+
+  outcomeSummary String?   @db.Text
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  ratings     PracticeRating[]
+  submissions ExerciseSubmission[]
+
+  @@index([profileId, startedAt])
+  @@index([profileId, techniqueId, startedAt])
+  @@index([techniqueId])
+  @@map("practice_session")
+}
+
+enum PracticeSessionStatus {
+  in_progress
+  completed
+}
+
+enum PracticeSessionOrigin {
+  main_chat
+  technique_page
+  invite
+  /// Reconstructed from practice that predates this table.
+  backfill
+}
+
+/// The main chat's current opening, one row per profile. Rewritten when the
+/// day changes or `sourceKey` does (a new check-in or finished session), so a
+/// visit costs a model call only when there is something new to say.
+model HomeOpening {
+  profileId String   @id
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// UTC day, `YYYY-MM-DD`.
+  day       String
+  sourceKey String
+  /// `{ message, starters }`, validated on read by @repo/ai/chat.
+  content   Json
+  /// False when it is the template, so a later visit may still upgrade it.
+  generated Boolean
+  updatedAt DateTime @updatedAt
+
+  @@map("home_opening")
 }
 
 /// Which end of the session a `PracticeRating` was taken at.

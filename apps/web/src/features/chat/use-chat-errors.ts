@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { stashPendingRetry } from "@/lib/pending-retry";
 import { chatError, parseChatErrorBody } from "./chat-errors";
 
-export type ChatErrorInfo =
+type ChatErrorInfo =
 	| { kind: "usage_limit"; periodEnd: string | null; currentPlanCredits: number | null }
 	| { kind: "duplicate" }
 	| { kind: "generic"; message: string; retryable: boolean };
@@ -21,7 +21,7 @@ export type ChatErrorInfo =
  * is only ever read for a code, and the copy always comes from
  * `chat-errors.ts`.
  */
-export function parseError(error: Error): ChatErrorInfo {
+function parseError(error: Error): ChatErrorInfo {
 	const { code, body } = parseChatErrorBody(error.message);
 	if (code === "usage_limit") {
 		const periodEnd = body?.periodEnd;
@@ -53,13 +53,14 @@ export function useChatErrors({
 	error,
 	clearError,
 	setMessages,
-	pathname,
+	returnPath,
 	messages,
 }: {
 	error: Error | undefined;
 	clearError: () => void;
 	setMessages: React.Dispatch<React.SetStateAction<UIMessage[]>>;
-	pathname: string;
+	/** Where checkout should bring them back to. */
+	returnPath: string;
 	messages: UIMessage[];
 }) {
 	// Out-of-credits hard stop (#106): a turn that 402s with `usage_limit`
@@ -82,7 +83,7 @@ export function useChatErrors({
 				.filter((part): part is { type: "text"; text: string } => part.type === "text")
 				.map((part) => part.text)
 				.join("");
-			if (text) stashPendingRetry(pathname, text);
+			if (text) stashPendingRetry(returnPath, text);
 		}
 		const toolCallId = `synthetic-upgrade-required-${Date.now()}`;
 		setMessages((current) => [
@@ -98,7 +99,7 @@ export function useChatErrors({
 						input: {},
 						output: {
 							periodEnd: info.periodEnd,
-							returnPath: pathname,
+							returnPath,
 							currentPlanCredits: info.currentPlanCredits,
 						},
 					},
@@ -109,7 +110,7 @@ export function useChatErrors({
 		// error so the generic error banner below doesn't also render for the
 		// same 402.
 		clearError();
-	}, [error, clearError, setMessages, pathname, messages]);
+	}, [error, clearError, setMessages, returnPath, messages]);
 
 	// The 409 duplicate case (see `parseError`): the turn this send collided
 	// with is already durable, so there's nothing local state can patch its
@@ -126,8 +127,6 @@ export function useChatErrors({
 		window.location.reload();
 	}, [error]);
 
-	const errorInfo = error ? parseError(error) : null;
-	const genericError = errorInfo?.kind === "generic" ? errorInfo : null;
-
-	return { errorInfo, genericError };
+	const info = error ? parseError(error) : null;
+	return { genericError: info?.kind === "generic" ? info : null };
 }

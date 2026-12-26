@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 import { auth } from "@/lib/auth";
@@ -28,10 +29,7 @@ export const metadata: Metadata = {
 // below the fold, revealed on scroll rather than fighting the composer for
 // attention on load.
 //
-// `/` is purely "start a new visit" — cards + composer, same for logged-in
-// and logged-out visitors, never the live thread itself (that's `/you`).
-// Deliberately no longer auto-redirects a mid-conversation visitor to `/you`
-// — landing on `/` is always a choice to start fresh now, not a dead end.
+// Signed in, `/` is the main chat: there is one place to talk, and it is `/you`.
 //
 // Two sections: the composer pins to a full *small* viewport — `svh`, not
 // `vh`/`screen`: on mobile Safari `100vh` is the large viewport (the one you
@@ -44,21 +42,30 @@ export const metadata: Metadata = {
 // header's own gradient fade is what keeps the composer readable underneath
 // it); the content section below grows to fit its content, with the gradient
 // blob animation spanning its full extent behind everything in it.
-export default async function Home() {
-	const session = await auth.api.getSession({ headers: await headers() });
+export default async function Home({
+	searchParams,
+}: {
+	searchParams: Promise<{ input?: string; message?: string }>;
+}) {
+	const [session, { input, message }] = await Promise.all([
+		headers().then((h) => auth.api.getSession({ headers: h })),
+		searchParams,
+	]);
+	if (session) {
+		const text = input || message;
+		redirect(text ? `/you?input=${encodeURIComponent(text)}` : "/you");
+	}
 
 	return (
 		<div className="flex flex-col">
 			<section className="flex min-h-svh flex-col justify-center">
-				<HomepageComposer loggedIn={Boolean(session)} />
+				<HomepageComposer />
 			</section>
 
-			{!session && (
-				<section className="border-t border-border/40 bg-muted/30">
-					<HomepageFeatures />
-					<SiteFooter className="mt-0 border-t-0 px-4" />
-				</section>
-			)}
+			<section className="border-t border-border/40 bg-muted/30">
+				<HomepageFeatures />
+				<SiteFooter className="mt-0 border-t-0 px-4" />
+			</section>
 		</div>
 	);
 }

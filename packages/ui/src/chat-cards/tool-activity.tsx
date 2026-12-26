@@ -40,18 +40,13 @@ import { cn } from "@repo/ui/shadcn/lib/utils";
  * or what's still left to cover — `toolDetail` below can, because it reads the
  * result rather than a lookup table.
  *
- * Only tools with no richer renderer of their own reach this component. A tool
- * with a card (`./card-registry`) draws its own output, and the interactive
- * rows (present_choices, the mood scale, a session-start record) are handled in
- * `apps/web/src/features/chat/message-row.tsx` — see its `UI_TOOL_GROUPS`.
+ * Looking something up draws only this line. When there is something to show,
+ * the reply says so itself with a component (`@repo/ai/chat/openui`).
  */
 
-// Friendly, non-technical summaries — mirrors the tool names in
-// packages/ai/src/chat/tools.ts. Entries for card-intercepted tools
-// (techniques_search, goals_list, billing_status, …) are kept deliberately:
-// they cost nothing and are the fallback if a card is ever pulled from the
-// registry. Anything missing falls back to a de-underscored raw name (see
-// `humanizeToolName`), which is readable but not friendly.
+// Friendly, non-technical summaries. Includes tools that no longer exist but
+// are still in older messages. Anything missing falls back to a de-underscored
+// raw name (`humanizeToolName`), which is readable but not friendly.
 const TOOL_STATUS_LABELS: Record<string, string> = {
 	techniques_search: "Looked through techniques",
 	techniques_get: "Checked a technique",
@@ -63,6 +58,8 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
 	save_conversation_summary: "Saved a summary of this conversation",
 	goals_list: "Checked your goals",
 	goals_manage: "Updated your goals",
+	insights_get: "Looked at your insights",
+	reports_list: "Checked your reports",
 	billing_status: "Checked billing status",
 	profile_save: "Updated your profile details",
 	intake_note_save: "Saved to your profile",
@@ -87,6 +84,8 @@ const TOOL_SHORT_LABELS: Record<string, string> = {
 	save_conversation_summary: "Saving a summary",
 	goals_list: "Checking your goals",
 	goals_manage: "Updating a goal",
+	insights_get: "Looking at your insights",
+	reports_list: "Checking your reports",
 	billing_status: "Checking billing",
 	profile_save: "Saving profile details",
 	intake_note_save: "Saving a profile note",
@@ -370,7 +369,7 @@ function toolDetail(info: ToolCallInfo): ToolDetail | null {
 }
 
 /** True for an actual tool-call part (built-in `tool-<name>` or MCP-style
- * `dynamic-tool`). Mirrors message-row.tsx's own guard — the other UIMessage
+ * `dynamic-tool`). The other UIMessage
  * part kinds ("text", "step-start", "reasoning", "source-url", "file",
  * "data-*") must never be sliced as if they carried a `tool-` prefix. */
 function toolCallInfo(part: UIMessage["parts"][number]): ToolCallInfo {

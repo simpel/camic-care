@@ -5,16 +5,10 @@ import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import { CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
-import {
-	ChatCard,
-	ChatCardPending,
-	readToolOutput,
-	shortDate,
-	toolNameFromPart,
-	type ChatCardProps,
-} from "./chat-card";
+import { ChatCard } from "./chat-card";
+import { shortDate } from "./format";
 
-type ReportRow = {
+export type ReportRow = {
 	id: string;
 	cadence: string;
 	periodStart: string;
@@ -23,35 +17,21 @@ type ReportRow = {
 	sentAt: string | null;
 };
 
-type ReportsListOutput = { reports?: ReportRow[] };
-
-/** Renders `reports_list` — progress reports that already exist. PageIntro header layout
- * places the action button to the right of the Hero Heading. No divider lines between list items.
- */
-export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
-	const { pending, failed, output } = readToolOutput<ReportsListOutput>(part);
-	const tool = toolNameFromPart(part);
-	const component = "ReportsListCard";
-	if (failed) return null;
-	if (pending) return <ChatCardPending label="Checking your reports…" tool={tool} component={component} />;
-
-	const reports = output?.reports ?? [];
-
+/** The progress reports already sent, newest first. */
+export function ReportsListCard({ reports }: { reports: ReportRow[] }) {
 	const content = reports.length === 0 ? (
-		<ChatCard.Empty tool={tool} component={component}>
+		<ChatCard.Empty>
 			No reports yet — the first one arrives on schedule.
 		</ChatCard.Empty>
 	) : (
-		<ChatCard.Body tool={tool} component={component}>
+		<ChatCard.Body>
 			{/* PageIntro Header Layout: StatTile + Right-aligned Action */}
 			<div className="flex items-center justify-between gap-4 pb-2">
 				<StatTile label="Progress reports" value={reports.length} />
 
-				{mode === "panel" && (
-					<Button variant="outline" size="sm" render={<Link href="/profile/settings" />} nativeButton={false}>
+									<Button variant="outline" size="sm" render={<Link href="/account/settings" />} nativeButton={false}>
 						Report settings
 					</Button>
-				)}
 			</div>
 
 			{/* List Items using spacing instead of divider lines */}
@@ -95,6 +75,5 @@ export function ReportsListCard({ part, mode = "panel" }: ChatCardProps) {
 		</ChatCard.Body>
 	);
 
-	if (mode === "content") return content;
-	return <ChatCard tool={tool} component={component}>{content}</ChatCard>;
+	return <ChatCard component="ReportsListCard">{content}</ChatCard>;
 }

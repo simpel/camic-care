@@ -105,9 +105,17 @@ export async function saveExerciseSubmission({
     throw new Error(`Exercise with slug "${exerciseSlug}" not found.`);
   }
 
+  const session = threadId
+    ? await prisma.practiceSession.findFirst({
+        where: { threadId, profileId },
+        select: { id: true },
+      })
+    : null;
+
   return prisma.exerciseSubmission.create({
     data: {
       profileId,
+      sessionId: session?.id ?? null,
       exerciseId: exercise.id,
       threadId: threadId ?? null,
       data,

@@ -3,7 +3,6 @@ import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { checkAppAccess } from "@/lib/require-app-access";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
-import { resolveInviteSession } from "@/src/features/chat/resolve-invite";
 
 // Not `request.url` as the base: self-hosted, its origin is the address the
 // server binds to (0.0.0.0), not the public one.
@@ -19,14 +18,8 @@ function redirectTo(path: string): NextResponse {
  * in, so `auth.api.getSession` below reads a real, just-created session.
  *
  * Idempotently stamps `clickedAt` — the conversion signal for this invite
- * — then skips the main-thread detour entirely (#108): a technique-matched
- * invite (`SessionInvite.techniqueId` set by the session-invites cron's
- * pure-code match) opens straight into a new session, on its own route,
- * for that technique, via `launchSession` (reuses createSessionThread's
- * #101 resume semantics — no parallel creation path) with the invite's
- * stored opener persisted as the session's first message. An invite whose
- * pattern matched no technique falls back to the legacy `/you?invite={id}`
- * main-thread landing instead of guessing one.
+ * — then opens the page of the technique the invite named, or the main chat
+ * when it named none.
  *
  * Every failure mode redirects to / rather than rendering an error
  * page, same convention as the check-in click route (an expired/reused
@@ -53,7 +46,10 @@ export async function GET(request: Request) {
   const userId = access.session.user.id;
   const profileId = await resolveProfileId(userId);
 
-  const invite = await prisma.sessionInvite.findUnique({ where: { id: inviteId } });
+  const invite = await prisma.sessionInvite.findUnique({
+    where: { id: inviteId },
+    include: { technique: { select: { slug: true } } },
+  });
   // IDOR guard: an invite id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!invite || invite.profileId !== profileId) {
@@ -69,11 +65,10 @@ export async function GET(request: Request) {
     });
   }
 
-  const inviteSession = await resolveInviteSession(userId, invite.id);
-  if (inviteSession?.techniqueSlug) {
-    return redirectTo(
-      `/you?skill=${encodeURIComponent(inviteSession.techniqueSlug)}&invite=${encodeURIComponent(invite.id)}`);
-  }
-
-  return redirectTo(`/you?invite=${encodeURIComponent(invite.id)}`);
+  // Never starts anything: the page says why they were invited, and the session
+  // begins when they press start.
+  const slug = invite.technique?.slug;
+  return redirectTo(
+    slug ? `/techniques/${slug}?invite=${encodeURIComponent(invite.id)}` : "/you",
+  );
 }

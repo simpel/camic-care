@@ -1,38 +1,21 @@
-// Chat tools + system prompt (@repo/ai/chat). Consumed by the chat API route.
+// The two conversations (@repo/ai/chat): the main chat and practice sessions.
+// The reply format itself is browser-safe and lives in @repo/ai/chat/openui.
 export {
-  buildChatTools,
-  MAX_OUTCOME_SUMMARY_LENGTH,
-  type BuildChatToolsOptions,
-  type ChatThreadKindName,
-  type ChatTools,
-} from "./tools";
-export {
-  CHAT_SYSTEM_PROMPT,
-  buildInlineSkillSystemPrompt,
-  buildSessionContextPrompt,
-  buildClientContextPrompt,
-  buildIntakeSystemPrompt,
-  buildCompactedHistoryPrompt,
-  buildTopicShiftMarkerPrompt,
-  buildOfferFramingDirective,
-  type InlineSkillBrief,
-  type SessionContextBriefPrompt,
-  type SessionContextOriginName,
-  type ClientContext,
-  type IntakeBrief,
-} from "./system-prompt";
-export {
-  getOpening,
-  INTAKE_OPENING,
-  INVITE_OPENING_OPTIONS,
-  type Opening,
-} from "./opening";
-export { generateSessionInviteCopy, type SessionInvitePattern, type SessionInviteCopy } from "./session-invite";
-export { generateSessionTitle } from "./session-title";
+  executeChatTurn,
+  offerPart,
+  type ExecuteChatTurnArgs,
+  type ExecuteChatTurnResult,
+} from "./execute";
+export { getOpening } from "./opening";
+export { isChatBlockName, loadChatBlock, type ChatBlockName } from "./blocks";
 export {
   buildSessionContextBrief,
-  type SessionContextBrief,
   type BuildSessionContextBriefOptions,
+  type SessionContextBrief,
 } from "./topic-brief";
-export { classifyTopicShift } from "./topic-shift";
-export { executeChatTurn, type ExecuteChatTurnArgs, type ExecuteChatTurnResult } from "./execute";
+export {
+  generateSessionInviteCopy,
+  type SessionInviteCopy,
+  type SessionInvitePattern,
+} from "./session-invite";
+export { generateSessionWrapUp } from "./session-wrap-up";
