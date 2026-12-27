@@ -12,6 +12,11 @@ node_modules
 .env.test.local
 .env.production.local
 
+# Contains real Stripe test-mode secret key — do not commit
+.env.production.example
+.env.preview.example
+.env.development.example
+
 # Testing
 coverage
 
@@ -41,3 +46,4 @@ yarn-error.log*
 
 # Agent worktrees (isolated background-agent checkouts, not repo content)
 .claude/worktrees/
+.env*

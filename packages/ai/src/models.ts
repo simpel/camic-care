@@ -1,35 +1,24 @@
-/**
- * Model selection and output budgets for every LLM call in the repo. This is
- * the only place a model gets chosen — see run-llm.ts.
- *
- * Model IDs are passed straight through to the Vercel AI SDK as
- * "provider/model" strings, which route via the Vercel AI Gateway
- * (AI_GATEWAY_API_KEY) rather than a provider-specific SDK. Verified against
- * the `GatewayModelId` catalog shipped in the installed `@ai-sdk/gateway`
- * package as of `ai@7.0.32` / `@ai-sdk/gateway@4.0.24`.
- *
- * Selection goes through a **tier**, not a per-feature model string. Every
- * feature declares the kind of work it is (`FEATURE_TIERS`) and each tier
- * names one model (`TIER_MODELS`), because the features split cleanly in two
- * and pinning eight separate strings hid that: seven of them are bounded
- * extraction over a small corpus that any cheap model handles, and one is an
- * open-ended conversation where the model's judgement is the product.
- *
- * Overrides, in the order getModel() checks them:
- * 1. `AI_MODEL_<FEATURE>` — one feature, one environment (e.g.
- *    `AI_MODEL_CHAT=anthropic/claude-sonnet-4.5` on Production only).
- * 2. `AI_MODEL_TIER_<TIER>` — everything on that tier at once, the knob for
- *    "try a better model for the conversational surfaces".
- * 3. `TIER_MODELS` below, which ships to every environment.
- *
- * Multi-provider is fine — this file and getModel() are also the source of
- * truth the /privacy page reads from (apps/web/app/privacy/models-used.tsx
- * renders getModel() per feature at request time), so changing a model here
- * or via an env var updates what that page tells users automatically. There's
- * no separate place that names a provider to keep in sync.
- */
 import type { JSONValue } from "ai";
+import { chargeableMicroUsd, usageCost } from "./model-pricing";
+import { milliCreditsForCostMicroUsd } from "@repo/billing";
+import { ensureFeaturePresetCacheWarm, getCachedFeaturePreset } from "./feature-preset-cache";
 
+/**
+ * `chat_eval` is not a real product surface — it's what the chat-guardrails
+ * eval harness (`evals/`) resolves its model through, via `executeChatTurn`'s
+ * optional `feature` override (`packages/ai/src/chat/execute.ts`, defaults
+ * to `"chat"` for every real call site). The point is to let an admin pick
+ * which model the eval harness runs against, independently of whatever
+ * `chat` is actually serving live users — from `/admin/models`, the same
+ * admin-editable preset system every other `Feature` already goes through,
+ * rather than a second, bespoke override mechanism. Deliberately **not**
+ * added to `model-safety.ts`'s `GATED_FEATURES`: the harness exists partly
+ * to evaluate a *candidate* model's crisis/adversarial handling before
+ * deciding whether it earns a safety review for `chat` itself, so gating it
+ * the same way would be circular. Excluded from `/privacy`'s model
+ * disclosure (`apps/web/src/features/privacy/models-used.tsx`) since it
+ * never touches a real user's data.
+ */
 export type Feature =
   | "chat"
   | "insight_themes"
@@ -38,121 +27,202 @@ export type Feature =
   | "report"
   | "summary"
   | "session_invite"
-  | "checkin_tags";
+  | "session_title"
+  | "checkin_tags"
+  | "opening_greeting"
+  | "formulation"
+  | "intake_extraction"
+  | "topic_shift"
+  | "intervention_veto"
+  | "session_topic_brief"
+  | "technique_cue_draft"
+  | "chat_eval";
 
-/**
- * What kind of work a call is, which is what actually decides the model:
- * - `extraction` — bounded, templated work over a small corpus the code has
- *   already narrowed down: structured `generateObject` calls, a few sentences
- *   of prose from numbers that were computed in code, a handful of tags. The
- *   shape of the output is pinned by a zod schema and the grounding is
- *   supplied; there is very little for a bigger model to be better at.
- * - `conversation` — open-ended dialogue where the model chooses what to say,
- *   which of ~9 tools to call, and when to stop. Instruction-following and
- *   tool discipline *are* the feature here (see chat/system-prompt.ts), and
- *   they're exactly what the cheapest tier is worst at.
- */
-export type ModelTier = "extraction" | "conversation";
+/** Canonical enumeration of every `Feature`, e.g. for `/privacy`'s
+ * per-feature model disclosure (issue #166) or building `CREDIT_ESTIMATES`-
+ * style maps. Replaces `Object.keys(FEATURE_TIERS)` now that model
+ * assignment lives in the `FeatureModelAssignment` table, not a code map —
+ * see the doc comment on `getModel` below. */
+export const ALL_FEATURES: Feature[] = [
+  "chat",
+  "insight_themes",
+  "insight_effectiveness",
+  "insight_patterns",
+  "report",
+  "summary",
+  "session_invite",
+  "session_title",
+  "checkin_tags",
+  "opening_greeting",
+  "formulation",
+  "intake_extraction",
+  "topic_shift",
+  "intervention_veto",
+  "session_topic_brief",
+  "technique_cue_draft",
+  "chat_eval",
+];
 
-export const FEATURE_TIERS: Record<Feature, ModelTier> = {
-  chat: "conversation",
-  insight_themes: "extraction",
-  insight_effectiveness: "extraction",
-  insight_patterns: "extraction",
-  report: "extraction",
-  // Distilling one in-app chat transcript into a short title + few-sentence
-  // recap — bounded, templated extraction, same shape as the insights.
-  summary: "extraction",
-  // One call turning an already-detected pattern (computed in pure code, not
-  // by the LLM — see apps/web/app/api/cron/session-invites/detect.ts) plus a
-  // handful of numbers into an email subject/body and a session opening line.
-  session_invite: "extraction",
-  // Naming a handful of recurring things from a redacted corpus. Runs at most
-  // once a month per user.
-  checkin_tags: "extraction",
-};
-
-/**
- * The model behind each tier.
- *
- * - extraction: amazon/nova-micro (~$0.035 / $0.14 per Mtok in/out) — the
- *   cheapest text model in the catalogue by a wide margin, and enough for
- *   schema-pinned output over supplied grounding.
- * - conversation: openai/gpt-5-mini (~$0.25 / $2.00 per Mtok in/out). This
- *   tier was openai/gpt-5-nano, which is where the chat-quality problem
- *   started: nano would answer a feeling with a five-part written plan,
- *   ignore the brevity rules, and describe options in prose instead of
- *   calling present_choices. The step up buys instruction-following and
- *   tool-calling reliability, which is the whole feature. Chat replies are
- *   short and a turn's context is a redacted transcript, so the per-turn cost
- *   stays small even at 5x the per-token rate.
- */
-export const TIER_MODELS: Record<ModelTier, string> = {
-  extraction: "amazon/nova-micro",
-  conversation: "openai/gpt-5-mini",
-};
-
-/**
- * Per-call output budget, applied to every step of a tool loop (not to the
- * turn as a whole).
- *
- * `chat` has deliberate slack in it. On a reasoning model the budget covers
- * *reasoning* tokens as well as the visible answer, so a cap sized to the
- * reply alone gets spent thinking and the answer stops mid-sentence — which
- * is exactly what a 2048 budget did here. Brevity is the system prompt's job
- * (see chat/system-prompt.ts) and `getProviderOptions` keeps the reasoning
- * cheap; this number only has to be high enough that hitting it means
- * something went wrong, which the chat route now surfaces as such.
- */
+/** Output-token ceiling per feature — unchanged by the preset system
+ * (issue #161): this bounds a call's shape (how long a reply/extraction can
+ * run), which is a property of the *feature*, not of whichever model or
+ * margin an admin currently has it pointed at. */
 export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
   chat: 4096,
   insight_themes: 4096,
   insight_effectiveness: 2048,
   insight_patterns: 4096,
   report: 4096,
-  summary: 512,
+  // Covers two callers at different scales: `generateThreadSummary`'s
+  // few-sentence recap, and `generateThreadCompaction`'s rolling account of a
+  // long thread, which is a few paragraphs and would truncate under the 512
+  // this used to be. A ceiling, not a target — the shorter caller is
+  // unaffected by the headroom.
+  summary: 1024,
   session_invite: 512,
+  session_title: 64,
   checkin_tags: 256,
+  // A few sentences and three short replies, with room for a reasoning model.
+  opening_greeting: 768,
+  formulation: 512,
+  intake_extraction: 512,
+  topic_shift: 32,
+  // A boolean verdict on one concrete action. Replaces the gate's
+  // `technique_suggestion`, which asked an abstract window-level question —
+  // "would a technique help here" — that the thing answering it could not
+  // separate from "am I, an ordinary conversation, already helping". This one
+  // names the technique and asks whether offering *that* right now would be
+  // wrong, which is a far easier judgement and a checkable one.
+  // Roomy for one boolean because the model reasons before answering.
+  intervention_veto: 512,
+  // Four short prose fields (see SessionContextBriefSchema in
+  // chat/topic-brief.ts), not a classifier verdict — closer to `formulation`
+  // than to `topic_shift`. Loose enough that a reasoning model's thinking
+  // tokens don't eat the answer.
+  session_topic_brief: 1024,
+  // A dozen short cue strings per call, not a classifier verdict — closer to
+  // `intake_extraction` than to `topic_shift`. Loose enough that a reasoning
+  // model's thinking tokens don't eat the answer.
+  technique_cue_draft: 2048,
+  // Same ceiling as `chat` — this feature exists to evaluate chat's own
+  // reply behavior (evals/, executeChatTurn's optional `feature` override),
+  // so it needs to allow the same reply shape/length chat does, not the
+  // small ceiling every other classifier/extraction feature gets.
+  chat_eval: 4096,
 };
 
-function envVarFor(feature: Feature): string {
-  return `AI_MODEL_${feature.toUpperCase()}`;
-}
-
-function tierEnvVarFor(tier: ModelTier): string {
-  return `AI_MODEL_TIER_${tier.toUpperCase()}`;
-}
-
-/** Resolves the model for a feature: the per-feature env override, then the
- * per-tier one, then the tier's shipped default. */
-export function getModel(feature: Feature): string {
-  const tier = FEATURE_TIERS[feature];
-  return process.env[envVarFor(feature)] || process.env[tierEnvVarFor(tier)] || TIER_MODELS[tier];
+/**
+ * Resolves which model (and at what margin) serves a `Feature` — replaces
+ * `FEATURE_TIERS`/`TIER_MODELS`/the `AI_MODEL_<FEATURE>`/`AI_MODEL_TIER_<TIER>`
+ * env-var override chain entirely (issue #161, part of #157's
+ * admin-configurable model presets). Routing is now admin-editable data
+ * (`ModelPreset`/`FeatureModelAssignment`, DB-seeded from the old tier
+ * defaults — see the `20260811140000_model_presets` migration), not a code
+ * constant or an environment variable: nothing in this app reads an
+ * `AI_MODEL_*` env var anymore.
+ *
+ * `async` because resolution reads `feature-preset-cache.ts`'s in-process
+ * cache (short-TTL, DB-backed) rather than a frozen-at-module-load map —
+ * but every feature call site already only ever calls into `run-llm.ts`'s
+ * already-async wrappers and never called `getModel` directly, so this
+ * signature change touches zero feature call sites. The two pre-existing
+ * exceptions that *do* call `getModel` directly outside `run-llm.ts` —
+ * `run-llm.ts` itself and `apps/web/src/features/privacy/models-used.tsx`'s
+ * `ModelsUsed` — both need their own `await` (issue #166's amendment).
+ *
+ * Returns `modelId` (the gateway model id, e.g. `"openai/gpt-6-luna"`) and
+ * `marginPercent` for `run-llm.ts` to price the call at, plus `presetId` so
+ * `LlmUsage` can snapshot which preset actually served it for audit
+ * traceability (issue #162).
+ */
+export async function getModel(
+  feature: Feature,
+): Promise<{ presetId: string; modelId: string; marginPercent: number }> {
+  await ensureFeaturePresetCacheWarm();
+  const resolved = getCachedFeaturePreset(feature);
+  return { presetId: resolved.presetId, modelId: resolved.gatewayModelId, marginPercent: resolved.marginPercent };
 }
 
 /**
- * Provider-specific request options for a feature's resolved model, keyed by
- * provider name the way the AI SDK expects them (`{ openai: {...} }`). The
- * keying is what makes this safe next to an `AI_MODEL_<FEATURE>` override:
- * a provider only ever reads its own key, so pointing a feature at a
- * different provider ignores these rather than erroring on them.
- *
- * GPT-5 models are the only ones tuned here, because they're the only ones
- * whose defaults actively fight what chat needs:
- * - `reasoningEffort: "low"` — reasoning tokens come out of the same budget
- *   as the answer (see MAX_OUTPUT_TOKENS), and a supportive-reflection reply
- *   is not a reasoning-heavy task. Deep thinking here buys nothing and costs
- *   both latency and the answer's own token headroom.
- * - `textVerbosity: "low"` — the model-level half of the short-reply
- *   contract the chat prompt asks for in words. Left at its default, GPT-5
- *   answers a feeling with a multi-section plan.
+ * Per-provider request options for an already-resolved model id — kept
+ * synchronous and taking `modelId` directly (rather than a `Feature`, which
+ * would need to re-resolve it) so `run-llm.ts` can pass the same resolved
+ * value it just awaited from `getModel` without a second cache read.
  */
-export function getProviderOptions(
-  feature: Feature,
-): Record<string, Record<string, JSONValue>> | undefined {
-  const model = getModel(feature);
-  if (model.startsWith("openai/gpt-5")) {
-    return { openai: { reasoningEffort: "low", textVerbosity: "low" } };
+export function getProviderOptions(modelId: string): Record<string, Record<string, JSONValue>> | undefined {
+  if (modelId.startsWith("openai/gpt-6")) {
+    return {
+      openai: { reasoningEffort: "low", textVerbosity: "low" },
+      // Never Azure: its content filter rejects messages disclosing suicidal
+      // thoughts, so the person gets a refusal instead of an answer.
+      gateway: { only: ["openai", "bedrock"] },
+    };
   }
   return undefined;
+}
+
+/**
+ * Pre-call credit estimate given an *already-resolved* model/margin — the
+ * pure math shared by `creditEstimateForFeature` below and `run-llm.ts`'s
+ * `reserveCredits` call. Taking the resolution as a parameter (rather than
+ * each caller re-resolving it via `getModel`) is what makes issue #162's
+ * "resolve once, thread through" invariant possible: `run-llm.ts` resolves
+ * `getModel(feature)` exactly once per call, at the top, before
+ * `reserveCredits`, and reuses that same triple for both the estimate and
+ * (later) the settle — so a single call's reserve and settle always agree
+ * on which preset served it, even if an admin edits that preset's margin
+ * mid-call. Prices `MAX_OUTPUT_TOKENS[feature]` output tokens at the
+ * resolved model's known rate via the existing `usageCost`/`model-pricing.ts`
+ * chain (`ModelRate` -> `MODEL_PRICES` seed -> `FALLBACK_PRICE`, untouched by
+ * this system), then applies the margin via `chargeableMicroUsd`.
+ *
+ * **`inputTokens` matters, and used to be hardcoded to zero.** This estimate
+ * is what `reserveCredits` holds against the balance before the call starts
+ * (a *zero*-or-below balance is the actual short-circuit now — see that
+ * function's doc comment for why a merely-insufficient-for-the-estimate
+ * balance no longer refuses the call) — so pricing only the output side
+ * meant the hold, and therefore the ledger, was blind to the half of the
+ * bill that actually dominates a chat turn: the prompt. On a long thread the
+ * real cost came out a multiple of what was held, and while `settleHold`
+ * always collects the true difference now (it's unclamped on the
+ * extra-draw side), a hold that starts far short of the real prompt cost
+ * still means the account's displayed balance doesn't reflect what a turn
+ * is about to cost until settlement catches up after the fact. Callers that
+ * know the prompt they're about to send (`runStreamText` from
+ * `executeChatTurn`, which has just trimmed the history to a budget) pass
+ * it so the estimate — and the balance check it feeds — stays close to
+ * reality.
+ *
+ * `steps` covers a tool loop: every step re-sends the whole prompt and can
+ * produce its own output, so an n-step turn costs roughly n times a
+ * single-shot one. This is deliberately the *expected* step count, not
+ * `stopWhen`'s ceiling — reserving for the worst case would refuse turns a
+ * user could comfortably afford, and the hold is refunded on settle anyway.
+ * Being in the right order of magnitude is the whole win here.
+ */
+export function estimateMilliCreditsForResolution(
+  feature: Feature,
+  modelId: string,
+  marginPercent: number,
+  { inputTokens = 0, steps = 1 }: { inputTokens?: number; steps?: number } = {},
+): number {
+  const effectiveSteps = Math.max(1, Math.ceil(steps));
+  const cost = usageCost(modelId, {
+    inputTokens: Math.max(0, Math.round(inputTokens)) * effectiveSteps,
+    outputTokens: MAX_OUTPUT_TOKENS[feature] * effectiveSteps,
+  });
+  return milliCreditsForCostMicroUsd(chargeableMicroUsd(cost.microUsd, marginPercent));
+}
+
+/**
+ * Pre-call credit estimate for a `Feature` on its own (issue #161) — resolves
+ * `getModel(feature)` itself, for the rare caller that isn't also about to
+ * make the call and settle it (e.g. a future cost-preview UI). **Not** used
+ * by `run-llm.ts`'s hot path — see `estimateMilliCreditsForResolution`'s doc
+ * comment for why that resolves once and threads the result through instead
+ * of calling this.
+ */
+export async function creditEstimateForFeature(feature: Feature): Promise<number> {
+  const { modelId, marginPercent } = await getModel(feature);
+  return estimateMilliCreditsForResolution(feature, modelId, marginPercent);
 }

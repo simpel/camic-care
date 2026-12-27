@@ -1,107 +1,72 @@
 /**
- * Copy + structured feature data for the Free vs paid plan comparison,
- * shared between the public /pricing page and the /you/billing upsell
- * (kept here, not in the pages, so the two stay in sync automatically).
+ * Copy + structured feature data for the /profile/billing upgrade card
+ * (kept here, not in the page, in case another surface needs the same list).
  *
- * Which column each row lands in is derived from the billing feature
- * registry (`@repo/billing/features` — imported as a pure subpath so no
- * server-only code reaches the client bundle). Flip a feature's tier in
- * `FEATURE_TIER` there and it moves between the Free and paid ("With
- * Insights") columns here automatically, in lockstep with the actual gate.
+ * There is no free/paid feature split anymore (see issue #113 — "Remove
+ * gated-feature tiering"): every signed-up user, on the $0 tier or any paid
+ * tier, gets every feature below. The only thing that differs between tiers
+ * is how many AI credits/month they include (`PriceTier.credits` in the
+ * database — see `apps/web/app/profile/billing/page.tsx` and
+ * `UpgradeCard`, which read the tier catalog directly rather than a
+ * constant here). `ALL_FEATURES` is therefore a single list, not two
+ * columns; `FREE_FEATURES`/`PAID_FEATURES` are kept as aliases of it so
+ * existing call sites (which render "this column's features") don't need
+ * individual rewrites — both columns now correctly show the same list.
  */
-import { type Feature, featureTier } from "@repo/billing/features";
-import {
-	INCLUDED_USAGE_MICRO_USD,
-	OVERAGE_USD_PER_USD_OF_USAGE,
-	formatUsageUsd,
-} from "@repo/billing/plans";
-import { ARTICLES, LEARN_SLUGS } from "./learn";
-
-export const PAID_PLAN_NAME = "With Insights";
-export const PAID_PLAN_PRICE_USD = 9;
-
-/**
- * What the plan includes, and what more costs — both derived from
- * @repo/billing's plan constants rather than written out, so the copy can't
- * claim an allowance the gate doesn't enforce.
- *
- * The allowance is a budget of AI usage measured at what the models cost us,
- * not a token count: usage burns it at the rate of whichever model served the
- * request. Tokens were the old unit and made a worse promise — the same "2M
- * tokens" bought 90x more real work on a cheap model than an expensive one,
- * with no way for anyone to tell which they were getting.
- */
-export const INCLUDED_USAGE_LABEL = `${formatUsageUsd(INCLUDED_USAGE_MICRO_USD)} of AI usage/month`;
-export const OVERAGE_PRICE_LABEL = `$${OVERAGE_USD_PER_USD_OF_USAGE.toFixed(2)} per additional $1 of AI usage`;
+import { ARTICLE_SLUGS } from "./articles";
 
 export type PricingFeature = {
 	label: string;
-	/** /learn slugs (see lib/learn.ts) that explain this feature in depth. */
-	learnSlugs?: string[];
-	/** When set, this row's Free/Paid column is derived from the feature
-	 *  registry rather than being hard-coded. */
-	feature?: Feature;
+	/** /library/articles slugs (see lib/articles.ts) that explain this feature in depth. */
+	articleSlugs?: string[];
 };
 
 /**
- * Every comparison row, tied to a registry `feature`, in **priority order**
- * (most important first). This one order drives both pages: the startpage
- * shows the top few per column with an "…and more" link, and /pricing lists
- * them all. One feature per row — never combine features into a single
- * bullet. Multiple rows may share a feature (e.g. the three insight rows all
- * map to `deepInsights`) so they move between columns together.
+ * Every feature, in **priority order** (most important first) — every user
+ * gets all of them, so there's one list rather than a free/paid split. One
+ * feature per row — never combine features into a single bullet.
  */
-const FEATURE_ROWS: (PricingFeature & { feature: Feature })[] = [
-	{ feature: "techniques", label: "Full techniques library, guided through Claude" },
+export const ALL_FEATURES: PricingFeature[] = [
+	{ label: "Full techniques library with step-by-step guidance" },
 	{
-		feature: "deepInsights",
 		label: "AI insights: themes & emotional trajectory",
-		learnSlugs: LEARN_SLUGS.themes,
+		articleSlugs: ARTICLE_SLUGS.themes,
 	},
 	{
-		feature: "deepInsights",
 		label: "AI insights: technique effectiveness",
-		learnSlugs: LEARN_SLUGS.effectiveness,
+		articleSlugs: ARTICLE_SLUGS.effectiveness,
 	},
 	{
-		feature: "deepInsights",
 		label: "AI insights: patterns, triggers & goals",
-		learnSlugs: LEARN_SLUGS.patterns,
+		articleSlugs: ARTICLE_SLUGS.patterns,
 	},
-	{ feature: "inAppChat", label: "In-app AI chat — no Claude needed" },
+	{ label: "Interactive in-app AI chat" },
 	{
-		feature: "progressReports",
 		label: "Weekly & monthly email progress reports",
-		learnSlugs: LEARN_SLUGS.report,
+		articleSlugs: ARTICLE_SLUGS.report,
 	},
-	{ feature: "memory", label: "Persistent memory — Claude recalls your past conversations" },
-	{ feature: "checkins", label: "Mood check-ins & tracking over time" },
-	{ feature: "sessionHistory", label: "Session history you can browse and revisit" },
-	{ feature: "sessionAnalysis", label: "Session analysis: technique & mood breakdown with trends" },
+	{ label: "Persistent memory across your sessions" },
+	{ label: "Mood check-ins & tracking over time" },
+	{ label: "Session history you can browse and revisit" },
+	{ label: "Session analysis: technique & mood breakdown with trends" },
 	{
-		feature: "goalTracking",
 		label: "Goal tracking over time",
-		learnSlugs: LEARN_SLUGS.patterns,
+		articleSlugs: ARTICLE_SLUGS.patterns,
 	},
 ];
 
-export const FREE_FEATURES: PricingFeature[] = FEATURE_ROWS.filter(
-	(row) => featureTier(row.feature) === "free",
-);
+/** @deprecated Alias of `ALL_FEATURES` — there's no free-only feature subset
+ * anymore, kept so existing "Free column" call sites still render the full,
+ * correct feature list without an individual rewrite. */
+export const FREE_FEATURES: PricingFeature[] = ALL_FEATURES;
+/** @deprecated Alias of `ALL_FEATURES` — see `FREE_FEATURES`. */
+export const PAID_FEATURES: PricingFeature[] = ALL_FEATURES;
 
-export const PAID_FEATURES: PricingFeature[] = [
-	{ label: "Everything in Free, including the Claude connection" },
-	...FEATURE_ROWS.filter((row) => featureTier(row.feature) === "paid"),
-];
-
-/** Resolves a feature's learnSlugs to the /learn article titles, for
- * rendering "Learn more" links next to a feature row. */
-export function learnLinksFor(feature: PricingFeature): { slug: string; title: string }[] {
-	if (!feature.learnSlugs) return [];
-	return feature.learnSlugs
-		.map((slug) => {
-			const article = ARTICLES.find((a) => a.slug === slug);
-			return article ? { slug, title: article.title } : null;
-		})
-		.filter((v): v is { slug: string; title: string } => v !== null);
+/** Resolves a feature's articleSlugs for rendering "Learn more" links next to
+ * a feature row. `articleSlugs` are hand-picked, known-valid /library/articles
+ * slugs (see `ARTICLE_SLUGS` above), so this is just a wrapper shape — no
+ * article lookup needed since callers only ever link by slug, never render
+ * title. */
+export function articleLinksFor(feature: PricingFeature): { slug: string }[] {
+	return (feature.articleSlugs ?? []).map((slug) => ({ slug }));
 }

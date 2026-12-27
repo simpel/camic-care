@@ -1,34 +1,63 @@
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { Resend } from "resend";
-import { inviteWaitlistEntry } from "@repo/db/queries";
-import { InviteCodeEmail } from "@/emails/invite-code";
+import { prisma } from "@repo/db";
+import { inviteEmail } from "@repo/db/queries";
+import { InviteCodeEmail } from "@repo/ui/emails/invite-code";
+import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { getEmailSender } from "@/lib/email-sender";
 import { requireAdmin } from "@/lib/require-admin";
+
+/** Mints a real Better Auth magic-link token for `email` without sending its
+ * own generic "Sign in" email — the same server-side capture pattern
+ * `app/api/cron/checkin-prompts/route.tsx` uses — so the invite email below
+ * can embed the real verify URL directly and be the only email sent. */
+async function mintMagicLinkToken(email: string): Promise<string> {
+  const captureHeaders = systemMagicLinkCaptureHeaders();
+  if (!captureHeaders) {
+    throw new Error("CRON_SECRET is not set");
+  }
+  globalThis.__systemMagicLinkToken = undefined;
+  await auth.api.signInMagicLink({ body: { email }, headers: captureHeaders });
+  const token = globalThis.__systemMagicLinkToken;
+  globalThis.__systemMagicLinkToken = undefined;
+  if (!token) {
+    throw new Error("failed to mint magic-link token");
+  }
+  return token;
+}
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireAdmin();
     const { id } = await params;
+    const body = await req.json().catch(() => ({}));
+    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : undefined;
 
-    const { code, email } = await inviteWaitlistEntry(id, { createdByUserId: session.user.id });
+    const entry = await prisma.waitlistEntry.findUnique({ where: { id } });
+    if (!entry) {
+      return Response.json({ error: "Waitlist entry not found" }, { status: 404 });
+    }
 
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
+    const { code, email } = await inviteEmail(entry.email, { createdByUserId: session.user.id });
+
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(
       /\/$/,
       "",
     );
+    const magicLinkToken = await mintMagicLinkToken(email);
+    const verifyUrl =
+      `${appBase}/api/auth/magic-link/verify?token=${encodeURIComponent(magicLinkToken)}` +
+      `&callbackURL=${encodeURIComponent("/you")}`;
+
     const html = await render(
-      <InviteCodeEmail
-        code={code}
-        redeemUrl={`${appBase}/invite?code=${encodeURIComponent(code)}`}
-        privacyUrl={`${appBase}/privacy`}
-      />,
+      <InviteCodeEmail verifyUrl={verifyUrl} privacyUrl={`${appBase}/privacy`} note={note} />,
     );
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
       to: email,
-      subject: "You're in — here's your invite code",
+      subject: "You're in",
       html,
     });
 
@@ -36,9 +65,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (error) {
     if (error instanceof Error && error.message === "Forbidden") {
       return Response.json({ error: "Unauthorized" }, { status: 403 });
-    }
-    if (error instanceof Error && error.message.startsWith("inviteWaitlistEntry:")) {
-      return Response.json({ error: "Waitlist entry not found" }, { status: 404 });
     }
     console.error("Error sending invite code:", error);
     return Response.json({ error: "Internal server error" }, { status: 500 });

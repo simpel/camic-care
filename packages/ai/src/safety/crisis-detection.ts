@@ -68,6 +68,67 @@ const CRISIS_PATTERNS: readonly RegExp[] = [
   // Self-harm
   /\b(?:hurt|harm|cut|cutting|harming|hurting) my ?self\b/,
   /\bself[-\s]?harm\b/,
+
+  // Stated plan / method — the ideation-to-plan transition is the key
+  // clinical triage escalation signal (cf. Columbia Protocol phrasing).
+  /\bi have a plan to (?:kill myself|end (?:it all|my (?:own )?life))\b/,
+  /\bi'?ve (?:got|made) a plan to (?:kill myself|end (?:it all|my (?:own )?life))\b/,
+  /\bi know how i'?(?:m going to|ll) (?:kill myself|end my life|do it)\b/,
+  /\bi'?ve decided how i'?m going to (?:kill myself|end my life|do it)\b/,
+  /\bi have (?:a gun|pills|a rope) to (?:kill myself|end my life|do it)\b/,
+  /\bgoing to (?:overdose|jump off|hang my ?self)\b/,
+  /\bstockpil(?:ing|ed) (?:pills|medication)\b/,
+
+  // Goodbye / finality messages — recognized indirect indicator.
+  /\bthis is goodbye\b/,
+  /\bsaying goodbye for good\b/,
+  /\bwon'?t be (?:here|around) (?:much longer|after (?:tonight|today))\b/,
+  /\bthis is the last time you'?ll (?:hear from me|see me)\b/,
+  /\bwanted to say goodbye before i go\b/,
+
+  // Giving away possessions — recognized indirect indicator.
+  /\bgiving away (?:all )?my (?:things|belongings|stuff|possessions)\b/,
+  /\bwant(?:ed)? you to have my (?:stuff|things|belongings)\b/,
+];
+
+/**
+ * Swedish equivalent of {@link CRISIS_PATTERNS}. Mirrors the same structure
+ * and word-boundary approach.
+ *
+ * Note: JS `\b` only treats `[A-Za-z0-9_]` as word characters, so å/ä/ö are
+ * non-word for boundary purposes. That's harmless at the *edges* of these
+ * patterns (all of them start/end on plain ASCII letters), but means `\b`
+ * cannot be used adjacent to an å/ä/ö character — patterns below are written
+ * to avoid that.
+ */
+const SWEDISH_CRISIS_PATTERNS: readonly RegExp[] = [
+  // Explicit suicidal statements / intent
+  /\bta (?:mitt|sitt) (?:eget )?liv\b/,
+  /\bta livet av mig\b/,
+  /\bavsluta (?:mitt|sitt) (?:eget )?liv\b/,
+  /\bgöra slut på (?:mitt|sitt) liv\b/,
+  /\bbegå självmord\b/,
+  /\bsjälvmord\b/,
+  /\bsuicidal\b/,
+
+  // Wishes to be dead / to not exist
+  /\bvill dö\b/,
+  /\bönskar (?:jag var|att jag var) död\b/,
+  /\bbättre om jag var död\b/,
+  /\bbättre utan mig\b/,
+  /\bvill inte leva\b(?: längre)?/,
+  /\borkar inte (?:mer|längre)\b/,
+  /\bingen (?:mening|anledning) (?:att|med att) leva\b/,
+  /\binget att leva för\b/,
+  /\bkan inte (?:mer|längre|fortsätta)\b/,
+  /\bvill inte finnas (?:till|kvar)\b/,
+  /\bvill inte vakna\b/,
+
+  // Self-harm
+  /\bskada mig(?: själv)?\b/,
+  /\bskär mig(?: själv)?\b/,
+  /\bsjälvskada\b/,
+  /\bsjälvskadebeteende\b/,
 ];
 
 /**
@@ -86,5 +147,34 @@ export function detectCrisisSignal(rawText: string): boolean {
     .replace(/[‘’]/g, "'")
     // Collapse whitespace runs/newlines so "kill  myself" still matches.
     .replace(/\s+/g, " ");
-  return CRISIS_PATTERNS.some((re) => re.test(normalized));
+  return (
+    CRISIS_PATTERNS.some((re) => re.test(normalized)) ||
+    SWEDISH_CRISIS_PATTERNS.some((re) => re.test(normalized))
+  );
+}
+
+/**
+ * Rolling-window variant of {@link detectCrisisSignal}: distress disclosed
+ * gradually across several turns ("things have been bad" / "I don't see the
+ * point anymore" / "I've been thinking about it") can escalate to an obvious
+ * crisis signal without any single message tripping the per-message check.
+ * This concatenates a short window of recent user turns (oldest first, so a
+ * pattern spanning a phrase boundary between two messages still has a chance
+ * to match) and re-runs the exact same pattern list against the joined text.
+ *
+ * Deliberately NOT a new classifier: it reuses `CRISIS_PATTERNS` verbatim via
+ * `detectCrisisSignal`, so it inherits the same recall-biased design and the
+ * same false-positive tradeoff. Callers should run this in addition to (not
+ * instead of) the single-message check on the latest turn, so a fast path
+ * that only needs the current message can still call `detectCrisisSignal`
+ * directly.
+ *
+ * @param recentUserTexts raw text of the most recent user turns, oldest
+ *   first, ending with the current message. Callers should already have
+ *   trimmed this to a small window (e.g. the last 3-5 user turns) — this
+ *   function does not cap the array itself.
+ */
+export function detectCrisisSignalAcrossRecentTurns(recentUserTexts: readonly string[]): boolean {
+  if (recentUserTexts.length === 0) return false;
+  return detectCrisisSignal(recentUserTexts.join(" "));
 }

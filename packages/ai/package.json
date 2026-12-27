@@ -5,28 +5,45 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./evals": "./src/evals/index.ts",
+    "./model-safety": "./src/model-safety.ts",
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",
     "./insights/normative-notes": "./src/insights/normative-notes.ts",
     "./chat": "./src/chat/index.ts",
+    "./chat/openui": "./src/chat/openui/index.ts",
+    "./chat/intake-topics": "./src/chat/intake-topics.ts",
+    "./intake": "./src/intake/index.ts",
     "./safety": "./src/safety/index.ts",
+    "./safety/hotlines": "./src/safety/hotlines.ts",
     "./reports": "./src/reports/index.ts",
-    "./summaries": "./src/summaries/index.ts"
+    "./summaries": "./src/summaries/index.ts",
+    "./admin-image": "./src/admin-image.ts",
+    "./admin-image-generate": "./src/admin-image-generate.ts",
+    "./technique-embedding": "./src/technique-embedding.ts",
+    "./cue-drafting": "./src/cue-drafting.ts",
+    "./embedding-models": "./src/embedding-models.ts",
+    "./jitai": "./src/jitai/index.ts",
+    "./jitai/policy": "./src/jitai/policy.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/gateway": "4.0.180",
+    "@openuidev/lang-core": "^1.4.2",
     "@repo/billing": "workspace:*",
     "@repo/db": "workspace:*",
-    "ai": "^7.0.32",
-    "zod": "^4.4.3"
+    "ai": "^7.1.20",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "tsx": "^4.23.0",
-    "typescript": "7.0.2",
-    "vitest": "^4.1.10"
+    "tsx": "^4.23.16",
+    "typescript": "6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

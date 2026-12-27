@@ -1,0 +1,16 @@
+/* Reuses the app's own token/theme/base-rule definitions so Storybook
+   renders components with real styling, not just bare Tailwind utilities.
+   Tailwind's own @source in globals.css already scans packages/ui/src. */
+@import "../../../apps/web/app/globals.css";
+
+/* The app sets these via next/font's generated class on <html> (a build-time
+   mechanism Storybook doesn't have) — @font-face declarations below load the
+   real families from Google Fonts for local Storybook dev only. The
+   design-sync bundle sources real self-hosted font files separately (see
+   .design-sync/NOTES.md) rather than a runtime CDN import. */
+:root {
+	--font-sans: "Inter", sans-serif;
+	--font-mono: "Inter", sans-serif;
+	--font-heading: "Inter", sans-serif;
+	--font-wordmark: "Inter", sans-serif;
+}

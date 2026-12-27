@@ -1,174 +1,131 @@
 /**
- * Plan constants shared between the Stripe setup script, the webhook
- * handler, and entitlement checks. Keep these in sync with
- * `scripts/stripe-setup.ts`, which is the source of truth for what gets
- * created in Stripe.
+ * Plan constants shared between the entitlements gate and pricing copy.
  *
  * Exported as its own pure subpath (`@repo/billing/plans`) as well as via the
  * barrel: the pricing pages need these numbers for copy, and importing them
  * through the barrel would drag Prisma and the Stripe SDK into a client
- * bundle. Keep this file free of imports so that stays true.
+ * bundle. This file carries no imports, so it doesn't pull either of those
+ * in — tier prices/names/credits are DB-backed (`catalog-sync.ts`'s
+ * `PriceTier` mirror, webhook-synced from Stripe), not constants, so callers
+ * that need them go through the barrel or a direct Prisma read instead.
  *
- * ## What the plan sells
+ * ## What's sold
  *
- * The allowance is denominated in **AI usage cost**, not in tokens: a
- * subscriber's monthly fee returns `INCLUDED_USAGE_SHARE` of itself as model
- * usage, priced at what the provider charges us (@repo/ai's `MODEL_PRICES`),
- * and the rest is the platform's margin. Usage burns that budget at the rate
- * of whichever model served the call.
+ * Five paid credit tiers ($1.99–$21.49/month, 100–1200 credits) plus a free
+ * $0/month tier every signup is auto-enrolled in (`free-tier.ts`) — see
+ * `packages/billing/AGENTS.md` and `docs/plans/credits-billing-migration.md`.
+ * Signup is a backend-created Stripe Checkout Session
+ * (`checkout.ts`'s `createCheckoutSession`, `/api/billing/checkout`); an
+ * existing subscriber switches tiers via a direct backend call
+ * (`switchTier`, `/api/billing/switch-tier`), never a Checkout redirect.
+ * There is no free/paid *feature* split and no billed overage — every user
+ * gets every feature, and the only gate is whether `BillingAccount
+ * .creditMilliBalance` covers the call (see `entitlements.ts`'s `canUseLlm`).
  *
- * This replaced a flat 2,000,000-token allowance, which only worked while
- * every feature ran on one cheap model. A token isn't a unit of value: an
- * output token on a conversation-tier model lists at ~50x an input token on
- * the extraction tier, so "2M tokens" was worth 8 cents of usage on one model
- * and $7.44 on another — the same price to the customer, a 90x swing in what
- * it cost to serve, and margin that quietly inverted if a model was ever
- * repointed upward. Charging for the value delivered fixes both directions:
- * margin is a constant share whatever runs, and heavy users of cheap features
- * get far more of them.
- *
- * A cost-denominated allowance does mean the number of *messages* a fee buys
- * depends on the configured model, which is a real tradeoff — a pricier model
- * spends the same budget faster. That is the intended shape (it protects the
- * business from a model change instead of the model change protecting nobody),
- * but it makes `TIER_MODELS` a customer-facing decision, not just an
- * engineering one.
+ * `INCLUDED_USAGE_SHARE`/`includedUsageMicroUsd` below predate the credit
+ * system and are now informational only (admin margin views, legacy copy)
+ * — they do not feed `canUseLlm`.
  */
 
-/** Flat monthly base subscription price, in USD cents. */
-export const BASE_PRICE_USD_CENTS = 900;
-
 /**
- * Share of the base price returned to the subscriber as AI usage, measured at
- * provider cost. The remainder covers everything else the fee pays for
- * (hosting, Stripe fees, the product itself).
- *
- * This is the single margin dial. Raising it makes the plan more generous and
- * thins the margin; lowering it does the reverse. Everything downstream — the
- * included allowance, the overage rate, and the pricing copy — is derived
- * from it, so it can't drift out of sync with what's advertised.
+ * Share of the plan price treated as the "included" AI usage budget, measured
+ * at provider cost. Purely an internal soft-cap dial now — see the file
+ * doc comment — not a billing split.
  */
 export const INCLUDED_USAGE_SHARE = 0.6;
 
 /** Micro-USD (millionths of a dollar) per cent — the unit `LlmUsage.costMicroUsd`
- * is recorded in, and the unit the billing meter counts. Integers all the way
- * through: a chat turn costs a fraction of a cent, so anything coarser would
- * round every call to zero. */
+ * is recorded in. Integers all the way through: a chat turn costs a fraction
+ * of a cent, so anything coarser would round every call to zero. */
 const MICRO_USD_PER_CENT = 10_000;
 
 /**
- * AI usage included per billing period, in micro-USD of provider cost —
- * 60% of $9.00 = $5.40. This is the number the app enforces and the number
- * Stripe's metered price makes free, so the two must agree exactly (see
- * `stripe-catalog.ts`, which asserts it).
+ * AI usage included per billing period, in micro-USD of provider cost — the
+ * internal soft cap. Not enforced as a hard stop on its own (see
+ * `entitlements.ts`'s `canUseLlm`); it's what the usage-alerts email and the
+ * admin margin views compare actual spend against. Takes the plan price
+ * (cents) as a param rather than a module-level constant, since the price
+ * itself is now a DB read (`getBasePriceUsdCents`) — see the file doc
+ * comment.
  */
-export const INCLUDED_USAGE_MICRO_USD = Math.round(
-  BASE_PRICE_USD_CENTS * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE,
-);
-
-/**
- * What a subscriber pays per micro-USD of usage beyond the allowance, in USD
- * cents — the same `INCLUDED_USAGE_SHARE` split as the included budget, so a
- * dollar buys 60 cents of usage whether it's the first dollar or the last.
- * Derived, not typed in, so overage can never quietly be sold below cost.
- *
- * Stripe's `unit_amount_decimal` accepts up to 12 decimal places, which is
- * what this needs (1 micro-USD of cost bills at ~0.000167 cents).
- */
-export const OVERAGE_CENTS_PER_MICRO_USD = 1 / (MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE);
-
-/** Human-readable overage rate: what one dollar of AI usage costs. Derived
- * from the share so marketing copy tracks the math. */
-export const OVERAGE_USD_PER_USD_OF_USAGE = 1 / INCLUDED_USAGE_SHARE;
-
-/**
- * ## Extra usage: off by default, and capped by the subscriber
- *
- * Beyond the included allowance nothing happens unless the subscriber has
- * turned extra usage on *and* chosen a limit for it. Both, deliberately:
- *
- * - **Off by default** (`BillingAccount.overageOptIn` is false), so the plan
- *   price is the price. Someone who never touches the setting cannot be
- *   charged more than `BASE_PRICE_USD_CENTS`, ever — the allowance simply runs
- *   out and AI features pause until the period resets.
- * - **A limit is part of turning it on**, not a separate setting to discover.
- *   Metered billing with no ceiling means opting into an unbounded charge: one
- *   heavy week on a $9 consumer subscription could invoice several times the
- *   plan price. With a chosen limit, the worst case is a number the subscriber
- *   picked and can be shown up front, and runaway usage degrades into features
- *   pausing early rather than a bill to dispute.
- *
- * Enforced app-side in `getEntitlements`, the same place `overageOptIn` is —
- * Stripe's graduated price has no concept of a maximum, so nothing in the
- * catalog can express this.
- */
-export const OVERAGE_CAP_CHOICES_CENTS = [500, 1_000, 2_000] as const;
-
-/** Pre-selected when someone opens the control — the middle option, so the
- * default is neither the stingiest nor the most expensive choice. */
-export const DEFAULT_OVERAGE_CAP_CENTS = 1_000;
-
-/** The most extra spend anyone may authorize in one period. This is a product
- * ceiling, not just the largest button: a value outside
- * `OVERAGE_CAP_CHOICES_CENTS` is rejected server-side. */
-export const MAX_OVERAGE_CAP_CENTS = Math.max(...OVERAGE_CAP_CHOICES_CENTS);
-
-export function isValidOverageCapCents(cents: unknown): cents is number {
-  return (
-    typeof cents === "number" &&
-    Number.isInteger(cents) &&
-    (OVERAGE_CAP_CHOICES_CENTS as readonly number[]).includes(cents)
-  );
+export function includedUsageMicroUsd(basePriceUsdCents: number): number {
+  return Math.round(basePriceUsdCents * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE);
 }
 
 /**
- * Hard stop on AI usage for a period, in micro-USD: the included allowance
- * plus whatever the subscriber's chosen limit buys at the overage rate.
- * Reaching it pauses model calls even with extra usage on.
+ * Micro-USD of provider cost that **one credit** is worth — the global
+ * conversion rate used to translate an `LlmUsage.costMicroUsd` write into a
+ * `BillingAccount.creditMilliBalance` debit (see `entitlements.ts`'s
+ * `milliCreditsForCostMicroUsd`/`debitCredits`, and "Entitlements rewrite" in
+ * docs/plans/credits-billing-migration.md).
  *
- * Derived from the same share as everything else, so "the most I'll be
- * charged" and "the point the app stops spending" can never disagree.
+ * Deliberately **not** derived from what any tier charges per credit (see
+ * the five-tier price table in the plan doc) — this is a cost-side constant,
+ * not a pricing-side one, so provider cost and what a subscriber pays can
+ * move independently.
+ *
+ * TODO(credits-billing-migration): placeholder. The plan doc doesn't specify
+ * a concrete number — this needs a real figure from product/finance (a
+ * target gross margin against the $1.99–$21.49 tier prices) before the
+ * credits system gates any real traffic. Do not treat 5_000 as final.
  */
-export function usageCapMicroUsd(overageCapCents: number): number {
-  return (
-    INCLUDED_USAGE_MICRO_USD +
-    Math.round(overageCapCents * MICRO_USD_PER_CENT * INCLUDED_USAGE_SHARE)
-  );
-}
+export const CREDIT_COST_MICRO_USD = 5_000;
 
-/** The most a period can cost, given a chosen extra-usage limit: base fee plus
- * that limit. The number to put in front of someone before they confirm. */
-export function maxPeriodChargeCents(overageCapCents: number): number {
-  return BASE_PRICE_USD_CENTS + overageCapCents;
-}
+/**
+ * Millicredits per credit — the internal precision `BillingAccount
+ * .creditMilliBalance`, `CreditTransaction.milliAmount`/`milliBalanceAfter`,
+ * and `CreditHold.milliCredits` are all stored in (Phase 3,
+ * docs/plans/credit-metering-hardening.md).
+ *
+ * Exists because `CREDIT_COST_MICRO_USD`'s $0.005 quantum made a whole-credit
+ * `Math.ceil()` the de facto price on cheap calls — a 147 micro-USD
+ * extraction call rounded up to a full credit, a ~34x markup invisible to
+ * anyone (see "P4 — The credit quantum is too coarse for `ceil`" in the plan
+ * doc). At millicredit granularity that same call rounds to 30 millicredits
+ * before the floor below applies, ~1.02x instead of ~34x.
+ *
+ * The credit itself is deliberately unchanged — it's the user-facing number
+ * sourced from Stripe `price.metadata.credits`, and re-denominating it would
+ * mean re-tagging every Price and rewriting all pricing copy. This constant
+ * is purely internal: every display path (`/profile/billing`,
+ * `/admin/users/[userId]`, the dev credits route, usage-alert emails, MCP)
+ * must divide a raw millicredit number by this before showing it to a user.
+ */
+export const CREDIT_SUBUNITS = 1_000;
 
-/** USD cents as a plain price string, e.g. 900 -> "$9", 1_050 -> "$10.50". */
+/**
+ * Floor on what a single priced call can be charged, in millicredits — one
+ * whole credit, deliberately equal to the pre-Phase-3 minimum charge.
+ *
+ * Finer rounding *alone* would hand back the whole-credit `ceil()`'s markup
+ * on every call costing a fraction of a credit, and that markup is real
+ * revenue today (see docs/plans/credit-rounding-analysis.md — the measured
+ * data showed a *revenue-positive* delta from adding this floor, driven
+ * entirely by small calls). Rather than let that markup quietly vanish as a
+ * side effect of finer precision, it becomes this one named, documented dial:
+ * for every call costing <= 1 credit, `max(MIN_CHARGE_MILLICREDITS, ...)`
+ * charges exactly `CREDIT_SUBUNITS` millicredits, i.e. exactly what it always
+ * charged, so day-one revenue on that (large) population is unchanged by
+ * construction. Someone can lower it deliberately later; it should never
+ * drift down as an accident of the quantum.
+ *
+ * Deliberately **not** applied to a `cost === 0` call — see
+ * `milliCreditsForCostMicroUsd`'s doc comment in `entitlements.ts` for why
+ * that carve-out has to come before this floor, not after it.
+ */
+export const MIN_CHARGE_MILLICREDITS = 1_000;
+
+/** USD cents as a plain price string, e.g. 199 -> "$1.99", 900 -> "$9". */
 export function formatCents(cents: number): string {
   return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
 }
 
 /**
- * Fraction of a limit at which the warning email goes out (see
- * apps/web/app/api/cron/usage-alerts). Early enough to act on — turning extra
- * usage on, raising the limit, or easing off — rather than a notice that
- * arrives with the shutter already down.
+ * Fraction of the included allowance at which the usage-alert email goes out
+ * (see apps/web/app/api/cron/usage-alerts). Early enough to act on, rather
+ * than a notice that arrives with the shutter already down.
  */
 export const USAGE_ALERT_THRESHOLD = 0.8;
-
-/**
- * Stripe Billing Meter `event_name` for reporting AI usage.
- *
- * Versioned deliberately: the previous meter (`therapy_usage_billing`)
- * counted raw tokens, and pointing cost values at it would sum two different
- * units into one aggregate mid-period — a wrong invoice, silently. A new
- * meter starts a clean series. The old one is left in place; see
- * TODO-STRIPE.md for the switchover.
- */
-export const METER_EVENT_NAME = "therapy_usage_micro_usd";
-
-/** Payload key the meter sums. Stripe's dashboard-created meters default
- * to `value`; keep this in sync with the meter's value_settings. */
-export const METER_VALUE_KEY = "value";
 
 /** Micro-USD as a short display string, e.g. 5_400_000 -> "$5.40". Mirrors
  * @repo/ai's `formatMicroUsd`, duplicated here because @repo/ai depends on
@@ -176,30 +133,4 @@ export const METER_VALUE_KEY = "value";
 export function formatUsageUsd(microUsd: number): string {
   if (microUsd > 0 && microUsd < 10_000) return "<$0.01";
   return `$${(microUsd / 1_000_000).toFixed(2)}`;
-}
-
-function requireEnv(name: string, hint: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(
-      `${name} is not set. ${hint} See packages/billing/scripts/stripe-setup.ts.`,
-    );
-  }
-  return value;
-}
-
-/** Stripe Price ID for the flat monthly base subscription price. */
-export function getBasePriceId(): string {
-  return requireEnv(
-    "STRIPE_PRICE_BASE",
-    "Set it to the Stripe Price ID for the $9/month base subscription.",
-  );
-}
-
-/** Stripe Price ID for the metered (graduated-tier) LLM token usage price. */
-export function getMeteredPriceId(): string {
-  return requireEnv(
-    "STRIPE_PRICE_METERED",
-    "Set it to the Stripe Price ID for the metered LLM-token usage price.",
-  );
 }

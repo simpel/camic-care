@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/.turbo
+**/.vercel
+**/generated/prisma
+**/.env*
+**/*.pem
+**/storybook-static
+.git
+.github
+.claude
+.scratch
+docs
+Dockerfile
+.dockerignore

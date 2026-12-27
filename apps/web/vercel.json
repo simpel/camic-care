@@ -1,12 +1,52 @@
 {
   "crons": [
     {
-      "path": "/api/cron/usage-sweep",
+      "path": "/api/cron/webhook-prune",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/checkin-tag-refresh",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron/cue-embeddings",
+      "schedule": "15 3 * * *"
+    },
+    {
+      "path": "/api/cron/offer-retention",
+      "schedule": "45 3 * * *"
+    },
+    {
+      "path": "/api/cron/reconcile-model-rates",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/sync-model-catalog",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/reward-accrual",
+      "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/cron/retrieval-calibration",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/cue-drafting",
+      "schedule": "10 5 * * 1"
+    },
+    {
+      "path": "/api/cron/insights-refresh",
+      "schedule": "30 5 * * *"
     },
     {
       "path": "/api/cron/reports",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/policy-training",
+      "schedule": "15 5 * * *"
     },
     {
       "path": "/api/cron/summaries",
@@ -23,6 +63,18 @@
     {
       "path": "/api/cron/session-invites",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/admin-digest",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/credit-hold-sweep",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/thread-compaction",
+      "schedule": "30 3 * * *"
     }
   ]
 }

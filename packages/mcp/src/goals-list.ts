@@ -5,8 +5,6 @@ import {
   type GoalSource,
   type GoalStatus,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { goalsUrl } from "./site-url";
 
@@ -23,15 +21,10 @@ export type GoalListItem = {
   url: string;
 };
 
-export type ListGoalsResult =
-  | { paid: false; message: string }
-  | { paid: true; goals: GoalListItem[] };
+export type ListGoalsResult = { goals: GoalListItem[] };
 
 /**
- * The user's saved goals, most recent first. Reading goals is a paid Deep
- * Analytics feature (mirrors sessions-list.ts): a free user's goals are
- * still saved silently, but browsing them here returns an upsell message
- * instead of the list.
+ * The user's saved goals, most recent first.
  */
 export async function listGoals(
   limit: number = DEFAULT_GOALS_LIST_LIMIT,
@@ -39,14 +32,9 @@ export async function listGoals(
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  if (!(await canAccessFeature(userId, "goalTracking"))) {
-    return { paid: false, message: paidUpsellMessage("Reviewing your saved goals") };
-  }
-
   const goals = await listGoalsQuery(userId, limit);
 
   return {
-    paid: true,
     goals: goals.map((goal) => ({ ...goal, url: goalsUrl() })),
   };
 }

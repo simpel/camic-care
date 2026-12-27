@@ -1,40 +1,48 @@
-import { getSession as getSessionQuery } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
+import { getUnifiedSession } from "@repo/db/queries";
 import { requestContext } from "./request-context";
-import { sessionUrlFor } from "./site-url";
+import { unifiedSessionUrl } from "./site-url";
+
+const NO_SUMMARY_YET = "This session is still in progress; no summary yet.";
 
 export type SessionDetail = {
   id: string;
   title: string;
   summary: string;
   createdAt: Date;
-  url: string;
+  status: "in_progress" | "completed";
+  technique: string | null;
+  /** Null for an exercise done on its own, which has no page. */
+  url: string | null;
 };
 
 export type GetSessionResult =
   | { status: "unauthenticated" }
-  | { status: "locked"; message: string }
   | { status: "not_found" }
   | { status: "ok"; session: SessionDetail };
 
 /**
- * Full detail for one saved session, scoped to the requesting user so an
- * id can't be used to read another user's summary.
+ * Full detail for one session across either surface — a saved Claude
+ * conversation or an in-app technique session — scoped to the requesting
+ * user so an id can't be used to read another user's session.
  */
 export async function getSession(id: string): Promise<GetSessionResult> {
   const userId = requestContext.getStore()?.userId;
   if (!userId) return { status: "unauthenticated" };
 
-  if (!(await canAccessFeature(userId, "sessionHistory"))) {
-    return { status: "locked", message: paidUpsellMessage("Reading a saved session") };
-  }
-
-  const result = await getSessionQuery(userId, id);
+  const result = await getUnifiedSession(userId, id);
   if (result.status === "not_found") return { status: "not_found" };
 
+  const { session } = result;
   return {
     status: "ok",
-    session: { ...result.session, url: sessionUrlFor(result.session) },
+    session: {
+      id: session.id,
+      title: session.title,
+      summary: session.outcomeSummary ?? NO_SUMMARY_YET,
+      createdAt: session.date,
+      status: session.status,
+      technique: session.technique,
+      url: unifiedSessionUrl(session),
+    },
   };
 }

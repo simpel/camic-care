@@ -1,59 +1,54 @@
 # Features
 
-This document describes every feature of the therapy app in detail: what it
-does, how it works under the hood, and how the free and paid tiers differ.
+This document describes every feature of the Camic Health app in detail: what it
+does, how it works under the hood, and how billing works.
 
 ---
 
-## The two tiers at a glance
+## Pricing: credit tiers, not a feature gate
 
-| | **Free** | **With Insights — $9/month** |
+**There is no free/paid feature split.** Every signed-up user — on the $0
+tier or any paid tier — gets every feature below: techniques, memory recall,
+mood check-ins, session history and analysis, deep AI insights, in-app chat,
+progress reports, goal tracking. The only thing that differs between tiers
+is how many AI credits/month they include, and the only thing credits gate
+is making an LLM call (see `getEntitlements`/`canUseLlm` in
+`packages/billing/src/entitlements.ts`). This replaced an earlier gated-tier
+model (see issue #113, "Remove gated-feature tiering") — `FEATURE_TIER`/
+`canAccessFeature` no longer exist anywhere in the codebase.
+
+| Tier | Price/mo | Credits/mo |
 |---|---|---|
-| Techniques library (`techniques_search`/`get`, via Claude or the web) | ✔ | ✔ |
-| Mood check-ins — log, streak & own history (`/you` widget, `checkins_save`) | ✔ | ✔ |
-| Personalized check-in tags (generated from your own history) | — | ✔ |
-| Mood trend over 90 days | — | ✔ |
-| Save conversations (`save_conversation_summary`) | ✔ recorded silently | ✔ |
-| Memory recall (`recall_conversation_summaries`) | — upgrade note | ✔ |
-| Session history (`sessions_list`/`get`) | — upgrade note | ✔ |
-| Session analysis (`sessions_analyze`) | — upgrade note | ✔ |
-| Goal tracking (`goals_save`/`goals_list`) | ✔ recorded silently | ✔ |
-| Dashboard home (`/you`) — check-in widget, streak, own mood chart | ✔ | ✔ |
-| Session history & technique usage on `/you` | Locked (upgrade prompt) | ✔ |
-| AI insights (themes, trajectory, effectiveness, patterns) | — | ✔ |
-| In-app AI chat | — | ✔ |
-| Emailed progress reports | — | ✔ weekly or monthly |
-| Check-in emails (1–10 score buttons in the inbox) | — | ✔ daily or weekly (opt-in) |
-| Session invites (pattern-triggered) | — | ✔ opt-in |
-| Included AI usage | — | $5.40 of model usage / month |
-| Extra usage | — | Off by default; opt in with your own spend cap ($5/$10/$20), then $1.67 per additional $1 of AI usage |
+| Free | $0 | 20 |
+| Starter | $1.99 | 100 |
+| — | $3.90 | 200 |
+| — | $7.64 | 400 |
+| — | $14.96 | 800 |
+| — | $21.49 | 1200 |
 
-The dividing line is **instrumentation vs. interpretation**. Check-ins are
-the free habit loop: anyone can log a 1–10 score on `/you`, and see their own
-streak and mood chart back. They're cheap to record, they cost no tokens, and
-they're the raw signal everything else is derived from. What's paid is what
-the app *does* with that signal — insights, session history and analysis,
-memory recall, chat, reports — plus technique lookups, which stay free for
-everyone.
+Every new signup is auto-enrolled in the free tier immediately
+(`packages/billing/src/free-tier.ts`'s `enrollFreeTier`) — a real,
+Stripe-backed $0/month subscription, not a synthetic local entitlement — so
+every account has credits and a full feature set from first contact.
+Upgrading is a backend-created Stripe Checkout Session
+(`/api/billing/checkout`); an existing subscriber switches tiers via a
+direct backend call (`/api/billing/switch-tier`), never a new Checkout
+redirect. Tier definitions (price, name, credits) live entirely in Stripe,
+webhook-synced into the local `PriceTier` table
+(`packages/billing/src/catalog-sync.ts`) — see
+`docs/plans/credits-billing-stripe-setup.md` for the Dashboard setup and
+`packages/billing/AGENTS.md` for the full architecture. There is no public
+marketing pricing page (`/pricing` was removed) — tiers are shown, and
+upgraded/switched, on `/account/billing`.
 
-A free user therefore lands on a `/you` with real content on it: the check-in
-widget, their streak, their own chart. The locked pieces (session history,
-chat, insights) show an upgrade pitch built from their own activity counts.
-**And the remaining write tools are still never gated**: a free user's
-`save_conversation_summary` and `goals_save` calls record silently in the
-background, so their history is complete the moment they upgrade — they just
-can't read it back before then.
-
-Why this split: a user who has checked in daily for a month and is then shown
-"there's a pattern here, and this is what it takes to look at it" is a far
-stronger upgrade moment than an empty locked dashboard. See
-`docs/decisions/checkin-vs-session.md`.
-
-**Single source of truth:** which tier each capability sits in is
-`FEATURE_TIER` in `packages/billing/src/features.ts`. Flip a value there and
-every gate follows — the MCP read tools (`canAccessFeature`), the `/you`
-routes, and the `/pricing` columns (derived via `@repo/billing/features`).
-Making memory recall free again, for example, is a one-line change.
+Almost nothing in the product actually spends credits directly — most
+reads (session history, goals, check-ins, techniques) are plain database
+reads with no LLM call and cost nothing. The credit-spending surfaces are:
+in-app chat, deep AI insights (`insights_deep`, `/you/insights`'s data —
+themes, effectiveness, patterns), progress report generation, check-in tag
+vocabulary generation, and session-invite copywriting. A zero balance blocks
+further LLM use until the next billing period (or an upgrade); every other
+read/write keeps working regardless.
 
 ---
 
@@ -62,71 +57,75 @@ Making memory recall free again, for example, is a one-line change.
 ### MCP server (`/api/mcp`)
 
 Any MCP client (Claude Desktop, claude.ai, …) connects via OAuth (Better
-Auth's `mcp` plugin issues per-user tokens). The techniques tools and the
-*write* tools run for everyone; the read/access tools are With Insights and
-return a short upgrade note on the Free plan:
+Auth's `mcp` plugin issues per-user tokens). Every tool runs for every user
+— the tool list never varies by tier. Credit gating happens **inside** a
+handler, not via conditional registration (stateless mode gives no reliable
+per-request registration point); currently only `insights_deep` has an
+explicit out-of-credits early return (`packages/mcp/src/paid-gate.ts`'s
+`outOfCreditsMessage`, linking to `/account/billing`). Chat/report/insight
+generation elsewhere runs through `@repo/ai`'s `run-llm.ts` wrappers, which
+reserve credits before calling the model and throw `UsageLimitError` when
+the balance can't cover it.
 
-- `techniques_search` / `techniques_get` — **Free.** The techniques library
-  (CBT/DBT/ACT etc.), with fuzzy search (`pg_trgm`). `techniques_get` records
-  a `TechniqueUsage` row — the raw signal behind usage analytics.
-- `save_conversation_summary` / `checkins_save` — **Write, never gated.**
-  Persist a session summary, or a 1–10 mood check-in with an optional note
-  and tags. These run on every plan. Check-ins are fully free — a free user
-  can read theirs back on `/you` too — while summaries accumulate silently so
-  a free user's history is complete when they upgrade, even though they can't
-  read it back yet. No raw transcripts are ever stored — only the title +
-  summary the assistant writes with consent, and it only saves a mood rating
-  the user actually gave.
-- `recall_conversation_summaries` — **With Insights (memory).** Recall past
-  summaries in a future thread. On the Free plan this returns an upgrade note
-  instead of entries.
-- `sessions_list` / `sessions_get` — **With Insights.** Browsing/reading
-  saved sessions.
-- `goals_save` / `goals_list` — **Write, never gated** / **With Insights.**
-  Save an explicitly stated goal with a status (mentioned, progressing, or
-  achieved) for tracking over time; list saved goals and their progress.
-  Saves run on every plan — a free user's goals accumulate silently so their
-  history is complete when they upgrade; they just can't see the list yet.
-- `sessions_analyze` — **With Insights.** Technique/school breakdown with
-  trend vs. the prior window, mood average/trend, summary counts. Pure SQL,
-  no LLM — but it reads your own history, so it sits in the paid tier. Its
-  output format is frozen — connected assistants parse it.
-- `insights_deep` — **With Insights.** See the paid-tier section below.
+- `techniques_search` / `techniques_get` — The techniques library
+  (CBT/DBT/ACT etc.), with semantic search (embeddings, `pgvector`) so a
+  paraphrased description ("can't fall asleep, scrolling on my phone") can
+  match a technique whose own copy is worded differently. `techniques_get`
+  records a `TechniqueUsage` row — the raw signal behind usage analytics.
+  `techniques_search` does embed the query text (`@repo/ai/technique-
+  embedding`), but that call is a bounded, ungated content-retrieval lookup
+  outside `run-llm.ts` — same as technique-catalog embedding generation
+  itself — never metered against a user's credits.
+- `save_conversation_summary` / `checkins_save` / `goals_manage` — Persist a
+  session summary, a 1–10 mood check-in with an optional note and tags, or
+  an explicitly stated goal. Pure DB writes, no LLM call, no credits spent.
+- `recall_conversation_summaries` / `sessions_history` /
+  `goals_list` — Read back saved summaries, sessions, and goals. Pure SQL,
+  no LLM call, no credits spent. (Their response payloads still carry a
+  `paid: true` field for backward compatibility with the frozen output
+  format connected assistants parse — it's no longer a real gate.)
+- `sessions_analyze` — Technique/school breakdown with trend vs. the prior
+  window, mood average/trend, summary counts. Pure SQL, no LLM, no credits
+  spent. Its output format is frozen — connected assistants parse it.
+- `insights_deep` — Themes & emotional trajectory, technique effectiveness,
+  and patterns/triggers/goals, each computed by an LLM call over your
+  redacted data. The one tool that's actually credit-gated — see the
+  paid-tier section below and `outOfCreditsMessage` above.
 
 Every tool call is logged to `McpToolEvent` (tool name, success, duration —
-never content). Admin statistics build on this. Gating lives inside each
-handler via `canAccessFeature` (from `@repo/billing`), not conditional tool
-registration — the tool list stays stable and only behavior changes by plan.
+never content). Admin statistics build on this.
 
 ### Web app
 
-- **Techniques** (`/techniques`) — **Free.** Public browsing; admin CRUD at
-  `/admin`.
-- **Check-in home** (`/you`) — **Mixed, and deliberately about one thing.**
-  Both tiers land here: the check-in widget first, then the streak, the last
-  score, and the user's own check-in graph on one row — all free, all cheap
-  in-code reads with no LLM call. Below that, the 90-day mood trend read out
-  of those same check-ins, which is paid (interpretation, not raw data). Free
-  users see it as a locked panel: dummy data under a gradient with one
-  message and one CTA, the same pattern every locked surface uses.
-  Session history is **not** on this page — it lives at `/you/sessions` and in
-  the header nav, and duplicating it here made the page about two things.
-- **Sessions** (`/you/session`, `/you/sessions`) — **With Insights.** Start a
-  session, browse past ones. `/you/session` renders a paywall for free users,
-  so `/you`'s CTA points them at `/pricing` instead.
-- **Check-in confirm** (`/you/checkin/{promptId}`) — **Free.** Where a score
-  button in the check-in email lands. Shows the score already recorded, takes
-  an optional note and tags, and offers a session as an explicit choice.
+**`/you`** is home: the main chat. It opens on how you've been lately and one
+thing worth talking about, then it's a conversation. Charts, goals, insights,
+past sessions and the plan are shown inside the replies, on request.
+
+- **Techniques** (`/techniques`): every technique, the ones you've used first.
+  Each has its own page (`/techniques/{slug}`) where you start or continue a
+  session, see past ones and what changed, and find related techniques. The
+  public versions are under `/library/techniques`; admin CRUD at `/admin`.
+- **Practice sessions** (`/sessions/{id}`): one technique, one step at a time,
+  with answers to tap, interactive exercises, and a 0-10 rating before and
+  after. Opens on its own page or in a panel over the main chat, and can be
+  left and continued. Only you can start one.
+- **Check-in email score buttons** log the score and land on `/you` (via a
+  magic-link sign-in). See `docs/decisions/checkin-vs-session.md` for why a
+  check-in never becomes a session.
+- **Session invites** (email, when a pattern shows up) lead to the technique's
+  page with the reason shown. Starting is still a tap.
+- **`/account/settings`** / **`/account/billing`** — The two remaining
+  account-management pages: email cadence + the MCP connector URL, and
+  Stripe subscription/credits/tier-switching.
 - **Anonymous → real accounts** — guests get a working account immediately;
   on sign-up all their data (check-ins, summaries, usage, chat threads, …)
-  is reassigned to the real account. (This work fixed a bug where anonymous
-  users' mood check-ins were silently deleted on sign-up.)
+  is reassigned to the real account.
 
 ---
 
-## Paid tier: With Insights
+## Feature deep-dives
 
-### 1. AI insights (`/you/insights` + the `insights_deep` MCP tool)
+### 1. AI insights (`/you/insights`'s data + the `insights_deep` MCP tool)
 
 Three insight families, computed by a cheap fast-tier model (Haiku-class)
 over your **redacted** data and cached per user:
@@ -147,7 +146,7 @@ over your **redacted** data and cached per user:
   misleadingly precise number.
 - The LLM only phrases the computed numbers into 2–3 grounded
   recommendations; it never sees your summary text for this insight.
-- Your top-performing technique is also proactively surfaced in the chat greeting and at the lead of your weekly or monthly progress report, grounded only in these same computed statistics.
+- Your top-performing technique also leads your weekly or monthly progress report, grounded only in these same computed statistics.
 
 **Patterns, triggers & goals** (`patterns`)
 - Weekday and time-of-day mood averages (computed in code, not by the LLM).
@@ -163,13 +162,13 @@ over your **redacted** data and cached per user:
 **Caching & cost control** — results are stored in the `Insight` table keyed
 by user/kind/window with a fingerprint of the source data. Nothing recomputes
 unless your data changed (or the 7-day freshness TTL lapses). If you're out
-of tokens, you see your last cached insight marked "still catching up"
-instead of burning overage. Insights with too little data skip the LLM
+of credits, you see your last cached insight marked "still catching up"
+instead of spending more. Insights with too little data skip the LLM
 entirely.
 
 **Via MCP** — the `insights_deep` tool returns all three payloads to any
-connected assistant. Free users get a friendly explanation + `/pricing` link
-(which doubles as in-conversation discovery).
+connected assistant; an out-of-credits account gets `outOfCreditsMessage`'s
+copy instead, linking to `/account/billing`.
 
 ### 2. In-app AI chat (`/you`, the chat-first home)
 
@@ -180,31 +179,42 @@ reach for, when to stop) is the product, so it's deliberately not the cheap
 tier the background extraction calls use; `/privacy` always names the exact
 models in use.
 
-- Same capabilities as the MCP surface: the chat model has tools to search
-  and read techniques, list/read your sessions, save summaries, recall past
-  conversations, and save mood check-ins (same consent language — it never
-  invents a rating).
-- The chat greeting may reference your most recent saved session ("last time
-  we talked about X") when that session was within the past week, adding
-  continuity without requiring you to scroll back. It also opens with up to
-  three quick-start buttons ("Pick up from last time", "Log how I'm feeling",
-  "Try &lt;technique&gt;"), so a session can start with a tap.
-- **Replies are short, and offers are buttons.** The companion answers in a
-  few sentences rather than a written plan, and when there are several ways
-  forward it offers them as choices instead of listing them in prose — they
-  slide up as a sheet from the bottom of the screen, one tap picks one, and
-  closing it leaves the same options in the thread if you'd rather type.
-  Asking how you're feeling renders the 1–10 scale as buttons too, so a
-  check-in is a tap and not a typed number.
+- **It draws its answers.** The reply is made of components (OpenUI): text,
+  answers to tap, the mood scale, charts, insights, goals, past sessions, a
+  session suggestion. The model picks what to show; the app fills in the
+  numbers.
+- **The opening** is written once a day, and again after a new check-in or
+  finished session. It names how things have been and one recurring thing worth
+  raising, and ends on a question. It never suggests a technique. Out of
+  credits, a plain version over the same numbers takes its place.
+- **Suggestions.** Ask, and it finds a session that fits. Unprompted, it offers
+  one at most as often as the daily cap allows (`docs/architecture/jitai.md`).
+- It can also save check-ins, goals and summaries, and never invents a rating.
 - Persona: warm, supportive reflection companion; explicitly **not therapy,
   not diagnosis**; points to professional/crisis resources when appropriate.
+  This persona and its ground rules (not-a-therapist framing, the
+  crisis-priority behavior, anti-fabrication, the off-topic scope redirect)
+  are one shared block (`PERSONA_GROUND_RULES`, `@repo/ai/safety`) spliced
+  into both the in-app chat's system prompt and the MCP connector's
+  `instructions`, so the assistant carries the same persona and safety
+  framing whichever surface you reach it from.
 - **Crisis-safety detection** — the chat scans your message text for language
   that may indicate acute distress or self-harm risk, using a deterministic
   keyword match (not a clinical or diagnostic assessment) so it can proactively
   lead its reply with crisis-support resources (hotline numbers). Only a
   content-free audit entry is logged; your message text is never stored for
-  this check. This detection runs only in the in-app chat, not via the MCP
-  connector.
+  this check. **Via MCP**, the same detector runs against the tool-argument
+  fields that carry your own words — `checkins_save`'s note,
+  `save_conversation_summary`'s title/summary, `goals_manage`'s label,
+  `intake_note_save`'s content — and on a hit appends the same forced crisis
+  directive to that tool's result plus logs the same content-free audit
+  entry. It can't be a full per-message backstop the way the in-app chat's
+  is: MCP only ever transmits the tool calls the connected model chooses to
+  make, never your raw conversational turns, so a disclosure the model
+  doesn't turn into a tool call never reaches this server at all. The
+  connector's `instructions` (see above) carry the crisis-priority ground
+  rule as the mitigation for that gap, relying on the connected model's own
+  judgment rather than a deterministic check.
 - Threads persist (`ChatThread`/`ChatMessage`), resume across reloads, titles
   auto-set from your first message. Tool activity renders as subtle status
   lines ("Checked your sessions"), not raw JSON.
@@ -217,12 +227,11 @@ models in use.
   equally recallable from either surface. The summarizer redacts the
   transcript and only stores the title + summary — the "only summaries reach
   the model, never raw transcripts" rule still holds; recall/insights never
-  read the transcript. App summaries deep-link to their thread (the canonical
-  page), Claude summaries to the sessions page.
+  read the transcript. Each links to its own page.
 - Tool loops are capped at 8 steps per response; output tokens capped per
   feature — spend can't run away.
-- Free users see a paywall page; the API enforces it regardless (403), and
-  out-of-tokens users get a clear message linking to Billing (402).
+- Every user can open chat; an out-of-credits account gets a clear message
+  linking to `/account/billing` instead of a model response (402).
 
 ### 3. Progress reports (email)
 
@@ -231,8 +240,7 @@ models in use.
   invented claims and diagnosis. Structure: subject, greeting, 3–5 sections
   (each optionally linking a `/learn` article), encouragement.
 - **Cadence**: weekly (previous ISO week) by default; monthly (previous
-  calendar month) or off in `/you/settings`. Free users can set the
-  preference; it becomes active when they subscribe.
+  calendar month) or off in `/account/settings`, available to every user.
 - **Delivery**: React Email template via Resend, with the non-clinical
   disclaimer, a settings link, and a one-click unsubscribe link (HMAC-signed,
   no login needed) + `List-Unsubscribe` header.
@@ -243,34 +251,29 @@ models in use.
   else. Users with no activity in a period are quietly skipped. Failures
   release the claim and retry the next day.
 - Every sent report is archived (`NarrativeReport.bodyMarkdown`).
-- The same cron run sweeps any LLM-usage rows that weren't yet reported to
-  the Stripe meter (reconciliation).
 
 ### 4. Check-ins, Streaks & Check-in Emails
 
 A **check-in** is the smallest thing a user can do: a 1–10 mood score, plus an
 optional note and tags.
-It takes seconds, spends no tokens, and is deliberately **terminal** — logging
-one never starts a conversation. Check-ins are the instrumentation the rest of
-the product reads from, so they're free on every plan.
+It takes seconds, spends no credits, and is deliberately **terminal** — logging
+one never starts a conversation.
 
 **Tags are personal, not a fixed list.** There is deliberately no global set of
 tag options: a single enum (`sleep`, `social`, `work_stress`,
-`physical_symptoms`) described nobody's life in particular. Instead each paid
+`physical_symptoms`) described nobody's life in particular. Instead every
 profile gets its own vocabulary, generated by one cheap LLM call from their own
 redacted check-in notes and session summaries over 90 days — so the chips read
 like "deadline week" or "my sister" rather than four generic categories.
 
 - Cached in `CheckinTagVocabulary` with a source fingerprint and a 30-day TTL,
   so it regenerates only when the underlying history actually moved. Refreshed
-  off the render path (`after()` on `/you`), never blocking a page on a model.
+  off the render path, never blocking a page on a model.
 - Below three corpus entries it generates nothing — an empty vocabulary is a
   first-class state, and the user is simply offered no chips rather than a
   guess dressed up as personalization.
-- Tagging is paid (`checkinTags` in `FEATURE_TIER`). Free users log a rating
-  and a note; they're offered no tags at all rather than a generic list. The
-  server validates submitted tags against that user's own vocabulary, so the
-  column can't fill with arbitrary strings.
+- The server validates submitted tags against that user's own vocabulary, so
+  the column can't fill with arbitrary strings.
 - `checkins_save` (MCP and the chat tool) accepts free-form tag strings and is
   told to reuse the person's own words, so a tag Claude records and one tapped
   in the app land in the same vocabulary.
@@ -291,14 +294,15 @@ It's reflection tooling, not a commitment device.
 
 A **check-in email** is an opt-in nudge to someone who hasn't checked in yet
 during the current period. It carries the ten 1–10 buttons directly: one click
-signs the recipient in via a magic link, records the score, and lands them on
-`/you/checkin/{id}`, a confirm page where they can add a note and tags — and
-where a session is *offered*, never entered. Nothing on this path calls an LLM.
+signs the recipient in via a magic link, records the score, and lands them back
+on `/`, where the chat surfaces the score rather than a dedicated confirm page.
+Nothing on this path calls an LLM.
 
 It's **off by default**, with a cadence of off / daily / weekly set in
-`/you/settings` or at onboarding, and it's a separate subscription from
-progress reports. Only paid, opted-in users who haven't already checked in that
-period get one — check in today, and you won't be asked today.
+`/account/settings` or at onboarding, available to every user, and it's a
+separate subscription from progress reports. Only opted-in users who haven't
+already checked in that period get one — check in today, and you won't be
+asked today.
 
 - **Delivery**: React Email template via Resend (same non-clinical disclaimer,
   settings link, one-click HMAC-signed unsubscribe without login, and
@@ -328,12 +332,12 @@ spend its **one LLM call** (`amazon/nova-micro`, the "session_invite"
 model feature), grounded only in the detected pattern plus the user's
 windowed mood stats — no free text, no PII — to write the invite email's
 copy and the exact opening line the in-app chat companion will greet them
-with if they click through, so accepting still costs zero extra tokens.
+with if they click through, so accepting still costs zero extra credits.
 
 - **Cooldowns**: an invite is claimed per (profile, day) for idempotency;
   a sent invite blocks another for 14 days, and a `ChatThread` touched in
   the last 7 days skips the nudge outright — someone already in a session
-  doesn't need one. Out-of-tokens users are skipped rather than invited
+  doesn't need one. Out-of-credits users are skipped rather than invited
   into a session they couldn't actually have.
 - **The check-in email always wins a same-day tie**: if a user already got
   a check-in-prompt email today, the session-invite cron skips them for
@@ -357,64 +361,50 @@ with if they click through, so accepting still costs zero extra tokens.
 - **Account connection** (keys, webhook registration) is owned by the
   Stripe native integration on Vercel, scoped per environment (sandbox on
   Preview/Development, live on Production) — see
-  `packages/billing/CLAUDE.md` for the ownership split. This app never
+  `packages/billing/AGENTS.md` for the ownership split. This app never
   provisions its own Stripe keys or webhook endpoints.
-- **Products/prices** (account "Therapy", `acct_1TvZX7B1XS1qfRE3` — one set
-  of objects per Stripe mode, sandbox and live are separate):
-  - Product **With Insights**
-  - Base **$9/month**
-  - Metered price on the `therapy_usage_micro_usd` billing meter (sums payload
-    key `value`, one unit = one micro-USD of model cost) with graduated tiers:
-    the first **$5.40 of AI usage $0**, then **$1.67 per $1**.
-  - All four objects come from `pnpm --filter @repo/billing setup:stripe`
-    (idempotent, run once per mode); resulting price IDs go into
-    `STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` for the matching Vercel
-    environment.
-- **What the $9 buys: $5.40 of AI usage, at what the models cost.** 60% of the
-  fee comes back as model usage, and the rest is what runs the product. Usage
-  burns that budget at the rate of whichever model served the request — so a
-  cheap background call costs a fraction of an expensive chat turn, and the
-  same $9 stretches much further on the cheap features than a flat token
-  allowance ever let it.
-  - This replaced a flat 2,000,000-token allowance. A token isn't a unit of
-    value: the same 2M was worth 8 cents of real work on the cheapest model and
-    $7.44 on an expensive one — identical price to you, a 90x difference in
-    what was delivered. Charging for the usage itself makes the deal the same
-    deal whichever model is behind a feature.
-  - The trade-off, stated plainly: how many chat messages your budget buys
-    depends on the model in use, so upgrading the chat model to a better one
-    means each message costs a little more of the same $5.40.
+- **What we sell**: five paid credit tiers ($1.99–$21.49/month, 100–1200
+  credits) plus a $0/month free tier every signup auto-enrolls in — see the
+  tier table at the top of this doc. Stripe is the source of truth; a
+  webhook-driven sync keeps the local `PriceTier` catalog current.
+- **Signup**: a backend-created Stripe Checkout Session
+  (`/api/billing/checkout`), real `metadata.profileId` attribution stamped
+  on both the session and the subscription it creates.
+- **Switching tiers**: a direct backend call (`/api/billing/switch-tier`),
+  not a new Checkout Session — see `docs/plans/credits-billing-migration.md`
+  for why credits aren't written on that path directly.
+- **Management**: a scoped Stripe Customer Portal session
+  (`/api/billing/portal`) for cancellation, payment method, and invoices —
+  deliberately excludes plan-switching, since that's `/api/billing/switch-tier`'s
+  job, not the Portal's.
+- **A tier's credits are what it includes — there is no billed overage.**
+  An LLM-costing call debits `BillingAccount.creditMilliBalance`; a zero
+  balance blocks further LLM use until the period resets or the account
+  upgrades/switches tiers. Every non-LLM read/write stays available
+  regardless of balance.
 - **Metering**: every model call (chat, insights, reports) records its exact
   token counts — including cached-input and reasoning splits — plus the cost
-  those tokens came to on that model, and pushes an idempotent meter event to
-  Stripe. All usage is reported; the $0 first tier implements the allowance, so
-  invoices are self-explanatory and the allowance resets automatically each
-  period.
-- **Extra usage is opt-in _and_ capped by you.** With it off — the default —
-  AI features simply pause when the included usage is spent (insights serve
-  cached results, chat and report generation decline politely), the metered
-  line item stays $0, and you cannot be charged more than the plan price.
-  Turning it on is one decision with two parts: yes to billing beyond the
-  allowance, *and* the most you're willing to add in a period ($5, $10 or
-  $20). Usage then bills at $1.67 per $1 — the same 60/40 split as the
-  included budget, so it's never sold below cost — and stops dead at your
-  limit, so the worst case is a number you picked rather than a surprise.
-- **You get told before either limit lands.** At 80% of your included usage —
-  and at 80% of your own cap, if extra usage is on — a short email says where
-  you are, when it resets, and what happens next. Once per threshold per
-  period, and it's transactional: no unsubscribe, because it's about the plan
-  you're paying for.
-- **Enforcement** is entirely local (`getEntitlements`: subscription status +
-  a cost sum over the current period) — no Stripe API call ever sits on a
+  those tokens came to on that model, into the local `LlmUsage` table, and
+  debits the credit cost from the balance. This is the only record of what a
+  call cost, read by the admin cost/margin views below.
+- **You get told before you run out.** At 80% of a period's included
+  credits, a short email says where you are and when it resets. Once per
+  period, and it's transactional: no unsubscribe, because it's about the
+  plan you're paying for.
+- **Enforcement** is entirely local (`getEntitlements`: a plain read of
+  `BillingAccount.creditMilliBalance`) — no Stripe API call ever sits on a
   request path.
-- **Checkout & management**: `/pricing` → Stripe Checkout (anonymous accounts
-  must upgrade to a real account first); `/you/billing` shows status,
-  renewal, a usage bar (spent/included, in dollars) with a per-feature
-  breakdown, the
-  overage toggle, and the Stripe customer portal for cancel/payment changes.
-- **Webhooks** keep the local `Subscription` row in sync (idempotent via a
-  processed-event table; re-fetches the subscription rather than trusting
-  event order).
+- **Checkout & management**: `/account/billing` shows the tier catalog,
+  current tier, credit balance, a usage bar with a per-feature breakdown,
+  and buttons for upgrade/switch/manage (Portal).
+- **Webhooks** keep the local `Subscription`/`PriceTier` rows in sync
+  (idempotent via a processed-event table; re-fetches the subscription
+  rather than trusting event order).
+- **Admin cost/margin visibility**: `/admin/billing` shows this month's total
+  AI cost (all accounts, by model), active-subscriber counts per tier, and a
+  margin summary — MRR (active subscriptions × their tier price) vs. total
+  AI cost. `/admin/users/[userId]` shows one user's monthly cost trend
+  against the tier price they pay, flagged when a paid user is a net loss.
 
 ### 6. Support articles (`/learn`)
 
@@ -432,10 +422,9 @@ computed (in plain language), how to read it, and what it can't tell you:
 6. **Progress Reports** — `/learn/progress-reports`
 
 They're linked from: the homepage (card section at the bottom — top 3 with
-"View more"), the pricing page's feature rows, every insight card's "How
-this works" footer, report email sections, and the chat persona's repertoire.
-Every article carries the reflection-tooling-not-clinical-assessment
-disclaimer.
+"View more"), every insight card's "How this works" footer, report email
+sections, and the chat persona's repertoire. Every article carries the
+reflection-tooling-not-clinical-assessment disclaimer.
 
 ---
 
@@ -456,20 +445,11 @@ disclaimer.
 
 | Thing | Where |
 |---|---|
-| Plan constants (allowance, meter name) | `packages/billing/src/plans.ts` |
+| Tier catalog (price, credits) | Stripe Dashboard → webhook-synced to `PriceTier` (`packages/billing/src/catalog-sync.ts`) |
+| Legacy plan constants (informational only) | `packages/billing/src/plans.ts` |
 | Model choice per feature | `packages/ai/src/models.ts` |
 | Insight cache TTL / thresholds | `packages/ai/src/insights/` |
 | Report cron schedule | `vercel.json` (daily 06:00 UTC) |
-| Stripe object setup | `pnpm --filter @repo/billing setup:stripe` |
-| Required env vars | root `.env.example` |
+| Stripe Dashboard setup (tiers, webhook, portal) | `docs/plans/credits-billing-stripe-setup.md` |
+| Required env vars | `apps/web/env.example` |
 | Run a report drain manually | `curl -H "Authorization: Bearer $CRON_SECRET" <app>/api/cron/reports` |
-
-**Still to do before go-live**: connect live mode to the Production
-environment through the Stripe native integration's own settings (Vercel
-project → Settings → Integrations → Stripe) — it owns `STRIPE_SECRET_KEY`/
-`STRIPE_WEBHOOK_SECRET`/webhook registration per environment, don't hand-set
-those. Then run `pnpm --filter @repo/billing setup:stripe` once in live
-mode to create the live product/meter/prices, and set the resulting
-`STRIPE_PRICE_BASE`/`STRIPE_PRICE_METERED` on the Production environment.
-`CRON_SECRET`/`REPORT_UNSUBSCRIBE_SECRET` are unrelated to Stripe and are
-already required in every environment.

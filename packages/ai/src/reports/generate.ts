@@ -1,9 +1,10 @@
+import "server-only";
 import { prisma } from "@repo/db";
 import { analyzeSessions, resolveProfileId, type SessionsAnalysis } from "@repo/db/queries";
 import { z } from "zod";
 import {
-  getInsight,
-  INSIGHT_LEARN_SLUGS,
+  getCachedInsightWithMeta,
+  INSIGHT_ARTICLE_SLUGS,
   topRecommendedTechniques,
   type TechniqueEffectiveness,
 } from "../insights";
@@ -12,13 +13,12 @@ import { runGenerateObject, type Defer } from "../run-llm";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Same 90-day window used by /you/insights (apps/web/app/you/insights/
- * page.tsx). Reports read the same cached Insight rows that page
- * reads rather than recomputing on a report-period-specific window, so a
- * dashboard view and a report generated the same week are grounded in the
- * same numbers, and a report generation doesn't force an extra LLM call
- * beyond whatever `getInsight`'s normal cache/entitlement rules already
- * decide.
+ * Same 90-day window used by the insights_get chat/MCP tools. Reports read
+ * the exact same cached `Insight` rows those tools read — a pure read, no
+ * compute — so a dashboard view and a report generated the same week are
+ * grounded in the same numbers. Freshness comes entirely from the daily
+ * insights-refresh cron running before this one, not from a compute
+ * triggered here.
  */
 const INSIGHTS_WINDOW_DAYS = 90;
 
@@ -27,7 +27,7 @@ export type ReportCadence = "weekly" | "monthly";
 const ReportSectionSchema = z.object({
   heading: z.string().min(1),
   body: z.string().min(1),
-  learnSlug: z.string().optional(),
+  articleSlug: z.string().optional(),
 });
 
 const ReportContentSchema = z.object({
@@ -40,12 +40,12 @@ const ReportContentSchema = z.object({
 export type ReportSection = z.infer<typeof ReportSectionSchema>;
 export type ReportContent = z.infer<typeof ReportContentSchema>;
 
-/** The only /learn slugs a section's `learnSlug` is allowed to point at —
+/** The only /library/articles slugs a section's `articleSlug` is allowed to point at —
  * the same slugs surfaced as "how this works" links on the insight cards
  * (see packages/ai/src/insights/kinds.ts). Anything else the model
  * produces is stripped rather than trusted, since it's not a documented
  * article. */
-const ALLOWED_LEARN_SLUGS = new Set(Object.values(INSIGHT_LEARN_SLUGS).flat());
+const ALLOWED_ARTICLE_SLUGS = new Set(Object.values(INSIGHT_ARTICLE_SLUGS).flat());
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -80,7 +80,7 @@ type GroundingData = {
   effectiveness: unknown;
   patterns: unknown;
   /** The single best-supported technique to actively suggest again (same
-   * "not low-confidence, actually helped" filter as the /you chat opening
+   * "not low-confidence, actually helped" filter as the chat opening
    * line — see `topRecommendedTechniques`), so the report's lead can
    * surface it without re-deriving it from the raw `effectiveness` stats
    * itself. Null when nothing currently qualifies. */
@@ -89,7 +89,7 @@ type GroundingData = {
 
 function buildPrompt(cadence: ReportCadence, periodStart: Date, periodEnd: Date, data: GroundingData): string {
   const periodLabel = formatPeriodLabel(cadence, periodStart, periodEnd);
-  const allowedSlugsList = [...ALLOWED_LEARN_SLUGS].join(", ");
+  const allowedSlugsList = [...ALLOWED_ARTICLE_SLUGS].join(", ");
 
   return [
     `You are writing a ${cadence} progress report email for a user of a self-guided ` +
@@ -113,7 +113,7 @@ function buildPrompt(cadence: ReportCadence, periodStart: Date, periodEnd: Date,
       "effort and consistency, not just outcomes.",
     "- Write 3 to 5 sections. Each needs a short heading and a body of 2-4 sentences " +
       "grounded in the data above.",
-    "- A section's `learnSlug` is optional and, when set, must be exactly one of these " +
+    "- A section's `articleSlug` is optional and, when set, must be exactly one of these " +
       `slugs (omit the field entirely if none fits): ${allowedSlugsList}.`,
     "- `subject` is a short, warm email subject line (no clickbait, no emoji).",
     '- `greeting` is one short sentence opening the email (e.g. "Here\'s how your last ' +
@@ -129,9 +129,9 @@ function buildPrompt(cadence: ReportCadence, periodStart: Date, periodEnd: Date,
 
 /**
  * Generates the content for one user's progress report over
- * `[periodStart, periodEnd)`. Gathers the three cached/recomputed insights
- * (subject to `getInsight`'s own entitlement + cache rules) plus basic
- * window stats via `analyzeSessions`, then makes exactly one
+ * `[periodStart, periodEnd)`. Gathers the three cached insights (pure
+ * reads — see `INSIGHTS_WINDOW_DAYS` above) plus basic window stats via
+ * `analyzeSessions`, then makes exactly one
  * `runGenerateObject` call to turn that data into an email-ready structure.
  *
  * Returns `null` — skip, don't send — when the user logged zero session
@@ -165,9 +165,9 @@ export async function generateReportContent(
   const windowDays = Math.max(1, Math.round((periodEnd.getTime() - periodStart.getTime()) / DAY_MS));
 
   const [themes, effectiveness, patterns, windowStats] = await Promise.all([
-    getInsight(userId, "themes", INSIGHTS_WINDOW_DAYS, opts),
-    getInsight(userId, "effectiveness", INSIGHTS_WINDOW_DAYS, opts),
-    getInsight(userId, "patterns", INSIGHTS_WINDOW_DAYS, opts),
+    getCachedInsightWithMeta(userId, "themes", INSIGHTS_WINDOW_DAYS),
+    getCachedInsightWithMeta(userId, "effectiveness", INSIGHTS_WINDOW_DAYS),
+    getCachedInsightWithMeta(userId, "patterns", INSIGHTS_WINDOW_DAYS),
     analyzeSessions(userId, windowDays),
   ]);
 
@@ -194,9 +194,9 @@ export async function generateReportContent(
     ...raw,
     sections: raw.sections.map((section) => ({
       ...section,
-      learnSlug:
-        section.learnSlug && ALLOWED_LEARN_SLUGS.has(section.learnSlug)
-          ? section.learnSlug
+      articleSlug:
+        section.articleSlug && ALLOWED_ARTICLE_SLUGS.has(section.articleSlug)
+          ? section.articleSlug
           : undefined,
     })),
   };

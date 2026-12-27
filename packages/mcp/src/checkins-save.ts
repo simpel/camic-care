@@ -19,12 +19,8 @@ export type SavedMoodCheckin = {
   url: string;
 };
 
-/**
- * The write is never gated: a free user's check-ins still persist silently
- * so their history is complete the moment they upgrade. Mood *tracking* (the
- * benefit) stays paid — the dashboard/analysis reads are what's gated, not
- * this save.
- */
+/** There's no free/paid feature split — every user's check-ins persist and
+ * are readable back immediately (see `@repo/mcp/CLAUDE.md`). */
 export async function saveMoodCheckin({
   rating,
   note,
@@ -33,7 +29,7 @@ export async function saveMoodCheckin({
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  const saved = await saveMoodCheckinQuery(userId, { rating, note, tags });
+  const saved = await saveMoodCheckinQuery(userId, { rating, note, tags, source: "mcp" });
 
   return { ...saved, url: insightsUrl() };
 }

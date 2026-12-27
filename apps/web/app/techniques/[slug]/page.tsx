@@ -1,242 +1,251 @@
-import { cache } from "react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { prisma } from "@repo/db";
+import { prisma, type RelationKind } from "@repo/db";
 import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
+	getSessionInvite,
+	getTechniqueImage,
+	getTechniqueImagesBySlug,
+	listPracticeSessions,
+	summarizePractice,
+	type PracticeSessionListItem,
+} from "@repo/db/queries";
+import { shortDate } from "@repo/ui/chat-cards";
+import { Heading } from "@repo/ui/components/heading";
+import { StatTile } from "@repo/ui/components/stat-tile";
+import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
-import { auth } from "@/lib/auth";
-import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../../header-nav";
+import { Card, CardContent } from "@repo/ui/shadcn/components/ui/card";
+import { privatePageMetadata } from "@/lib/metadata";
+import { PATHNAME_HEADER } from "@/lib/redirect";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { SessionTechniqueChips } from "@/src/features/sessions/session-technique";
+import { StartSessionButton } from "@/src/features/techniques/start-session-button";
+import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
+import { TechniqueThumbnail } from "@/src/features/techniques/technique-thumbnail";
 
-// Shared between generateMetadata and the page body so a request only ever
-// does the lookup once (React dedupes calls with identical arguments within
-// a single render).
-const getTechnique = cache(async (slug: string) => {
-	return prisma.technique.findUnique({
+export const metadata: Metadata = privatePageMetadata({ title: "Technique" });
+
+/** Why one technique leads to another, in the order worth reading them. */
+const RELATIONS: Record<RelationKind, { order: number; label: string }> = {
+	prerequisite_of: { order: 0, label: "Good to do first" },
+	follows: { order: 1, label: "Good next step" },
+	de_escalates_to: { order: 2, label: "Something gentler" },
+	escalates_to: { order: 3, label: "When it's more intense" },
+	alternative_to: { order: 4, label: "Another way in" },
+};
+const MAX_RELATED = 4;
+
+/** One technique for the person using it: start a session, see how earlier ones
+ * went, and what to try next. The public write-up is `/library/techniques`. */
+export default async function TechniquePage({
+	params,
+	searchParams,
+}: {
+	params: Promise<{ slug: string }>;
+	searchParams: Promise<{ invite?: string }>;
+}) {
+	const [{ slug }, { invite: inviteId }, h] = await Promise.all([params, searchParams, headers()]);
+	const { user } = await requireAppAccess(h.get(PATHNAME_HEADER));
+
+	const technique = await prisma.technique.findUnique({
 		where: { slug },
 		include: {
 			school: true,
-			category: true,
-			variables: { orderBy: { order: "asc" } },
+			area: true,
+			relationsFrom: { include: { to: { include: { school: true, area: true } } } },
 		},
 	});
-});
+	if (!technique) notFound();
 
-export async function generateMetadata({
-	params,
-}: {
-	params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-	const { slug } = await params;
-	const technique = await getTechnique(slug);
-	if (!technique) return {};
+	const [sessions, invite, image, images] = await Promise.all([
+		listPracticeSessions(user.id, { techniqueId: technique.id }),
+		inviteId ? getSessionInvite(user.id, inviteId) : null,
+		getTechniqueImage(slug),
+		getTechniqueImagesBySlug(),
+	]);
+	const invited = invite?.technique?.id === technique.id ? invite : null;
+	const open = sessions.find((s) => s.status === "in_progress");
+	const stats = summarizePractice(sessions);
 
-	return publicPageMetadata({
-		title: technique.name,
-		description: technique.tagline ?? technique.description,
-		path: `/techniques/${technique.slug}`,
-	});
-}
-
-export default async function TechniqueDetailPage({
-	params,
-}: {
-	params: Promise<{ slug: string }>;
-}) {
-	const { slug } = await params;
-	const session = await auth.api.getSession({ headers: await headers() });
-
-	const technique = await getTechnique(slug);
-
-	if (!technique) {
-		notFound();
-	}
-
-	const jsonLd = {
-		"@context": "https://schema.org",
-		"@type": "DefinedTerm",
-		name: technique.name,
-		description: technique.description,
-		inDefinedTermSet: {
-			"@type": "DefinedTermSet",
-			name: "Therapy techniques",
-			url: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/techniques`,
-		},
-	};
+	// One technique can be related in two ways; the first reason is enough.
+	const related = [
+		...new Map(
+			[...technique.relationsFrom]
+				.sort((a, b) => RELATIONS[b.kind].order - RELATIONS[a.kind].order)
+				.map((relation) => [relation.toId, relation])
+		).values(),
+	]
+		.reverse()
+		.slice(0, MAX_RELATED);
 
 	return (
-		<div className="flex flex-col">
-			<script
-				type="application/ld+json"
-				// Admin-authored content (see the CMS gate in lib/require-admin.ts),
-				// not public input — `<` is still escaped so a stray "</script>" in
-				// a description can't break out of the tag.
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
-			/>
-			<PageHeader>
-				<PageHeader.Breadcrumb>
-					<PageHeader.Brand>
-						<Link href="/"><WordMark>Therapy</WordMark></Link>
-					</PageHeader.Brand>
-					<Breadcrumb>
-						<BreadcrumbList>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Home
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={<Link href="/techniques" />}
-									className="text-accent-foreground/70 hover:text-accent-foreground"
-								>
-									Techniques
-								</BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator className="text-accent-foreground/50" />
-							<BreadcrumbItem>
-								<BreadcrumbPage className="text-accent-foreground">
-									{technique.name}
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</BreadcrumbList>
-					</Breadcrumb>
-					<PageHeader.BreadcrumbActions>
-						<HeaderNav loggedIn={!!session} />
-					</PageHeader.BreadcrumbActions>
-				</PageHeader.Breadcrumb>
-
-				<PageHeader.Body>
-					<PageHeader.Main>
-						<PageHeader.Eyebrow>
-							{technique.school.name} &middot; {technique.category.name}
-						</PageHeader.Eyebrow>
-						<PageHeader.Title>{technique.name}</PageHeader.Title>
-						<PageHeader.Description>
-							{technique.tagline ?? technique.description}
-						</PageHeader.Description>
-						{session && (
-							<Button
-								render={<Link href={`/you/session?technique=${technique.slug}`} />}
-								nativeButton={false}
-							>
-								Start a session with this technique
-							</Button>
-						)}
-					</PageHeader.Main>
-
-					{technique.triggerExamples.length > 0 && (
-						<PageHeader.Aside>
-							<ul className="flex flex-col gap-3">
-								{technique.triggerExamples.map((example) => (
-									<li
-										key={example}
-										className="text-lg text-accent-foreground/70 italic"
-									>
-										&ldquo;{example}&rdquo;
-									</li>
-								))}
-							</ul>
-						</PageHeader.Aside>
-					)}
-				</PageHeader.Body>
-			</PageHeader>
-
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
-				{technique.indications && (
-					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">When it helps most</h2>
-						<p className="text-lg leading-relaxed text-muted-foreground">
-							{technique.indications}
-						</p>
-					</section>
+		<div className="flex flex-col gap-12 pb-28">
+			<div className="mx-auto flex w-full max-w-prose flex-col items-start gap-4 px-4 pt-20">
+				<Link
+					href="/techniques"
+					className="font-heading text-lg text-muted-foreground hover:underline"
+				>
+					Techniques
+				</Link>
+				<Heading as="h1" size="h2">
+					{technique.name}
+				</Heading>
+				<p className="text-xl text-balance text-muted-foreground">
+					{technique.tagline ?? technique.description}
+				</p>
+				<SessionTechniqueChips
+					technique={{
+						slug,
+						name: technique.name,
+						tagline: technique.tagline,
+						bestForSummary: technique.bestForSummary,
+						school: technique.school.name,
+						area: technique.area.name,
+						durationMinutesMin: technique.durationMinutesMin,
+						durationMinutesMax: technique.durationMinutesMax,
+						effort: technique.effort,
+						modality: technique.modality,
+					}}
+				/>
+				{invited && (
+					<Card className="w-full">
+						<CardContent className="flex flex-col gap-1">
+							<p className="text-sm text-muted-foreground">Why we thought of you</p>
+							<p>{invited.reason}</p>
+						</CardContent>
+					</Card>
 				)}
+				<div className="flex flex-wrap gap-2 pt-2">
+					<StartSessionButton
+						techniqueSlug={slug}
+						inviteId={invited?.id}
+						label={open ? "Continue session" : "Start session"}
+						note={open && `Started ${shortDate(open.startedAt.toISOString())}`}
+					/>
+					{open && (
+						<StartSessionButton
+							techniqueSlug={slug}
+							inviteId={invited?.id}
+							label="Start over"
+							variant="outline"
+							fresh
+						/>
+					)}
+				</div>
 			</div>
 
-			{(technique.benefitSummary || technique.variables.length > 0) && (
-				<div className="relative mx-auto max-w-4xl bg-accent/20 px-4 py-16 md:pl-32">
-					{technique.benefitSummary && (
-						<section className="my-8 flex flex-col gap-4 md:mr-52">
-							<h2 className="text-2xl font-semibold">Why it works</h2>
-							<p className="text-lg leading-relaxed text-muted-foreground">
-								{technique.benefitSummary}
-							</p>
-						</section>
-					)}
-
-					{technique.variables.length > 0 && (
-						<div className="mt-8 w-full shrink-0 self-start border-2 border-border bg-secondary p-6 pt-10 shadow-sm md:absolute md:right-0 md:top-1/2 md:mt-0 md:w-96 md:translate-x-1/2 md:-translate-y-1/2">
-							<h2 className="absolute top-0 left-6 -translate-y-1/2 border-2 border-primary-foreground/30 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm">
-								What you&rsquo;ll bring
-							</h2>
-							<ol>
-								{technique.variables.map((variable, index) => (
-									<li key={variable.id} className="mb-4 last:mb-0">
-										<span className="font-mono text-sm text-primary">
-											{String(index + 1).padStart(2, "0")}{" "}
-										</span>
-										<span className="font-medium">{variable.label}</span>{" "}
-										<span className="text-muted-foreground">
-											{variable.placeholder ?? variable.description}
-										</span>
-									</li>
-								))}
-							</ol>
-						</div>
-					)}
+			{image && (
+				<div className="mx-auto w-full max-w-2xl px-4">
+					<TechniqueThumbnail title={technique.name} image={image} />
 				</div>
 			)}
 
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-16 px-4 py-16">
+			<div className="mx-auto flex w-full max-w-prose flex-col gap-12 px-4">
+				<section className="flex flex-col gap-4">
+					<Heading size="h3">Your sessions</Heading>
+					{sessions.length === 0 ? (
+						<p className="text-muted-foreground">
+							None yet. Once you&rsquo;ve done one, its summary and how you felt before and after
+							show up here.
+						</p>
+					) : (
+						<>
+							<div className="flex flex-wrap gap-x-10 gap-y-4">
+								<StatTile label="Finished" value={stats.completed} />
+								{stats.averageBefore !== null && stats.averageAfter !== null && (
+									<>
+										<StatTile label="Average before" value={stats.averageBefore} format={ONE_DECIMAL} />
+										<StatTile label="Average after" value={stats.averageAfter} format={ONE_DECIMAL} />
+									</>
+								)}
+							</div>
+							{stats.rated > 0 && (
+								<p className="text-sm text-muted-foreground">
+									How strong the feeling was, 0 to 10, across {stats.rated}{" "}
+									{stats.rated === 1 ? "session" : "sessions"} rated at both ends.
+								</p>
+							)}
+							<ul className="flex flex-col gap-2">
+								{sessions.map((session) => (
+									<li key={session.id}>
+										<SessionRow session={session} />
+									</li>
+								))}
+							</ul>
+						</>
+					)}
+				</section>
+
 				{technique.bestForSummary && (
-					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">Good for</h2>
-						<p className="text-lg leading-relaxed text-muted-foreground">
-							{technique.bestForSummary}
-						</p>
-					</section>
+					<Fact heading="Good for">{technique.bestForSummary}</Fact>
 				)}
-
+				{technique.benefitSummary && (
+					<Fact heading="Why it works">{technique.benefitSummary}</Fact>
+				)}
 				{technique.safetyNote && (
-					<section className="flex flex-col gap-4">
-						<h2 className="text-2xl font-semibold">
-							Not the right fit if&hellip;
-						</h2>
-						<p className="text-lg leading-relaxed text-muted-foreground">
-							{technique.safetyNote}
-						</p>
-						{technique.contraindications && (
-							<p className="text-lg leading-relaxed text-muted-foreground">
-								{technique.contraindications}
-							</p>
-						)}
-					</section>
+					<Fact heading="Not the right fit if…">{technique.safetyNote}</Fact>
 				)}
-
-				{technique.evidenceSource && (
-					<section className="flex flex-col gap-3 border-t-2 border-border pt-8">
-						<h2 className="text-2xl font-semibold">Sources</h2>
-						<p className="font-mono text-sm leading-relaxed text-muted-foreground">
-							{technique.evidenceSource}
-						</p>
-					</section>
-				)}
+				<Button
+					variant="outline"
+					className="self-start"
+					render={<Link href={`/library/techniques/${slug}`} />}
+					nativeButton={false}
+				>
+					Read the full guide
+				</Button>
 			</div>
+
+			{related.length > 0 && (
+				<section className="mx-auto flex w-full container-standard flex-col gap-6 px-4">
+					<Heading size="h3">What to try next</Heading>
+					<div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
+						{related.map(({ kind, to }) => (
+							<TechniqueMiniCard
+								key={to.id}
+								technique={to}
+								image={images.get(to.slug)}
+								href={`/techniques/${to.slug}`}
+								note={RELATIONS[kind].label}
+							/>
+						))}
+					</div>
+				</section>
+			)}
 		</div>
+	);
+}
+
+const ONE_DECIMAL = { maximumFractionDigits: 1 } as const;
+
+function Fact({ heading, children }: { heading: string; children: React.ReactNode }) {
+	return (
+		<section className="flex flex-col gap-3">
+			<Heading size="h3">{heading}</Heading>
+			<p className="text-lg leading-relaxed text-muted-foreground">{children}</p>
+		</section>
+	);
+}
+
+function SessionRow({ session }: { session: PracticeSessionListItem }) {
+	const before = session.pre?.distress;
+	const after = session.post?.distress;
+	return (
+		<Link
+			href={`/sessions/${session.id}`}
+			className="flex flex-col gap-1.5 rounded-lg border-2 border-border p-4 transition-colors hover:bg-accent/60"
+		>
+			<span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+				{shortDate(session.startedAt.toISOString())}
+				{session.status === "in_progress" && <Badge variant="secondary">In progress</Badge>}
+				{before != null && after != null && (
+					<span className="ml-auto tabular-nums">
+						{before} before, {after} after
+					</span>
+				)}
+			</span>
+			{session.outcomeSummary && <span>{session.outcomeSummary}</span>}
+		</Link>
 	);
 }

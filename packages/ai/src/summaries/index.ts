@@ -11,6 +11,7 @@
 // only ever read the resulting summary, never the raw transcript — the
 // invariant the rest of the pipeline depends on.
 import { z } from "zod";
+import { replyToPlainText } from "../chat/openui";
 import { redactPii } from "../redact";
 import { runGenerateObject, type Defer } from "../run-llm";
 
@@ -37,9 +38,19 @@ const ThreadSummarySchema = z.object({
     ),
 });
 
-/** Pulls the plain text out of a stored message's `parts` JSON, ignoring
- * tool-call/tool-result entries — mirrors the chat route's textFromParts. */
-function textFromParts(parts: unknown): string {
+/**
+ * Pulls the plain text out of a stored message's `parts` JSON, ignoring
+ * tool-call/tool-result entries. A main-chat reply is stored as the small UI
+ * program it was written in; its words are read out of it here, so nothing
+ * downstream ever sees the program.
+ *
+ * The one copy of this in the package, exported because three callers had
+ * grown their own — and two of them had named theirs `textFromParts` while
+ * taking *opposite* arguments (one a whole message, one its `parts`), which
+ * is exactly the ambiguity that made a caller pass the wrong thing and
+ * silently get "" back. The name says what it takes.
+ */
+export function textFromMessageParts(parts: unknown): string {
   if (!Array.isArray(parts)) return "";
   return parts
     .filter(
@@ -49,8 +60,8 @@ function textFromParts(parts: unknown): string {
         (part as { type?: unknown }).type === "text" &&
         typeof (part as { text?: unknown }).text === "string",
     )
-    .map((part) => part.text)
-    .join("");
+    .map((part) => replyToPlainText(part.text))
+    .join("\n\n");
 }
 
 /** Renders a transcript as redacted "User:" / "Assistant:" lines, dropping
@@ -59,7 +70,7 @@ function textFromParts(parts: unknown): string {
 export function buildTranscript(messages: TranscriptMessage[]): string {
   return messages
     .map((m) => {
-      const text = textFromParts(m.parts).trim();
+      const text = textFromMessageParts(m.parts).trim();
       if (!text) return null;
       const speaker = m.role === "user" ? "User" : "Assistant";
       return `${speaker}: ${redactPii(text)}`;
@@ -115,4 +126,82 @@ export async function generateThreadSummary(opts: {
     prompt: buildPrompt(transcript),
     defer: opts.defer,
   });
+}
+
+/** Recap of a thread's older history, for `ThreadCompaction`. Unlike
+ * `ThreadSummary` there's no title: nothing shows this to the user, it goes
+ * back into a prompt. */
+const ThreadCompactionSchema = z.object({
+  summary: z
+    .string()
+    .min(1)
+    .describe(
+      "A running account of the conversation so far, third person, past " +
+        "tense — what the user has talked about, what they're working on, " +
+        "and anything they've said that later turns should still know",
+    ),
+});
+
+const COMPACTION_SYSTEM_PROMPT =
+  "You maintain a running account of a long therapy-adjacent conversation, " +
+  "so the assistant can still remember its earlier parts once they've " +
+  "scrolled out of the live context window. Write about the person only as " +
+  "\"the user\". Be faithful and non-clinical: record what was discussed, " +
+  "don't diagnose or advise. Keep concrete details a later turn would need " +
+  "— what they're working on, what they've tried, what mattered to them — " +
+  "and drop small talk and pleasantries. This is notes for the assistant, " +
+  "not a message to the user.";
+
+function buildCompactionPrompt(transcript: string, previousSummary: string | null): string {
+  if (previousSummary) {
+    return (
+      "Below is your existing account of this conversation, followed by the " +
+      "part of it that has happened since. Fold the new material into the " +
+      "account and return the whole thing, not just the addition — it " +
+      "replaces what you had.\n\n" +
+      "Keep it to a few paragraphs at most: it grows every time this runs, " +
+      "so older material has to get shorter as it recedes rather than the " +
+      "whole thing getting longer.\n\n" +
+      `Existing account:\n${previousSummary}\n\n` +
+      `New conversation since then:\n${transcript}`
+    );
+  }
+  return (
+    "Write a running account of the conversation below — what the user has " +
+    "talked about and anything a later turn should still know. A few " +
+    "paragraphs at most.\n\n" +
+    `Conversation:\n${transcript}`
+  );
+}
+
+/**
+ * Folds a stretch of a thread's history into its rolling recap, extending the
+ * previous one rather than starting over.
+ *
+ * Returns null when there's nothing summarizable (a run of bare tool calls),
+ * so the caller can leave the watermark where it is instead of storing an
+ * empty recap.
+ *
+ * Shares the `summary` feature's model and budget deliberately: it's the same
+ * kind of work at the same scale, and a distinct `Feature` would mean another
+ * preset for an admin to assign with nothing different to say about it.
+ */
+export async function generateThreadCompaction(opts: {
+  userId: string;
+  messages: TranscriptMessage[];
+  previousSummary: string | null;
+  defer?: Defer;
+}): Promise<string | null> {
+  const transcript = buildTranscript(opts.messages);
+  if (!transcript) return null;
+
+  const { summary } = await runGenerateObject({
+    userId: opts.userId,
+    feature: "summary",
+    schema: ThreadCompactionSchema,
+    system: COMPACTION_SYSTEM_PROMPT,
+    prompt: buildCompactionPrompt(transcript, opts.previousSummary),
+    defer: opts.defer,
+  });
+  return summary;
 }

@@ -1,0 +1,91 @@
+import { Disclaimer } from "@/src/features/articles/disclaimer";
+import { ArticleCta } from "@/src/features/articles/article-cta";
+import { ArticleHeroImage } from "@/src/features/articles/article-hero-image";
+import { ArticleEvidenceSources } from "@/src/features/articles/article-evidence-sources";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
+import { getArticleBySlug } from "@repo/db/queries";
+
+export async function generateMetadata() {
+	const article = await getArticleBySlug("themes-and-topics");
+	const title = article?.title ?? "Themes & Topics";
+	const description = article?.tagline ?? "How recurring themes get surfaced across your saved session summaries.";
+	return publicPageMetadata({
+		title,
+		description,
+		path: "/library/articles/themes-and-topics",
+		image: await articleOgImage("themes-and-topics", title),
+	});
+}
+
+# Themes & topics
+
+You notice the same argument showing up under three different names. Work stress
+that peaks every Sunday evening. A pattern of self-criticism that surfaces whether you
+succeed or fail. When you're inside your own week, holding the whole timeline in your head is
+hard: the same thread keeps recurring, but it's easy to treat each instance as a separate event.
+
+<ArticleHeroImage slug="themes-and-topics" title="Themes & topics" />
+
+## Why recurring threads matter
+
+When a difficulty repeats, the repetition itself is usually a signal. A single hard day
+is noise; a thread that returns across two months points to something genuinely unresolved.
+Noticing what you keep circling is often the first step toward working on it directly rather
+than just enduring each wave as it arrives.
+
+## How Camic surfaces patterns
+
+Keeping track of your own narrative history in a journal or mental notes is exhausting.
+After each conversation, Camic saves a brief summary of what was discussed. Over time, an
+underlying model reads across those saved summaries to notice recurring themes (like "conflict
+with a manager," "sleep," or "comparing myself to others") and surfaces them to your dashboard
+in the words you actually used.
+
+## How it's computed
+
+An AI model reads your saved session summaries and looks for topics that repeat
+across them, in your own language rather than a fixed clinical taxonomy.
+It's pattern-matching on text, not a structured survey: there's no
+checklist of pre-defined categories it's slotting you into. If you keep
+describing a specific dynamic with a coworker, it gets named for what it
+is, in words close to the ones you used.
+
+This runs periodically, not live during a session, so a theme showing up
+in your dashboard reflects your history up to the last time it ran, not
+necessarily what you talked about five minutes ago.
+
+## How to read it
+
+Treat a recurring theme as an invitation to look, not a verdict. Seeing
+"conflict with family" surface three sessions running doesn't mean
+anything is wrong with you: it might just mean it's genuinely
+unresolved and worth more direct attention than it's been getting.
+Themes are most useful as a mirror: a way to notice what you've actually
+been circling, which can be hard to see from inside any single
+conversation.
+
+It's also worth reading themes next to their frequency, not just their
+existence. A theme that appears once might be a passing week. One that
+appears across two months of sessions is a different kind of signal.
+
+## What it can't tell you
+
+A theme is a description, not a diagnosis, and not a ranking of what
+matters most in your life. It can't tell you *why* something keeps coming
+up, whether it's improving, or what to do about it. For that, the
+[emotional trajectory](/library/articles/emotional-trajectory) and
+[technique effectiveness](/library/articles/technique-effectiveness) insights are
+better starting points, alongside an actual conversation with someone
+qualified. It also only knows what you've chosen to bring into a session;
+if something big is happening that you haven't talked through in
+the in-app chat, it stays invisible to this feature, same as it would to any
+notebook you hadn't written in.
+
+<ArticleCta
+	headline="Give it something to notice"
+	body="Themes surface from the summaries of conversations you've actually had. Start one about whatever's been circling and it becomes part of the pattern this reads."
+/>
+
+<ArticleEvidenceSources slug="themes-and-topics" />
+
+<Disclaimer />

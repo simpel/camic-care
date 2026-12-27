@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { headers } from "next/headers";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import { checkAppAccess } from "@/lib/require-app-access";
 import { verifySessionInviteClickToken } from "@/lib/session-invite";
 
-function redirectTo(path: string, request: Request): NextResponse {
-  return NextResponse.redirect(new URL(path, request.url));
+// Not `request.url` as the base: self-hosted, its origin is the address the
+// server binds to (0.0.0.0), not the public one.
+function redirectTo(path: string): NextResponse {
+  return NextResponse.redirect(new URL(path, process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030"));
 }
 
 /**
@@ -17,13 +18,10 @@ function redirectTo(path: string, request: Request): NextResponse {
  * in, so `auth.api.getSession` below reads a real, just-created session.
  *
  * Idempotently stamps `clickedAt` — the conversion signal for this invite
- * — and redirects to `/you/session?invite={id}` so `PaidChat`
- * (apps/web/app/you/session/page.tsx) can resolve the LLM-written opening
- * line instead of the generic one. No `ChatThread` is created here: per
- * docs/decisions/checkin-vs-session.md, `/you/session` stays ephemeral
- * until the user's first real message, regardless of how they arrived.
+ * — then opens the page of the technique the invite named, or the main chat
+ * when it named none.
  *
- * Every failure mode redirects to /you rather than rendering an error
+ * Every failure mode redirects to / rather than rendering an error
  * page, same convention as the check-in click route (an expired/reused
  * link — e.g. an email security scanner pre-fetching the link before the
  * user ever clicks it — is low-stakes here, so landing on the normal chat
@@ -35,21 +33,27 @@ export async function GET(request: Request) {
   const token = url.searchParams.get("t");
 
   if (!inviteId || !token || !verifySessionInviteClickToken(inviteId, token)) {
-    return redirectTo("/you", request);
+    return redirectTo("/");
   }
 
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return redirectTo("/sign-in?redirect=%2Fyou", request);
+  const access = await checkAppAccess();
+  if (access.status === "no-session") {
+    return redirectTo("/sign-in");
   }
-  const userId = session.user.id;
+  if (access.status === "no-access") {
+    return redirectTo(`/waitlist?email=${encodeURIComponent(access.email)}`);
+  }
+  const userId = access.session.user.id;
   const profileId = await resolveProfileId(userId);
 
-  const invite = await prisma.sessionInvite.findUnique({ where: { id: inviteId } });
+  const invite = await prisma.sessionInvite.findUnique({
+    where: { id: inviteId },
+    include: { technique: { select: { slug: true } } },
+  });
   // IDOR guard: an invite id that doesn't exist or belongs to someone else
   // looks identical to any other invalid-link case above.
   if (!invite || invite.profileId !== profileId) {
-    return redirectTo("/you", request);
+    return redirectTo("/");
   }
 
   // Idempotent: a second click of an already-clicked invite just redirects
@@ -61,5 +65,10 @@ export async function GET(request: Request) {
     });
   }
 
-  return redirectTo(`/you/session?invite=${encodeURIComponent(invite.id)}`, request);
+  // Never starts anything: the page says why they were invited, and the session
+  // begins when they press start.
+  const slug = invite.technique?.slug;
+  return redirectTo(
+    slug ? `/techniques/${slug}?invite=${encodeURIComponent(invite.id)}` : "/you",
+  );
 }

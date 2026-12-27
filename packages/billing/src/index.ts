@@ -1,31 +1,69 @@
 export {
-  BASE_PRICE_USD_CENTS,
-  INCLUDED_USAGE_MICRO_USD,
+  CREDIT_COST_MICRO_USD,
+  CREDIT_SUBUNITS,
+  MIN_CHARGE_MILLICREDITS,
   INCLUDED_USAGE_SHARE,
-  METER_EVENT_NAME,
-  OVERAGE_USD_PER_USD_OF_USAGE,
   formatUsageUsd,
-  getBasePriceId,
-  getMeteredPriceId,
+  includedUsageMicroUsd,
 } from "./plans";
-export { NotSubscribedError, UsageLimitError } from "./errors";
+export { UsageLimitError } from "./errors";
 export { getStripe, resetStripeClient } from "./stripe";
-export type { StripeCatalogResult } from "./stripe-catalog";
-export { setupStripeCatalog } from "./stripe-catalog";
 export type { Entitlements } from "./entitlements";
 export {
   getEntitlements,
   assertLlmAllowed,
-  canAccessFeature,
-  compedPeriod,
-  isFreePaidTierUser,
-  isAdminEmail,
+  milliCreditsForCostMicroUsd,
+  debitCredits,
+  reserveCredits,
+  settleHold,
+  releaseHold,
+  withCreditReservation,
+  sweepStaleHolds,
   PAID_STATUSES,
   paidProfileWhere,
 } from "./entitlements";
-export type { Feature, Tier } from "./features";
-export { FEATURE_TIER, featureTier, isFreeFeature, hasFeature } from "./features";
-export type { ReportOutcome, SweepResult } from "./meter";
-export { reportUsageToStripe, sweepUnreportedUsage, pruneWebhookEventLog } from "./meter";
-export type { SyncOutcome } from "./sync";
-export { reconcileCheckoutSession, syncSubscriptionById, syncSubscriptionRecord } from "./sync";
+export { pruneWebhookEventLog } from "./meter";
+export { COMP_COUPON_ID, isCompSubscription } from "./comp";
+export { enrollFreeTier, activateProfileAccess } from "./free-tier";
+export type { CatalogSyncSummary, CreditPackSyncSummary } from "./catalog-sync";
+export {
+  CATALOG_SYNC_EVENTS,
+  getBasePriceUsdCents,
+  getBasePriceUsdCentsOrNull,
+  handleCatalogEvent,
+  syncAllPriceTiers,
+  syncAllCreditPacks,
+} from "./catalog-sync";
+export type { CheckoutReturnPath, ReconcileResult, SyncOutcome } from "./sync";
+export {
+  encodeClientReferenceId,
+  ensureBillingAccountFromCheckoutSession,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
+  reconcileCheckoutSession,
+  syncNewSubscriptionByIdWithInitialGrant,
+  syncNewSubscriptionWithInitialGrant,
+  syncSubscriptionById,
+  syncSubscriptionRecord,
+} from "./sync";
+export type {
+  CreateCheckoutSessionParams,
+  CreatePortalSessionParams,
+  CreateTopUpCheckoutSessionParams,
+  SwitchTierParams,
+} from "./checkout";
+export {
+  createCheckoutSession,
+  createPortalSession,
+  createTopUpCheckoutSession,
+  switchTier,
+  switchSubscriptionTier,
+  resetPortalConfigurationCache,
+} from "./checkout";
+export type { GrantPurchaseParams, GrantPurchaseOutcome, AdminGrantParams, ReconcileTopUpResult } from "./topup";
+export {
+  grantCreditPackPurchase,
+  grantAdminAdjustment,
+  handleTopUpCheckoutSessionCompleted,
+  reconcileTopUpCheckoutSession,
+} from "./topup";

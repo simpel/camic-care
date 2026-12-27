@@ -1,49 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
-import { PATHNAME_HEADER, safeRedirectPath } from "@/lib/redirect";
-import { SITE_ACCESS_COOKIE, verifySiteAccessToken } from "@/lib/site-access";
+import { PATHNAME_HEADER, signInUrl } from "@/lib/redirect";
 
-// proxy.ts (Next 16's renamed middleware.ts) always runs on the Node.js
-// runtime, so the gate check below and lib/site-access.ts can use
-// node:crypto directly — the same HMAC approach as the claim token in
-// packages/db/src/queries/profile.ts.
+// Route prefixes that require a session. Every page under these still runs
+// its own authoritative `auth.api.getSession()` check (see apps/web/AGENTS.md
+// — this cookie check is optimistic only, per Better Auth's own docs: it
+// proves a session cookie exists, not that it's still valid). What it buys
+// is redirecting *before* the root layout (and its header/avatar) ever
+// renders — a middleware redirect is a real HTTP 3xx, so the client treats
+// it as a fresh navigation instead of the soft-nav segment swap that leaves
+// a shared layout like the header mounted from a stale, pre-expiry render.
+// Without this, an expired-session visitor could see the header's avatar
+// (last rendered before expiry) right up until the page-level check bounces
+// them to /sign-in.
+const PROTECTED_PREFIXES = ["/account", "/history", "/sessions", "/techniques", "/you"];
 
-// Pre-launch gate: every page route is dark until a visitor has either an
-// existing Better Auth session or has redeemed an invite code on /waitlist.
-// Deliberately no bypass for /sign-in — it lets anyone self-serve a brand-new
-// account
-// (guest mode, or a magic-link/Google signup for any email, since
-// lib/auth.ts sets no disableSignUp), so leaving it open would let a
-// visitor route around the waitlist entirely. An existing session always
-// bypasses the gate (covers admins, paid/free users, and guests), so this
-// only affects visitors who have neither a session nor the cookie.
-//
-// /learn is also open to logged-out visitors: it's public educational
-// content (shared by the homepage, pricing page, and report emails — see
-// lib/learn.ts) rather than product surface, so gating it behind the
-// waitlist only cost SEO/shareability for no access-control benefit.
-//
-// The dynamically-generated icon/OG/Twitter images (app/icon.tsx,
-// app/apple-icon.tsx, app/opengraph-image.tsx, app/twitter-image.tsx) are
-// also listed here: the matcher below only excludes paths containing a
-// literal dot, but Next serves these at extension-less URLs
-// (e.g. /icon?<hash>), so without this they'd 307 to /waitlist for exactly
-// the visitors who need them most — search crawlers and social-media
-// unfurl bots, which never carry a session or the site-access cookie.
-const GATE_BYPASS_PATHS = [
-  "/waitlist",
-  "/invite",
-  "/privacy",
-  "/learn",
-  "/icon",
-  "/apple-icon",
-  "/opengraph-image",
-  "/twitter-image",
-];
-
-function bypassesGate(pathname: string): boolean {
-  return GATE_BYPASS_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+function isProtectedPath(pathname: string) {
+  return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
+
+// proxy.ts (Next 16's renamed middleware.ts) used to also gate every page
+// behind a redeemed-invite cookie (see git history — the site-access gate).
+// That's gone: the invite gate is now enforced at actual account-creation
+// time (lib/auth.ts's `user.create.before` hook), not at page-visit time.
+// `PROTECTED_PREFIXES` above is a narrower, session-only gate. Every page under a protected prefix still does its own
+// `auth.api.getSession` check and redirects to `/sign-in` itself — that
+// remains the actual security boundary; this middleware only short-circuits
+// the no-cookie case earlier.
 
 // The MCP OAuth + transport endpoints must be reachable cross-origin by
 // browser-based MCP clients (claude.ai) and the OAuth discovery flow. Better
@@ -81,16 +64,8 @@ export function proxy(req: NextRequest) {
     return response;
   }
 
-  if (!bypassesGate(pathname)) {
-    const hasSession = getSessionCookie(req) !== null;
-    const hasSiteAccess = verifySiteAccessToken(req.cookies.get(SITE_ACCESS_COOKIE)?.value);
-    if (!hasSession && !hasSiteAccess) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/waitlist";
-      const redirectTarget = safeRedirectPath(pathname + req.nextUrl.search);
-      url.search = redirectTarget ? `?redirect=${encodeURIComponent(redirectTarget)}` : "";
-      return NextResponse.redirect(url);
-    }
+  if (isProtectedPath(pathname) && !getSessionCookie(req)) {
+    return NextResponse.redirect(new URL(signInUrl(pathname + req.nextUrl.search), req.url));
   }
 
   // Page routes: expose the current path (+ query) so authed layouts/pages

@@ -1,5 +1,7 @@
-import { prisma } from "../index";
-import { buildSessionSlug } from "../slug";
+import { Prisma, prisma } from "../index";
+import { buildSessionSlug, truncateThreadTitle } from "../slug";
+
+import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";
 
 /**
@@ -18,7 +20,7 @@ export const MAX_SESSIONS_LIST_LIMIT = 50;
 export type SessionListItem = {
   id: string;
   title: string;
-  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
+  /** URL-friendly identifier for /sessions/{slug}. Null only for a
    * pre-backfill legacy row — callers fall back to `id` in that case. Only
    * meaningful for a "claude" session — an "app" one links via `threadSlug`
    * instead (its own slug describes this summary row, not the live thread). */
@@ -210,37 +212,624 @@ export async function saveThreadSummary(
   });
 }
 
-const UNTITLED_CHAT_TITLE = "Untitled conversation";
+/**
+ * Ensures the caller has a main thread to spawn actions into, creating
+ * a bare one (no title/slug yet — those are set lazily on its own first
+ * message, same as apps/web/app/api/chat/route.ts) when the profile has
+ * never sent one.
+ */
+async function ensureMainThreadId(userId: string): Promise<string> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+  if (profile?.mainThreadId) return profile.mainThreadId;
+
+  const existing = await prisma.chatThread.findFirst({
+    where: { profileId, practiceSession: null },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true },
+  });
+  const threadId =
+    existing?.id ??
+    (await prisma.chatThread.create({ data: { profileId, title: null }, select: { id: true } })).id;
+
+  // Set-if-null only, same convention as route.ts — never overwrites an
+  // already-linked mainThreadId.
+  await prisma.profile.updateMany({
+    where: { id: profileId, mainThreadId: null },
+    data: { mainThreadId: threadId },
+  });
+  return threadId;
+}
+
+/** The current topic's boundary in a thread, for topic-shift detection
+ * (packages/ai/src/chat/execute.ts): the latest message marked
+ * `topicShift: true`, or null when the whole thread is still one topic.
+ * Index-backed ([threadId, topicShift, createdAt]) rather than served by
+ * the plain [threadId, createdAt] index — see the doc comment on that
+ * index in schema.prisma. */
+export async function getCurrentTopicBoundary(
+  threadId: string,
+): Promise<{ id: string; createdAt: Date } | null> {
+  const row = await prisma.chatMessage.findFirst({
+    where: { threadId, topicShift: true },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, createdAt: true },
+  });
+  return row ?? null;
+}
+
+/** How much of the current topic a context brief is built from. Generous
+ * next to `TOPIC_SHIFT_CONTEXT_MESSAGES` (4, in @repo/ai's topic-shift
+ * classifier) because this runs once per session rather than once per turn,
+ * and the brief's whole job is to carry a topic over rather than to judge
+ * its newest message. */
+export const DEFAULT_TOPIC_WINDOW_MESSAGES = 30;
+
+export type MainThreadTopicWindow = {
+  threadId: string;
+  /** Chronological, oldest first. */
+  messages: { role: string; parts: unknown; createdAt: Date }[];
+  /** `createdAt` of the newest message in the window — how old this topic is,
+   * which is what decides how a brief built from it gets framed. */
+  topicAt: Date;
+};
 
 /**
- * A single entry in the source-agnostic session list. `source` says where
- * it came from; `id` addresses the underlying record (a ConversationSummary
- * for "claude", a ChatThread for "app"), which the caller uses to build the
- * right detail link. `date` is the timestamp to sort and display by
- * (a summary's createdAt, a thread's last-active updatedAt).
+ * The caller's current main-thread topic: every message since the latest one
+ * flagged `topicShift`, or the whole (capped) thread when nothing has been
+ * flagged yet. The same notion of "the current topic window" that
+ * `executeChatTurn` computes per turn for topic-shift detection and the
+ * suggestion signal — read here for a session's context brief
+ * (@repo/ai/chat's `buildSessionContextBrief`), which is the one consumer
+ * that needs it from outside a chat turn.
+ *
+ * Returns null when there's no main thread yet, or when it has no messages —
+ * a brand-new account clicking straight into a session has no topic to carry
+ * over, and an empty brief is worse than none (it would tell the model there
+ * is background it can't see).
+ *
+ * Two things about this window are worth knowing before building prose from
+ * it. Its messages include assistant tool rows — a persisted quick-action
+ * card, a session-start notice — which carry no text, so a transcript built
+ * from them contributes nothing while still counting against `maxMessages`;
+ * take the cap generously rather than tightly. And a quick action tapped on
+ * `/` marks a boundary itself (`appendMainThreadAction`), so a window can
+ * legitimately open on a card rather than on something the user said, leaving
+ * almost no transcript to work from. That's a null brief downstream, which is
+ * the correct degraded state.
+ */
+export async function getMainThreadTopicWindow(
+  userId: string,
+  { maxMessages = DEFAULT_TOPIC_WINDOW_MESSAGES }: { maxMessages?: number } = {},
+): Promise<MainThreadTopicWindow | null> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+
+  // Same resolution order as `getMainThread`: the linked pointer first, then
+  // the newest `kind: "main"` thread for an account predating that link.
+  const thread = profile?.mainThreadId
+    ? await prisma.chatThread.findFirst({
+        where: { id: profile.mainThreadId, profileId },
+        select: { id: true },
+      })
+    : await prisma.chatThread.findFirst({
+        where: { profileId, practiceSession: null },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true },
+      });
+  if (!thread) return null;
+
+  const boundary = await getCurrentTopicBoundary(thread.id);
+
+  // Read newest-first so `take` keeps the *recent* end of a long topic, then
+  // flip back to chronological — same idiom as `executeChatTurn`'s history
+  // read. A topic longer than the cap loses its oldest messages, not its
+  // newest, which is the right half to drop for a "what's going on now" brief.
+  const rows = await prisma.chatMessage.findMany({
+    where: {
+      threadId: thread.id,
+      ...(boundary ? { createdAt: { gte: boundary.createdAt } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: maxMessages,
+    select: { role: true, parts: true, createdAt: true },
+  });
+  if (rows.length === 0) return null;
+
+  return {
+    threadId: thread.id,
+    messages: [...rows].reverse(),
+    // rows[0] is the newest, since the read above is descending.
+    topicAt: rows[0]!.createdAt,
+  };
+}
+
+export type CompletedTechniqueSession = {
+  outcomeSummary: string;
+  /** Only ever rendered at day granularity. */
+  completedAt: Date;
+};
+
+/**
+ * This person's own past run-throughs of one technique — the wrap-ups they
+ * ended on, newest first. Feeds the "you've done this before" section of a
+ * session's context brief, so a second cognitive-restructuring session can
+ * open on "last time this was the deadline thing — same, or something new?"
+ * instead of re-asking the setup from scratch.
+ *
+ * Only completed sessions with a real wrap-up.
+ */
+export async function listCompletedTechniqueSessions(
+  userId: string,
+  techniqueId: string,
+  limit = 2,
+): Promise<CompletedTechniqueSession[]> {
+  const profileId = await resolveProfileId(userId);
+  const rows = await prisma.practiceSession.findMany({
+    where: { profileId, techniqueId, status: "completed", outcomeSummary: { not: null } },
+    orderBy: { completedAt: "desc" },
+    take: limit,
+    select: { outcomeSummary: true, completedAt: true },
+  });
+  return rows.map((row) => ({
+    outcomeSummary: row.outcomeSummary!,
+    completedAt: row.completedAt!,
+  }));
+}
+
+/** Ceiling on a client-supplied message id, so a hostile client can't push an
+ * unbounded string into the primary key. Comfortably above a cuid/uuid. */
+const MAX_CLIENT_MESSAGE_ID_LENGTH = 64;
+
+export type AppendUserTurnInput = {
+  threadId: string;
+  /** The id the browser already holds for this message. Reusing it as the
+   * row's primary key is what makes the write idempotent: a double-submit,
+   * a two-tab race, or a retry of a request whose response was lost all
+   * carry the same id and so collide on insert instead of appending a
+   * second copy of the same turn. */
+  id: string;
+  parts: Prisma.InputJsonValue;
+  topicShift: boolean;
+};
+
+/**
+ * Persists a user turn *before* its model call runs, rather than alongside
+ * the assistant reply once the turn finishes.
+ *
+ * Two things follow from writing it up front. A turn that dies mid-stream —
+ * a provider error, or the route's `maxDuration` cut — no longer loses the
+ * user's own message along with the reply that never arrived; the thread
+ * reads back as a question still waiting for an answer, which is what
+ * actually happened. And because the row is keyed on the id the client
+ * generated, a duplicate submit is a unique-constraint collision rather
+ * than a second turn: `created: false` tells the caller this exact message
+ * is already in flight or already answered, and it should stop instead of
+ * running a second model call over the same input.
+ *
+ * Ownership-scoped like the rest of the thread writes here: a thread that
+ * isn't the caller's reads as missing rather than 403-ing.
+ */
+export async function appendUserTurn(
+  userId: string,
+  { threadId, id, parts, topicShift }: AppendUserTurnInput,
+): Promise<{ created: boolean; id: string } | null> {
+  if (!id || id.length > MAX_CLIENT_MESSAGE_ID_LENGTH) return null;
+
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
+  });
+  if (!thread) return null;
+
+  try {
+    const row = await prisma.chatMessage.create({
+      data: { id, threadId, role: "user", parts, topicShift },
+      select: { id: true },
+    });
+    return { created: true, id: row.id };
+  } catch (err) {
+    // P2002 — this id is already a row on this thread, i.e. the same turn
+    // arrived twice. Deliberately not an error: the caller's job is to stop,
+    // not to recover.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { created: false, id };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Marks the thread's newest user message as opening a new topic — the write
+ * behind the "start a new topic?" card (`POST /api/chat/topic-shift`).
+ *
+ * A topic boundary is only ever created deliberately now: the classifier in
+ * `packages/ai/src/chat/execute.ts` proposes, and this is what running it
+ * through the card actually commits.
+ *
+ * Prefers an explicit `messageId` when the caller has one. It can now: since
+ * `appendUserTurn` persists the user row under the id the browser generated,
+ * the client's id *is* this row's id, so the card can name the exact message
+ * it was asking about. That closes a race the newest-message fallback below
+ * can't — a confirm landing while another turn is mid-flight would otherwise
+ * mark whichever user row happened to be newest by then.
+ *
+ * The fallback stays for a client that doesn't send one: the newest user
+ * message on the thread. The card is cleared the moment another message goes
+ * out, so "newest" is normally the turn the user was
+ * answering about.
+ *
+ * Ownership-scoped the same way the reads here are: a thread that isn't the
+ * caller's simply has nothing to mark.
+ */
+export async function markTopicBoundary(
+  userId: string,
+  threadId: string,
+  messageId?: string,
+): Promise<{ id: string } | null> {
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
+  });
+  if (!thread) return null;
+
+  const newest = messageId
+    ? await prisma.chatMessage.findFirst({
+        // `threadId` is redundant against a primary-key lookup, but it keeps
+        // the ownership check above load-bearing: an id from another user's
+        // thread must not resolve here.
+        where: { id: messageId, threadId, role: "user" },
+        select: { id: true, topicShift: true },
+      })
+    : await prisma.chatMessage.findFirst({
+        where: { threadId, role: "user" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, topicShift: true },
+      });
+  if (!newest || newest.topicShift) return newest ? { id: newest.id } : null;
+
+  await prisma.chatMessage.update({
+    where: { id: newest.id },
+    data: { topicShift: true },
+  });
+  return { id: newest.id };
+}
+
+/** The profile's one persistent main thread (#114), plus what the return
+ * landing needs to offer its scrollback: the newest persisted message's id,
+ * which anchors the first history page (#102). Null `latestMessageId` means
+ * the thread has nothing to show yet. */
+export type MainThread = {
+  id: string;
+  slug: string | null;
+  latestMessageId: string | null;
+};
+
+/**
+ * The caller's main thread, or null when they've never sent a message (it's
+ * created lazily by /api/chat's first turn, which is also what links
+ * `Profile.mainThreadId`). Falls back to the newest `kind: "main"` thread
+ * for an account that predates that link.
+ */
+export async function getMainThread(userId: string): Promise<MainThread | null> {
+  const profileId = await resolveProfileId(userId);
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { mainThreadId: true },
+  });
+
+  const thread = profile?.mainThreadId
+    ? await prisma.chatThread.findFirst({
+        where: { id: profile.mainThreadId, profileId },
+        select: { id: true, slug: true },
+      })
+    : await prisma.chatThread.findFirst({
+        where: { profileId, practiceSession: null },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, slug: true },
+      });
+  if (!thread) return null;
+
+  const latest = await prisma.chatMessage.findFirst({
+    where: { threadId: thread.id },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  return { ...thread, latestMessageId: latest?.id ?? null };
+}
+
+export type MainThreadConversationMessage = {
+  id: string;
+  role: string;
+  parts: unknown;
+  createdAt: Date;
+};
+
+export type MainThreadConversation = {
+  threadId: string;
+  messages: MainThreadConversationMessage[];
+};
+
+/**
+ * Returns the full main thread conversation messages for the given user (oldest first).
+ */
+export async function getMainThreadConversation(
+  userId: string,
+): Promise<MainThreadConversation | null> {
+  const mainThread = await getMainThread(userId);
+  if (!mainThread) return null;
+
+  const messages = await prisma.chatMessage.findMany({
+    where: { threadId: mainThread.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, role: true, parts: true, createdAt: true },
+  });
+
+  return {
+    threadId: mainThread.id,
+    messages,
+  };
+}
+
+/** How many messages one scrollback page loads. Small enough that the first
+ * tap on "Show earlier messages" lands instantly, big enough that scrolling
+ * a long thread isn't a request per screen. */
+export const THREAD_HISTORY_PAGE_SIZE = 20;
+export const MAX_THREAD_HISTORY_PAGE_SIZE = 50;
+
+export type ThreadHistoryMessage = {
+  id: string;
+  role: string;
+  parts: unknown;
+  createdAt: Date;
+  topicShift: boolean;
+};
+
+export type ThreadHistoryPage = {
+  /** Oldest-first, ready to prepend above whatever is already on screen. */
+  messages: ThreadHistoryMessage[];
+  /** The id to pass as the next `before` cursor, or null at the top of the
+   * thread. */
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+
+export type ThreadHistoryPageInput = {
+  threadId: string;
+  /** Page backwards from this message id. */
+  before?: string;
+  /** Whether `before` itself belongs in the page. The return landing's first
+   * page is inclusive — its cursor is the newest message at render time, and
+   * that one hasn't been drawn yet — while every page after it is exclusive,
+   * since its cursor is a message already on screen. */
+  inclusive?: boolean;
+  limit?: number;
+};
+
+/**
+ * One page of a thread's scrollback, newest page first (#102). Keyset
+ * pagination on the message id rather than `createdAt`, because a turn's
+ * user and assistant rows are written in one transaction and can share a
+ * timestamp — a time-based cursor would silently drop one of them.
+ *
+ * Scoped to the caller's own profile: an id that isn't theirs reads as an
+ * empty thread rather than 403-ing, same shape of guard as the rest of the
+ * thread reads.
+ */
+export async function listThreadMessagesPage(
+  userId: string,
+  { threadId, before, inclusive = false, limit = THREAD_HISTORY_PAGE_SIZE }: ThreadHistoryPageInput,
+): Promise<ThreadHistoryPage> {
+  const profileId = await resolveProfileId(userId);
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, profileId },
+    select: { id: true },
+  });
+  if (!thread) return { messages: [], nextCursor: null, hasMore: false };
+
+  const take = Math.min(Math.max(limit, 1), MAX_THREAD_HISTORY_PAGE_SIZE);
+  // One extra row is the "is there more above this" probe — cheaper and
+  // more honest than a separate count that can race with a new turn.
+  const rows = await prisma.chatMessage.findMany({
+    where: { threadId },
+    orderBy: { createdAt: "desc" },
+    take: take + 1,
+    ...(before ? { cursor: { id: before }, skip: inclusive ? 0 : 1 } : {}),
+    select: { id: true, role: true, parts: true, createdAt: true, topicShift: true },
+  });
+
+  const hasMore = rows.length > take;
+  const page = hasMore ? rows.slice(0, take) : rows;
+  return {
+    messages: page.slice().reverse(),
+    nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    hasMore,
+  };
+}
+
+export type MainThreadActionInput = {
+  /** The id the browser already rendered this row under, so the optimistic
+   * card and the persisted row are one message rather than two after a
+   * reload. Mirrors `appendUserTurn`, which persists a user turn under the
+   * id the client generated for the same reason. A collision (a replayed
+   * id) updates that row instead of stacking a duplicate. */
+  id: string;
+  /** The `tool-*` part type the chat draws the card from. */
+  toolType: string;
+  /** The tool's own output, resolved server-side. Never accepted from the
+   * client: it's what the card renders and what later turns read back. */
+  output: unknown;
+  /** True when this action is the first thing in a new topic — a quick
+   * action tapped on `/`, which is a deliberate fresh start (see
+   * `getCurrentTopicBoundary` and apps/web's homepage composer). */
+  topicShift?: boolean;
+};
+
+/**
+ * Puts a card in the main chat without a model turn, such as the note that a
+ * session finished. Written as an `assistant` message, because it is the app
+ * speaking.
+ *
+ * Creates the main chat if there isn't one yet: a session can be the first
+ * thing a new account does.
+ */
+export async function appendMainThreadAction(
+  userId: string,
+  { id, toolType, output, topicShift = false }: MainThreadActionInput,
+): Promise<{ id: string; threadId: string }> {
+  const threadId = await ensureMainThreadId(userId);
+  const parts = [
+    {
+      type: toolType,
+      toolCallId: id,
+      state: "output-available",
+      input: {},
+      output,
+    },
+  ] as unknown as Prisma.InputJsonValue;
+
+  // Scoped by `threadId` as well as `id`, not a plain upsert on the id: the
+  // id comes off the wire, and an upsert would let a caller overwrite any
+  // message row in the database by guessing one — including another
+  // profile's. Updating nothing is the safe outcome for an id that isn't
+  // ours; the create below then either takes it (new id) or loses the race
+  // to whoever owns it (unique violation) and writes under a fresh one.
+  const updated = await prisma.chatMessage.updateMany({
+    where: { id, threadId },
+    data: { parts, topicShift },
+  });
+  if (updated.count > 0) return { id, threadId };
+
+  try {
+    const created = await prisma.chatMessage.create({
+      data: { id, threadId, role: "assistant", parts, topicShift },
+      select: { id: true },
+    });
+    return { id: created.id, threadId };
+  } catch {
+    const created = await prisma.chatMessage.create({
+      data: { threadId, role: "assistant", parts, topicShift },
+      select: { id: true },
+    });
+    return { id: created.id, threadId };
+  }
+}
+
+/**
+ * A single entry in the source-agnostic session list. `kind` says which record
+ * `id` addresses, and so whether there is a page for it:
+ * - `practice`: a `PracticeSession`, at `/sessions/{id}`.
+ * - `conversation`: a Claude `ConversationSummary`, at `/sessions/{slug}`.
+ * - `exercise`: an older saved exercise no session could be found for. It has
+ *   no page of its own.
  */
 export type UnifiedSessionListItem = {
   id: string;
-  /** URL-friendly identifier for /you/sessions/{slug}. Null only for a
-   * pre-backfill legacy row — callers fall back to `id` in that case. */
+  kind: "practice" | "conversation" | "exercise";
   slug: string | null;
   source: SessionSource;
   title: string;
   date: Date;
+  status: "in_progress" | "completed";
+  outcomeSummary: string | null;
+  technique: string | null;
+  techniqueSlug: string | null;
 };
 
 /** Upper bound for the human-facing session history page (which asks for
  * its whole list, unlike the assistant's paged MAX_SESSIONS_LIST_LIMIT). */
 export const MAX_UNIFIED_SESSIONS = 200;
 
+const PRACTICE_SELECT = {
+  id: true,
+  status: true,
+  startedAt: true,
+  outcomeSummary: true,
+  thread: { select: { slug: true } },
+  technique: { select: { name: true, slug: true } },
+} satisfies Prisma.PracticeSessionSelect;
+
+function fromPractice(
+  row: Prisma.PracticeSessionGetPayload<{ select: typeof PRACTICE_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "practice",
+    slug: row.thread?.slug ?? null,
+    source: "app",
+    title: row.technique?.name ?? "Practice session",
+    date: row.startedAt,
+    status: row.status,
+    outcomeSummary: row.outcomeSummary,
+    technique: row.technique?.name ?? null,
+    techniqueSlug: row.technique?.slug ?? null,
+  };
+}
+
+const CONVERSATION_SELECT = {
+  id: true,
+  title: true,
+  slug: true,
+  createdAt: true,
+  summary: true,
+} satisfies Prisma.ConversationSummarySelect;
+
+function fromConversation(
+  row: Prisma.ConversationSummaryGetPayload<{ select: typeof CONVERSATION_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "conversation",
+    slug: row.slug,
+    source: "claude",
+    title: row.title,
+    date: row.createdAt,
+    status: "completed",
+    outcomeSummary: row.summary,
+    technique: null,
+    techniqueSlug: null,
+  };
+}
+
+const EXERCISE_SELECT = {
+  id: true,
+  createdAt: true,
+  summary: true,
+  exercise: { select: { name: true } },
+} satisfies Prisma.ExerciseSubmissionSelect;
+
+function fromExercise(
+  row: Prisma.ExerciseSubmissionGetPayload<{ select: typeof EXERCISE_SELECT }>,
+): UnifiedSessionListItem {
+  return {
+    id: row.id,
+    kind: "exercise",
+    slug: null,
+    source: "app",
+    title: row.exercise.name,
+    date: row.createdAt,
+    status: "completed",
+    outcomeSummary: row.summary,
+    technique: null,
+    techniqueSlug: null,
+  };
+}
+
 /**
- * The user's sessions across every surface, most recent first: Claude
- * conversations (saved ConversationSummary rows) merged with in-app chat
- * threads (ChatThread rows). In-app-saved summaries are excluded so an
- * in-app conversation shows up once (as its thread), not twice.
+ * The user's sessions across every surface, most recent first: in-app practice
+ * sessions, Claude conversations, and older exercises that belong to neither.
+ * The main thread is the ongoing conversation itself and is never listed.
  *
- * Fetches up to `limit` from each side, then merges and trims — so the
- * combined result is the true `limit` most-recent across both.
+ * Fetches up to `limit` from each, then merges and trims, so the result is the
+ * true `limit` most recent across all of them.
  */
 export async function listUnifiedSessions(
   userId: string,
@@ -249,56 +838,208 @@ export async function listUnifiedSessions(
   const profileId = await resolveProfileId(userId);
   const take = Math.min(limit, MAX_UNIFIED_SESSIONS);
 
-  const [summaries, threads] = await Promise.all([
+  const [sessions, conversations, exercises] = await Promise.all([
+    prisma.practiceSession.findMany({
+      where: { profileId },
+      orderBy: { startedAt: "desc" },
+      take,
+      select: PRACTICE_SELECT,
+    }),
     prisma.conversationSummary.findMany({
       where: { profileId, source: "claude" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, title: true, slug: true, createdAt: true },
+      select: CONVERSATION_SELECT,
     }),
-    prisma.chatThread.findMany({
-      where: { profileId },
-      orderBy: { updatedAt: "desc" },
+    prisma.exerciseSubmission.findMany({
+      where: { profileId, sessionId: null },
+      orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, title: true, slug: true, updatedAt: true },
+      select: EXERCISE_SELECT,
     }),
   ]);
 
-  const merged: UnifiedSessionListItem[] = [
-    ...summaries.map((s) => ({
-      id: s.id,
-      slug: s.slug,
-      source: "claude" as const,
-      title: s.title,
-      date: s.createdAt,
-    })),
-    ...threads.map((t) => ({
-      id: t.id,
-      slug: t.slug,
-      source: "app" as const,
-      title: t.title ?? UNTITLED_CHAT_TITLE,
-      date: t.updatedAt,
-    })),
-  ];
+  return [
+    ...sessions.map(fromPractice),
+    ...conversations.map(fromConversation),
+    ...exercises.map(fromExercise),
+  ]
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .slice(0, take);
+}
 
-  merged.sort((a, b) => b.date.getTime() - a.date.getTime());
-  return merged.slice(0, take);
+export type GetUnifiedSessionResult =
+  | { status: "not_found" }
+  | { status: "ok"; session: UnifiedSessionListItem };
+
+/**
+ * Full detail for one session across every surface, scoped to the
+ * requesting user so an id can't be used to read another user's session.
+ */
+export async function getUnifiedSession(
+  userId: string,
+  id: string,
+): Promise<GetUnifiedSessionResult> {
+  const profileId = await resolveProfileId(userId);
+  const where = { id, profileId };
+
+  const practice = await prisma.practiceSession.findFirst({ where, select: PRACTICE_SELECT });
+  if (practice) return { status: "ok", session: fromPractice(practice) };
+
+  const conversation = await prisma.conversationSummary.findFirst({
+    // Links to these used to carry the slug.
+    where: { profileId, source: "claude", OR: [{ id }, { slug: id }] },
+    select: CONVERSATION_SELECT,
+  });
+  if (conversation) return { status: "ok", session: fromConversation(conversation) };
+
+  const exercise = await prisma.exerciseSubmission.findFirst({ where, select: EXERCISE_SELECT });
+  return exercise ? { status: "ok", session: fromExercise(exercise) } : { status: "not_found" };
+}
+
+/** How many messages have to sit past the current compaction watermark
+ * before it's worth spending a model call to fold them in. Below this the
+ * live window still covers them, so there is nothing a recap would add. */
+export const COMPACTION_TRIGGER_MESSAGES = 40;
+
+/** How much of the uncompacted tail one pass folds in. A cap on the prompt,
+ * not on eventual coverage — the watermark advances by this much per run and
+ * the next run picks up where it left off. */
+export const COMPACTION_BATCH_MESSAGES = 120;
+
+/** A thread with enough new history to be worth recapping, plus the material
+ * to do it with. */
+export type ThreadNeedingCompaction = {
+  id: string;
+  profileId: string;
+  /** The recap this run is extending, or null on a thread's first pass. Fed
+   * back into the prompt so the result is one continuous recap rather than a
+   * pile of disjoint ones. */
+  previousSummary: string | null;
+  /** Uncompacted messages, oldest first, capped at `COMPACTION_BATCH_MESSAGES`. */
+  messages: { id: string; role: string; parts: unknown }[];
+};
+
+/**
+ * Threads whose history has outgrown the window a chat turn actually sends,
+ * and so needs folding into their rolling recap.
+ *
+ * "Outgrown" is measured from the compaction watermark
+ * (`ThreadCompaction.throughMessageId`), not from the start of the thread:
+ * once a thread is compacted, only what has happened since counts. The
+ * `settledBefore` filter keeps a live conversation out of the batch, the same
+ * way `listThreadsNeedingSummary` does — a thread mid-turn would only need
+ * redoing on its next message.
+ *
+ * Ordered oldest-touched first so the backlog drains fairly rather than
+ * starving a quiet thread behind a busy one.
+ */
+export async function listThreadsNeedingCompaction(
+  limit: number,
+  settledBefore: Date,
+): Promise<ThreadNeedingCompaction[]> {
+  const candidates = await prisma.chatThread.findMany({
+    where: { updatedAt: { lt: settledBefore }, messages: { some: {} } },
+    orderBy: { updatedAt: "asc" },
+    // Over-fetch: the count that actually decides eligibility is per-thread
+    // and relative to each one's own watermark, so it can't be expressed in
+    // this `where`. Threads that turn out to have too little new material are
+    // dropped below rather than filling the batch.
+    take: limit * 5,
+    select: {
+      id: true,
+      profileId: true,
+      compaction: { select: { summary: true, throughMessageId: true } },
+    },
+  });
+
+  const due: ThreadNeedingCompaction[] = [];
+  for (const thread of candidates) {
+    if (due.length >= limit) break;
+
+    // Everything after the watermark, oldest first. A watermark pointing at a
+    // deleted row would silently match nothing, so resolve it to a timestamp
+    // and fall back to the whole thread if it has gone.
+    const boundary = thread.compaction
+      ? await prisma.chatMessage.findUnique({
+          where: { id: thread.compaction.throughMessageId },
+          select: { createdAt: true },
+        })
+      : null;
+
+    const pending = await prisma.chatMessage.findMany({
+      where: {
+        threadId: thread.id,
+        ...(boundary ? { createdAt: { gt: boundary.createdAt } } : {}),
+      },
+      orderBy: { createdAt: "asc" },
+      take: COMPACTION_BATCH_MESSAGES,
+      select: { id: true, role: true, parts: true },
+    });
+
+    if (pending.length < COMPACTION_TRIGGER_MESSAGES) continue;
+
+    due.push({
+      id: thread.id,
+      profileId: thread.profileId,
+      previousSummary: thread.compaction?.summary ?? null,
+      messages: pending,
+    });
+  }
+
+  return due;
 }
 
 /**
- * Total number of sessions across both surfaces — Claude conversation
- * summaries plus in-app chat threads. Mirrors the de-duplication in
- * listUnifiedSessions (in-app-saved summaries aren't counted, their thread
- * is).
+ * Writes (or advances) a thread's rolling recap.
+ *
+ * Upsert rather than create: there is one row per thread and it moves forward,
+ * so a second pass extends the recap and re-points the watermark instead of
+ * leaving a trail of partial ones. `messageCount` accumulates across passes,
+ * so it reads as "how much history this recap stands in for".
  */
-export async function countUnifiedSessions(userId: string): Promise<number> {
-  const profileId = await resolveProfileId(userId);
-  const [summaryCount, threadCount] = await Promise.all([
-    prisma.conversationSummary.count({ where: { profileId, source: "claude" } }),
-    prisma.chatThread.count({ where: { profileId } }),
-  ]);
-  return summaryCount + threadCount;
+export async function saveThreadCompaction(input: {
+  threadId: string;
+  summary: string;
+  throughMessageId: string;
+  messageCount: number;
+}): Promise<void> {
+  await prisma.threadCompaction.upsert({
+    where: { threadId: input.threadId },
+    create: {
+      threadId: input.threadId,
+      summary: input.summary,
+      throughMessageId: input.throughMessageId,
+      messageCount: input.messageCount,
+    },
+    update: {
+      summary: input.summary,
+      throughMessageId: input.throughMessageId,
+      messageCount: { increment: input.messageCount },
+    },
+  });
 }
+
+/**
+ * A thread's rolling recap, for the prompt. Ownership-scoped: a thread that
+ * isn't the caller's reads as having none.
+ */
+export async function getThreadCompaction(
+  userId: string,
+  threadId: string,
+): Promise<{ summary: string; messageCount: number } | null> {
+  const profileId = await resolveProfileId(userId);
+  const row = await prisma.threadCompaction.findFirst({
+    where: { threadId, thread: { profileId } },
+    select: { summary: true, messageCount: true },
+  });
+  return row ?? null;
+}
+
+/** How much of a thread the summarizer reads — its newest page, not all of
+ * it. A recap is a few hundred words either way; feeding it ten thousand
+ * messages only makes it cost more to produce. */
+export const SUMMARY_TRANSCRIPT_MESSAGES = 200;
 
 /** One in-app chat thread awaiting a summary, with its transcript. */
 export type ThreadNeedingSummary = {
@@ -314,6 +1055,12 @@ export type ThreadNeedingSummary = {
  * mid-stream). Ordered oldest-first so the drain clears the backlog fairly.
  * Empty/abandoned threads are excluded by the `messages: { some }` filter,
  * so they don't get re-scanned every run.
+ *
+ * Each thread's transcript is capped at `SUMMARY_TRANSCRIPT_MESSAGES` (its
+ * newest page, returned chronologically). This read was unbounded, which on a
+ * long-lived main thread meant pulling every message row — times `limit`
+ * threads in one pass — into memory to produce a few hundred words. A recap
+ * doesn't get better for having the whole thread; it gets more expensive.
  */
 export async function listThreadsNeedingSummary(
   limit: number,
@@ -331,12 +1078,15 @@ export async function listThreadsNeedingSummary(
       id: true,
       profileId: true,
       messages: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
+        take: SUMMARY_TRANSCRIPT_MESSAGES,
         select: { role: true, parts: true },
       },
     },
   });
-  return rows;
+  // `desc` above is what makes `take` keep the *newest* page; the summarizer
+  // wants it chronological.
+  return rows.map((row) => ({ ...row, messages: [...row.messages].reverse() }));
 }
 
 export const DEFAULT_ANALYSIS_WINDOW_DAYS = 90;
@@ -352,7 +1102,7 @@ export type MoodStats = {
   averageRating: number | null;
   priorAverageRating: number | null;
   delta: number | null;
-  trend: "up" | "down" | "steady" | "new";
+  trend: MoodTrend;
 };
 
 export type SessionsAnalysis = {
@@ -366,15 +1116,6 @@ export type SessionsAnalysis = {
   trend: "up" | "down" | "steady" | "new";
   mood: MoodStats;
 };
-
-// Ignores trivial wobble on a 1-10 self-report scale when deciding "up"/"down".
-const MOOD_TREND_EPSILON = 0.5;
-
-function averageRating(checkins: { rating: number }[]): number | null {
-  if (checkins.length === 0) return null;
-  const sum = checkins.reduce((total, c) => total + c.rating, 0);
-  return Math.round((sum / checkins.length) * 10) / 10;
-}
 
 /**
  * Pattern-level view across a user's history, grounded in TechniqueUsage
@@ -398,7 +1139,8 @@ export async function analyzeSessions(
     usages,
     priorUsageCount,
     claudeSummaryCount,
-    chatThreadCount,
+    practiceSessionCount,
+    looseExerciseCount,
     moodCheckins,
     priorMoodCheckins,
   ] = await Promise.all([
@@ -412,8 +1154,11 @@ export async function analyzeSessions(
     prisma.conversationSummary.count({
       where: { profileId, source: "claude", createdAt: { gte: since } },
     }),
-    prisma.chatThread.count({
-      where: { profileId, updatedAt: { gte: since } },
+    prisma.practiceSession.count({
+      where: { profileId, startedAt: { gte: since } },
+    }),
+    prisma.exerciseSubmission.count({
+      where: { profileId, sessionId: null, createdAt: { gte: since } },
     }),
     prisma.moodCheckin.findMany({
       where: { profileId, createdAt: { gte: since } },
@@ -447,21 +1192,13 @@ export async function analyzeSessions(
     else trend = "steady";
   }
 
-  const currentMoodAvg = averageRating(moodCheckins);
-  const priorMoodAvg = averageRating(priorMoodCheckins);
-
-  let moodDelta: number | null = null;
-  let moodTrend: MoodStats["trend"] = "new";
-  if (currentMoodAvg !== null && priorMoodAvg !== null) {
-    moodDelta = Math.round((currentMoodAvg - priorMoodAvg) * 10) / 10;
-    if (moodDelta > MOOD_TREND_EPSILON) moodTrend = "up";
-    else if (moodDelta < -MOOD_TREND_EPSILON) moodTrend = "down";
-    else moodTrend = "steady";
-  }
+  const currentMoodAvg = averageMoodRating(moodCheckins);
+  const priorMoodAvg = averageMoodRating(priorMoodCheckins);
+  const { delta: moodDelta, trend: moodTrend } = deriveMoodTrend(currentMoodAvg, priorMoodAvg);
 
   return {
     windowDays,
-    totalSessions: claudeSummaryCount + chatThreadCount,
+    totalSessions: claudeSummaryCount + practiceSessionCount + looseExerciseCount,
     totalTechniqueUsages: usages.length,
     schoolBreakdown,
     mostUsedSchool: schoolBreakdown[0]?.school ?? null,

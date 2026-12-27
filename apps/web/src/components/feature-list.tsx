@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { articleUrl } from "@/lib/articles";
+import { articleLinksFor, type PricingFeature } from "@/lib/pricing";
+
+/**
+ * Checkmark feature list used by the /profile/billing upsell card, so it
+ * stays in sync off the same source data (lib/pricing.ts). Rows that name an
+ * `articleSlugs` feature turn the feature label itself into a link to the
+ * matching /library/articles article, instead of appending "Learn more".
+ *
+ * Pass `limit` (+ `moreHref`) to show only the top N rows with an
+ * "…and more" link.
+ */
+export function FeatureList({
+	features,
+	className = "flex flex-col gap-3",
+	limit,
+	moreHref,
+}: {
+	features: PricingFeature[];
+	className?: string;
+	limit?: number;
+	moreHref?: string;
+}) {
+	const shown = limit != null ? features.slice(0, limit) : features;
+	const hasMore = limit != null && features.length > limit;
+
+	return (
+		<ul className={className}>
+			{shown.map((feature) => {
+				const primary = articleLinksFor(feature)[0];
+				return (
+					<li key={feature.label} className="flex items-start gap-3 text-sm">
+						<Check className="mt-0.5 size-4 shrink-0 text-accent-foreground" aria-hidden />
+						<span className="text-balance">
+							{primary ? (
+								<Link
+									href={articleUrl(primary.slug)}
+									className="underline decoration-1 underline-offset-2 hover:decoration-2"
+								>
+									{feature.label}
+								</Link>
+							) : (
+								feature.label
+							)}
+						</span>
+					</li>
+				);
+			})}
+			{hasMore && moreHref && (
+				<li className="pl-7 text-sm">
+					<Link
+						href={moreHref}
+						className="font-medium underline underline-offset-2 hover:decoration-2"
+					>
+						…and more
+					</Link>
+				</li>
+			)}
+		</ul>
+	);
+}

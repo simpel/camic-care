@@ -7,10 +7,45 @@ import { resolveProfileId } from "./profile";
 export { MIN_MOOD_RATING, MAX_MOOD_RATING } from "../constants";
 
 
+/** Which way a windowed mood average has moved against the window before
+ * it. "new" means there's no comparable prior window to move against. */
+export type MoodTrend = "up" | "down" | "steady" | "new";
+
+/** Ignores trivial wobble on a 1-10 self-report scale when deciding
+ * "up"/"down". */
+export const MOOD_TREND_EPSILON = 0.5;
+
+/** Mean rating rounded to one decimal, or null for an empty window. */
+export function averageMoodRating(checkins: { rating: number }[]): number | null {
+  if (checkins.length === 0) return null;
+  const sum = checkins.reduce((total, c) => total + c.rating, 0);
+  return Math.round((sum / checkins.length) * 10) / 10;
+}
+
+/**
+ * The one place a windowed mood average is turned into a direction, shared
+ * by `analyzeSessions` (./sessions) and `getCheckinTrend` below so the
+ * dashboard, the chat's trend card, and the insights engine never disagree
+ * about whether a user is "trending up".
+ */
+export function deriveMoodTrend(
+  current: number | null,
+  prior: number | null,
+): { delta: number | null; trend: MoodTrend } {
+  if (current === null || prior === null) return { delta: null, trend: "new" };
+  const delta = Math.round((current - prior) * 10) / 10;
+  if (delta > MOOD_TREND_EPSILON) return { delta, trend: "up" };
+  if (delta < -MOOD_TREND_EPSILON) return { delta, trend: "down" };
+  return { delta, trend: "steady" };
+}
+
+export type MoodCheckinSource = "app" | "mcp";
+
 export type SaveMoodCheckinInput = {
   rating: number;
   note?: string;
   tags?: string[];
+  source?: MoodCheckinSource;
 };
 
 export type SavedMoodCheckin = {
@@ -23,11 +58,11 @@ export type SavedMoodCheckin = {
 
 export async function saveMoodCheckin(
   userId: string,
-  { rating, note, tags }: SaveMoodCheckinInput,
+  { rating, note, tags, source }: SaveMoodCheckinInput,
 ): Promise<SavedMoodCheckin> {
   const profileId = await resolveProfileId(userId);
   return prisma.moodCheckin.create({
-    data: { profileId, rating, note: note ?? null, tags: tags ?? [] },
+    data: { profileId, rating, note: note ?? null, tags: tags ?? [], source: source ?? "app" },
     select: { id: true, rating: true, note: true, tags: true, createdAt: true },
   });
 }
@@ -95,73 +130,146 @@ export async function getTodaysCheckin(userId: string): Promise<SavedMoodCheckin
 }
 
 export type CheckinStreak = {
-  /** Consecutive days (ending today or yesterday) with at least one
-   * check-in. 0 when the most recent check-in is older than yesterday, or
-   * there are none — an "active" streak the user can still keep alive. */
+  /** Consecutive weeks (ending this week or last week) with at least one check-in. */
   current: number;
-  /** The longest such run of consecutive check-in days seen in the bounded
-   * window, whether or not it's still active. Always >= `current`. */
+  /** The longest run of consecutive active check-in weeks seen in the bounded window. */
   longest: number;
+  unit: "weeks";
 };
 
-/** How far back `getCheckinStreak` scans. A streak longer than a year is
- * both vanishingly rare and not worth loading every row ever to confirm —
- * capping the read keeps the query bounded and the stat deterministic. */
+/** How far back `getCheckinStreak` scans by default. */
 export const STREAK_WINDOW_DAYS = 365;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Whole number of days since the Unix epoch for `date`, in UTC. Two dates
- * map to the same number iff they fall on the same UTC calendar day, so
- * this is the unit consecutive-day runs are counted in. Matches the
- * UTC-day convention the reports cron uses for its period boundaries. */
+/** Whole number of days since the Unix epoch for `date`, in UTC. */
 function utcDayNumber(date: Date): number {
   return Math.floor(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / DAY_MS,
   );
 }
 
+/** ISO calendar week index (Monday to Sunday UTC weeks). */
+function utcWeekNumber(date: Date): number {
+  return Math.floor((utcDayNumber(date) + 3) / 7);
+}
+
 /**
- * Check-in streak for a user, computed purely in code (no LLM) from the
- * distinct UTC days on which they logged at least one mood check-in over
- * the last `STREAK_WINDOW_DAYS`. Deterministic and cheap — mirrors the
- * in-code trend derivation in `analyzeSessions`.
- *
- * - `current`: the run of consecutive days ending today (or yesterday, so a
- *   streak isn't "broken" merely because the user hasn't checked in yet
- *   today). 0 if the newest check-in is older than yesterday.
- * - `longest`: the longest consecutive-day run anywhere in the window.
+ * Check-in streak for a user, computed in consecutive active weeks (weeks with >= 1 check-in)
+ * over the specified `windowDays` period.
  */
-export async function getCheckinStreak(userId: string): Promise<CheckinStreak> {
+export async function getCheckinStreak(
+  userId: string,
+  windowDays: number = STREAK_WINDOW_DAYS,
+): Promise<CheckinStreak> {
   const profileId = await resolveProfileId(userId);
-  const since = new Date(Date.now() - STREAK_WINDOW_DAYS * DAY_MS);
+  const since = new Date(Date.now() - windowDays * DAY_MS);
   const rows = await prisma.moodCheckin.findMany({
     where: { profileId, createdAt: { gte: since } },
     select: { createdAt: true },
   });
-  if (rows.length === 0) return { current: 0, longest: 0 };
+  if (rows.length === 0) return { current: 0, longest: 0, unit: "weeks" };
 
-  // Distinct check-in days, ascending. A Set collapses multiple check-ins
-  // on the same UTC day to one, so a busy day never inflates a streak.
-  const days = [...new Set(rows.map((r) => utcDayNumber(r.createdAt)))].sort((a, b) => a - b);
+  // Distinct check-in weeks, ascending.
+  const weeks = [...new Set(rows.map((r) => utcWeekNumber(r.createdAt)))].sort((a, b) => a - b);
 
   let longest = 1;
   let run = 1;
-  for (let i = 1; i < days.length; i++) {
-    run = days[i] === days[i - 1]! + 1 ? run + 1 : 1;
+  for (let i = 1; i < weeks.length; i++) {
+    run = weeks[i] === weeks[i - 1]! + 1 ? run + 1 : 1;
     if (run > longest) longest = run;
   }
 
-  // Current run: only "active" if the most recent check-in day is today or
-  // yesterday. Walk backwards from that anchor while days stay contiguous.
-  const today = utcDayNumber(new Date());
-  const daySet = new Set(days);
+  // Current run: active if latest check-in is this week or last week.
+  const todayWeek = utcWeekNumber(new Date());
+  const weekSet = new Set(weeks);
   let current = 0;
-  let anchor = daySet.has(today) ? today : daySet.has(today - 1) ? today - 1 : null;
-  while (anchor !== null && daySet.has(anchor)) {
+  let anchor = weekSet.has(todayWeek) ? todayWeek : weekSet.has(todayWeek - 1) ? todayWeek - 1 : null;
+  while (anchor !== null && weekSet.has(anchor)) {
     current += 1;
     anchor -= 1;
   }
 
-  return { current, longest };
+  return { current, longest, unit: "weeks" };
+}
+
+export const DEFAULT_CHECKIN_TREND_WINDOW_DAYS = 90;
+
+/** A year is as far back as any trend surface looks; beyond that the daily
+ * series stops being something a card can render. Matches
+ * STREAK_WINDOW_DAYS' reasoning about bounding the read. */
+export const MAX_CHECKIN_TREND_WINDOW_DAYS = 365;
+
+/** One UTC day's worth of check-ins, collapsed to an average. */
+export type CheckinTrendPoint = {
+  /** UTC calendar day, "YYYY-MM-DD". */
+  date: string;
+  avgRating: number;
+  checkinCount: number;
+};
+
+export type CheckinTrend = {
+  windowDays: number;
+  checkinCount: number;
+  averageRating: number | null;
+  /** Average over the equally long window immediately before this one — the
+   * baseline `delta`/`trend` are measured against. */
+  priorAverageRating: number | null;
+  delta: number | null;
+  trend: MoodTrend;
+  points: CheckinTrendPoint[];
+};
+
+/**
+ * A user's mood over a window, as both a summary (average, direction against
+ * the preceding window) and a per-day series to plot. Pure SQL + in-code
+ * aggregation, no LLM — the same shape `MoodNowPanel` reads out of
+ * `analyzeSessions`, plus the points that panel's chart needs, in one call.
+ */
+export async function getCheckinTrend(
+  userId: string,
+  windowDays: number = DEFAULT_CHECKIN_TREND_WINDOW_DAYS,
+): Promise<CheckinTrend> {
+  const span = Math.min(Math.max(windowDays, 1), MAX_CHECKIN_TREND_WINDOW_DAYS);
+  const profileId = await resolveProfileId(userId);
+  const now = Date.now();
+  const since = new Date(now - span * DAY_MS);
+  const priorSince = new Date(now - 2 * span * DAY_MS);
+
+  // Both windows in one read — the prior window only ever feeds the
+  // direction, so a second round-trip for it would be wasted.
+  const rows = await prisma.moodCheckin.findMany({
+    where: { profileId, createdAt: { gte: priorSince } },
+    orderBy: { createdAt: "asc" },
+    select: { rating: true, createdAt: true },
+  });
+  const current = rows.filter((r) => r.createdAt >= since);
+  const prior = rows.filter((r) => r.createdAt < since);
+
+  const byDay = new Map<string, { total: number; count: number }>();
+  for (const row of current) {
+    const date = row.createdAt.toISOString().slice(0, 10);
+    const bucket = byDay.get(date) ?? { total: 0, count: 0 };
+    bucket.total += row.rating;
+    bucket.count += 1;
+    byDay.set(date, bucket);
+  }
+
+  const averageRating = averageMoodRating(current);
+  const priorAverageRating = averageMoodRating(prior);
+  const { delta, trend } = deriveMoodTrend(averageRating, priorAverageRating);
+
+  return {
+    windowDays: span,
+    checkinCount: current.length,
+    averageRating,
+    priorAverageRating,
+    delta,
+    trend,
+    points: [...byDay.entries()].map(([date, { total, count }]) => ({
+      date,
+      avgRating: Math.round((total / count) * 10) / 10,
+      checkinCount: count,
+    })),
+  };
 }

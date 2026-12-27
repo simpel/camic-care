@@ -7,26 +7,34 @@
     ".": "./src/index.ts",
     "./queries": "./src/queries/index.ts",
     "./constants": "./src/constants.ts",
-    "./seed/techniques": "./prisma/seed/techniques.ts"
+    "./seed/techniques": "./prisma/seed/techniques.ts",
+    "./seed/articles": "./prisma/seed/articles.ts",
+    "./seed/model-presets": "./prisma/seed/model-presets.ts",
+    "./seed/eval-user": "./prisma/seed/eval-user.ts",
+    "./seed/content": "./prisma/seed/content.ts"
   },
   "scripts": {
-    "build": "prisma generate && prisma migrate deploy",
+    "build": "prisma generate",
     "check-types": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:reset": "prisma migrate reset",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed/index.ts"
+    "db:seed": "tsx prisma/seed/index.ts",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^7.8.0"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "prisma": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "dotenv": "^17.2.3",
-    "prisma": "^7.8.0",
-    "tsx": "^4.23.0",
-    "typescript": "7.0.2"
+    "typescript": "6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

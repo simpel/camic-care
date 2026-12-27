@@ -1,16 +1,21 @@
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
-import { generateSessionInviteCopy, type SessionInviteCopy } from "@repo/ai/chat";
+import {
+  buildSessionContextBrief,
+  generateSessionInviteCopy,
+  type SessionInviteCopy,
+} from "@repo/ai/chat";
 import { paidProfileWhere, UsageLimitError } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { formatTagPhrase } from "@repo/db/constants";
-import { SessionInviteEmail } from "@/emails/session-invite";
+import { SessionInviteEmail } from "@repo/ui/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
-import { detectPattern, type DetectedPattern } from "./detect";
+import { detectPattern, type DetectedPattern } from "@/src/features/api/cron/session-invites/detect";
+import { resolveInviteTechnique } from "@/src/features/api/cron/session-invites/resolve-technique";
 
 // One `runGenerateObject` call (the "session_invite" feature) plus a magic-
 // link mint and one Resend send per due user, times up to BATCH_SIZE users
@@ -144,10 +149,8 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
     select: {
       id: true,
       email: true,
-      // A real member of the profile (for its User.id); anonymous-only
-      // profiles have none and are skipped.
+      // The profile's User.id, needed downstream.
       users: {
-        where: { isAnonymous: { not: true } },
         orderBy: { createdAt: "asc" },
         take: 1,
         select: { id: true, email: true },
@@ -275,6 +278,13 @@ async function mintMagicLinkToken(email: string): Promise<string> {
  *   never started, so retrying is the safe default.
  */
 async function processCandidate(candidate: Candidate): Promise<Outcome> {
+  // Pure-code technique match (never an LLM call, see resolve-technique.ts)
+  // for the pattern this invite is grounded in — read-only, so resolving it
+  // before the claim exists costs nothing on a P2002 race below. Null just
+  // means the click route falls back to the old ?invite= main-thread
+  // greeting instead of guessing a technique.
+  const technique = await resolveInviteTechnique(candidate.pattern);
+
   let claim: { id: string };
   try {
     claim = await prisma.sessionInvite.create({
@@ -282,6 +292,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
         profileId: candidate.profileId,
         periodStart: candidate.periodStart,
         kind: candidate.pattern.kind,
+        techniqueId: technique?.id ?? null,
         sessionOpener: "", // placeholder, filled in below once real copy exists
       },
       select: { id: true },
@@ -309,6 +320,36 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     llmGenerated = false;
   }
 
+  // The session context brief for the session this invite opens, composed
+  // here at *send* time — pinned to the moment the pattern was detected, the
+  // same reason `sessionOpener` is stored rather than generated on the click
+  // (a click is a redirect; it must not wait on a model call).
+  //
+  // A second call per candidate, and deliberately not folded into
+  // `generateSessionInviteCopy`: that one is walled off from transcript
+  // content on purpose (see its `GroundingData` — pattern enum and mood
+  // numbers only, no corpus, no notes), and this one reads the main thread.
+  //
+  // Skipped entirely when no technique matched: an unmatched invite lands on
+  // the `?invite=` main-thread greeting and never opens a session, so there'd
+  // be nothing to read the brief. Swallows everything, `UsageLimitError`
+  // included — unlike the copy above, a missing brief costs the recipient
+  // nothing they'd notice, so it must never cost them the invite.
+  let contextBrief: { brief: string; topicAt: Date } | null = null;
+  if (technique) {
+    try {
+      contextBrief = await buildSessionContextBrief({
+        userId: candidate.userId,
+        techniqueId: technique.id,
+      });
+    } catch (err) {
+      console.error(
+        `[cron/session-invites] context brief failed for user ${candidate.userId}; sending without one`,
+        err,
+      );
+    }
+  }
+
   try {
     const unsubscribeUrl = sessionInviteUnsubscribeUrl(candidate.userId);
     if (!unsubscribeUrl) {
@@ -316,8 +357,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       throw new Error("REPORT_UNSUBSCRIBE_SECRET is not set");
     }
 
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const settingsUrl = `${appBase}/you/settings`;
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
+    const settingsUrl = `${appBase}/profile/settings`;
 
     const clickPath = sessionInviteClickPath(claim.id);
     if (!clickPath) {
@@ -349,7 +390,14 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
 
     await prisma.sessionInvite.update({
       where: { id: claim.id },
-      data: { sessionOpener: copy.sessionOpener, llmGenerated, sentAt: new Date() },
+      data: {
+        sessionOpener: copy.sessionOpener,
+        llmGenerated,
+        sentAt: new Date(),
+        ...(contextBrief
+          ? { contextBrief: contextBrief.brief, contextBriefTopicAt: contextBrief.topicAt }
+          : {}),
+      },
     });
 
     return "sent";

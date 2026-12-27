@@ -1,113 +1,103 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@repo/db";
-import { WordMark } from "@repo/ui/components/word-mark";
+import { redirect } from "next/navigation";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@repo/ui/shadcn/components/ui/breadcrumb";
+import { BreadcrumbPortal } from "@repo/ui/components/breadcrumb-portal";
+import { Heading } from "@repo/ui/components/heading";
+import { isOnWaitlist } from "@repo/db/queries";
 import { publicPageMetadata } from "@/lib/metadata";
-import { safeRedirectPath } from "@/lib/redirect";
-import { JoinWaitlistForm } from "./join-waitlist-form";
+import { checkAppAccess } from "@/lib/require-app-access";
+import { JoinWaitlistButton } from "@/src/features/waitlist/join-waitlist-button";
+import { JoinWaitlistForm } from "@/src/features/waitlist/join-waitlist-form";
 
 export const metadata: Metadata = publicPageMetadata({
-  title: "Join the waiting list",
-  description:
-    "Real therapeutic techniques, guided through conversation with Claude — free, forever. Join the waiting list for early access.",
-  path: "/waitlist",
+	title: "Join the waiting list",
+	description:
+		"Real therapeutic techniques, guided step by step with AI-driven follow-up. Join the waiting list for early access.",
+	path: "/waitlist",
 });
 
+// Pure gate page (#118 follow-up): the techniques list this used to render
+// below the form is public on its own now (/library/techniques), so this page has
+// one job left — get an email. No card chrome (the design system reserves
+// Card for a genuinely distinct object, not a form wrapper).
+//
+// Doubles as the landing spot for a blocked sign-in attempt (see
+// require-app-access.ts's `requireAppAccess`, and the session-invites click
+// route), and the copy adjusts to acknowledge they just tried to sign in. If
+// access has since been granted (an admin invited this email, or this visitor
+// already has access), skip the form entirely and let them straight in — this
+// page should never dead-end someone who's allowed in.
+//
+// **A signed-in visitor is never asked for an email.** `checkAppAccess`
+// already resolved their session, so an authenticated account with no invite
+// gets a one-tap join button bound to the session's own address (or, if
+// they've already joined, just the confirmation) — no form, no retyping an
+// address we're holding. `?email=` stays for the signed-*out* arrival, where
+// it's the only thing that knows who was turned away.
 export default async function WaitlistPage({
-  searchParams,
+	searchParams,
 }: {
-  searchParams: Promise<{ redirect?: string }>;
+	searchParams: Promise<{ email?: string }>;
 }) {
-  const { redirect } = await searchParams;
-  const redirectTarget = safeRedirectPath(redirect);
-  const inviteHref = redirectTarget
-    ? `/invite?redirect=${encodeURIComponent(redirectTarget)}`
-    : "/invite";
+	const { email } = await searchParams;
+	const access = await checkAppAccess();
+	if (access.status === "ok") {
+		redirect("/you");
+	}
 
-  const techniques = await prisma.technique.findMany({
-    select: { name: true, description: true, slug: true },
-    orderBy: { name: "asc" },
-  });
+	const sessionEmail = access.status === "no-access" ? access.email : null;
+	const alreadyJoined = sessionEmail ? await isOnWaitlist(sessionEmail) : false;
+	const blocked = Boolean(sessionEmail ?? email);
 
-  return (
-    <div className="flex flex-col">
-      <div className="bg-accent text-accent-foreground">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-16 sm:px-12 sm:py-24">
-          <Link href="/waitlist">
-            <WordMark className="text-accent-foreground">Therapy</WordMark>
-          </Link>
+	const heading = alreadyJoined
+		? "You're on the list"
+		: blocked
+			? "You're not on the list yet"
+			: "Join the waiting list";
+	const intro = alreadyJoined
+		? `You've joined with ${sessionEmail}. We'll email an invite as soon as a spot opens up — nothing else to do in the meantime.`
+		: blocked
+			? "This email hasn't been invited yet. Join the list and we'll send an invite."
+			: "We're onboarding gradually. Leave your email and we'll send you an invite.";
 
-          <div className="flex w-full max-w-xl flex-col gap-4">
-            <h1 className="text-3xl font-semibold text-balance">
-              Therapy techniques, guided through real conversation
-            </h1>
-            <p className="text-accent-foreground/80 text-base text-balance">
-              Evidence-based methods from CBT, ACT, DBT and beyond — free to use in Claude,
-              forever.
-            </p>
+	return (
+		<div className="flex flex-col">
+			<BreadcrumbPortal>
+				<Breadcrumb>
+					<BreadcrumbList>
+						<BreadcrumbItem>
+							<BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink>
+						</BreadcrumbItem>
+						<BreadcrumbSeparator />
+						<BreadcrumbItem>
+							<BreadcrumbPage>Waiting list</BreadcrumbPage>
+						</BreadcrumbItem>
+					</BreadcrumbList>
+				</Breadcrumb>
+			</BreadcrumbPortal>
 
-            <JoinWaitlistForm />
-
-            <p className="text-accent-foreground/70 text-sm">
-              Already have a code?{" "}
-              <Link href={inviteHref} className="underline underline-offset-2">
-                Enter it here
-              </Link>
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-6 py-14 sm:px-12">
-        <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-3">
-          {WAITLIST_FEATURES.map((feature) => (
-            <div
-              key={feature.title}
-              className="relative border-2 border-border bg-secondary p-5 pt-7 shadow-sm"
-            >
-              <h2 className="absolute top-0 left-4 -translate-y-1/2 border-2 border-foreground/20 bg-secondary px-3 py-1.5 text-xs font-semibold shadow-sm">
-                {feature.title}
-              </h2>
-              <p className="text-muted-foreground text-base text-balance">{feature.description}</p>
-            </div>
-          ))}
-        </div>
-
-        {techniques.length > 0 && (
-          <div className="flex flex-col gap-6 border-t border-foreground/20 pt-8">
-            <h2 className="text-lg font-semibold">Available techniques</h2>
-            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-              {techniques.map((technique) => (
-                <Link
-                  key={technique.name}
-                  href={`/techniques/${technique.slug}`}
-                  className="group flex flex-col gap-1.5"
-                >
-                  <h3 className="text-base font-semibold group-hover:underline">{technique.name}</h3>
-                  <p className="text-muted-foreground text-sm text-balance">
-                    {technique.description}
-                  </p>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+			<main className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+				<div className="flex w-full container-standard flex-col items-center gap-8">
+					<div className="flex flex-col items-center gap-3">
+						<Heading as="h1">{heading}</Heading>
+						<p className="text-lg text-muted-foreground text-balance max-w-prose">{intro}</p>
+					</div>
+					{sessionEmail && !alreadyJoined && <JoinWaitlistButton email={sessionEmail} />}
+					{!sessionEmail && (
+						<div className="max-w-sm w-full">
+							<JoinWaitlistForm variant="stacked" defaultEmail={email} />
+						</div>
+					)}
+				</div>
+			</main>
+		</div>
+	);
 }
-
-const WAITLIST_FEATURES = [
-  {
-    title: "Proven techniques",
-    description: "A full library of guided exercises, matched to what you're actually working through.",
-  },
-  {
-    title: "Mood check-ins",
-    description: "A quick daily log that builds into a real picture of how you're doing over time.",
-  },
-  {
-    title: "See what's working",
-    description: "Progress reports and AI insights connect the dots across sessions and check-ins.",
-  },
-] as const;

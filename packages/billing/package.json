@@ -10,7 +10,7 @@
   },
   "scripts": {
     "check-types": "tsc --noEmit",
-    "setup:stripe": "tsx scripts/stripe-setup.ts",
+    "bootstrap:price-tier": "tsx scripts/bootstrap-price-tier.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,8 +19,9 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "tsx": "^4.23.0",
-    "typescript": "7.0.2",
-    "vitest": "^4.1.10"
+    "tsx": "^4.23.16",
+    "typescript": "6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

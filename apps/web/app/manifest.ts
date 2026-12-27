@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "@/lib/app-name";
 
 export default function manifest(): MetadataRoute.Manifest {
 	return {
-		name: "Therapy",
-		short_name: "Therapy",
+		name: APP_NAME,
+		short_name: APP_NAME,
 		description:
-			"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond, guided through real conversation with Claude.",
+			"Evidence-based therapeutic techniques from CBT, ACT, DBT and beyond — guided step-by-step, with AI-driven follow-up and personalized insights.",
 		start_url: "/",
 		display: "standalone",
 		background_color: "#fdf8ec",

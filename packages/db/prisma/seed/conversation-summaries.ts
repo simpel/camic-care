@@ -1,10 +1,18 @@
 import { prisma } from "../../src/index";
-import { resolveProfileId } from "../../src/queries/profile";
+import { buildSessionSlug } from "../../src/slug";
+import {
+  type ActivityLevel,
+  daysAgoAt,
+  randomInt,
+  sampleDistinct,
+} from "./activity";
+import type { SeededProfile } from "./dev-users";
+import type { SeededSessionsResult } from "./sessions";
 
-const ADMIN_USER_ID = "dev-seed-admin";
-const SPAN_DAYS = 30;
-
-const SAMPLE_SUMMARIES = [
+// Free-floating summaries with no local thread behind them — simulating
+// recall memory saved from the Claude Desktop MCP connector rather than the
+// in-app chat (source: "claude", ConversationSummary.threadId stays null).
+const CLAUDE_SUMMARIES = [
   {
     title: "Working through pre-interview anxiety",
     summary:
@@ -32,18 +40,79 @@ const SAMPLE_SUMMARIES = [
   },
 ];
 
-export async function seedConversationSummaries() {
-  const profileId = await resolveProfileId(ADMIN_USER_ID);
-  await prisma.conversationSummary.deleteMany({ where: { profileId } });
+// How many claude-sourced (thread-less) summaries each activity level gets,
+// on top of the app-sourced ones generated from completed session threads.
+const CLAUDE_SUMMARY_COUNT: Record<ActivityLevel, number> = {
+  power: 3,
+  moderate: 2,
+  light: 1,
+  new: 0,
+};
 
-  const now = Date.now();
-  const data = SAMPLE_SUMMARIES.map((sample, i) => ({
-    profileId,
-    title: sample.title,
-    summary: sample.summary,
-    createdAt: new Date(now - Math.floor((i / SAMPLE_SUMMARIES.length) * SPAN_DAYS * 24 * 60 * 60 * 1000)),
-  }));
+/** Seeds two kinds of conversation summary per profile: one `app`-sourced
+ * row per completed session thread (mirroring `saveThreadSummary`), plus a
+ * few thread-less `claude`-sourced ones simulating recall memory saved via
+ * the MCP connector. */
+export async function seedConversationSummaries(
+  profiles: SeededProfile[],
+  sessions: SeededSessionsResult,
+): Promise<void> {
+  const profileIds = profiles.map((p) => p.profileId);
+  await prisma.conversationSummary.deleteMany({
+    where: { profileId: { in: profileIds } },
+  });
 
-  await prisma.conversationSummary.createMany({ data });
-  console.log(`Seeded ${data.length} conversation summaries for admin user.`);
+  let count = 0;
+
+  for (const thread of sessions.completedThreads) {
+    const created = await prisma.conversationSummary.upsert({
+      where: { threadId: thread.threadId },
+      create: {
+        profileId: thread.profileId,
+        threadId: thread.threadId,
+        title: thread.title,
+        summary: thread.summary,
+        source: "app",
+        createdAt: thread.createdAt,
+      },
+      update: {
+        title: thread.title,
+        summary: thread.summary,
+        createdAt: thread.createdAt,
+      },
+    });
+    await prisma.conversationSummary.update({
+      where: { id: created.id },
+      data: { slug: buildSessionSlug(thread.title, created.id) },
+    });
+    count += 1;
+  }
+
+  for (const profile of profiles) {
+    const claudeCount = CLAUDE_SUMMARY_COUNT[profile.activity];
+    if (claudeCount === 0) continue;
+    const picked = sampleDistinct(CLAUDE_SUMMARIES, claudeCount);
+
+    for (const sample of picked) {
+      const createdAt = daysAgoAt(randomInt(1, 30));
+      const created = await prisma.conversationSummary.create({
+        data: {
+          profileId: profile.profileId,
+          title: sample.title,
+          summary: sample.summary,
+          source: "claude",
+          createdAt,
+        },
+      });
+      await prisma.conversationSummary.update({
+        where: { id: created.id },
+        data: { slug: buildSessionSlug(sample.title, created.id) },
+      });
+      count += 1;
+    }
+  }
+
+  console.log(
+    `Seeded ${count} conversation summaries across ${profiles.length} profiles.`,
+  );
 }

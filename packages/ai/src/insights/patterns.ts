@@ -1,3 +1,4 @@
+import "server-only";
 import { prisma } from "@repo/db";
 import { resolveProfileId } from "@repo/db/queries";
 import { z } from "zod";

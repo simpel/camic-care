@@ -1,307 +1,117 @@
-import { headers } from "next/headers";
+import { randomUUID } from "node:crypto";
 import { NextResponse, after } from "next/server";
-import { convertToModelMessages, safeValidateUIMessages, stepCountIs, type Tool, type UIMessage } from "ai";
-import { runStreamText } from "@repo/ai";
-import { CHAT_SYSTEM_PROMPT, buildChatTools } from "@repo/ai/chat";
-import { CRISIS_SYSTEM_DIRECTIVE, detectCrisisSignal } from "@repo/ai/safety";
-import { NotSubscribedError, UsageLimitError, assertLlmAllowed } from "@repo/billing";
-import { Prisma, buildSessionSlug, prisma } from "@repo/db";
-import { resolveProfileId } from "@repo/db/queries";
-import { auth } from "@/lib/auth";
+import {
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+import { executeChatTurn, offerPart } from "@repo/ai/chat";
+import { getMainThread } from "@repo/db/queries";
+import { requireApiUser } from "@/lib/api-route";
+import type { ChatErrorCode } from "@/src/features/chat/chat-errors";
 
 export const maxDuration = 120;
 
-const TITLE_MAX_LENGTH = 60;
+type ChatRequestBody = {
+  threadId?: string;
+  message?: UIMessage;
+  /** The message answers the opening on screen (see `executeChatTurn`). */
+  answersOpening?: boolean;
+  /** "Try again" on a message whose reply never came. */
+  retry?: boolean;
+};
 
-/** Truncates a user message's text into a short thread title. */
-function titleFrom(text: string): string {
-  const trimmed = text.trim().replace(/\s+/g, " ");
-  if (trimmed.length <= TITLE_MAX_LENGTH) return trimmed;
-  return `${trimmed.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
+/** Codes only, never a sentence or the error itself: `useChat` hands the body
+ * of a failed response to the client as `error.message`. The words are in
+ * `chat-errors.ts`. */
+function failure(error: ChatErrorCode, status: number): NextResponse {
+  return NextResponse.json({ error }, { status });
 }
 
-function textFromParts(message: UIMessage): string {
-  return message.parts
-    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
-    .map((part) => part.text)
-    .join("");
-}
-
-/**
- * Builds a UIMessage-shaped parts array for the assistant's turn from
- * streamText's aggregated `content` (GenerateTextEndEvent['content']),
- * which interleaves text and tool-call/tool-result/tool-error entries
- * across every step of the tool loop. Each tool-call is inserted at the
- * position it occurred and then patched in place once its matching
- * tool-result/tool-error arrives (by toolCallId), so the stored order
- * matches when things actually happened rather than grouping all text
- * before all tool activity. The resulting shape looks like a real
- * assistant ToolUIPart (`tool-<name>`, `state`, `input`, `output`) rather
- * than the raw step-content shape.
- *
- * Reasoning/file/source content isn't persisted — this app's tools and
- * model don't produce them, and keeping the stored shape simple is enough
- * for this MVP (chat-client only renders text + tool-status lines).
- */
-function buildAssistantParts(
-  content: readonly { type: string; [key: string]: unknown }[],
-): Record<string, unknown>[] {
-  const parts: Record<string, unknown>[] = [];
-  const indexByCallId = new Map<string, number>();
-
-  for (const item of content) {
-    if (item.type === "text" && typeof item.text === "string") {
-      parts.push({ type: "text", text: item.text });
-      continue;
-    }
-
-    if (item.type === "tool-call") {
-      const toolCallId = item.toolCallId as string;
-      const index =
-        parts.push({
-          type: `tool-${item.toolName as string}`,
-          toolCallId,
-          state: "input-available",
-          input: item.input,
-        }) - 1;
-      indexByCallId.set(toolCallId, index);
-      continue;
-    }
-
-    if (item.type === "tool-result" || item.type === "tool-error") {
-      const toolCallId = item.toolCallId as string;
-      const updated =
-        item.type === "tool-result"
-          ? {
-              type: `tool-${item.toolName as string}`,
-              toolCallId,
-              state: "output-available",
-              input: item.input,
-              output: item.output,
-            }
-          : {
-              type: `tool-${item.toolName as string}`,
-              toolCallId,
-              state: "output-error",
-              input: item.input,
-              errorText: String(item.error ?? "Tool call failed"),
-            };
-      const index = indexByCallId.get(toolCallId);
-      if (index !== undefined) {
-        parts[index] = updated;
-      } else {
-        parts.push(updated);
-      }
-    }
-  }
-
-  return parts;
-}
-
+/** One turn, in the main chat or in a practice session. */
 export async function POST(req: Request) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
-  const userId = session.user.id;
+  const user = await requireApiUser();
+  if (!user.ok) return user.response;
 
+  const body = (await req.json().catch(() => null)) as ChatRequestBody | null;
+  const message = body?.message;
+  // The id is what makes a resend idempotent: the turn is stored under it.
+  if (!message || typeof message.id !== "string" || !message.id || !Array.isArray(message.parts)) {
+    return failure("bad_request", 400);
+  }
+
+  // One id for everything this turn spends and logs, minted here so a log line
+  // traces back to one request.
+  const turnId = randomUUID();
+  let turn;
   try {
-    await assertLlmAllowed(userId);
+    turn = await executeChatTurn({
+      userId: user.userId,
+      // A first message whose response was lost left a chat the browser never
+      // heard about.
+      threadId: body?.threadId ?? (await getMainThread(user.userId))?.id,
+      message,
+      answersOpening: body?.answersOpening === true,
+      retry: body?.retry === true,
+      turnId,
+      defer: (task) => after(task),
+    });
   } catch (err) {
-    if (err instanceof NotSubscribedError) {
-      return NextResponse.json({ error: "not_subscribed" }, { status: 403 });
-    }
-    if (err instanceof UsageLimitError) {
-      // `reason` distinguishes "included allowance spent, extra usage is
-      // available" from "the subscriber's own spend limit is reached" — two
-      // different next steps, so the client says two different things.
+    console.error("[chat] failed to start model stream", err);
+    return failure("server_error", 500);
+  }
+
+  switch (turn.type) {
+    case "not_found":
+      return failure("not_found", 404);
+    case "session_closed":
+      return failure("session_closed", 409);
+    case "duplicate":
+      return failure("duplicate", 409);
+    case "usage_limit":
       return NextResponse.json(
-        { error: "usage_limit", reason: err.reason, periodEnd: err.periodEnd },
+        {
+          error: "usage_limit",
+          periodEnd: turn.periodEnd,
+          currentPlanCredits: turn.currentPlanCredits,
+        },
         { status: 402 },
       );
-    }
-    throw err;
   }
 
-  // Only the newest message is ever sent by the client (see chat-client.tsx's
-  // prepareSendMessagesRequest) — the server is the source of truth for
-  // history, loaded fresh from the DB below. This is the pattern the AI SDK
-  // docs recommend over resending the client's whole local `messages` array
-  // every turn: smaller requests, and no risk of a stale/interrupted client
-  // state (e.g. a live "reasoning" part orphaned by a dropped stream)
-  // poisoning every later turn until the page reloads.
-  const body: { threadId?: string; message: UIMessage } = await req.json();
-  const { message } = body;
+  const { threadId, topicShiftVerdict, offerCard, result } = turn;
+  result.consumeStream();
 
-  const profileId = await resolveProfileId(userId);
+  const stream = createUIMessageStream({
+    execute: ({ writer }) => {
+      // Written by the server, before the reply is merged in. The decision
+      // layer logged a probability for this offer, so whether it arrives can't
+      // be up to the model.
+      const offer = offerPart(offerCard, turnId);
+      if (offer) writer.write(offer);
 
-  const thread = body.threadId
-    ? await prisma.chatThread.findUnique({
-        where: { id: body.threadId },
-        include: { messages: { orderBy: { createdAt: "asc" } } },
-      })
-    : null;
-
-  if (body.threadId && !thread) {
-    return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
-  // IDOR guard: a threadId belonging to another user must 404, not leak
-  // via a 403 (which would confirm the id exists).
-  if (thread && thread.profileId !== profileId) {
-    return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
-
-  const previousMessages: UIMessage[] = (thread?.messages ?? []).map((m) => ({
-    id: m.id,
-    role: m.role as UIMessage["role"],
-    parts: m.parts as UIMessage["parts"],
-  }));
-
-  let activeThread =
-    thread ?? (await prisma.chatThread.create({ data: { profileId, title: null } }));
-
-  // Set title + slug as soon as a brand-new thread has its first message,
-  // rather than waiting for onFinish — this lets the client learn the
-  // permalink slug (via messageMetadata below) without waiting for the
-  // model's response to finish streaming.
-  if (!thread && message.role === "user") {
-    const title = titleFrom(textFromParts(message)) || null;
-    if (title) {
-      activeThread = await prisma.chatThread.update({
-        where: { id: activeThread.id },
-        data: { title, slug: buildSessionSlug(title, activeThread.id) },
-      });
-    }
-  }
-
-  const tools = buildChatTools(userId, activeThread.id, activeThread.slug);
-
-  // Crisis-safety backstop: run the deterministic detector against the raw,
-  // unredacted text of the latest user message (the same message we persist
-  // below). On a positive signal we (1) log a content-free audit row — that
-  // it fired, never what was said — and (2) append a per-turn directive so the
-  // model reliably leads its reply with support resources. This is additive
-  // emphasis for this one turn, not a replacement of the persona/guardrails,
-  // and never a canned block: the model still writes the actual response.
-  const crisisSignal =
-    message.role === "user" ? detectCrisisSignal(textFromParts(message)) : false;
-
-  if (crisisSignal) {
-    after(async () => {
-      try {
-        await prisma.crisisSignalEvent.create({ data: { profileId } });
-      } catch (err) {
-        console.error("[chat] failed to log crisis signal event", err);
-      }
-    });
-  }
-
-  const system = crisisSignal
-    ? `${CHAT_SYSTEM_PROMPT}\n\n${CRISIS_SYSTEM_DIRECTIVE}`
-    : CHAT_SYSTEM_PROMPT;
-
-  // Validates (and, on failure, discards) the DB-loaded history rather than
-  // trusting it blindly — a defensive net against a stored row that
-  // predates a parts-shape change or was written mid-interruption. Falls
-  // back to just this turn's new message rather than an empty array so the
-  // current turn is never silently lost.
-  const validation = await safeValidateUIMessages<UIMessage>({
-    messages: [...previousMessages, message],
-    // ToolSet's zod-typed Tool<Input, Output> entries don't structurally
-    // match the plain-UIMessage generic's expected Tool<unknown, unknown>
-    // map — a TS-generics-only mismatch (this codebase uses plain UIMessage
-    // rather than a fully custom-tooled UIMessage<...> throughout); the
-    // same `tools` object still validates tool-call parts against their
-    // real schemas at runtime.
-    tools: tools as unknown as { [name: string]: Tool<unknown, unknown> | undefined },
+      writer.merge(
+        toUIMessageStream({
+          stream: result.stream,
+          // Every stream and tool error passes through here on its way to the
+          // browser, so it stays opaque.
+          onError: () => JSON.stringify({ error: "turn_failed" satisfies ChatErrorCode }),
+          // Metadata rather than headers, so the topic check can run beside the
+          // reply instead of holding up its first word.
+          messageMetadata: ({ part }) => ({
+            threadId,
+            ...(part.type === "finish"
+              ? {
+                  topicShiftProposed: topicShiftVerdict.proposed,
+                  ...(part.finishReason === "length" ? { truncated: true } : {}),
+                }
+              : {}),
+          }),
+        }),
+      );
+    },
   });
-  let validatedMessages: UIMessage[];
-  if (validation.success) {
-    validatedMessages = validation.data;
-  } else {
-    console.error("[chat] stored chat history failed validation, starting this turn fresh", validation.error);
-    validatedMessages = [message];
-  }
 
-  let result: Awaited<ReturnType<typeof runStreamText>>;
-  try {
-    result = await runStreamText({
-      userId,
-      feature: "chat",
-      system,
-      messages: await convertToModelMessages(validatedMessages),
-      tools,
-      stopWhen: stepCountIs(8),
-      defer: (task) => after(task),
-      onFinish: async (event) => {
-        const assistantParts = buildAssistantParts(
-          event.content as readonly { type: string; [key: string]: unknown }[],
-        );
-
-        after(async () => {
-          try {
-            await prisma.$transaction([
-              ...(message.role === "user"
-                ? [
-                    prisma.chatMessage.create({
-                      data: {
-                        threadId: activeThread.id,
-                        role: "user",
-                        parts: message.parts as unknown as Prisma.InputJsonValue,
-                      },
-                    }),
-                  ]
-                : []),
-              prisma.chatMessage.create({
-                data: {
-                  threadId: activeThread.id,
-                  role: "assistant",
-                  parts: assistantParts as unknown as Prisma.InputJsonValue,
-                },
-              }),
-              prisma.chatThread.update({
-                where: { id: activeThread.id },
-                data: { updatedAt: new Date() },
-              }),
-            ]);
-          } catch (err) {
-            console.error("[chat] failed to persist messages", err);
-          }
-        });
-      },
-    });
-  } catch (err) {
-    // Anything that fails before the stream starts would otherwise crash
-    // the request with no response body the client can parse — useChat
-    // then never learns the call failed and sits in "submitted"/"streaming"
-    // forever. A plain-text body here deliberately isn't the
-    // `{ error: "..." }` JSON shape used above: it makes JSON.parse in the
-    // client's parseError throw, so it falls through to the generic error
-    // banner with this message instead of silently dropping the
-    // parsed-but-unrecognized error code.
-    console.error("[chat] failed to start model stream", err);
-    return new NextResponse("Something went wrong sending that message. Please try again.", { status: 500 });
-  }
-
-  // `x-thread-id` is set for completeness/debugging, but the default
-  // fetch-based transport (DefaultChatTransport) doesn't surface response
-  // headers back to useChat — so the client actually reads the thread id
-  // off each streamed message's `metadata.threadId` instead (set below via
-  // `messageMetadata`), which useChat does expose.
-  return result.toUIMessageStreamResponse({
-    headers: { "x-thread-id": activeThread.id },
-    // Called on both the `start` and `finish` parts, and the client merges
-    // what each one returns — so the thread identity goes out immediately
-    // (the client needs it to learn the permalink slug), and `truncated` is
-    // added at the end only when the model stopped for lack of output budget
-    // (`finishReason: "length"`) rather than because it was done. Without
-    // that flag a reply cut mid-sentence is indistinguishable from a reply
-    // that simply ended there; chat-client uses it to say so and offer to
-    // continue.
-    messageMetadata: ({ part }) => ({
-      threadId: activeThread.id,
-      slug: activeThread.slug,
-      ...(part.type === "finish" && part.finishReason === "length" ? { truncated: true } : {}),
-    }),
-  });
+  return createUIMessageStreamResponse({ stream });
 }

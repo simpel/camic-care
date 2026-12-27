@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { Prisma, prisma } from "@repo/db";
-import { getStripe, syncSubscriptionById } from "@repo/billing";
+import {
+  CATALOG_SYNC_EVENTS,
+  getStripe,
+  handleCatalogEvent,
+  handleCheckoutSessionCompleted,
+  handleSubscriptionUpdated,
+  handleTopUpCheckoutSessionCompleted,
+  syncNewSubscriptionByIdWithInitialGrant,
+  syncSubscriptionById,
+} from "@repo/billing";
 
 // Event types that carry (directly or indirectly) a subscription we need to
 // resync locally. We always re-fetch the subscription from Stripe rather
@@ -10,7 +19,7 @@ import { getStripe, syncSubscriptionById } from "@repo/billing";
 //
 // Keep this in sync with the event types the endpoint is *subscribed* to in
 // Stripe. The Vercel native integration owns that configuration (see
-// packages/billing/CLAUDE.md), so handling an event here does nothing until
+// packages/billing/AGENTS.md), so handling an event here does nothing until
 // the destination is also subscribed to it — and vice versa.
 const SUBSCRIPTION_SYNC_EVENTS = new Set<Stripe.Event["type"]>([
   "checkout.session.completed",
@@ -112,7 +121,7 @@ export async function POST(request: Request) {
       data: { id: event.id, type: event.type, attempts: 1 },
     });
   } catch (err) {
-    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") {
       throw err;
     }
     // Already claimed. If it also completed, this is a duplicate delivery and
@@ -127,6 +136,41 @@ export async function POST(request: Request) {
     console.warn(`[stripe-webhook] retrying ${event.type} (${event.id}), attempt ${attempts}`);
   }
 
+  // A one-off top-up Checkout Session (mode: "payment") also fires
+  // `checkout.session.completed`, but it's not a subscription event —
+  // `extractSubscriptionId` would return null for it and the block below
+  // would just log "no subscription id" and no-op. Branch on `session.mode`
+  // and handle it entirely separately, short-circuiting before
+  // SUBSCRIPTION_SYNC_EVENTS ever sees it.
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.mode === "payment") {
+      try {
+        const outcome = await handleTopUpCheckoutSessionCompleted(session);
+        if (outcome === "unattributable") {
+          console.error(`[stripe-webhook] could not resolve a profile for top-up session ${session.id}`);
+        } else if (outcome === "not_ready") {
+          console.warn(`[stripe-webhook] top-up session ${session.id} completed but not yet paid`);
+        } else if (outcome === "no_billing_account") {
+          // Paid, attributable, and still ungrantable — the buyer has no
+          // BillingAccount row to credit (already logged in detail by the
+          // handler). Not retryable: nothing about redelivering the event
+          // creates the missing row. Complete the claim rather than parking
+          // it in Stripe's retry queue for three days, and rely on the error
+          // log to drive a manual grant or refund.
+          console.error(
+            `[stripe-webhook] top-up session ${session.id} paid but not granted — no BillingAccount for the buyer`,
+          );
+        }
+      } catch (err) {
+        console.error(`[stripe-webhook] failed to grant top-up for session ${session.id} (${event.id})`, err);
+        return NextResponse.json({ error: "topup_grant_failed" }, { status: 500 });
+      }
+      await markCompleted(event.id);
+      return NextResponse.json({ received: true });
+    }
+  }
+
   if (SUBSCRIPTION_SYNC_EVENTS.has(event.type)) {
     const subscriptionId = extractSubscriptionId(event);
     if (!subscriptionId) {
@@ -138,7 +182,39 @@ export async function POST(request: Request) {
     }
 
     try {
-      const outcome = await syncSubscriptionById(subscriptionId);
+      // Four event types have their own credits-aware handlers (see
+      // docs/plans/credits-billing-migration.md, "Webhook handler design");
+      // everything else in SUBSCRIPTION_SYNC_EVENTS only ever moves
+      // status/period fields and goes through the plain sync with no credits
+      // side effect.
+      let outcome: Awaited<ReturnType<typeof syncSubscriptionById>>;
+      if (event.type === "checkout.session.completed") {
+        // The completed event's payload *is* the Checkout Session, so no
+        // extra Stripe fetch is needed to get to it.
+        outcome = await handleCheckoutSessionCompleted(
+          event.data.object as Stripe.Checkout.Session,
+        );
+      } else if (event.type === "customer.subscription.updated") {
+        outcome = await handleSubscriptionUpdated(subscriptionId);
+      } else if (event.type === "customer.subscription.created") {
+        // Defensive reconciliation for `free-tier.ts`'s synchronous
+        // signup-time enrollment (see packages/billing/AGENTS.md): if the
+        // signup path crashed after `stripe.subscriptions.create()` but
+        // before its own local write, this is the only thing that ever
+        // grants the initial credits. Grant-aware rather than the plain sync
+        // below, but still idempotent with the synchronous write via
+        // `resolveAndUpsertSubscription`'s `previous` check — replaying this
+        // for an already-synced subscription (including an ordinary
+        // Payment-Link paid signup, which also emits this event) is a no-op.
+        outcome = await syncNewSubscriptionByIdWithInitialGrant(
+          subscriptionId,
+          `stripe:${event.id}`,
+        );
+      } else {
+        // Includes customer.subscription.deleted: cancellation only syncs
+        // `status`, leaving creditsBalance untouched on purpose.
+        outcome = await syncSubscriptionById(subscriptionId);
+      }
       // Both non-"synced" outcomes are terminal, not retryable: an
       // unattributable subscription stays unattributable, and an event about
       // a superseded subscription must never be applied. Log and complete.
@@ -160,6 +236,21 @@ export async function POST(request: Request) {
         err,
       );
       return NextResponse.json({ error: "sync_failed" }, { status: 500 });
+    }
+  }
+
+  if (CATALOG_SYNC_EVENTS.has(event.type)) {
+    try {
+      await handleCatalogEvent(event);
+    } catch (err) {
+      // Same retry discipline as the subscription-sync path above: leave the
+      // claim incomplete and let Stripe redeliver rather than silently
+      // dropping a catalog change.
+      console.error(
+        `[stripe-webhook] failed to sync catalog for ${event.type} (${event.id})`,
+        err,
+      );
+      return NextResponse.json({ error: "catalog_sync_failed" }, { status: 500 });
     }
   }
 

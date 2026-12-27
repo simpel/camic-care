@@ -1,14 +1,14 @@
-# Therapy
+# Camic Health
 
-> A guide through evidence-based therapeutic techniques — CBT, ACT, DBT and beyond — guided through real conversation with Claude. Free to use inside Claude via an MCP connector; a paid tier adds a full web app with AI-derived insights, chat, and progress reports.
+> A guide through evidence-based therapeutic techniques — CBT, ACT, DBT and beyond — with AI woven through follow-up, personalized insights, and progress reports, not just a chat feature bolted on top. Also supports connecting external MCP clients.
 
-Therapy is not a crisis service and does not replace a licensed therapist. It is a structured way to practice evidence-based techniques in conversation, with optional analysis of your own patterns over time.
+Camic Health is not a crisis service and does not replace a licensed therapist. It is a structured way to practice evidence-based techniques in conversation, with optional analysis of your own patterns over time.
 
 ## Product
 
-- [Home](/): overview of the free and paid tiers, and a browsable grid of every technique.
+- [Home](/): overview of the platform features, guided techniques with AI-driven follow-up, and a browsable grid of every technique.
 - [Techniques](/techniques): the full library of therapeutic techniques, each with its school of therapy, category, and when it's a good fit.
-- [Pricing](/pricing): what's free (in Claude, forever) versus what the paid tier adds (chat, AI insights, progress reports, on the web and in Claude).
+- [Pricing](/pricing): feature overview and monthly AI credit allowances for interactive chat, AI insights, and progress reports.
 
 ## Learn
 
@@ -24,4 +24,4 @@ Plain-language explanations of how each dashboard insight is computed, what it r
 
 ## Policies
 
-- [Privacy](/privacy): what Therapy collects, why, who it's shared with, and how to get it deleted.
+- [Privacy](/privacy): what Camic Health collects, why, who it's shared with, and how to get it deleted.

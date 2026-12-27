@@ -1,0 +1,110 @@
+import { Disclaimer } from "@/src/features/articles/disclaimer";
+import { ArticleCta } from "@/src/features/articles/article-cta";
+import { ArticleSchema } from "@/src/features/articles/article-schema";
+import { ArticleHeroImage } from "@/src/features/articles/article-hero-image";
+import { ArticleEvidenceSources } from "@/src/features/articles/article-evidence-sources";
+import { publicPageMetadata, articleOgImage } from "@/lib/metadata";
+import { getArticleBySlug } from "@repo/db/queries";
+
+export async function generateMetadata() {
+	const article = await getArticleBySlug("riding-out-urges");
+	const title = article?.title ?? "Riding Out an Urge Without Acting on It";
+	const description = article?.tagline ?? "Anger, cravings, and impulses: how to put a beat between feeling and action.";
+	return publicPageMetadata({
+		title,
+		description,
+		path: "/library/articles/riding-out-urges",
+		image: await articleOgImage("riding-out-urges", title),
+	});
+}
+
+<ArticleSchema slug="riding-out-urges" />
+
+# Riding out an urge without acting on it
+
+The text you'll regret sending. The drink, the scroll, the slammed door,
+the thing you say to end an argument by hurting the other person. Urges
+arrive fast and feel non-negotiable, like the only way through is to act.
+But an urge is a wave, not a command. It rises, crests, and falls, usually
+within minutes, whether or not you obey it. The skill isn't never having
+urges. It's staying in the water while one passes.
+
+<ArticleHeroImage slug="riding-out-urges" title="Riding out an urge without acting on it" />
+
+## The quick version
+
+- **Put a beat in.** The whole game is the gap between the urge and the
+  action. Even a few seconds changes the outcome.
+- **Name it as a wave.** "This is an urge. It will crest and come down."
+  Urges feel permanent; they aren't.
+- **Do the opposite, gently.** Acting on an urge strengthens it. Acting
+  against it, when the urge doesn't fit the facts, weakens it over time.
+- **Change your body if your mind won't budge.** When arousal is too high
+  to think, physiology is the faster lever.
+
+## Why urges feel like commands
+
+An urge is an emotion's action tendency: the built-in "do this now" that
+comes bundled with anger, fear, craving, or shame. It evolved to be fast
+and hard to ignore, because historically the situations that produced it
+were genuinely urgent. The problem is that the same machinery fires for a
+snippy email as for a real threat, and it doesn't check whether acting
+will actually help. Left alone, the urge peaks and subsides on its own.
+Acted on, it gets reinforced: the brain learns "that's what we do here,"
+and next time it's louder.
+
+## Put a deliberate pause in
+
+The [STOPP skill](/library/techniques/stopp-skill) is a five-step brake:
+**S**top, **T**ake a breath, **O**bserve what you're feeling and the urge
+you're having, **P**ull back for a wider perspective, then **P**roceed with
+intention rather than reflex. It's designed to be run in the few seconds
+you have before you'd otherwise act, the pause where a different choice
+gets to exist.
+
+## Act against the urge, on purpose
+
+When an emotion and its urge don't fit the facts (the anger is bigger than
+the offense, the avoidance is bigger than the risk),
+[opposite action](/library/techniques/opposite-action) from DBT is the move: you
+identify what the urge wants you to do, and you deliberately, fully do the
+opposite. Urge to withdraw and go silent? Reach out and engage. Urge to
+attack? Step back and soften. Done wholeheartedly and repeatedly, it
+actually turns the emotion down, because you stop feeding it.
+
+## When you're too activated to think
+
+Sometimes the urge rides on arousal so high that no talking-yourself-down
+will land. The [TIPP skill](/library/techniques/tipp-skill) uses the body to drop
+the intensity in minutes (cold water on the face, intense exercise, paced
+breathing, muscle release), buying you back enough regulation to use the
+other skills at all.
+
+## When the urge is about something you can't change
+
+Some urges are really a refusal to accept a painful reality: the loss, the
+diagnosis, the thing that already happened.
+[Radical acceptance](/library/techniques/radical-acceptance) doesn't mean approving
+of it; it means stopping the exhausting fight against a fact that isn't
+going to move, so your energy can go toward what you *can* affect. The urge
+to rail against reality quiets when you stop treating acceptance as
+surrender.
+
+## When urges are running the show
+
+If urges regularly override you (around substances, self-harm, anger that
+damages your relationships), that's worth working through with a
+professional, and these skills are most powerful as part of that, not
+instead of it. If you're ever in danger of hurting yourself, please treat
+that as the emergency it is and reach out to a crisis line or emergency
+services now.
+
+<ArticleCta
+	headline="Build the beat"
+	body="A guide walks you through putting a pause between the feeling and the action, in a real conversation, open to read without an account."
+	relatedQuery="urge impulse anger craving act out opposite action"
+/>
+
+<ArticleEvidenceSources slug="riding-out-urges" />
+
+<Disclaimer />

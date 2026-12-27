@@ -1,9 +1,14 @@
 # Stripe implementation review
 
-> **Status: all findings below have been addressed.** This document is kept as
-> the rationale for those changes — each fix has a regression test naming the
-> finding it guards against, so read this before "simplifying" the sweep loop,
-> the webhook idempotency flow, or the comped-account period.
+> **Status: historical.** This review covers the original backend-created
+> Checkout Session + Stripe usage-metering flow — since replaced twice: first
+> by a flat $1.99/month Stripe Payment Link, then by the current five-tier
+> credits model (a *different* backend-created Checkout Session; see
+> `packages/billing/AGENTS.md` for what's live today). The metering sections
+> (the sweep loop, `meter-errors`, the overage cap) and the original Checkout
+> Session findings no longer apply to the current code. The webhook
+> idempotency flow and the comped-account period logic they fixed are still in
+> place and still worth reading before touching either.
 >
 > One correction to the original review, marked inline below: **C2 was
 > narrower than first reported.** The `defer` path was already correct; only
@@ -28,7 +33,7 @@ implements.
 
 ## What the integration is
 
-A single paid plan, "With Insights", sold as Stripe's **fixed fee + overage** model:
+A single paid plan, sold as Stripe's **fixed fee + overage** model:
 
 - a flat `$9/month` base price, plus
 - a metered price on a `sum` billing meter (`therapy_usage_billing`) with a **graduated** tier
@@ -160,7 +165,7 @@ The event id is inserted into `stripe_webhook_event` first, then `syncSubscripti
 Stripe retry forever.
 
 The cost of that trade is not bounded the way the comment assumes. **Any** failure is permanent:
-a transient Stripe 500, a DB connection blip during a Neon scale-to-zero wake, a deploy restart
+a transient Stripe 500, a DB connection blip, a deploy restart
 mid-handler. When it happens on `customer.subscription.deleted`, a cancelled user keeps paid access
 indefinitely. When it happens on `customer.subscription.created`, a paying customer never gets
 access and support has to fix it by hand. There is no retry, no alert, and no reconciliation job —

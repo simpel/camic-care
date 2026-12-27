@@ -1,113 +1,94 @@
 import { headers } from "next/headers";
-import { prisma } from "@repo/db";
-import Link from "next/link";
 import type { Metadata } from "next";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@repo/ui/shadcn/components/ui/breadcrumb";
-import { PageHeader } from "@repo/ui/components/page-header";
-import { WordMark } from "@repo/ui/components/word-mark";
-import { auth } from "@/lib/auth";
-import { publicPageMetadata } from "@/lib/metadata";
-import { HeaderNav } from "../header-nav";
-import { FeaturedTechniqueCard } from "./featured-technique-card";
-import { TechniqueMiniCard } from "./technique-mini-card";
+import { prisma } from "@repo/db";
+import { getTechniqueImagesBySlug, listTechniquePractice } from "@repo/db/queries";
+import { shortDate } from "@repo/ui/chat-cards";
+import { PageIntro } from "@repo/ui/components/page-intro";
+import { Section } from "@repo/ui/components/section";
+import { privatePageMetadata } from "@/lib/metadata";
+import { PATHNAME_HEADER } from "@/lib/redirect";
+import { requireAppAccess } from "@/lib/require-app-access";
+import { TechniqueMiniCard } from "@/src/features/techniques/technique-mini-card";
 
-export const metadata: Metadata = publicPageMetadata({
-  title: "Techniques",
-  description:
-    "Browse every therapeutic technique in Therapy's library — evidence-based methods from CBT, ACT, DBT and beyond, each with when it helps most.",
-  path: "/techniques",
-});
+export const metadata: Metadata = privatePageMetadata({ title: "Techniques" });
 
-const FEATURED_COUNT = 3;
+const GRID = "grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4";
 
+/** Every technique, starting with the ones this person is in the middle of or
+ * has practiced before. */
 export default async function TechniquesPage() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const techniques = await prisma.technique.findMany({
-    include: { school: true, category: true },
-    orderBy: { name: "asc" },
-  });
+	const h = await headers();
+	const { user } = await requireAppAccess(h.get(PATHNAME_HEADER));
+	const [techniques, images, practice] = await Promise.all([
+		prisma.technique.findMany({
+			include: { school: true, area: true },
+			orderBy: { name: "asc" },
+		}),
+		getTechniqueImagesBySlug(),
+		listTechniquePractice(user.id),
+	]);
 
-  const featured = [...techniques]
-    .sort((a, b) => b.usageCount - a.usageCount)
-    .slice(0, FEATURED_COUNT);
-  const featuredIds = new Set(featured.map((technique) => technique.id));
-  const rest = techniques.filter((technique) => !featuredIds.has(technique.id));
+	const card = (technique: (typeof techniques)[number]) => {
+		const { openSessionId, completed, lastPracticedAt } = practice.get(technique.slug) ?? {};
+		const note = openSessionId
+			? "Unfinished session"
+			: completed
+				? `${completed} ${completed === 1 ? "session" : "sessions"}, last ${shortDate(lastPracticedAt!.toISOString())}`
+				: undefined;
+		return (
+			<TechniqueMiniCard
+				key={technique.id}
+				technique={technique}
+				image={images.get(technique.slug)}
+				href={`/techniques/${technique.slug}`}
+				note={note}
+			/>
+		);
+	};
 
-  return (
-    <div className="flex flex-col">
-      <PageHeader>
-        <PageHeader.Breadcrumb>
-          <PageHeader.Brand>
-            <Link href="/"><WordMark>Therapy</WordMark></Link>
-          </PageHeader.Brand>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  render={<Link href="/" />}
-                  className="text-accent-foreground/70 hover:text-accent-foreground"
-                >
-                  Home
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="text-accent-foreground/50" />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-accent-foreground">
-                  Techniques
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <PageHeader.BreadcrumbActions>
-            <HeaderNav loggedIn={!!session} />
-          </PageHeader.BreadcrumbActions>
-        </PageHeader.Breadcrumb>
+	const unfinished = techniques.filter((t) => practice.get(t.slug)?.openSessionId);
+	const practiced = techniques.filter((t) => {
+		const entry = practice.get(t.slug);
+		return entry && !entry.openSessionId && entry.completed > 0;
+	});
+	const areaNames = [...new Set(techniques.map((t) => t.area.name))].sort((a, b) =>
+		a.localeCompare(b)
+	);
 
-        <PageHeader.Body>
-          <PageHeader.Main>
-            <PageHeader.Title>A technique for every moment</PageHeader.Title>
-            <PageHeader.Description>
-              A library of evidence-based techniques from CBT, ACT, DBT and
-              beyond &mdash; each one guides a real conversation, not just a
-              worksheet.
-            </PageHeader.Description>
-          </PageHeader.Main>
-        </PageHeader.Body>
-      </PageHeader>
+	return (
+		<div className="flex flex-col">
+			<PageIntro>
+				<PageIntro.Main>
+					<PageIntro.Title>Techniques</PageIntro.Title>
+					<PageIntro.Description>
+						Pick one and start a guided session. Your earlier sessions are on each technique&rsquo;s
+						page.
+					</PageIntro.Description>
+				</PageIntro.Main>
+			</PageIntro>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 px-4 py-16">
-        {featured.length > 0 && (
-          <section className="flex flex-col gap-6">
-            <h2 className="text-2xl font-semibold">Most used</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {featured.map((technique) => (
-                <FeaturedTechniqueCard
-                  key={technique.id}
-                  technique={technique}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {rest.length > 0 && (
-          <section className="flex flex-col gap-6">
-            <h2 className="text-2xl font-semibold">All techniques</h2>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-              {rest.map((technique) => (
-                <TechniqueMiniCard key={technique.id} technique={technique} />
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
-  );
+			<div className="mx-auto flex w-full container-standard flex-col px-4 py-16">
+				{unfinished.length > 0 && (
+					<Section>
+						<Section.Heading>Pick up where you left off</Section.Heading>
+						<Section.Content className={GRID}>{unfinished.map(card)}</Section.Content>
+					</Section>
+				)}
+				{practiced.length > 0 && (
+					<Section>
+						<Section.Heading>You&rsquo;ve practiced</Section.Heading>
+						<Section.Content className={GRID}>{practiced.map(card)}</Section.Content>
+					</Section>
+				)}
+				{areaNames.map((area) => (
+					<Section key={area}>
+						<Section.Heading>{area}</Section.Heading>
+						<Section.Content className={GRID}>
+							{techniques.filter((t) => t.area.name === area).map(card)}
+						</Section.Content>
+					</Section>
+				))}
+			</div>
+		</div>
+	);
 }

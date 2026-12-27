@@ -1,5 +1,17 @@
 # Decision note: split `User` (login) from `Profile` (owns everything)
 
+## Superseded (2026-08-01)
+
+Anonymous/guest login was removed entirely (migration
+`20260801190000_remove_anonymous`): no more `anonymous()` Better Auth plugin,
+no `onLinkAccount` conversion, no guest-claim/upgrade flow (`/claim`,
+`upgrade_account` MCP tool), no `isAnonymous` column. Everything below that
+motivates the split in terms of guest conversion (#2, #3, the MCP-first
+upgrade problem, the claim-link flow) is historical — kept for why the split
+exists, not as a description of current behavior. The `Profile`/`User` split
+itself **stays**: every user-owned table is still keyed by `profileId`, and
+that's now just "one `Profile` per login," independent of guests.
+
 ## Problem
 
 Anonymous users are device/cookie-bound. MCP-first guests who later want to
@@ -111,7 +123,7 @@ Ownership split rule of thumb:
 4. **Migration** — backfill: one `Profile` per existing `User`, set
    `User.profileId`, then re-point every owned FK from `userId` → `profileId`.
    Data-preserving; needs the `--create-only` + hand-edited backfill flow noted
-   in `packages/db/CLAUDE.md`.
+   in `packages/db/AGENTS.md`.
 
 ## Still required alongside Profile (the identity half)
 
@@ -248,7 +260,7 @@ The migration **is committed**:
 `packages/db/prisma/migrations/20260724120000_profile_split/migration.sql`. It's
 **hand-written** (the authoring environment had no database, so `prisma migrate
 dev` couldn't generate it — a deliberate, authorized exception to the
-"never hand-write migrations" rule in `packages/db/CLAUDE.md`). It runs on deploy
+"never hand-write migrations" rule in `packages/db/AGENTS.md`). It runs on deploy
 via the build's `prisma migrate deploy`.
 
 It is data-preserving and does, in order: create `profile`; one profile per
@@ -264,7 +276,7 @@ Every `profileId` index/FK name and the `profile` table shape were verified
 offline against Prisma's own expected output
 (`prisma migrate diff --from-empty --to-schema … --script`) — they match exactly,
 so Prisma won't see drift after it applies. It has **not** been executed against
-a live database, so run it once against a Neon **preview/branch** DB before
+a live database, so run it once against a **local** DB before
 production to confirm.
 
 ## Status
@@ -300,6 +312,6 @@ Not built: prompting conversion at value moments (product/UX).
 
 **Untested caveat:** the whole convert/claim path (onLinkAccount, finalize
 merge, empty-profile guard) has only been type/lint-checked — there's no DB in
-the build env. Exercise it on a Neon preview branch before relying on it in
+the build env. Exercise it on a local database before relying on it in
 prod, especially the `isProfileEmpty` guard, since a false "empty" there would
 delete a profile's data.

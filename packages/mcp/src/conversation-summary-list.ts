@@ -3,8 +3,6 @@ import {
   MAX_SUMMARY_LIMIT,
   listConversationSummaries as listConversationSummariesQuery,
 } from "@repo/db/queries";
-import { canAccessFeature } from "@repo/billing";
-import { paidUpsellMessage } from "./paid-gate";
 import { requestContext } from "./request-context";
 import { sessionUrlFor } from "./site-url";
 
@@ -18,9 +16,9 @@ export type ConversationSummaryListItem = {
   url: string;
 };
 
-export type ListConversationSummariesResult =
-  | { paid: false; message: string }
-  | { paid: true; summaries: ConversationSummaryListItem[] };
+export type ListConversationSummariesResult = {
+  summaries: ConversationSummaryListItem[];
+};
 
 export async function listConversationSummaries(
   limit: number = DEFAULT_SUMMARY_LIMIT,
@@ -28,14 +26,9 @@ export async function listConversationSummaries(
   const userId = requestContext.getStore()?.userId;
   if (!userId) return null;
 
-  if (!(await canAccessFeature(userId, "memory"))) {
-    return { paid: false, message: paidUpsellMessage("Recalling past conversations") };
-  }
-
   const summaries = await listConversationSummariesQuery(userId, limit);
 
   return {
-    paid: true,
     summaries: summaries.map((summary) => ({ ...summary, url: sessionUrlFor(summary) })),
   };
 }

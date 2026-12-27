@@ -2,8 +2,6 @@
 	"$schema": "https://turborepo.dev/schema.json",
 	"globalEnv": [
 		"DATABASE_URL",
-		"DIRECT_URL",
-		"DATABASE_URL_UNPOOLED",
 		"BETTER_AUTH_SECRET",
 		"BETTER_AUTH_URL",
 		"GOOGLE_CLIENT_ID",
@@ -15,20 +13,23 @@
 		"MCP_API_KEY",
 		"MCP_SESSION_IDLE_MINUTES",
 		"AUTH_TRUSTED_ORIGINS",
+		"VERCEL",
 		"VERCEL_URL",
+		"VERCEL_ENV",
 		"NODE_ENV",
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
-		"STRIPE_METER_WEBHOOK_SECRET",
-		"STRIPE_AUTOMATIC_TAX",
-		"STRIPE_PRICE_BASE",
-		"STRIPE_PRICE_METERED",
-		"STRIPE_PUBLISHABLE_KEY",
+		"STRIPE_PAYMENT_LINK_URL",
 		"AI_GATEWAY",
 		"AI_GATEWAY_API_KEY",
 		"CRON_SECRET",
 		"REPORT_UNSUBSCRIBE_SECRET",
-		"ADMIN_EMAILS"
+		"EVAL_USER_ID",
+		"NEXT_RUNTIME",
+		"SENTRY_DSN",
+		"SENTRY_AUTH_TOKEN",
+		"CI",
+		"PORT"
 	],
 	"tasks": {
 		"build": {
@@ -42,8 +43,7 @@
 			"outputs": [
 				".next/**",
 				"!.next/cache/**",
-				"!.next/dev/**",
-				"generated/**"
+				"!.next/dev/**"
 			]
 		},
 		"lint": {
@@ -63,14 +63,21 @@
 			"cache": false,
 			"persistent": true
 		},
+		"dev:stripe": {
+			"cache": false,
+			"persistent": true
+		},
 		"db:generate": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:migrate": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:deploy": {
-			"cache": false
+			"cache": false,
+			"persistent": false
 		},
 		"db:studio": {
 			"cache": false,

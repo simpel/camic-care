@@ -1,49 +1,48 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
-import { Fraunces, Mr_Bedfort, Poppins, Roboto_Mono } from "next/font/google";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
-import { getEntitlements } from "@repo/billing";
+import { SiteHeader } from "@repo/ui/components/site-header";
 import { auth } from "@/lib/auth";
-import { DevUserSwitcher } from "./dev-user-switcher";
-import { StartSessionButton } from "./start-session-button";
+import { APP_NAME } from "@/lib/app-name";
+import { inter } from "@/lib/fonts";
+import { isProduction } from "@/lib/is-production";
+import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
+import { getHeaderAccountData } from "@/src/components/header-nav";
+import { HeaderNavMenu, HeaderNavTrigger } from "@/src/components/header-nav-links";
+import { CheckoutUpgradeToast } from "@/src/components/checkout-upgrade-toast";
+import { ThemeProvider } from "@/src/components/theme-provider";
 import "./globals.css";
+import { Logo } from "@/src/components/logo";
+import { FeedbackFloatingButton } from "@/src/components/feedback-floating-button";
+import { SpeedInsights } from "@vercel/speed-insights/next"
 
-const poppins = Poppins({
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
-	variable: "--font-sans",
-});
-const robotoMono = Roboto_Mono({
-	subsets: ["latin"],
-	weight: ["400", "500"],
-	variable: "--font-mono",
-});
-const fraunces = Fraunces({
-	subsets: ["latin"],
-	weight: ["400", "500"],
-	variable: "--font-heading",
-});
-const mrBedfort = Mr_Bedfort({
-	subsets: ["latin"],
-	weight: ["400"],
-	variable: "--font-wordmark",
-});
-
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-const SITE_NAME = "Therapy";
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030";
 const SITE_DESCRIPTION =
-	"A guide through evidence-based therapeutic techniques from CBT, ACT, DBT and beyond. Talk to Claude for free, or use the full app for AI insights, chat, and progress reports.";
+	"Evidence-based therapeutic techniques from CBT, ACT, DBT and beyond — guided step-by-step, with AI woven through follow-up, insights, and progress tracking.";
 
 export const metadata: Metadata = {
 	metadataBase: new URL(appUrl),
+	alternates: {
+		canonical: "./",
+	},
+	icons: {
+		icon: [
+			{ url: "/icon", sizes: "32x32", type: "image/png" },
+			{ url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+		],
+		shortcut: "/favicon.ico",
+		apple: "/apple-icon",
+	},
 	title: {
-		default: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
-		template: `%s | ${SITE_NAME}`,
+		default: `${APP_NAME} — Guided therapeutic techniques & AI-driven follow-up`,
+		template: `%s | ${APP_NAME}`,
 	},
 	description: SITE_DESCRIPTION,
-	applicationName: SITE_NAME,
+	applicationName: APP_NAME,
 	keywords: [
 		"therapy techniques",
 		"CBT",
@@ -54,7 +53,8 @@ export const metadata: Metadata = {
 		"dialectical behavior therapy",
 		"mental health",
 		"self-guided therapy",
-		"Claude",
+		"AI assistant",
+		"interactive therapy",
 		"AI therapy support",
 	],
 	authors: [{ name: "Joel Sandén", url: "mailto:me@joelsanden.se" }],
@@ -64,14 +64,14 @@ export const metadata: Metadata = {
 	openGraph: {
 		type: "website",
 		url: "/",
-		siteName: SITE_NAME,
-		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		siteName: APP_NAME,
+		title: `${APP_NAME} — Guided therapeutic techniques & AI-driven follow-up`,
 		description: SITE_DESCRIPTION,
 		locale: "en_US",
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: `${SITE_NAME} — Guided therapeutic techniques, in conversation with Claude`,
+		title: `${APP_NAME} — Guided therapeutic techniques & AI-driven follow-up`,
 		description: SITE_DESCRIPTION,
 	},
 	robots: {
@@ -87,14 +87,14 @@ const jsonLd = {
 		{
 			"@type": "Organization",
 			"@id": `${appUrl}/#organization`,
-			name: SITE_NAME,
+			name: APP_NAME,
 			url: appUrl,
 			logo: `${appUrl}/icon-512.png`,
 		},
 		{
 			"@type": "WebSite",
 			"@id": `${appUrl}/#website`,
-			name: SITE_NAME,
+			name: APP_NAME,
 			url: appUrl,
 			description: SITE_DESCRIPTION,
 			publisher: { "@id": `${appUrl}/#organization` },
@@ -109,31 +109,59 @@ export default async function RootLayout({
 }>) {
 	const h = await headers();
 	const session = await auth.api.getSession({ headers: h });
-	const entitlements =
-		session && !session.user.isAnonymous ? await getEntitlements(session.user.id) : null;
-	const showStartSession = !!entitlements?.paid;
+	const account = await getHeaderAccountData(!!session);
 
 	return (
-		<html
-			lang="en"
-			className={cn(
-				poppins.variable,
-				robotoMono.variable,
-				fraunces.variable,
-				mrBedfort.variable
-			)}
-		>
+		<html lang="en" className={cn(inter.variable, "font-sans")} suppressHydrationWarning>
 			<body className="font-sans">
+				{/* Without JS the GSAP intro never runs, so its targets would stay
+				    at the opacity 0 globals.css gives them while the root is
+				    `pending` — unhide them instead. */}
+				<noscript>
+					<style>{`[data-gsap-intro="pending"] .gsap-intro-item{opacity:1}`}</style>
+				</noscript>
+				{/* Outside ThemeProvider on purpose: it is a client component, and a
+				    <script> rendered inside a client subtree is one React warns about
+				    ("scripts inside React components are never executed when rendering
+				    on the client"). This one is server-authored data that only ever
+				    needs to be in the HTML for a crawler to read, so it belongs on the
+				    server side of that boundary. */}
 				<script
 					type="application/ld+json"
 					// Static, server-authored data — no user input reaches this.
 					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
 				/>
-				{children}
-				{showStartSession && <StartSessionButton />}
-				<Toaster />
-				{process.env.NODE_ENV !== "production" && <DevUserSwitcher />}
-				<Analytics />
+				<ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+					<SiteHeader>
+						<SiteHeader.Brand>
+							<Link href="/">
+								<Logo />
+							</Link>
+						</SiteHeader.Brand>
+						<SiteHeader.Content>
+							<SiteHeader.Breadcrumb />
+							<SiteHeader.Menu>
+								<HeaderNavMenu account={account} />
+							</SiteHeader.Menu>
+						</SiteHeader.Content>
+						<SiteHeader.MenuTrigger>
+							<HeaderNavTrigger account={account} />
+						</SiteHeader.MenuTrigger>
+					</SiteHeader>
+
+					<main>
+						{children}
+					</main>
+
+					<Suspense fallback={null}>
+						<CheckoutUpgradeToast />
+					</Suspense>
+					<Toaster />
+					{!isProduction() && <DevUserSwitcher />}
+					{account && <FeedbackFloatingButton shareFeedbackData={account.shareFeedbackData} />}
+					{process.env.VERCEL && <Analytics />}
+				</ThemeProvider>
+				{process.env.VERCEL && <SpeedInsights />}
 			</body>
 		</html>
 	);

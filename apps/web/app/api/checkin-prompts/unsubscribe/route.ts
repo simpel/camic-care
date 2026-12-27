@@ -11,8 +11,8 @@ import { handleUnsubscribeRequest } from "@/lib/email-unsubscribe";
  * unsubscribe route) untouched.
  */
 export async function GET(request: Request) {
-  const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const settingsUrl = `${appBase}/you/settings`;
+  const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
+  const settingsUrl = `${appBase}/profile/settings`;
 
   return handleUnsubscribeRequest(request, {
     settingsUrl,

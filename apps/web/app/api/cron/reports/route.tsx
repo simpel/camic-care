@@ -1,4 +1,4 @@
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import {
@@ -9,8 +9,8 @@ import {
 } from "@repo/ai/reports";
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
-import { ProgressReportEmail } from "@/emails/progress-report";
-import { learnUrl } from "@/lib/learn";
+import { ProgressReportEmail } from "@repo/ui/emails/progress-report";
+import { articleUrl } from "@/lib/articles";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
 import { getEmailSender } from "@/lib/email-sender";
 
@@ -96,8 +96,8 @@ function toMarkdown(content: ReportContent): string {
   const lines: string[] = [`# ${content.subject}`, "", content.greeting, ""];
   for (const section of content.sections) {
     lines.push(`## ${section.heading}`, "", section.body);
-    if (section.learnSlug) {
-      lines.push("", `[Learn more](${learnUrl(section.learnSlug, { absolute: true })})`);
+    if (section.articleSlug) {
+      lines.push("", `[Learn more](${articleUrl(section.articleSlug, { absolute: true })})`);
     }
     lines.push("");
   }
@@ -126,11 +126,9 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       id: true,
       email: true,
       reportPreference: { select: { cadence: true } },
-      // A real member of the profile whose User.id the report generator
-      // needs (it keys on userId internally). Ordered oldest-first for
-      // stability; an anonymous-only profile has none and is skipped.
+      // The profile's User.id, which the report generator needs (it keys
+      // on userId internally). Ordered oldest-first for stability.
       users: {
-        where: { isAnonymous: { not: true } },
         orderBy: { createdAt: "asc" },
         take: 1,
         select: { id: true, email: true },
@@ -224,12 +222,6 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       candidate.cadence,
       candidate.periodStart,
       candidate.periodEnd,
-      // No `defer`: this is already a cron invocation with no request/
-      // response to send before finishing background work, so the LLM
-      // usage-reporting call inside runGenerateObject is awaited inline.
-      // Anything that still doesn't make it to Stripe is picked up by the
-      // usage-sweep cron (/api/cron/usage-sweep), which runs hourly on its
-      // own schedule rather than riding on the end of this route.
     );
 
     if (!content) {
@@ -243,9 +235,9 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       throw new Error("REPORT_UNSUBSCRIBE_SECRET is not set");
     }
 
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const settingsUrl = `${appBase}/you/settings`;
-    const dashboardUrl = `${appBase}/you/insights`;
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
+    const settingsUrl = `${appBase}/profile/settings`;
+    const dashboardUrl = `${appBase}/`;
     const periodLabel = formatPeriodLabel(candidate.cadence, candidate.periodStart, candidate.periodEnd);
 
     const html = await render(

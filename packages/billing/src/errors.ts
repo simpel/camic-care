@@ -1,39 +1,29 @@
-/** Thrown when an LLM-gated action is attempted by a user without an active/trialing/past_due subscription. */
-export class NotSubscribedError extends Error {
-  constructor(message = "This feature requires an active subscription.") {
-    super(message);
-    this.name = "NotSubscribedError";
-  }
-}
-
 /**
- * Thrown when a subscribed user has spent their included AI usage for the
- * current billing period and has not opted in to metered overage billing.
+ * Thrown when a user is out of AI credits — `BillingAccount.creditMilliBalance`
+ * can't cover what's being asked of it. As of Phase 5
+ * (docs/plans/credit-metering-hardening.md), the real gate is
+ * `reserveCredits` failing to hold a call's estimate; `assertLlmAllowed`'s
+ * looser `> 0` check and `debitCredits`'s conditional decrement can also
+ * still throw this for callers that don't go through the reservation path.
+ * There's no free/paid access split anymore: every user can use every
+ * feature, and credits are the only thing this error represents running out
+ * of.
  *
- * "Usage" is a cost budget, not a token count (see `plans.ts`). This class was
- * called `TokenLimitError` while the allowance was denominated in tokens.
+ * This class was called `TokenLimitError` while the allowance was
+ * denominated in tokens, before that in provider-cost usage against a
+ * period, and is now purely a credits check.
  */
 export class UsageLimitError extends Error {
-  /** End of the current billing period, when known — usage resets then. */
+  /** End of the current billing period, when known — informational only;
+   * credits don't reset on a period boundary the way usage once did. */
   periodEnd: Date | null;
-  /**
-   * Which limit stopped the call:
-   * - `"included"` — the included allowance is spent and extra usage is off,
-   *   so turning it on is a way forward.
-   * - `"cap"` — extra usage is on and the subscriber's own spend limit is
-   *   reached. Nothing more will be charged this period by design; raising
-   *   the limit is the only way forward, and waiting is a fine answer too.
-   */
-  reason: "included" | "cap";
 
   constructor(
-    message = "You've used this period's included AI usage.",
+    message = "You're out of AI credits.",
     periodEnd: Date | null = null,
-    reason: "included" | "cap" = "included",
   ) {
     super(message);
     this.name = "UsageLimitError";
     this.periodEnd = periodEnd;
-    this.reason = reason;
   }
 }

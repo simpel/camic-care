@@ -1,9 +1,9 @@
-import { render } from "@react-email/render";
+import { render } from "react-email";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma, type CheckinCadence } from "@repo/db";
-import { CheckinEmail } from "@/emails/checkin-email";
+import { CheckinEmail } from "@repo/ui/emails/checkin-email";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
@@ -106,10 +106,8 @@ async function loadDueCandidates(now: Date): Promise<Candidate[]> {
       id: true,
       email: true,
       checkinEmailPreference: { select: { enabled: true, cadence: true } },
-      // A real member of the profile (for its User.id); anonymous-only
-      // profiles have none and are skipped.
+      // The profile's User.id, needed by the report generator.
       users: {
-        where: { isAnonymous: { not: true } },
         orderBy: { createdAt: "asc" },
         take: 1,
         select: { id: true, email: true },
@@ -237,8 +235,8 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
       throw new Error("REPORT_UNSUBSCRIBE_SECRET is not set");
     }
 
-    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const settingsUrl = `${appBase}/you/settings`;
+    const appBase = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3030").replace(/\/$/, "");
+    const settingsUrl = `${appBase}/profile/settings`;
 
     const magicLinkToken = await mintMagicLinkToken(candidate.email);
 
