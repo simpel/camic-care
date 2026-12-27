@@ -19,13 +19,7 @@ const SEED_MODEL_PRICES: Record<
   string,
   { input: number; cachedInput?: number; output: number }
 > = {
-  "amazon/nova-micro": { input: 0.035, output: 0.14 },
-  "amazon/nova-lite": { input: 0.06, output: 0.24 },
-  "openai/gpt-5-nano": { input: 0.05, cachedInput: 0.005, output: 0.4 },
-  "openai/gpt-5-mini": { input: 0.25, cachedInput: 0.025, output: 2.0 },
-  "anthropic/claude-haiku-4.5": { input: 1.0, cachedInput: 0.1, output: 5.0 },
-  "anthropic/claude-sonnet-4.5": { input: 3.0, cachedInput: 0.3, output: 15.0 },
-  "google/gemini-2.5-flash": { input: 0.3, output: 2.5 },
+  "gpt-6-luna": { input: 0.1, cachedInput: 0.01, output: 0.5 },
 };
 
 function computeCostMicroUsd(
@@ -43,13 +37,9 @@ function computeCostMicroUsd(
   return Math.round(costUsd * 1_000_000);
 }
 
-// Conversation-tier models, weighted toward the default chat model — a chat
-// reply's LlmUsage row picks one of these.
-const CHAT_MODELS: { model: string; weight: number }[] = [
-  { model: "anthropic/claude-sonnet-4.5", weight: 7 },
-  { model: "openai/gpt-5-mini", weight: 2 },
-  { model: "google/gemini-2.5-flash", weight: 1 },
-];
+// Conversation-tier models a chat reply's LlmUsage row picks from — one
+// model today (packages/ai/src/models-catalog.ts).
+const CHAT_MODELS: { model: string; weight: number }[] = [{ model: "gpt-6-luna", weight: 1 }];
 
 function weightedModel(options: { model: string; weight: number }[]): string {
   const total = options.reduce((sum, o) => sum + o.weight, 0);
@@ -61,7 +51,7 @@ function weightedModel(options: { model: string; weight: number }[]): string {
   return options[options.length - 1]!.model;
 }
 
-// Extraction-tier background features — cheap models, small token counts.
+// Extraction-tier background features — small token counts.
 const BACKGROUND_FEATURES: {
   feature: string;
   model: string;
@@ -70,61 +60,61 @@ const BACKGROUND_FEATURES: {
 }[] = [
   {
     feature: "insight_patterns",
-    model: "amazon/nova-micro",
+    model: "gpt-6-luna",
     inputRange: [400, 1200],
     outputRange: [80, 250],
   },
   {
     feature: "insight_effectiveness",
-    model: "amazon/nova-micro",
+    model: "gpt-6-luna",
     inputRange: [400, 1200],
     outputRange: [80, 250],
   },
   {
     feature: "insight_themes",
-    model: "amazon/nova-micro",
+    model: "gpt-6-luna",
     inputRange: [400, 1200],
     outputRange: [80, 250],
   },
   {
     feature: "checkin_tags",
-    model: "openai/gpt-5-nano",
+    model: "gpt-6-luna",
     inputRange: [200, 600],
     outputRange: [20, 80],
   },
   {
     feature: "opening_greeting",
-    model: "openai/gpt-5-nano",
+    model: "gpt-6-luna",
     inputRange: [150, 400],
     outputRange: [20, 60],
   },
   {
     feature: "formulation",
-    model: "openai/gpt-5-mini",
+    model: "gpt-6-luna",
     inputRange: [600, 1800],
     outputRange: [150, 400],
   },
   {
     feature: "report",
-    model: "anthropic/claude-haiku-4.5",
+    model: "gpt-6-luna",
     inputRange: [800, 2200],
     outputRange: [300, 700],
   },
   {
     feature: "summary",
-    model: "amazon/nova-lite",
+    model: "gpt-6-luna",
     inputRange: [500, 1500],
     outputRange: [100, 300],
   },
   {
     feature: "session_invite",
-    model: "openai/gpt-5-nano",
+    model: "gpt-6-luna",
     inputRange: [200, 500],
     outputRange: [30, 90],
   },
   {
     feature: "session_title",
-    model: "amazon/nova-micro",
+    model: "gpt-6-luna",
     inputRange: [150, 500],
     outputRange: [5, 20],
   },

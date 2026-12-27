@@ -1,7 +1,7 @@
 /**
  * Policy simulator CLI.
  *
- * Spends nothing. No database, no AI Gateway key, no credits, no model call —
+ * Spends nothing. No database, no OpenAI key, no credits, no model call —
  * the whole decision loop runs against a scripted world, so this is cheap
  * enough to run on every push and is the one eval suite that gates CI.
  *

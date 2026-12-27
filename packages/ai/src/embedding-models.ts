@@ -1,14 +1,16 @@
+import { EMBEDDING_MODEL_ID } from "./models-catalog";
+
 /**
  * Which embedding models the cue index may be built with.
  *
- * ## Why an allowlist rather than the Gateway catalogue
+ * ## Why an allowlist rather than every OpenAI embedding model
  *
  * `TechniqueCue.embedding` is declared `vector(1536)`. That width is in the
  * schema, in five migrations, and in every stored vector; changing it is a
  * rewrite of the whole index rather than a configuration change. So the set of
- * models an admin may choose from is not "the embedding models the Gateway
- * offers" — it is "the models that produce exactly 1536 dimensions", and that
- * is a much smaller set which nothing outside this file can enumerate.
+ * models an admin may choose from is not "every OpenAI embedding
+ * model" — it is "the models that produce exactly 1536 dimensions", and
+ * that is a smaller set which nothing outside this file can enumerate.
  *
  * The lock is therefore the list itself: every entry produces 1536, so
  * membership *is* the dimension check, and the save path validates membership
@@ -23,16 +25,17 @@
  * this has to be value-importable from a client component. Same reasoning and
  * the same shape as `@repo/ai/admin-image`'s `MODEL_CATALOG` — see
  * `.agents/rules/ai/subpath-exports.md`. Everything that needs a database or a
- * Gateway call lives in `technique-embedding.ts`, which is `server-only`.
+ * provider call lives in `technique-embedding.ts`, which is `server-only`.
  *
  * ## What is deliberately not here
  *
- * Models whose native width is not 1536 and which have no principled way to
- * reach it. `text-embedding-3-large` is included because OpenAI's `dimensions`
- * parameter is a documented, Matryoshka-trained truncation rather than a
- * lossy slice — asking for 1536 gives a vector that is *meant* to be used at
- * 1536. A 1024-dimension model padded or a 768 one stretched would be neither
- * of those things, and the failure would be invisible: search would still
+ * Anything outside `models-catalog.ts`: today that leaves exactly one entry.
+ * A second model belongs here only once it's in the catalog *and* produces
+ * 1536 dimensions —
+ * natively, or via OpenAI's documented `dimensions` parameter (Matryoshka-
+ * trained truncation, e.g. `text-embedding-3-large`), carried in
+ * `providerOptions`. A 1024-dimension model padded or a 768 one stretched
+ * would be neither, and the failure would be invisible: search would still
  * return results, just worse ones.
  */
 
@@ -42,8 +45,8 @@
 export const EMBEDDING_DIMENSIONS = 1536;
 
 export type EmbeddingModel = {
-  /** The Gateway model id, stored on `RetrievalConfig.embeddingModelId` and on
-   * every `TechniqueCue.embeddingModel`. */
+  /** The OpenAI model id, stored on `RetrievalConfig.embeddingModelId`
+   * and on every `TechniqueCue.embeddingModel`. */
   id: string;
   label: string;
   /** What the model returns when asked for nothing in particular. */
@@ -67,29 +70,11 @@ export type EmbeddingModel = {
 
 export const EMBEDDING_MODELS: EmbeddingModel[] = [
   {
-    id: "openai/text-embedding-3-small",
+    id: EMBEDDING_MODEL_ID,
     label: "OpenAI text-embedding-3-small",
     nativeDimensions: 1536,
     costUsdPer1MTokens: 0.02,
     note: "The default. Natively 1536, and cheap enough that re-embedding the whole catalogue costs about a cent.",
-  },
-  {
-    id: "openai/text-embedding-3-large",
-    label: "OpenAI text-embedding-3-large (1536)",
-    nativeDimensions: 3072,
-    // Documented and Matryoshka-trained: the model is explicitly built so a
-    // truncated vector is still a usable vector. Keyed by provider so the
-    // Gateway forwards it only to OpenAI.
-    providerOptions: { openai: { dimensions: EMBEDDING_DIMENSIONS } },
-    costUsdPer1MTokens: 0.13,
-    note: "Stronger retrieval, six times the price, asked for 1536 dimensions rather than its native 3072.",
-  },
-  {
-    id: "openai/text-embedding-ada-002",
-    label: "OpenAI text-embedding-ada-002 (legacy)",
-    nativeDimensions: 1536,
-    costUsdPer1MTokens: 0.1,
-    note: "The previous generation. Here only as a way back if a newer model measurably regresses recall.",
   },
 ];
 

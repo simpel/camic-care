@@ -13,7 +13,7 @@
  *
  * Pure and synchronous on purpose. Everything it needs is a handful of numbers,
  * so the whole decision is unit-testable with no database, no embedded
- * catalogue and no AI Gateway key — which is the entire reason it does not live
+ * catalogue and no OpenAI key — which is the entire reason it does not live
  * in the route. Same split as the decision layer's pure modules, for the same
  * reason: the arithmetic that decides whether something happens should be the
  * cheapest part of the system to test.
@@ -70,7 +70,7 @@ export const FIELD_BOUNDS: Record<CalibrationField, { min: number; max: number }
  * recommendation takes many nights to do real damage, and every one of those
  * nights is a chance for someone to look at `/admin/decisions`, at the
  * `RetrievalConfigAdjustment` rows, or at the gate metrics and stop it. An
- * unbounded step turns one bad eval run (a half-embedded catalogue, a Gateway
+ * unbounded step turns one bad eval run (a half-embedded catalogue, a provider
  * outage mid-run) into an immediate production change; a bounded one turns it
  * into a slow drift with an audit trail in front of it.
  */

@@ -8,7 +8,7 @@
  * numbers are meaningless rather than bad.
  *
  * Usage:
- *   DATABASE_URL=… AI_GATEWAY_API_KEY=… pnpm --filter evals eval:retrieval
+ *   DATABASE_URL=… OPENAI_API_KEY=… pnpm --filter evals eval:retrieval
  *   … pnpm --filter evals eval:retrieval -- --calibrate
  *   … pnpm --filter evals eval:retrieval -- --only bnd-tipp-not-stopp
  *   … pnpm --filter evals eval:retrieval -- --persist

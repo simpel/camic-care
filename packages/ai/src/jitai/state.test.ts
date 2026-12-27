@@ -45,7 +45,7 @@ describe("assembleState", () => {
   it("distinguishes an unmeasured proximity from a low one", () => {
     // The distinction the whole feature rests on. Zero on a cosine scale is a
     // claim — "maximally irrelevant" — and substituting it for an absent
-    // reading is the failure this repo documents as its worst: during a Gateway
+    // reading is the failure this repo documents as its worst: during a provider
     // outage every turn would score zero and nothing would ever be offered.
     const missing = assembleState(input({ proximity: { vulnerability: null, opportunity: null } }));
     expect(missing.vulnerability).toBe(UNMEASURED);

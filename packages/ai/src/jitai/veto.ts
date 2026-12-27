@@ -36,14 +36,14 @@ import { logFailOpenLlmError, runGenerateObject, type Defer } from "../run-llm";
  * ## Which way it fails
  *
  * By tier. A `freely` technique fails **open** — the tier means it is safe to
- * surface unprompted, so a Gateway timeout should cost a missed check rather
+ * surface unprompted, so a provider timeout should cost a missed check rather
  * than a missed moment. Anything above that fails **closed**: the whole reason
  * a higher tier exists is that surfacing it needs judgement, and an unavailable
  * judgement is not a judgement. One deadline, no retries — see `run-llm.ts` on
  * why a short budget *is* the retry policy.
  */
 
-/** Wall-clock ceiling. Runs inline on a user's turn, so a slow Gateway must
+/** Wall-clock ceiling. Runs inline on a user's turn, so a slow provider must
  * cost an offer, never the reply. */
 const VETO_TIMEOUT_MS = 4_000;
 

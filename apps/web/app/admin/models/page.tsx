@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { ALL_FEATURES, type Feature } from "@repo/ai";
+import { ALL_FEATURES, CATALOG_LANGUAGE_MODELS, catalogModelName, type Feature } from "@repo/ai";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -22,23 +22,11 @@ export const metadata: Metadata = {
   title: "Admin: Models",
 };
 
-/** A model's `lastSeenAt` older than this reads as stale — roughly two
- * missed nightly syncs (issue #165). A sync *failure* also ages this
- * without the model actually being gone, so it's a warning, not a hard
- * exclusion. */
-const STALE_AFTER_MS = 48 * 60 * 60 * 1000;
-
 export default async function AdminModelsPage() {
-  const now = new Date();
-
-  const [presets, languageModels, assignmentRows] = await Promise.all([
+  const [presets, assignmentRows] = await Promise.all([
     prisma.modelPreset.findMany({
-      include: { gatewayModel: true, _count: { select: { assignments: true } } },
+      include: { _count: { select: { assignments: true } } },
       orderBy: { createdAt: "asc" },
-    }),
-    prisma.gatewayModel.findMany({
-      where: { modelType: "language" },
-      orderBy: { name: "asc" },
     }),
     prisma.featureModelAssignment.findMany(),
   ]);
@@ -47,18 +35,17 @@ export default async function AdminModelsPage() {
     id: preset.id,
     name: preset.name,
     gatewayModelId: preset.gatewayModelId,
-    modelLabel: `${preset.gatewayModel.name} (${preset.gatewayModel.provider})`,
+    modelLabel: catalogModelName(preset.gatewayModelId),
     marginPercent: preset.marginPercent,
     isDefault: preset.isDefault,
     assignmentCount: preset._count.assignments,
-    stale: now.getTime() - preset.gatewayModel.lastSeenAt.getTime() > STALE_AFTER_MS,
   }));
 
-  const languageModelOptions: LanguageModelOption[] = languageModels.map((model) => ({
+  // The language models in packages/ai/src/models-catalog.ts, not a DB
+  // catalog — there's nothing to sync.
+  const languageModelOptions: LanguageModelOption[] = CATALOG_LANGUAGE_MODELS.map((model) => ({
     id: model.id,
     name: model.name,
-    provider: model.provider,
-    stale: now.getTime() - model.lastSeenAt.getTime() > STALE_AFTER_MS,
   }));
 
   const defaultPresetId = presetRows.find((p) => p.isDefault)?.id;
@@ -107,7 +94,7 @@ export default async function AdminModelsPage() {
             </PageIntro.Actions>
           </div>
           <PageIntro.Description>
-            Presets pair a Gateway model with a credit margin, and every AI feature is pointed at one.
+            Presets pair an OpenAI model with a credit margin, and every AI feature is pointed at one.
           </PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>

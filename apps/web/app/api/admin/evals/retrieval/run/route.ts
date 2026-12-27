@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/require-admin";
  * This exists because the CLI can't be the only entry point. The suite's whole
  * purpose is to calibrate `RetrievalConfig.minMatchSimilarity`, and doing that
  * needs two things at once: a catalogue with embedded cues, and working AI
- * Gateway auth. A deployed environment has both. A laptop generally has neither, which is why the threshold shipped
+ * OpenAI key. A deployed environment has both. A laptop generally has neither, which is why the threshold shipped
  * uncalibrated.
  *
  * Unlike the chat-guardrails run alongside it, this needs no `EVAL_USER_ID` and

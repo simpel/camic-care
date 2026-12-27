@@ -61,8 +61,8 @@ function paramsFor(feature: string) {
   return { params: Promise.resolve({ feature }) };
 }
 
-const REVIEWED_PRESET = { id: "preset_reviewed", name: "Conversation", gatewayModelId: "openai/gpt-6-luna" };
-const UNREVIEWED_PRESET = { id: "preset_cheap", name: "Budget", gatewayModelId: "amazon/nova-micro" };
+const REVIEWED_PRESET = { id: "preset_reviewed", name: "Conversation", gatewayModelId: "gpt-6-luna" };
+const UNREVIEWED_PRESET = { id: "preset_cheap", name: "Budget", gatewayModelId: "gpt-5-mini" };
 
 beforeEach(() => {
   vi.clearAllMocks();

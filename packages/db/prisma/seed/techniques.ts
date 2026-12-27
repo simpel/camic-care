@@ -160,7 +160,7 @@ export async function seedTechniques() {
 
     // Cues are upserted on a deterministic id rather than deleted and
     // recreated the way variables are, because a cue row carries an embedding
-    // that costs a Gateway call to rebuild. Delete-and-recreate would drop all
+    // that costs an embedding call to rebuild. Delete-and-recreate would drop all
     // ~350 vectors on every seed run and leave search dead until someone
     // re-embedded. Unchanged text keeps its row, and therefore its vector.
     const cues = resolveCues(technique, slug);

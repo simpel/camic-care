@@ -177,7 +177,7 @@ export async function assertLlmAllowed(userId: string): Promise<Entitlements> {
  *
  * 1. **The `cost === 0` carve-out runs before the floor, unconditionally.**
  *    A zero-cost row does not mean a free call — it means the provider or
- *    gateway returned usage we couldn't read, which `recordUsage` already
+ *    provider returned usage we couldn't read, which `recordUsage` already
  *    logs as an error (`packages/ai/src/run-llm.ts`). Today those rows
  *    charge nothing; an unconditional floor would bill a credit for our own
  *    instrumentation failure and, worse, make a metering outage look like

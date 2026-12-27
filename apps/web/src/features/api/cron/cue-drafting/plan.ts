@@ -6,7 +6,7 @@
  * `../retrieval-calibration/decide.ts` and the decision layer's pure modules: the
  * arithmetic that decides how much unattended work happens — and how much
  * unattended *spending* — should be the cheapest part of the system to test. Not
- * one line below needs a database, an embedded catalogue or an AI Gateway key.
+ * one line below needs a database, an embedded catalogue or an OpenAI key.
  *
  * **Why there are caps at all.** Two costs, pulling the same way:
  *

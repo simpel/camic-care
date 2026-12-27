@@ -1,6 +1,6 @@
 // One-off dev → target sync for AI-generated hero images (target = preview
 // or production). Neither environment's seed calls the image generator —
-// that costs real AI Gateway spend per image — so this copies the
+// that costs real image-generation spend per image — so this copies the
 // already-generated ArticleImage/TechniqueImage rows straight from dev
 // and their HeroImageFile bytes instead of re-generating them.
 //

@@ -307,7 +307,7 @@ sequenceDiagram
     participant R as run-llm wrapper
     participant MOD as getModel(feature)
     participant B as @repo/billing
-    participant P as Provider via Gateway
+    participant P as OpenAI
     participant DB as Prisma
 
     R->>MOD: resolve once — {presetId, modelId, marginPercent}

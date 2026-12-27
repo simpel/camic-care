@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { gateway } from "@ai-sdk/gateway";
 import { embed } from "ai";
 import { prisma } from "@repo/db";
+import { openai } from "./openai";
 import { getDecisionConfigCached } from "./decision-config-cache";
 import {
   DEFAULT_EMBEDDING_MODEL_ID,
@@ -160,12 +160,11 @@ export async function embedText(text: string, model?: EmbeddingModel): Promise<n
   const resolved = model ?? (await resolveEmbeddingModel());
 
   const result = await embed({
-    model: gateway.embeddingModel(resolved.id),
+    model: openai.embedding(resolved.id),
     value: text,
     // Present only for a model that needs asking to return the column's width
-    // — `text-embedding-3-large` is natively 3072. Keyed by provider name, so
-    // the Gateway forwards it to OpenAI and a future non-OpenAI entry ignores
-    // it rather than erroring.
+    // (none today — see embedding-models.ts). Keyed by provider name, so a
+    // non-OpenAI entry ignores it rather than erroring.
     ...(resolved.providerOptions ? { providerOptions: resolved.providerOptions } : {}),
   });
 
@@ -228,7 +227,7 @@ export async function embedAndSaveCue(
  *
  * Chosen to cut a cold catalogue's wall-clock by roughly an order of magnitude
  * without becoming a thundering herd: this runs unattended (a nightly
- * cron) against a shared Gateway account that user-facing chat traffic
+ * cron) against the same OpenAI rate limits that user-facing chat traffic
  * is also spending, so the ceiling matters more than the throughput. Raise it
  * only with a rate-limit story. */
 const EMBED_CONCURRENCY = 8;
@@ -253,7 +252,7 @@ export type EmbedStaleCuesResult = {
  *
  * Stale cues are embedded `EMBED_CONCURRENCY` at a time rather than one after
  * another. This used to be a plain `for` loop with an awaited call in it, which
- * is ~330 serial Gateway round-trips on a cold catalogue — too slow for
+ * is ~330 serial provider round-trips on a cold catalogue — too slow for
  * an admin waiting on a freshly seeded catalogue. Failure semantics are
  * unchanged because they were already per-cue: each task owns its own
  * try/catch, so a bad row still costs only itself.
@@ -291,7 +290,7 @@ export async function embedStaleCues(
   skipped = cues.length - stale.length;
 
   // A shared cursor rather than fixed slices: cues differ in length and the
-  // Gateway differs in mood, so pre-partitioning would leave workers idle
+  // provider differs in mood, so pre-partitioning would leave workers idle
   // behind whichever chunk drew the slow calls.
   let cursor = 0;
   async function worker(): Promise<void> {

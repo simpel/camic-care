@@ -45,7 +45,7 @@ describe("chatError", () => {
     for (const leak of [
       "Invalid `prisma.chatMessage.create()` invocation at /var/task/…",
       "connect ECONNREFUSED 10.0.0.4:5432",
-      "AI_APICallError: 401 from gateway.ai.vercel.app",
+      "AI_APICallError: 401 from api.openai.com",
       "<html><head><title>504 Gateway Time-out</title>",
       "",
     ]) {

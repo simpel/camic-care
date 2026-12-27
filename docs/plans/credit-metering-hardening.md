@@ -313,10 +313,15 @@ user at 1 credit cannot start a call estimated at 50.
 
 ### Phase 6 — Self-correcting model rates (reconciliation)
 
+> **Removed** with the move to OpenAI's API directly: there is no
+> per-model spend report to reconcile against, so the cron and
+> `reconciliation.ts` are gone and `MODEL_PRICES` is the rate table again.
+> Kept below as the record of what was built.
+
 `MODEL_PRICES` is hand-entered list prices, and the file says so itself: they
 drift, gateway pricing can differ from a provider's own page, and nobody is
-going to re-check them on a schedule. The installed gateway SDK
-(`@ai-sdk/gateway@4.0.24`) exposes what we were *actually* charged —
+going to re-check them on a schedule. The provider SDK installed at the time
+exposes what we were *actually* charged —
 `getSpendReport({ groupBy })` (aggregate cost + token counts per dimension),
 `getGeneration(id)` (`totalCost` per generation), `getCredits()` — so accuracy
 can be measured rather than assumed.

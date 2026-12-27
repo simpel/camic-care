@@ -59,7 +59,6 @@ export default async function AdminOperationsPage() {
     embeddingModel,
     techniques,
     exerciseLinks,
-    gatewayModels,
     priceTiers,
     creditPacks,
     lastRetrievalRun,
@@ -78,7 +77,6 @@ export default async function AdminOperationsPage() {
     resolveEmbeddingModel(),
     prisma.technique.count(),
     prisma.techniqueExercise.count(),
-    prisma.gatewayModel.count(),
     prisma.priceTier.count({ where: { active: true } }),
     prisma.creditPack.count({ where: { active: true } }),
     prisma.retrievalEvalRun.findFirst({
@@ -136,7 +134,6 @@ export default async function AdminOperationsPage() {
     embeddingModelId: embeddingModel.id,
     techniques,
     exerciseLinks,
-    gatewayModels,
     priceTiers,
     creditPacks,
     // Presence only — never the value. The guardrails eval is unusable without

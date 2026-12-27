@@ -24,22 +24,16 @@ export {
   type UsageCost,
 } from "./model-pricing";
 export {
-  AUTO_APPLY_DECREASES,
-  AUTO_APPLY_DRIFT_BAND,
-  MIN_SAMPLE_SIZE,
-  RECONCILIATION_WINDOW_DAYS,
-  decideApplication,
-  reconcileModelRates,
-  type GatewaySpendReport,
-  type ModelReconciliationResult,
-  type ReconciliationSummary,
-  type SpendReportRow,
-} from "./reconciliation";
-export {
-  syncGatewayModelCatalog,
-  type CatalogSyncSummary,
-  type GatewayModelCatalog,
-} from "./gateway-catalog-sync";
+  CATALOG_MODELS,
+  CATALOG_LANGUAGE_MODELS,
+  CHAT_MODEL_ID,
+  EMBEDDING_MODEL_ID,
+  IMAGE_MODEL_ID,
+  catalogModelName,
+  isCatalogLanguageModel,
+  type CatalogModel,
+  type CatalogModelKind,
+} from "./models-catalog";
 export {
   runGenerateText,
   runGenerateObject,
@@ -53,6 +47,7 @@ export { redactPii, buildCorpusEntry, sanitizeInjectedText } from "./redact";
 export {
   MODEL_CATALOG,
   MODEL_LABELS,
+  DEFAULT_IMAGE_MODEL_ID,
   estimateCostUsd,
   buildHeroImagePrompt,
   type HeroImageKind,

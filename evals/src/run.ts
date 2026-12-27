@@ -14,7 +14,7 @@
  *
  * Requires (same shape as packages/ai/scripts/smoke.ts's manual smoke
  * test):
- *   - AI_GATEWAY_API_KEY set (routes the model call through the Vercel AI Gateway)
+ *   - OPENAI_API_KEY set
  *   - DATABASE_URL set (points at a real Postgres with the Prisma schema applied)
  *   - A userId with enough BillingAccount.creditMilliBalance to cover the
  *     "chat_eval" feature's resolved-preset credit estimate for every turn

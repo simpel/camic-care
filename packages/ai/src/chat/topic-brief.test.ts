@@ -237,9 +237,9 @@ describe("buildSessionContextBrief", () => {
   // Callers open the session first and compose the brief in the background, so
   // they own the try/catch — this must not degrade into a half-built brief.
   it("propagates a failed model call rather than returning a partial brief", async () => {
-    runGenerateObject.mockRejectedValue(new Error("gateway down"));
+    runGenerateObject.mockRejectedValue(new Error("provider down"));
     await expect(
       buildSessionContextBrief({ userId: "user_1", techniqueId: null }),
-    ).rejects.toThrow("gateway down");
+    ).rejects.toThrow("provider down");
   });
 });

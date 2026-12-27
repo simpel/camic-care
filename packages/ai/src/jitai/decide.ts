@@ -81,7 +81,7 @@ export type DecideInterventionInput = {
   turnId: string;
 
   /** The turn's text. Used to embed and to measure length; never stored, and
-   * redacted before it reaches the Gateway. */
+   * redacted before it reaches the model. */
   turnText: string;
   /** Recent turns for the appropriateness check. Already redacted by
    * `buildTranscript` at the leaf when it runs. */
@@ -250,7 +250,7 @@ export async function decideIntervention(
   if (text) {
     try {
       // Redacted before it leaves the process. The same boundary the
-      // transcript builder observes — this is a Gateway call over raw turn
+      // transcript builder observes — this is a model call over raw turn
       // text, so it gets the same scrub.
       queryEmbedding = await embedQuery(redactPii(text));
       const retrieved = await retrieveCandidates({

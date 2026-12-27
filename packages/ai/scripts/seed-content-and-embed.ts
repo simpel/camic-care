@@ -21,14 +21,14 @@
  *     articles on `slug`); the suggestion policy is create-if-missing so an
  *     admin's tuning survives.
  *   * embedding compares each cue's `embeddingSourceHash` first, so a re-run
- *     with nothing changed costs one query and no Gateway traffic.
+ *     with nothing changed costs one query and no embedding calls.
  *
  * **`--conditions react-server` is not optional.** ../src/technique-embedding.ts
  * begins with `import "server-only"`, whose default export throws unless that
  * resolution condition is set. Next sets it; a bare `tsx` does not.
  *
  * Usage:
- *   DATABASE_URL="<target>" AI_GATEWAY_API_KEY="<key>" \
+ *   DATABASE_URL="<target>" OPENAI_API_KEY="<key>" \
  *     pnpm --filter @repo/ai exec tsx --conditions react-server \
  *       scripts/seed-content-and-embed.ts [--force]
  */
