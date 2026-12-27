@@ -1,26 +1,16 @@
 # Self-hosting on Coolify
 
-One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. GitHub Actions builds the image on every push to `main` (`.github/workflows/release.yml`), pushes it to GHCR tagged with the git SHA, and has Coolify pull and run it. The server never builds: a build leaves gigabytes of cache on its 20 GB disk. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
+One Coolify Docker Compose resource running `docker-compose.prod.yml`, the same setup as bibi and Road: `web` (the image built from the root `Dockerfile`), `db` (Postgres 17 with pgvector) and `backup` (nightly dumps). GitHub Actions builds the image on every push to `main` (`.github/workflows/release.yml`), pushes it to GHCR tagged with the git SHA, sets `IMAGE_TAG` in Coolify and redeploys. The server never builds: a build leaves gigabytes of cache on its 20 GB disk. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
 
 Create everything below by hand the first time. After that, the application settings, the scheduled task and the names of the environment variables are managed from the private repo [`simpel/infra`](https://github.com/simpel/infra), in `coolify/apps/camic-health.mjs`. Change them there: its next `apply` undoes changes made in Coolify. A new or renamed environment variable needs its name added there too.
 
-## Database
+## Resource
 
-- New PostgreSQL resource with image `pgvector/pgvector:pg17`. The plain `postgres` image fails on the `vector` migration.
-- Turn on scheduled backups to S3 and test a restore before cutover.
-- Don't expose it publicly; the app reaches it over Coolify's internal network.
+In a project `camic`: **+ New > Docker Compose** from the GitHub repo `simpel/camic-health`, branch `main`, compose file `/docker-compose.prod.yml`. Put the domain on the `web` service with its port: `https://<domain>:3000`.
 
-## Application
-
-| Setting | Value |
-| --- | --- |
-| Build pack | Docker Image |
-| Image | `ghcr.io/simpel/camic-health` (the tag is set by each release) |
-| Port | `3000` |
-| Health check | `/api/health` (the image also has its own `HEALTHCHECK`) |
-| Pre-deployment command | none |
-
-The container applies pending migrations before it starts serving. Don't move that to Coolify's pre-deployment command: it runs in the old container, which has the old migrations.
+- `db` is `pgvector/pgvector:pg17` (the plain `postgres` image fails on the `vector` migration) and isn't exposed; `web` reaches it as `db`.
+- `backup` dumps it nightly to `simpel-backups/camic/db/`, kept 30 days: the shared image every app on the server runs (`simpel/infra`, `backup/README.md`). Test a restore before cutover.
+- `web` applies pending migrations before it starts serving (`docker-entrypoint.sh`). Don't move that to Coolify's pre-deployment command: it runs in the old container, which has the old migrations.
 
 ## Environment variables
 
@@ -36,11 +26,13 @@ Deploy secrets, same as bibi and the_game, in the `production` environment:
 
 Until `DEPLOY_HOST` is set, a release builds and pushes the image and skips the deploy. To roll back, run the Release workflow by hand with an earlier SHA.
 
-The server pulls from GHCR, so it needs to be logged in once if the package is private: `docker login ghcr.io` as root on the server, with a token that can read packages.
+The server pulls from GHCR without logging in, so make the `camic-health` package public, or run `docker login ghcr.io` once as root on the server with a token that can read packages.
 
-Runtime only:
+Runtime, in Coolify. `docker-compose.prod.yml` lists every one; a deploy fails while a required one is missing.
 
-- `DATABASE_URL`: internal URL of the database above.
+- `POSTGRES_PASSWORD`: the database's password (hex, it sits in a URL). `DATABASE_URL` is built from it in the compose file.
+- `IMAGE_TAG`: set by each release. Set it once by hand to the first image's SHA.
+- `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`: the team's shared values (`{{team.BACKUP_S3_BUCKET}}` and so on).
 - `BETTER_AUTH_SECRET`: same value as on Vercel, or everyone is signed out.
 - `BETTER_AUTH_URL`: same as `NEXT_PUBLIC_APP_URL`.
 - `REPORT_UNSUBSCRIBE_SECRET`: same value as on Vercel, or links in sent emails break.
@@ -73,11 +65,13 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
 3. In Stripe, add a webhook endpoint for `https://<domain>/api/stripe/webhook` with the same events as the current one. Put its secret in `STRIPE_WEBHOOK_SECRET`.
 4. Lower the DNS TTL.
 5. Remove `CRON_SECRET` on Vercel and redeploy there. Its crons now get 401, so nothing runs twice.
-6. Stop writes to the old site, then copy the data into an **empty** database, using a `pg_dump` at least as new as the old server:
+6. Stop writes to the old site and stop `web` in Coolify (it migrated the database on its first start). Then empty the database and copy the data in, using a `pg_dump` at least as new as the old server:
 
    ```sh
    pg_dump --format=custom --no-owner --no-acl "$OLD_DATABASE_URL" > camic.dump
-   pg_restore --no-owner --no-acl --exit-on-error -d "$NEW_DATABASE_URL" camic.dump
+   docker cp camic.dump <db container>:/tmp/camic.dump
+   docker exec <db container> sh -c 'dropdb -U camic camic && createdb -U camic camic'
+   docker exec <db container> pg_restore -U camic -d camic --no-owner --no-acl --exit-on-error /tmp/camic.dump
    ```
 
 7. Deploy, then move the hero images from Vercel Blob into Postgres. From the app's terminal in Coolify:

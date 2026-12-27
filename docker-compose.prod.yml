@@ -1,0 +1,92 @@
+# The one Coolify Docker Compose resource for camic-health, like bibi and Road. CI builds the image
+# (.github/workflows/release.yml), pushes it to GHCR and sets IMAGE_TAG to the git SHA; the server
+# never builds. The web container applies pending migrations before it serves (docker-entrypoint.sh).
+# In Coolify, put the domain on `web` with the container port: https://<domain>:3000
+# Secrets are set in Coolify, never here. See docs/deployment-coolify.md.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # pgvector: the plain postgres image fails on the `vector` migration.
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=40
+    environment:
+      POSTGRES_USER: camic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: camic
+    volumes:
+      - camic-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U camic -d camic"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  web:
+    image: ghcr.io/simpel/camic-health:${IMAGE_TAG:?set IMAGE_TAG to the git sha}
+    restart: unless-stopped
+    mem_limit: 768m
+    expose:
+      - "3000"
+    environment:
+      DATABASE_URL: postgresql://camic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/camic
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set BETTER_AUTH_URL}
+      REPORT_UNSUBSCRIBE_SECRET: ${REPORT_UNSUBSCRIBE_SECRET:?set REPORT_UNSUBSCRIBE_SECRET}
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:?set EMAIL_FROM_NAME}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:?set EMAIL_FROM_ADDRESS}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?set AI_GATEWAY_API_KEY}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?set STRIPE_WEBHOOK_SECRET}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-}
+      MCP_SESSION_IDLE_MINUTES: ${MCP_SESSION_IDLE_MINUTES:-}
+      EVAL_USER_ID: ${EVAL_USER_ID:-}
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *logging
+
+  # Nightly pg_dump to simpel-backups/camic/db/, kept 30 days (simpel/infra, backup/README.md).
+  backup:
+    image: ghcr.io/simpel/pg-backup:1
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      BACKUP_NAME: camic
+      PGHOST: db
+      PGUSER: camic
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATABASE: camic
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT}
+      AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:?set BACKUP_S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:?set BACKUP_S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: ${BACKUP_S3_REGION:-hel1}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      BACKUP_FAILURE_URL: ${BACKUP_FAILURE_URL:-}
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  camic-db:
