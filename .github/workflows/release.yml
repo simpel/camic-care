@@ -105,13 +105,15 @@ jobs:
             echo "::error::An earlier Coolify deployment is still running. Cancel it in Coolify if it is stuck, then re-run this job."
             exit 1
           fi
+      # One Coolify Docker Compose resource runs docker-compose.prod.yml; setting IMAGE_TAG and
+      # redeploying rolls out the new image (db and backup keep running).
       - name: Set the image tag and trigger the rollout
         if: steps.cfg.outputs.configured == 'true'
         id: trigger
         run: |
-          curl -sS --fail-with-body -o /dev/null -X PATCH "$COOLIFY_URL/api/v1/applications/$UUID" \
+          curl -sS --fail-with-body -o /dev/null -X PATCH "$COOLIFY_URL/api/v1/applications/$UUID/envs" \
             -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
-            -d "{\"docker_registry_image_tag\": \"$SHA\"}"
+            -d "{\"key\": \"IMAGE_TAG\", \"value\": \"$SHA\"}"
           response=$(curl -sS --fail-with-body -X POST "$COOLIFY_URL/api/v1/deploy?uuid=$UUID&force=false" \
             -H "Authorization: Bearer $COOLIFY_TOKEN")
           echo "$response"
