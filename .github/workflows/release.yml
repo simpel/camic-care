@@ -1,0 +1,150 @@
+name: Release
+# Builds the image in GitHub Actions, pushes it to GHCR tagged with the git SHA, and has Coolify
+# pull and run it. The server never builds: a build leaves gigabytes of cache on its 20 GB disk.
+# Same server and setup as bibi and the_game; see docs/deployment-coolify.md.
+# Rollback: run this workflow by hand with an earlier SHA. It skips the build and redeploys that image.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full git SHA of an image already in GHCR (rollback)
+        required: true
+        type: string
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  publish-image:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # NEXT_PUBLIC_* is inlined into the bundle, so it comes from the repo's Actions variables.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runner
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_APP_NAME=${{ vars.NEXT_PUBLIC_APP_NAME }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          secrets: |
+            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: publish-image
+    # Runs after a build, or alone for a rollback.
+    if: always() && (needs.publish-image.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # Coolify is reached through the SSH tunnel opened below.
+      COOLIFY_URL: ${{ secrets.DEPLOY_HOST && 'http://localhost:8000' || '' }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      UUID: ${{ secrets.COOLIFY_APP_UUID }}
+      SHA: ${{ inputs.sha || github.sha }}
+    steps:
+      - name: Skip when Coolify is not configured
+        id: cfg
+        run: |
+          if [ -z "$COOLIFY_URL" ]; then
+            echo "::warning::DEPLOY_HOST is not set; skipping deploy (docs/deployment-coolify.md)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check that the image exists
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker manifest inspect "$IMAGE:$SHA" > /dev/null
+      - name: Open SSH tunnel to Coolify (its port is not public)
+        if: steps.cfg.outputs.configured == 'true'
+        # The `deploy` user's key may only forward to localhost:8000 (server/bootstrap.sh in simpel/infra).
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          echo "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -fN -o ExitOnForwardFailure=yes -L 8000:localhost:8000 "deploy@${{ secrets.DEPLOY_HOST }}"
+      # Coolify runs one deployment per resource at a time: a stuck earlier one silently queues every later one.
+      - name: No earlier Coolify deployment is still running
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          running=$(curl -sS --fail-with-body "$COOLIFY_URL/api/v1/deployments/applications/$UUID?take=10" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            | jq -r '(if type == "array" then . else .deployments // [] end)[]
+                | select(.status == "queued" or .status == "in_progress")
+                | "\(.deployment_uuid) \(.status) since \(.created_at)"')
+          if [ -n "$running" ]; then
+            echo "$running"
+            echo "::error::An earlier Coolify deployment is still running. Cancel it in Coolify if it is stuck, then re-run this job."
+            exit 1
+          fi
+      - name: Set the image tag and trigger the rollout
+        if: steps.cfg.outputs.configured == 'true'
+        id: trigger
+        run: |
+          curl -sS --fail-with-body -o /dev/null -X PATCH "$COOLIFY_URL/api/v1/applications/$UUID" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"docker_registry_image_tag\": \"$SHA\"}"
+          response=$(curl -sS --fail-with-body -X POST "$COOLIFY_URL/api/v1/deploy?uuid=$UUID&force=false" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN")
+          echo "$response"
+          echo "deployment=$(echo "$response" | jq -er '.deployments[0].deployment_uuid')" >> "$GITHUB_OUTPUT"
+      # The old container keeps serving while a rollout fails, so follow Coolify's own status.
+      - name: Wait for the Coolify rollout
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          DEPLOYMENT: ${{ steps.trigger.outputs.deployment }}
+        run: |
+          for i in $(seq 1 120); do
+            body=$(curl -sS --fail-with-body "$COOLIFY_URL/api/v1/deployments/$DEPLOYMENT" \
+              -H "Authorization: Bearer $COOLIFY_TOKEN")
+            status=$(echo "$body" | jq -r '.status')
+            echo "Coolify deployment $DEPLOYMENT: $status"
+            case "$status" in
+              finished) exit 0 ;;
+              queued|in_progress) sleep 10 ;;
+              *)
+                echo "$body" | jq -r '.logs // "[]" | fromjson? // [] | .[] | select(.hidden != true) | .output'
+                echo "::error::Coolify rollout of $SHA ended as '$status'. Production still runs the previous image."
+                exit 1 ;;
+            esac
+          done
+          echo "::error::Coolify rollout of $SHA did not finish in 20 minutes."
+          exit 1
+      - name: Health gate
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          url="${{ vars.NEXT_PUBLIC_APP_URL }}/api/health"
+          for i in $(seq 1 60); do
+            curl -fsS --max-time 5 "$url" > /dev/null && exit 0
+            sleep 10
+          done
+          echo "::error::Health gate failed for $url after rollout of $SHA. Run this workflow by hand with the previous SHA."
+          exit 1
