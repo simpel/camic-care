@@ -11,13 +11,9 @@ import { createOpenAI } from "@ai-sdk/openai";
  * fail-open/fail-closed handling around each call site still decides what
  * the user sees.
  *
- * `OPENAI_BASE_URL` is optional: set, it points every call at an
- * OpenAI-compatible endpoint instead (a self-hosted gateway such as LiteLLM,
- * or OpenAI's EU endpoint for an EU-data-residency project). Unset or empty,
- * calls go to OpenAI's default endpoint. The default is passed explicitly
- * because the provider would otherwise fall back to reading
- * `OPENAI_BASE_URL` itself, and compose sets it to "" when unset — an empty
- * base URL, not OpenAI's.
+ * Calls go to OpenAI's standard global endpoint, written out so a stray
+ * `OPENAI_BASE_URL` in the environment can't redirect them. No regional
+ * (EU data residency) endpoint is used.
  *
  * Don't move chat to Azure OpenAI: its default content filter refuses
  * messages disclosing suicidal thoughts, so a person in crisis gets a refusal
@@ -25,5 +21,5 @@ import { createOpenAI } from "@ai-sdk/openai";
  */
 export const openai = createOpenAI({
   apiKey: process.env.OPENAI_API_KEY,
-  baseURL: process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+  baseURL: "https://api.openai.com/v1",
 });

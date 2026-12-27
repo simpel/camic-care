@@ -28,8 +28,7 @@ an admin cannot change.
   an `AI_MODEL_*` env var anymore.** `ALL_FEATURES` (also `src/models.ts`) is
   the canonical `Feature[]` enumeration. Every call goes through the one
   provider instance in `src/openai.ts` (`createOpenAI`, reading
-  `OPENAI_API_KEY`, and `OPENAI_BASE_URL` when an OpenAI-compatible gateway is
-  put in front). **Adding a model means adding it to `CATALOG_MODELS`.**
+  `OPENAI_API_KEY`, always on OpenAI's standard global endpoint). **Adding a model means adding it to `CATALOG_MODELS`.**
 - `src/model-pricing.ts` (`MODEL_PRICES`) is the per-model rate table —
   input, cached input, output, in USD per 1M tokens, keyed by model id.
   **Pointing a preset at a new model means adding its rates here

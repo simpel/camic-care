@@ -40,7 +40,7 @@ Runtime, in Coolify. `docker-compose.prod.yml` lists every one; a deploy fails w
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
 - `OPENAI_API_KEY`: required.
-- `OPENAI_BASE_URL`: optional; empty uses `https://api.openai.com/v1`. Set it for a self-hosted OpenAI-compatible gateway (e.g. LiteLLM), or OpenAI's EU endpoint (`https://eu.api.openai.com/v1`) if the key's project has EU data residency.
+- AI calls go to OpenAI's standard global endpoint (`https://api.openai.com/v1`), not a regional one.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: from Stripe directly, not Vercel's integration.
 - `SENTRY_DSN`, `AUTH_TRUSTED_ORIGINS`, `MCP_SESSION_IDLE_MINUTES`, `EVAL_USER_ID`: optional.
 
