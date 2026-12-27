@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "5a0f8c8abd6ccb718d22123727767d5dbd66dbc4",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "camic-health",
+      "include-component-in-tag": false,
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "apps/web/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    }
+  }
+}

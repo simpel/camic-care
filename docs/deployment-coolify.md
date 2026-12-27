@@ -1,6 +1,6 @@
 # Self-hosting on Coolify
 
-One Coolify Docker Compose resource running `docker-compose.prod.yml`, the same setup as bibi and Road: `web` (the image built from the root `Dockerfile`), `db` (Postgres 17 with pgvector) and `backup` (nightly dumps). GitHub Actions builds the image on every push to `main` (`.github/workflows/release.yml`), pushes it to GHCR tagged with the git SHA, sets `IMAGE_TAG` in Coolify and redeploys. The server never builds: a build leaves gigabytes of cache on its 20 GB disk. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
+One Coolify Docker Compose resource running `docker-compose.prod.yml`, the same setup as bibi and Road: `web` (the image built from the root `Dockerfile`), `db` (Postgres 17 with pgvector) and `backup` (nightly dumps). Deploys happen on releases, not on every push: release-please keeps a release PR open on `main`, and merging it creates the `vX.Y.Z` release. GitHub Actions then builds the image (`.github/workflows/release.yml`), pushes it to GHCR tagged with the git SHA and the version, and the shared `coolify-deploy` workflow in simpel/infra sets `IMAGE_TAG` in Coolify, redeploys and checks `/api/health`. The server never builds: a build leaves gigabytes of cache on its 20 GB disk. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
 
 Create everything below by hand the first time. After that, the application settings, the scheduled task and the names of the environment variables are managed from the private repo [`simpel/infra`](https://github.com/simpel/infra), in `coolify/apps/camic-health.mjs`. Change them there: its next `apply` undoes changes made in Coolify. A new or renamed environment variable needs its name added there too.
 
@@ -24,7 +24,9 @@ Deploy secrets, same as bibi and the_game, in the `production` environment:
 - `DEPLOY_HOST` (server IP), `DEPLOY_SSH_KEY` and `DEPLOY_SSH_KNOWN_HOSTS` (the `deploy` user, which may only open the tunnel to Coolify)
 - `COOLIFY_TOKEN` (API token with `read`, `write` and `deploy`) and `COOLIFY_APP_UUID` (from the app's URL in Coolify)
 
-Until `DEPLOY_HOST` is set, a release builds and pushes the image and skips the deploy. To roll back, run the Release workflow by hand with an earlier SHA.
+Until `DEPLOY_HOST` is set, a release builds and pushes the image and skips the deploy. To roll back, run the Release workflow by hand with an earlier SHA: it skips the build and redeploys that image. Run it by hand without a SHA to build and deploy `main`'s head without a new release.
+
+Release PRs are opened with a GitHub App token (repo variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`), the same app as bibi, so CI runs on them.
 
 The server pulls from GHCR without logging in, so make the `camic-health` package public, or run `docker login ghcr.io` once as root on the server with a token that can read packages.
 
