@@ -1,6 +1,6 @@
 # Self-hosting on Coolify
 
-One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
+One container built from the root `Dockerfile`, plus Postgres 17 with pgvector. GitHub Actions builds the image on every push to `main` (`.github/workflows/release.yml`), pushes it to GHCR tagged with the git SHA, and has Coolify pull and run it. The server never builds: a build leaves gigabytes of cache on its 20 GB disk. Builds no longer migrate any database, so don't release this code to the Vercel site: it would run against an old schema.
 
 Create everything below by hand the first time. After that, the application settings, the scheduled task and the names of the environment variables are managed from the private repo [`simpel/infra`](https://github.com/simpel/infra), in `coolify/apps/camic-health.mjs`. Change them there: its next `apply` undoes changes made in Coolify. A new or renamed environment variable needs its name added there too.
 
@@ -14,9 +14,8 @@ Create everything below by hand the first time. After that, the application sett
 
 | Setting | Value |
 | --- | --- |
-| Build pack | Dockerfile |
-| Base directory | `/` |
-| Dockerfile location | `/Dockerfile` |
+| Build pack | Docker Image |
+| Image | `ghcr.io/simpel/camic-health` (the tag is set by each release) |
 | Port | `3000` |
 | Health check | `/api/health` (the image also has its own `HEALTHCHECK`) |
 | Pre-deployment command | none |
@@ -25,11 +24,19 @@ The container applies pending migrations before it starts serving. Don't move th
 
 ## Environment variables
 
-Build-time. Mark **only** these as available during build:
+Build-time values live in GitHub, not Coolify: **Settings → Secrets and variables → Actions**.
 
-- `NEXT_PUBLIC_APP_URL`: public origin, no trailing slash. Required. Changing it needs a rebuild.
-- `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_SENTRY_DSN`: optional.
-- `SENTRY_AUTH_TOKEN`: optional, for source maps. Needs **Build secrets → Docker BuildKit secrets**.
+- Variables: `NEXT_PUBLIC_APP_URL` (public origin, no trailing slash; required, the build fails without it, and the release's health gate checks `<it>/api/health`), `NEXT_PUBLIC_APP_NAME` and `NEXT_PUBLIC_SENTRY_DSN` (optional). Changing one needs a new release.
+- Secret: `SENTRY_AUTH_TOKEN` (optional, for source maps).
+
+Deploy secrets, same as bibi and the_game, in the `production` environment:
+
+- `DEPLOY_HOST` (server IP), `DEPLOY_SSH_KEY` and `DEPLOY_SSH_KNOWN_HOSTS` (the `deploy` user, which may only open the tunnel to Coolify)
+- `COOLIFY_TOKEN` (API token with `read`, `write` and `deploy`) and `COOLIFY_APP_UUID` (from the app's URL in Coolify)
+
+Until `DEPLOY_HOST` is set, a release builds and pushes the image and skips the deploy. To roll back, run the Release workflow by hand with an earlier SHA.
+
+The server pulls from GHCR, so it needs to be logged in once if the package is private: `docker login ghcr.io` as root on the server, with a token that can read packages.
 
 Runtime only:
 
