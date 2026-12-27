@@ -1,6 +1,6 @@
 name: Release
 # Versioned releases from Conventional Commits. On every push to main, release-please (shared workflow in
-# simpel/infra) opens or updates a release PR that bumps the version and writes CHANGELOG.md. Merging that PR
+# simpel/workflows) opens or updates a release PR that bumps the version and writes CHANGELOG.md. Merging that PR
 # creates the vX.Y.Z tag and GitHub release; only then is the image built and deployed to production.
 # Other pushes to main deploy nothing.
 #
@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: simpel/infra/.github/workflows/release-please.yml@main
+    uses: simpel/workflows/.github/workflows/release-please.yml@main
     with:
       app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
     secrets:
@@ -92,7 +92,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: simpel/infra/.github/workflows/coolify-deploy.yml@main
+    uses: simpel/workflows/.github/workflows/coolify-deploy.yml@main
     with:
       sha: ${{ inputs.sha || github.sha }}
       environment: production
