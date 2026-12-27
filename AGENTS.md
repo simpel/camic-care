@@ -25,14 +25,15 @@ The scannable version of the rules with real, hard-to-reverse consequences if sk
 - **Never send PII (names, emails, user ids) to an LLM** — only redacted free text and coarse (day-granularity) dates, via `packages/ai/src/redact.ts` (`packages/ai/AGENTS.md`).
 - **Never hand-edit `packages/ui/src/shadcn/`** (except `form.tsx`, a documented exception) — the next `shadcn update` silently overwrites it (`packages/ui/AGENTS.md`).
 - **Never inline a `role !== "admin"` check** — use `apps/web/lib/require-admin.ts`'s helpers, the one place this has already drifted and been re-consolidated once (`apps/web/AGENTS.md`).
-- **Never push directly to `preview` or `main`**, or edit files on either branch directly.
+- **Never push directly to `main`**, or edit files on it directly.
 - **Before starting non-trivial work on an issue, check for an existing PR that already addresses it** (`gh pr list --search "<issue number or keywords>"`, or the equivalent GitHub MCP search tool) — see `docs/agents/issue-tracker.md`. Prefer building on existing work over a duplicate, near-identical PR.
 
 ## Branch strategy
 
-- **`main` is production.** Deployed live; never target it directly with a feature PR.
-- **`preview` is the default/integration branch.** It's the GitHub repo's default branch, and where all new work lands first.
-- New branches fork from `preview`. Pull requests target `preview` (`gh pr create --base preview`, or the equivalent GitHub MCP tool where `gh` isn't available — see `docs/agents/issue-tracker.md`) — though `preview` being the repo default means this is now the default target anyway. `main` only receives merges from `preview` (a release/promotion step), never a feature branch directly.
+- **`main` is the only long-lived branch** and the repo's default. New branches fork from `main`, and pull requests target `main` (`gh pr create --base main`, or the equivalent GitHub MCP tool where `gh` isn't available — see `docs/agents/issue-tracker.md`).
+- **PR titles are Conventional Commits** (`feat: …`, `fix: …`, `chore: …`, `docs: …`, `refactor: …`, `test: …`, `ci: …`; `!` after the type for a breaking change). The `PR title` check enforces it. PRs are squash-merged, so the title becomes the commit on `main`.
+- **Merging to `main` does not deploy.** release-please keeps one open release PR that bumps the version and writes `CHANGELOG.md` from those titles (`fix` = patch, `feat` = minor). Merging the release PR tags `vX.Y.Z` and deploys that commit to production (`.github/workflows/release.yml`). Never edit the version or `CHANGELOG.md` by hand.
+- **Rollback:** run the Release workflow by hand with an earlier SHA; it redeploys that image without building.
 
 ## Testing
 
@@ -76,5 +77,5 @@ Multi-context — root `CONTEXT-MAP.md` + per-package `CONTEXT.md`/`docs/adr/` u
 
 - **Worktree isolation**: if another agent (e.g. Antigravity) is active in the primary checkout, work in a dedicated git worktree instead of alongside it: `git worktree add ../camic-health-<tool> -b <tool>/<task>`. Remove it once the branch's PR is merged or abandoned.
 - **Branch naming**: `claude/<feature-name>` for Claude Code; `<tool>/<feature-name>` for other agents.
-- **Shared packages** (`@repo/db`, `@repo/ui`, and anything else cross-cutting): rebase on latest `preview` before opening a PR if another agent may have touched the same package concurrently.
+- **Shared packages** (`@repo/db`, `@repo/ui`, and anything else cross-cutting): rebase on latest `main` before opening a PR if another agent may have touched the same package concurrently.
 - **Concurrent dev servers**: the dev server defaults to port 3030 — override it if one's already running, e.g. `PORT=3031 pnpm --filter web dev`.

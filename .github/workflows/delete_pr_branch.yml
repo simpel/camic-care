@@ -21,9 +21,9 @@ jobs:
           set -euo pipefail
 
           # Never delete a long-lived branch, even if one somehow ends up as a
-          # PR head — losing "preview" would be unrecoverable from here.
+          # PR head — losing "main" would be unrecoverable from here.
           case "$HEAD_REF" in
-            main | preview | development)
+            main | development)
               echo "Refusing to delete long-lived branch '$HEAD_REF'."
               exit 0
               ;;

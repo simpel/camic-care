@@ -11,5 +11,6 @@
 -
 
 <!--
-Target `preview`, not `main` — this repo merges to `preview` first.
+Target `main`. The PR title must be a Conventional Commit (`feat: ...`, `fix: ...`, `chore: ...`):
+PRs are squash-merged and release-please builds the version and changelog from the titles.
 -->
