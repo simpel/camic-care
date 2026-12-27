@@ -30,7 +30,7 @@ function revalidateCuePaths(techniqueId?: string) {
 }
 
 /**
- * Embeds a cue without letting a Gateway failure fail the caller's write.
+ * Embeds a cue without letting a provider failure fail the caller's write.
  *
  * A cue with a stale vector is a recoverable state — `/api/cron/cue-embeddings`
  * sweeps it nightly and the re-embed action below does it on demand — whereas

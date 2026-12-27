@@ -44,7 +44,7 @@ export function HeroImageGenerator({
 
   const form = useForm<GenerateHeroImagesValues>({
     resolver: zodResolver(generateHeroImagesSchema),
-    defaultValues: { kind, id, model: "imagen-4-ultra" },
+    defaultValues: { kind, id, model: "gpt-image-2" },
   });
 
   const pending = form.formState.isSubmitting;

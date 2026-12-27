@@ -35,7 +35,7 @@ function recordKey(record: Pick<ContentRecord, "kind" | "id">): string {
 
 export function BulkGeneratePanel({ records }: { records: ContentRecord[] }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [model, setModel] = useState<ArticleImageModelId>("imagen-4-ultra");
+  const [model, setModel] = useState<ArticleImageModelId>("gpt-image-2");
   const [pending, setPending] = useState(false);
   const [lastResults, setLastResults] = useState<BulkImageResult[] | null>(null);
 

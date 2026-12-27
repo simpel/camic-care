@@ -2,10 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prisma = {
   llmUsage: { create: vi.fn() },
-  // model-pricing.ts's ModelRate cache (Phase 6) reads this off the same
-  // prisma singleton — empty means every model here prices at its
-  // MODEL_PRICES seed, same as before that table existed.
-  modelRate: { findMany: vi.fn(async () => []) },
 };
 const generateText = vi.fn();
 const generateObject = vi.fn();
@@ -52,12 +48,15 @@ vi.mock("@repo/billing", () => {
 // threads through reserve/settle (issue #162) — tests that need a
 // non-default margin override its mocked return value per-test.
 const modelsMock = {
-  getModel: vi.fn(async () => ({ presetId: "preset_1", modelId: "openai/gpt-5-mini", marginPercent: 0 })),
+  getModel: vi.fn(async () => ({ presetId: "preset_1", modelId: "gpt-6-luna", marginPercent: 0 })),
   getProviderOptions: vi.fn(() => undefined),
   estimateMilliCreditsForResolution: vi.fn(() => 2),
   MAX_OUTPUT_TOKENS: { chat: 1000 },
 };
 vi.mock("./models", () => modelsMock);
+// The provider is a pass-through here, so assertions can compare the model
+// argument to the resolved model id directly.
+vi.mock("./openai", () => ({ openai: (modelId: string) => modelId }));
 vi.mock("ai", () => ({
   generateText,
   generateObject,
@@ -73,7 +72,7 @@ beforeEach(() => {
   vi.mocked(settleHold).mockResolvedValue(undefined);
   vi.mocked(releaseHold).mockResolvedValue(undefined);
   vi.mocked(milliCreditsForCostMicroUsd).mockReturnValue(1);
-  modelsMock.getModel.mockResolvedValue({ presetId: "preset_1", modelId: "openai/gpt-5-mini", marginPercent: 0 });
+  modelsMock.getModel.mockResolvedValue({ presetId: "preset_1", modelId: "gpt-6-luna", marginPercent: 0 });
   modelsMock.estimateMilliCreditsForResolution.mockReturnValue(2);
   prisma.llmUsage.create.mockResolvedValue({ id: "usage_1" });
   generateText.mockResolvedValue({
@@ -122,11 +121,11 @@ describe("usage recording", () => {
 
     expect(prisma.llmUsage.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        model: "openai/gpt-5-mini",
+        model: "gpt-6-luna",
         cachedInputTokens: 80_000,
         reasoningTokens: 400,
-        // 20k uncached input @ $0.25/1M + 80k cached @ $0.025/1M + 1k out @ $2/1M
-        costMicroUsd: 5_000 + 2_000 + 2_000,
+        // 20k uncached input @ $0.10/1M + 80k cached @ $0.01/1M + 1k out @ $0.50/1M
+        costMicroUsd: 2_000 + 800 + 500,
         costEstimated: false,
         // Issue #162's audit snapshot — the resolved preset and margin at
         // call time, alongside (never derived from) the real cost above.
@@ -146,7 +145,7 @@ describe("usage recording", () => {
   it("scales the credit debit by the resolved preset's margin without touching the recorded cost", async () => {
     modelsMock.getModel.mockResolvedValue({
       presetId: "preset_2",
-      modelId: "openai/gpt-5-mini",
+      modelId: "gpt-6-luna",
       marginPercent: 100,
     });
     generateText.mockResolvedValue({
@@ -156,8 +155,8 @@ describe("usage recording", () => {
 
     await runGenerateText({ userId: "user_1", feature: "chat", prompt: "hi" });
 
-    // 4k in @ $0.25/1M + 300 out @ $2/1M = 1_000 + 600 = 1_600
-    const recordedCost = 1_600;
+    // 4k in @ $0.10/1M + 300 out @ $0.50/1M = 400 + 150 = 550
+    const recordedCost = 550;
     expect(prisma.llmUsage.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         costMicroUsd: recordedCost,

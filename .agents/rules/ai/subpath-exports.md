@@ -30,25 +30,28 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   explicit `server-only` build error at the offending file instead of a
   multi-hop Turbopack chunking failure surfaced three imports away (the
   original form of the `admin-image.ts` break above).
-  `/admin/images` also reads `costForGatewayModel`, the reverse lookup
-  `estimateCostUsd` doesn't provide: `ArticleImage`/`TechniqueImage.model`
-  stores the Gateway id (`generateHeroImage`'s return, e.g.
-  `"google/imagen-4.0-ultra-generate-001"`), not the shorter
-  `ArticleImageModelId` catalog key, so totaling *historical* spend from
-  already-generated rows has to go id → cost rather than key → cost.
+  `/admin/images` also reads `costForImageModel`, the reverse lookup
+  `estimateCostUsd` doesn't provide: totaling *historical* spend from
+  already-generated rows goes from the stored `ArticleImage`/
+  `TechniqueImage.model` to a cost, and rows from a model since removed (the
+  pre-OpenAI Imagen images) come back `undefined`.
+
+- **`./models-catalog`** is the list of OpenAI models this app uses
+  (`CATALOG_MODELS`) — no imports, so `/admin/models`' client components can
+  read it. It's the one place model ids live in code.
 
 - **`./embedding-models`** is the same fix once more: `EMBEDDING_MODELS`,
   `EMBEDDING_DIMENSIONS` and the cost estimate are read *client-side* by
   `/admin/operations`' embedding-model picker, and the module they would
   otherwise live in (`technique-embedding.ts`) is `server-only` and reaches
-  Prisma. Anything needing a database or a Gateway call stays on that side; this
+  Prisma. Anything needing a database or a provider call stays on that side; this
   file is the allowlist and the arithmetic, and it is also the dimension lock —
   `TechniqueCue.embedding` is `vector(1536)`, every entry produces exactly that,
   and a test asserts it.
 
 - `./jitai` is the decision layer's barrel and is server-only by construction —
   `decide.ts` and `veto.ts` both start with `import "server-only"`, since they
-  reach `@repo/db` and the Gateway. Importing that barrel for a pure function
+  reach `@repo/db` and the model provider. Importing that barrel for a pure function
   drags the whole server-only surface along with it, and under `apps/web`'s
   vitest (which does not set the `react-server` condition) it fails at the
   `server-only` marker rather than anywhere near the cause — same class of
@@ -57,7 +60,7 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   sampling, the Bayesian fit, the off-policy estimator, the training-row
   assembler and the promotion rule — and exists because the policy simulator
   (`evals/src/policy/`) runs the entire decision loop with no database, no
-  Gateway key and no credits, which is the only reason it can run in CI. The
+  OpenAI key and no credits, which is the only reason it can run in CI. The
   `./jitai` barrel is now `export * from "./policy"` plus `decide.ts`/`veto.ts`,
   so nothing has two names and a server-side caller still has one import. The
   promotion rule lives there rather than beside its cron for the same reason:

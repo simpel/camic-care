@@ -1,7 +1,7 @@
 /**
  * The decision layer's arithmetic, with nothing server-only in it.
  *
- * Every module re-exported here is pure: no Prisma client, no Gateway call, no
+ * Every module re-exported here is pure: no Prisma client, no model call, no
  * clock, no `server-only` marker. What is deliberately *not* here is
  * `decide.ts` and `veto.ts` — the two that reach a database and a model — and
  * `retrieveCandidates`, which is SQL. Those live behind the `./jitai` barrel.

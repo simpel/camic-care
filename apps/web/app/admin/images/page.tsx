@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
 import { getArticles, getArticleImagesBySlug, getTechniqueImagesBySlug } from "@repo/db/queries";
-import { costForGatewayModel } from "@repo/ai/admin-image";
+import { costForImageModel } from "@repo/ai/admin-image";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -63,7 +63,7 @@ export default async function AdminImagesPage() {
         ...record.image!,
         kind: record.kind,
         title: record.title,
-        costUsd: costForGatewayModel(record.image!.model),
+        costUsd: costForImageModel(record.image!.model),
       }),
     )
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());

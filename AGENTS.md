@@ -47,7 +47,7 @@ Each package documents its own commands and conventions in its own package-level
 
 - [`apps/web`](apps/web/AGENTS.md) — Next.js 16 App Router app: pages, API routes, Better Auth, Vercel cron jobs, the MCP route
 - [`packages/db`](packages/db/AGENTS.md) — Prisma schema/migrations, Postgres client, shared query layer
-- [`packages/ai`](packages/ai/AGENTS.md) — Server-side LLM calls via Vercel AI SDK + AI Gateway, metered wrappers, insights, chat tools
+- [`packages/ai`](packages/ai/AGENTS.md) — Server-side LLM calls via Vercel AI SDK + OpenAI, metered wrappers, insights, chat tools
 - [`packages/billing`](packages/billing/AGENTS.md) — Stripe integration, subscription tiers, credit holds, entitlements
 - [`packages/ui`](packages/ui/AGENTS.md) — Shared UI primitives (shadcn + Base UI) and composed components
 - [`packages/mcp`](packages/mcp/AGENTS.md) — Stateless MCP server

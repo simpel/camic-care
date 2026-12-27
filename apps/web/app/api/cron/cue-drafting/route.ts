@@ -151,7 +151,7 @@ export async function GET(request: Request) {
 
   for (const target of plan.targets) {
     // Per-technique, so one bad technique (a model returning unparseable output,
-    // a Gateway hiccup) costs that technique's drafts rather than the run's.
+    // a provider hiccup) costs that technique's drafts rather than the run's.
     try {
       // Read fresh per technique rather than in one bulk query up front: the
       // list is small, and reading it next to the write is what keeps the dedup

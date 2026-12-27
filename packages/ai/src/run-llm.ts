@@ -16,7 +16,7 @@ import { resolveProfileId } from "@repo/db/queries";
 import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold, withCreditReservation } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, estimateMilliCreditsForResolution, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
-import { ensureModelRateCacheWarm } from "./model-rate-cache";
+import { openai } from "./openai";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -113,7 +113,7 @@ async function recordUsage(args: {
     const reasoningTokens = args.usage?.outputTokenDetails?.reasoningTokens ?? 0;
 
     // A completed call that reports no tokens is never real: it means the
-    // provider (or gateway) sent usage we couldn't read, and the row about to
+    // provider sent usage we couldn't read, and the row about to
     // be written will under-count this user's spend and under-report the
     // meter. Nothing here can reconstruct it, so make it visible instead of
     // letting it pass as a free call.
@@ -126,14 +126,6 @@ async function recordUsage(args: {
     // What this call cost is what the user's allowance is denominated in (see
     // @repo/billing's plans.ts), so it's computed on the way in rather than
     // derived later: a rate edit must never restate what past usage cost.
-    // Block only on a genuinely cold cache, so this call prices at the
-    // calibrated `ModelRate` rather than the `MODEL_PRICES` seed. Cheap here
-    // and nowhere else: the model call has already returned by this point, so
-    // nothing user-visible waits on it. Without this, a scale-to-zero
-    // deployment would price most calls at the seed and Phase 6's calibration
-    // would seldom reach real charges — see model-rate-cache.ts.
-    await ensureModelRateCacheWarm();
-
     const cost = usageCost(args.model, { inputTokens, outputTokens, cachedInputTokens });
 
     const profileId = await resolveProfileId(args.userId);
@@ -256,14 +248,14 @@ async function withUsageRecording<R extends { usage: LanguageModelUsage }>(
  * The AI SDK's default retry policy is two retries with a 2s initial backoff,
  * and it waits that backoff on the *same* abort signal it was handed. On a 4s
  * budget (what both chat classifiers run on) a retryable 429/503 from the
- * gateway therefore spends half the remaining deadline asleep and then
+ * provider therefore spends half the remaining deadline asleep and then
  * rejects with `DOMException: Delay was aborted`, which carries no trace of
  * the status code that started it. That was the entire content of a
  * "suggestion-relevance classification failed" report in production: a retry
  * that could not have landed in time, hiding the error that mattered.
  *
  * A deadline this short *is* the retry policy. With retries off the original
- * `APICallError`/`GatewayError` surfaces immediately, status code intact, and
+ * `APICallError` surfaces immediately, status code intact, and
  * the fail-open caller gives up no later than it did before.
  */
 function deadlineOptions(timeoutMs: number | undefined) {
@@ -315,7 +307,7 @@ export async function runGenerateText(
     const result = await withUsageRecording(
       () =>
         generateText({
-          model,
+          model: openai(model),
           system: opts.system,
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
@@ -342,7 +334,7 @@ export async function runGenerateObject<T>(
     const result = await withUsageRecording(
       () =>
         generateObject({
-          model,
+          model: openai(model),
           system: opts.system,
           prompt: opts.prompt,
           schema: opts.schema,
@@ -433,7 +425,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   const holdId = await reserveCredits(profileId, opts.feature, estimate);
 
   return streamText<TOOLS>({
-    model,
+    model: openai(model),
     system: opts.system,
     messages: opts.messages,
     tools: opts.tools,

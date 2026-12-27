@@ -32,7 +32,6 @@ export type OperationsContext = {
   embeddingModelId: string;
   techniques: number;
   exerciseLinks: number;
-  gatewayModels: number;
   priceTiers: number;
   creditPacks: number;
   hasEvalUser: boolean;
@@ -620,27 +619,6 @@ export function AdminOperations({ context }: { context: OperationsContext }) {
           External catalogues
         </h2>
         <div className="grid gap-3 lg:grid-cols-2">
-          <OperationCard
-            title="Sync models from Gateway"
-            summary="Refreshes the list of available models from the AI Gateway."
-            effects={[
-              "Upserts every model the Gateway currently offers, with its last-seen time.",
-              "Makes newly available models selectable when configuring presets.",
-            ]}
-            doesNot={[
-              "Change which model any feature uses. Assignments are set on the Models page.",
-              "Remove models that disappeared — they stay and are flagged stale instead.",
-            ]}
-            status={<>{context.gatewayModels} models known</>}
-            buttonLabel="Sync models"
-            confirmLabel="Sync"
-            run={() =>
-              postOperation("/api/admin/models/sync-catalog", (body) => ({
-                message: `Synced ${body.synced} model${Number(body.synced) === 1 ? "" : "s"}`,
-              }))
-            }
-          />
-
           <OperationCard
             title="Sync catalogue from Stripe"
             summary="Rebuilds the tier and credit-pack catalogue from Stripe. The recovery path when webhooks were missed."

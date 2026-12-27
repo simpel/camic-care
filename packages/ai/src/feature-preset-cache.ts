@@ -12,9 +12,8 @@ import type { Feature } from "./models";
  *   on `/admin/models` and expects to see land fast, not a once-a-day
  *   cron's output.
  * - **`ensureFeaturePresetCacheWarm` blocks unconditionally on a cold
- *   cache**, and runs *before* the model call rather than after. Unlike
- *   `ensureModelRateCacheWarm` (justified post-call, off the user-visible
- *   path), this gates which model actually gets called — but it's still one
+ *   cache**, and runs *before* the model call rather than after. It gates
+ *   which model actually gets called — but it's still one
  *   cheap, indexed, local Postgres read, not a live external call, so
  *   blocking here is cheap and correctness-preserving rather than a
  *   hot-path risk.
@@ -22,7 +21,7 @@ import type { Feature } from "./models";
  * `getModel()` in `models.ts` is the only reader — it awaits
  * `ensureFeaturePresetCacheWarm()` then does a synchronous map read, which
  * is what lets `getModel` become `async` without any feature call site ever
- * awaiting a live DB/Gateway round-trip.
+ * awaiting a live DB round-trip.
  */
 
 const CACHE_TTL_MS = 60_000;

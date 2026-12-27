@@ -14,7 +14,7 @@
  *
  * Pure and synchronous: everything it needs is a handful of numbers, so the
  * whole rule is unit-testable with no database, no fitted model and no AI
- * Gateway key. That is the entire reason it does not live in the route.
+ * AI key. That is the entire reason it does not live in the route.
  *
  * ## Why it lives here rather than beside the cron that calls it
  *

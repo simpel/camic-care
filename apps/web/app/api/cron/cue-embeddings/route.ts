@@ -6,13 +6,13 @@ import { embedStaleCues } from "@repo/ai/technique-embedding";
  *
  * The safety net under the other entry points, not a duplicate of them. A
  * content seed never embeds, and an admin's cue save embeds best-effort — it
- * deliberately swallows a Gateway failure so the save itself still lands. Both
+ * deliberately swallows a provider failure so the save itself still lands. Both
  * leave the same footprint: a cue with no usable vector, which max-over-cues simply never considers, so the symptom is search
  * quietly returning less than it should rather than an error anyone sees.
  *
  * Idempotent by construction: `embedStaleCues` compares each cue's hash before
  * spending a call, so a night where nothing changed costs one query and no
- * Gateway traffic.
+ * embedding calls.
  */
 export async function GET(request: Request) {
   // Fail closed: an unset/empty CRON_SECRET must never be treated as "no auth
