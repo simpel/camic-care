@@ -18,7 +18,7 @@ See **[FEATURES.md](./FEATURES.md)** for a detailed description of every feature
 - `packages/mcp` — stateless MCP server (Streamable HTTP), mounted into `apps/web`
 - `packages/billing` — Stripe: entitlements, subscription state, token metering,
   setup script
-- `packages/ai` — Vercel AI SDK + AI Gateway: metered model calls, insights
+- `packages/ai` — Vercel AI SDK + Microsoft Foundry (Azure OpenAI): metered model calls, insights
   engine, chat tools, report generation
 - `packages/config` — shared ESLint/TypeScript configs
 

@@ -154,7 +154,7 @@ export function PresetDialog({
                           render={<Button variant="outline" role="combobox" className="w-full justify-between" />}
                         >
                           {selectedModel
-                            ? `${selectedModel.name} (${selectedModel.provider})${selectedModel.stale ? " · stale" : ""}`
+                            ? selectedModel.name
                             : "Select model…"}
                         </PopoverTrigger>
                       </FormControl>
@@ -177,8 +177,7 @@ export function PresetDialog({
                                       field.value === m.id ? "opacity-100" : "opacity-0"
                                     }`}
                                   />
-                                  {m.name} ({m.provider})
-                                  {m.stale && <span className="ml-2 text-xs text-muted-foreground">stale</span>}
+                                  {m.name}
                                 </CommandItem>
                               ))}
                             </CommandGroup>

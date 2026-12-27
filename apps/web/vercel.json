@@ -17,14 +17,6 @@
       "schedule": "45 3 * * *"
     },
     {
-      "path": "/api/cron/reconcile-model-rates",
-      "schedule": "0 4 * * *"
-    },
-    {
-      "path": "/api/cron/sync-model-catalog",
-      "schedule": "0 4 * * *"
-    },
-    {
       "path": "/api/cron/reward-accrual",
       "schedule": "45 4 * * *"
     },

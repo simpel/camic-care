@@ -2,9 +2,7 @@
  * The retrieval eval as one call: check the catalogue is actually searchable,
  * run every case, summarise it, store the run.
  *
- * Exists for the same reason `syncGatewayModelCatalog` does (see the comment on
- * `apps/web/app/api/admin/models/sync-catalog/route.ts`): there are two entry
- * points into this work — the admin button on `/admin/evals` and the nightly
+ * Exists because there are two entry points into this work — the admin button on `/admin/evals` and the nightly
  * `/api/cron/retrieval-calibration` job — and a button that runs a *different*
  * pass from the one that auto-applies thresholds is worse than having no button.
  * The sequence below was inlined in the admin route; the cron would have been

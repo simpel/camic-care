@@ -230,7 +230,7 @@ function cueGate(policy: TechniqueSearchPolicy): Prisma.Sql {
  * that family — the normal state for `opportunity` until such cues are written
  * — has nothing to report, and a caller substituting 0 would be asserting
  * "maximally irrelevant" on every turn. That substitution, made once during a
- * Gateway outage, is documented in this repo as the worst bug this feature has
+ * provider outage, is documented in this repo as the worst bug this feature has
  * had. */
 export type FamilyProximity = {
   vulnerability: number | null;

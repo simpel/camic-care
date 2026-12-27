@@ -24,22 +24,16 @@ export {
   type UsageCost,
 } from "./model-pricing";
 export {
-  AUTO_APPLY_DECREASES,
-  AUTO_APPLY_DRIFT_BAND,
-  MIN_SAMPLE_SIZE,
-  RECONCILIATION_WINDOW_DAYS,
-  decideApplication,
-  reconcileModelRates,
-  type GatewaySpendReport,
-  type ModelReconciliationResult,
-  type ReconciliationSummary,
-  type SpendReportRow,
-} from "./reconciliation";
-export {
-  syncGatewayModelCatalog,
-  type CatalogSyncSummary,
-  type GatewayModelCatalog,
-} from "./gateway-catalog-sync";
+  AZURE_MODELS,
+  AZURE_LANGUAGE_MODELS,
+  AZURE_CHAT_MODEL_ID,
+  AZURE_EMBEDDING_MODEL_ID,
+  AZURE_IMAGE_MODEL_ID,
+  azureModelName,
+  isAzureLanguageModel,
+  type AzureModel,
+  type AzureModelKind,
+} from "./azure-models";
 export {
   runGenerateText,
   runGenerateObject,
@@ -53,6 +47,7 @@ export { redactPii, buildCorpusEntry, sanitizeInjectedText } from "./redact";
 export {
   MODEL_CATALOG,
   MODEL_LABELS,
+  DEFAULT_IMAGE_MODEL_ID,
   estimateCostUsd,
   buildHeroImagePrompt,
   type HeroImageKind,

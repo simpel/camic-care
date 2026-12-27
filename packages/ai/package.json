@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./evals": "./src/evals/index.ts",
     "./model-safety": "./src/model-safety.ts",
+    "./azure-models": "./src/azure-models.ts",
     "./insights": "./src/insights/index.ts",
     "./insights/kinds": "./src/insights/kinds.ts",
     "./insights/normative-notes": "./src/insights/normative-notes.ts",
@@ -31,7 +32,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "4.0.180",
+    "@ai-sdk/azure": "4.0.153",
     "@openuidev/lang-core": "^1.4.2",
     "@repo/billing": "workspace:*",
     "@repo/db": "workspace:*",

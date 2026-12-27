@@ -1,5 +1,12 @@
 import { prisma } from "@repo/db";
-import { GATED_FEATURES, isSafetyReviewedModel, refreshFeaturePresetCache, type Feature } from "@repo/ai";
+import {
+  GATED_FEATURES,
+  azureModelName,
+  isAzureLanguageModel,
+  isSafetyReviewedModel,
+  refreshFeaturePresetCache,
+  type Feature,
+} from "@repo/ai";
 import { requireAdmin } from "@/lib/require-admin";
 import { presetSchema } from "@/src/features/admin/models/schema";
 
@@ -40,9 +47,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     );
   }
 
-  const model = await prisma.gatewayModel.findUnique({ where: { id: gatewayModelId } });
-  if (!model) {
-    return Response.json({ error: "Unknown model — sync the catalog and try again." }, { status: 400 });
+  if (!isAzureLanguageModel(gatewayModelId)) {
+    return Response.json({ error: `Unknown model "${gatewayModelId}" — not a deployed Azure language model.` }, { status: 400 });
   }
 
   // Safety-reviewed allowlist enforcement (issue #188), defense-in-depth
@@ -67,6 +73,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   try {
     const preset = await prisma.$transaction(async (tx) => {
+      // The FK target. The migration that moved to Azure inserted a row per
+      // deployment; this keeps a deployment added to azure-models.ts later
+      // from failing the FK.
+      await tx.gatewayModel.upsert({
+        where: { id: gatewayModelId },
+        create: { id: gatewayModelId, name: azureModelName(gatewayModelId), provider: "azure", modelType: "language" },
+        update: {},
+      });
       if (isDefault) {
         await tx.modelPreset.updateMany({ where: { isDefault: true, id: { not: id } }, data: { isDefault: false } });
       }

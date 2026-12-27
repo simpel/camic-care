@@ -4,9 +4,9 @@ export type ArticleImageRow = {
   slug: string;
   url: string;
   prompt: string;
-  /** The Gateway model id the image was generated with (e.g.
-   * `"google/imagen-4.0-ultra-generate-001"`) — used to look up its
-   * per-image cost via `@repo/ai/admin-image`'s `costForGatewayModel`. */
+  /** The model the image was generated with (the Azure deployment name, e.g.
+   * `"gpt-image-2"`) — used to look up its per-image cost via
+   * `@repo/ai/admin-image`'s `costForImageModel`. */
   model: string;
   createdAt: Date;
   /** Bumped on every regeneration. */

@@ -17,7 +17,7 @@ export type ContentRecord = {
 export type GalleryImage = ArticleImageRow & {
   kind: ContentKind;
   title: string;
-  /** `undefined` when the row's stored `model` (a Gateway id) doesn't
+  /** `undefined` when the row's stored `model` doesn't
    * resolve against `MODEL_CATALOG` — shown as "cost unknown" rather than
    * silently treated as free. */
   costUsd: number | undefined;

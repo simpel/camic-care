@@ -1,5 +1,5 @@
 import { prisma } from "@repo/db";
-import { refreshFeaturePresetCache } from "@repo/ai";
+import { azureModelName, isAzureLanguageModel, refreshFeaturePresetCache } from "@repo/ai";
 import { requireAdmin } from "@/lib/require-admin";
 import { presetSchema } from "@/src/features/admin/models/schema";
 
@@ -24,13 +24,20 @@ export async function POST(req: Request) {
   }
   const { name, gatewayModelId, marginPercent, isDefault } = parsed.data;
 
-  const model = await prisma.gatewayModel.findUnique({ where: { id: gatewayModelId } });
-  if (!model) {
-    return Response.json({ error: "Unknown model — sync the catalog and try again." }, { status: 400 });
+  if (!isAzureLanguageModel(gatewayModelId)) {
+    return Response.json({ error: `Unknown model "${gatewayModelId}" — not a deployed Azure language model.` }, { status: 400 });
   }
 
   try {
     const preset = await prisma.$transaction(async (tx) => {
+      // The FK target. The migration that moved to Azure inserted a row per
+      // deployment; this keeps a deployment added to azure-models.ts later
+      // from failing the FK.
+      await tx.gatewayModel.upsert({
+        where: { id: gatewayModelId },
+        create: { id: gatewayModelId, name: azureModelName(gatewayModelId), provider: "azure", modelType: "language" },
+        update: {},
+      });
       // Clear the existing default first — the partial unique index on
       // ModelPreset.isDefault only tolerates one row at a time, and this
       // order (clear, then set) never trips it mid-transaction.

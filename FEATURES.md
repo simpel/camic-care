@@ -173,7 +173,7 @@ copy instead, linking to `/account/billing`.
 ### 2. In-app AI chat (`/you`, the chat-first home)
 
 A full chat interface for subscribers who don't use Claude — powered by the
-Vercel AI SDK + AI Gateway. Chat runs on the `conversation` model tier —
+Vercel AI SDK + Microsoft Foundry (Azure OpenAI). Chat runs on the `conversation` model tier —
 the one place where the model's own judgement (what to say, which tool to
 reach for, when to stop) is the product, so it's deliberately not the cheap
 tier the background extraction calls use; `/privacy` always names the exact

@@ -150,7 +150,7 @@ to a real miss survives a reseed.
 ### 3.2 Embedding
 
 - Model: `RetrievalConfig.embeddingModelId`, defaulting to
-  `openai/text-embedding-3-small`, 1536 dims, via the AI Gateway. Selectable at
+  `text-embedding-3-small`, 1536 dims, on Azure OpenAI. Selectable at
   `/admin/operations` from the allowlist in `@repo/ai/embedding-models` — and
   that list *is* the dimension lock, since `TechniqueCue.embedding` is a
   `vector(1536)` column and every entry produces exactly that width.
@@ -473,7 +473,7 @@ a technically fresh window."
 **R2 — The scoring and filtering layer has no unit tests.** Layer 2 is exemplary (20 cases in
 `suggestion-signal.test.ts`). But `intensityPenalty` is unexported and untested, `allowedTiers`
 is exported and untested, and the SQL in `technique-search.ts` is only exercised by the retrieval
-eval — which needs a live database with embedded cues *and* a Gateway key. The tier-floor
+eval — which needs a live database with embedded cues *and* an Azure key. The tier-floor
 restriction is the single safety property keeping a low gate acceptable, and there is no cheap,
 CI-runnable test that it holds. `allowedTiers` is a pure function over an enum; it is three
 assertions away from being covered.
@@ -501,9 +501,9 @@ it wrong.
 > now matters more, is that every *fitted coefficient* also treats the score as living on that
 > scale.
 
-**R4 — Layer 1 sends unredacted user text to the Gateway; layer 3 redacts.** `execute.ts:591`
+**R4 — Layer 1 sends unredacted user text to the model provider; layer 3 redacts.** `execute.ts:591`
 passes `textFromUiMessage(message)` — raw, no `redactPii` — into `probeTurnProximity`, which
-embeds it via the AI Gateway. The classifier one layer down builds its prompt with
+embeds it via Azure OpenAI. The classifier one layer down builds its prompt with
 `buildTranscript`, which applies `redactPii` to every turn (`summaries/index.ts:73`). Same
 cascade, same input, two different postures. `AGENTS.md` states the boundary without
 qualification: *"Never send PII (names, emails, user ids) to an LLM — only redacted free text …
@@ -572,7 +572,7 @@ cuid up front and deferring the writes.
 > anything the model is waiting for. The embedding attach is still deferred.
 
 **R9 — `embedStaleCues` embeds strictly sequentially.** A `for` loop with an awaited
-`embedAndSaveCue` per cue — ~330 serial Gateway round-trips. Irrelevant for the nightly cron,
+`embedAndSaveCue` per cue — ~330 serial provider round-trips. Irrelevant for the nightly cron,
 but this also runs in the preview build step, where it sits on the critical path of a deployment
 becoming usable. A bounded-concurrency pass (say 8) would cut it by roughly an order of
 magnitude with no change to the failure semantics, which are already per-cue.
@@ -603,7 +603,7 @@ never suppresses for those reasons — which, for `cooldown`, is true but for th
 | R1 | Cooldown is dead code | 7 | 1 | 1 | 2 | 8 | 8 | **4.50** |
 | R2 | No tests on scoring/tier layer | 6 | 5 | 1 | 1 | 2 | 9 | **4.00** |
 | R3 | Weight breaks the documented scale | 7 | 1 | 1 | 2 | 4 | 6 | **3.50** |
-| R4 | Unredacted text to the Gateway | 4 | 8 | 1 | 1 | 1 | 6 | **3.50** |
+| R4 | Unredacted text to the provider | 4 | 8 | 1 | 1 | 1 | 6 | **3.50** |
 | R5 | Requested search burns the budget | 5 | 1 | 1 | 1 | 6 | 3 | **2.83** |
 | R6 | `dismissed` never written | 5 | 1 | 1 | 1 | 5 | 3 | **2.67** |
 | R7 | Two full scans per turn | 1 | 1 | 5 | 3 | 3 | 3 | **2.67** |
@@ -618,7 +618,7 @@ never suppresses for those reasons — which, for `cooldown`, is true but for th
 | R1 | Cooldown is dead code | 7 | 1 | 1 | 2 | 8 | 8 | **4.50** |
 | R2 | No tests on scoring/tier layer | 7 | 6 | 1 | 1 | 2 | 9 | **4.33** |
 | R3 | Weight breaks the documented scale | 8 | 1 | 1 | 2 | 5 | 7 | **4.00** |
-| R4 | Unredacted text to the Gateway | 4 | 9 | 1 | 1 | 1 | 7 | **3.83** |
+| R4 | Unredacted text to the provider | 4 | 9 | 1 | 1 | 1 | 7 | **3.83** |
 | R5 | Requested search burns the budget | 6 | 1 | 1 | 1 | 7 | 3 | **3.17** |
 | R6 | `dismissed` never written | 6 | 1 | 1 | 1 | 6 | 4 | **3.17** |
 | R7 | Two full scans per turn | 1 | 1 | 6 | 4 | 3 | 3 | **3.00** |

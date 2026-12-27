@@ -12,7 +12,7 @@ import {
 
 /**
  * Every cap and every dedup branch, exercised with no database, no embedded
- * catalogue and no Gateway key — the reason `plan.ts` is a separate module from
+ * catalogue and no Azure key — the reason `plan.ts` is a separate module from
  * the route at all, same as `../retrieval-calibration/decide.ts`.
  *
  * The caps are what stand between a weekly unattended job and both an

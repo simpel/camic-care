@@ -1,4 +1,5 @@
 import type { JSONValue } from "ai";
+import { AZURE_IMAGE_MODEL_ID } from "./azure-models";
 
 /**
  * Admin-only image generation for /library/articles article and technique detail-page
@@ -18,18 +19,11 @@ import type { JSONValue } from "ai";
  * Calling `generateImage` directly here is the sanctioned exception, not an
  * oversight; see packages/ai/AGENTS.md.
  *
- * Only **image-only** models (the Gateway's `getAvailableModels()` reports
- * `modelType: "image"`) work with `generateImage`/`gateway.imageModel()` —
- * multimodal LLMs the Gateway exposes as `modelType: "language"` (Nano
- * Banana Pro, `google/gemini-3-pro-image`) reject it outright
- * (`GatewayInvalidRequestError: ... is a language model, not an image
- * model`) and need `generateText` + `result.files` instead, a different
- * call shape this file doesn't implement. Verified live against the
- * Gateway's own catalog (`gateway.getAvailableModels()`), not assumed from
- * docs — the Gateway's model-type split isn't consistently documented.
+ * One model: the `gpt-image-2` Azure deployment (`azure-models.ts`). The
+ * catalog shape stays so a second deployed image model is one entry away.
  */
 
-export type ArticleImageModelId = "imagen-4-ultra" | "gpt-image-2";
+export type ArticleImageModelId = typeof AZURE_IMAGE_MODEL_ID;
 
 type ImageCallParams = {
   aspectRatio?: `${number}:${number}`;
@@ -38,44 +32,36 @@ type ImageCallParams = {
 };
 
 type ModelConfig = {
-  gatewayId: string;
+  /** The Azure deployment name, also what `ArticleImage`/`TechniqueImage.model`
+   * store. */
+  deploymentId: string;
   label: string;
   /** Flat per-image USD, hand-verified against the provider's own pricing
-   * page (see each entry) — the Gateway's `getAvailableModels()` reports
-   * $0 input/output for every non-OpenAI image-only model, so there's no
-   * live per-token rate to compute this from. */
+   * page — image generation is priced per image, not per token, so it isn't
+   * in `MODEL_PRICES`. */
   costPerImageUsd: number;
   params: ImageCallParams;
 };
 
 /**
- * The two image-only models admins can pick between. Pricing checked
- * 2026-08-09:
- * - Imagen 4 Ultra: flat $0.06/image, every size
- *   (https://ai.google.dev/gemini-api/docs/pricing — "Paid Tier ... $0.06
- *   for Imagen 4 Ultra"). `16:9` — was the desktop/OG slot before this
- *   became the one and only image, kept as the default shape.
- * - GPT Image 2: $0.053/image at "medium" quality, 1024x1024
- *   (https://developers.openai.com/api/docs/guides/image-generation —
- *   "$0.006 (Low), $0.053 (Medium), and $0.211 (High)"); the widescreen
- *   `1536x1024` size used here costs a little more per image, so $0.06 is
- *   used as a same-order-of-magnitude estimate rather than modeling every
- *   size × quality combination.
+ * Pricing checked 2026-08-09: GPT Image 2 is $0.053/image at "medium"
+ * quality, 1024x1024
+ * (https://developers.openai.com/api/docs/guides/image-generation —
+ * "$0.006 (Low), $0.053 (Medium), and $0.211 (High)"); the widescreen
+ * `1536x1024` size used here costs a little more per image, so $0.06 is used
+ * as a same-order-of-magnitude estimate rather than modeling every size ×
+ * quality combination.
  */
 export const MODEL_CATALOG: Record<ArticleImageModelId, ModelConfig> = {
-  "imagen-4-ultra": {
-    gatewayId: "google/imagen-4.0-ultra-generate-001",
-    label: "Imagen 4 Ultra (Google)",
-    costPerImageUsd: 0.06,
-    params: { aspectRatio: "16:9" },
-  },
-  "gpt-image-2": {
-    gatewayId: "openai/gpt-image-2",
+  [AZURE_IMAGE_MODEL_ID]: {
+    deploymentId: AZURE_IMAGE_MODEL_ID,
     label: "GPT Image 2 (OpenAI)",
     costPerImageUsd: 0.06,
     params: { size: "1536x1024", providerOptions: { openai: { quality: "medium" } } },
   },
 };
+
+export const DEFAULT_IMAGE_MODEL_ID: ArticleImageModelId = AZURE_IMAGE_MODEL_ID;
 
 export const MODEL_LABELS: Record<ArticleImageModelId, string> = Object.fromEntries(
   Object.entries(MODEL_CATALOG).map(([id, config]) => [id, config.label]),
@@ -86,18 +72,16 @@ export function estimateCostUsd(model: ArticleImageModelId, imageCount: number):
 }
 
 /** Reverse lookup from a stored `ArticleImage`/`TechniqueImage.model` value
- * (the Gateway id `generateHeroImage` persists, e.g.
- * `"google/imagen-4.0-ultra-generate-001"`) back to its per-image cost —
- * those rows never stored the shorter `ArticleImageModelId` catalog key, so
- * totaling historical spend (the images admin page) needs to go the other
- * direction. `undefined` for a Gateway id outside `MODEL_CATALOG` (a model
- * removed from the catalog after images were generated with it). */
-const COST_BY_GATEWAY_ID: Record<string, number> = Object.fromEntries(
-  Object.values(MODEL_CATALOG).map((config) => [config.gatewayId, config.costPerImageUsd]),
+ * back to its per-image cost, for totaling historical spend (the images admin
+ * page). `undefined` for a model outside `MODEL_CATALOG` — e.g. an image
+ * generated with a model since removed (the Imagen images from before the
+ * move to Azure). */
+const COST_BY_DEPLOYMENT_ID: Record<string, number> = Object.fromEntries(
+  Object.values(MODEL_CATALOG).map((config) => [config.deploymentId, config.costPerImageUsd]),
 );
 
-export function costForGatewayModel(gatewayId: string): number | undefined {
-  return COST_BY_GATEWAY_ID[gatewayId];
+export function costForImageModel(modelId: string): number | undefined {
+  return COST_BY_DEPLOYMENT_ID[modelId];
 }
 
 /** Which content type a hero image is for — `/library/articles` article vs

@@ -9,7 +9,7 @@ import {
 
 /**
  * Every branch of the guardrail layer, exercised with no database, no embedded
- * catalogue and no Gateway key — which is the reason `decide.ts` is a separate
+ * catalogue and no Azure key — which is the reason `decide.ts` is a separate
  * module from the route at all.
  *
  * These assert on `applied`, on the numbers, and on *fragments* of the reason

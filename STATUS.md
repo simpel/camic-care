@@ -8,7 +8,7 @@ Last updated 2026-12-25. Tick things off as you go, and delete this file after c
 
 First check which code production runs: open `/admin/models` as an admin. If it's a 404, production runs `main`.
 
-- [ ] **Clear the Vercel account block.** Nothing can be deployed there until then, and AI Gateway keeps needing the account after the move.
+- [ ] **Clear the Vercel account block.** Nothing can be deployed there until then. AI calls no longer depend on it: they go to Microsoft Foundry (Azure OpenAI).
 - [ ] **Chat refuses people in crisis.** The current model's provider blocks suicidal disclosures.
   - If `/admin/models` opens: switch `chat` to a Claude Sonnet 4.5 preset. No deploy needed.
   - If it's a 404: set `AI_MODEL_CHAT=anthropic/claude-sonnet-4.5` for Production in Vercel and redeploy.
@@ -19,7 +19,7 @@ First check which code production runs: open `/admin/models` as an admin. If it'
 ## 2. Check the new version
 
 - [ ] Run it locally, see [README.md](./README.md#environment-variables).
-- [ ] Read the crisis replies from the new chat model in `/admin/evals` (run the suite first; needs a gateway key).
+- [ ] Read the crisis replies from the new chat model in `/admin/evals` (run the suite first; needs `AZURE_RESOURCE_NAME`/`AZURE_API_KEY`).
 - [ ] Check the wording in `apps/web/app/privacy/page.mdx`. It names Hetzner and no longer claims encryption at rest. Only add that back if the server's disk is encrypted.
 
 ## 3. Move to Coolify

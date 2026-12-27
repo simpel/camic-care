@@ -63,8 +63,8 @@ describe("the embedding allowlist", () => {
   });
 
   it("rejects anything not in the list", () => {
-    expect(isAllowedEmbeddingModel("openai/text-embedding-3-small")).toBe(true);
-    expect(isAllowedEmbeddingModel("mistral/mistral-embed")).toBe(false);
+    expect(isAllowedEmbeddingModel("text-embedding-3-small")).toBe(true);
+    expect(isAllowedEmbeddingModel("text-embedding-3-large")).toBe(false);
     expect(isAllowedEmbeddingModel("")).toBe(false);
   });
 });
@@ -84,6 +84,6 @@ describe("estimateReembedCostUsd", () => {
     // Rather than guessing a price. The save path rejects the id anyway, so a
     // cost estimate for it would be a number describing something that cannot
     // happen.
-    expect(estimateReembedCostUsd(333, "mistral/mistral-embed")).toBe(0);
+    expect(estimateReembedCostUsd(333, "text-embedding-3-large")).toBe(0);
   });
 });

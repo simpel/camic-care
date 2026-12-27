@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Menu, Star } from "lucide-react";
 import { toast } from "sonner";
 import { type ColumnDef, tableFeatures, useTable } from "@tanstack/react-table";
-import { Badge } from "@repo/ui/shadcn/components/ui/badge";
 import { Button } from "@repo/ui/shadcn/components/ui/button";
 import {
   DropdownMenu,
@@ -178,14 +177,7 @@ export function PresetTable({
       accessorKey: "modelLabel",
       header: "Model",
       cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs text-muted-foreground">{row.original.modelLabel}</span>
-          {row.original.stale && (
-            <Badge variant="destructive" title="This model hasn't shown up in the last catalog sync">
-              Stale
-            </Badge>
-          )}
-        </div>
+        <span className="font-mono text-xs text-muted-foreground">{row.original.modelLabel}</span>
       ),
     },
     {

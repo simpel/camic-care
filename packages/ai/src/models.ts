@@ -130,7 +130,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
  * `run-llm.ts` itself and `apps/web/src/features/privacy/models-used.tsx`'s
  * `ModelsUsed` — both need their own `await` (issue #166's amendment).
  *
- * Returns `modelId` (the gateway model id, e.g. `"openai/gpt-6-luna"`) and
+ * Returns `modelId` (the Azure deployment name, e.g. `"gpt-6-luna"` — see
+ * `azure-models.ts`) and
  * `marginPercent` for `run-llm.ts` to price the call at, plus `presetId` so
  * `LlmUsage` can snapshot which preset actually served it for audit
  * traceability (issue #162).
@@ -150,13 +151,10 @@ export async function getModel(
  * value it just awaited from `getModel` without a second cache read.
  */
 export function getProviderOptions(modelId: string): Record<string, Record<string, JSONValue>> | undefined {
-  if (modelId.startsWith("openai/gpt-6")) {
-    return {
-      openai: { reasoningEffort: "low", textVerbosity: "low" },
-      // Never Azure: its content filter rejects messages disclosing suicidal
-      // thoughts, so the person gets a refusal instead of an answer.
-      gateway: { only: ["openai", "bedrock"] },
-    };
+  if (modelId.startsWith("gpt-6")) {
+    // Keyed `azure`: the Azure provider's Responses models read
+    // `providerOptions.azure` (falling back to `openai` only when it's absent).
+    return { azure: { reasoningEffort: "low", textVerbosity: "low" } };
   }
   return undefined;
 }
@@ -173,8 +171,7 @@ export function getProviderOptions(modelId: string): Record<string, Record<strin
  * on which preset served it, even if an admin edits that preset's margin
  * mid-call. Prices `MAX_OUTPUT_TOKENS[feature]` output tokens at the
  * resolved model's known rate via the existing `usageCost`/`model-pricing.ts`
- * chain (`ModelRate` -> `MODEL_PRICES` seed -> `FALLBACK_PRICE`, untouched by
- * this system), then applies the margin via `chargeableMicroUsd`.
+ * chain (`MODEL_PRICES` -> `FALLBACK_PRICE`, untouched by this system), then applies the margin via `chargeableMicroUsd`.
  *
  * **`inputTokens` matters, and used to be hardcoded to zero.** This estimate
  * is what `reserveCredits` holds against the balance before the call starts

@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// `usageCost` resolves rates through the ModelRate cache, which reads the
-// prisma singleton. Empty means every model prices at its MODEL_PRICES seed.
-vi.mock("@repo/db", () => ({
-  prisma: { modelRate: { findMany: vi.fn(async () => []) } },
-}));
+// `models.ts` pulls in `feature-preset-cache.ts`, which imports the prisma
+// singleton; nothing here reaches it.
+vi.mock("@repo/db", () => ({ prisma: {} }));
 
 const { estimateMilliCreditsForResolution, getProviderOptions } = await import("./models");
 
 /** A real, priced model id — mocking the pricing table away would leave the
  * wiring between the estimate and the rate chain untested. */
-const MODEL = "openai/gpt-5-mini";
+const MODEL = "gpt-6-luna";
 
 describe("estimateMilliCreditsForResolution", () => {
   beforeEach(() => {
@@ -29,8 +27,9 @@ describe("estimateMilliCreditsForResolution", () => {
 
   it("charges more once the prompt is counted", () => {
     const outputOnly = estimateMilliCreditsForResolution("chat", MODEL, 0);
+    // Large enough to clear MIN_CHARGE_MILLICREDITS on a model this cheap.
     const withPrompt = estimateMilliCreditsForResolution("chat", MODEL, 0, {
-      inputTokens: 24_000,
+      inputTokens: 240_000,
     });
     expect(withPrompt).toBeGreaterThan(outputOnly);
   });
@@ -75,11 +74,11 @@ describe("estimateMilliCreditsForResolution", () => {
 });
 
 describe("getProviderOptions", () => {
-  it("keeps GPT-6 off Azure, whose filter refuses suicidal disclosures", () => {
-    expect(getProviderOptions("openai/gpt-6-luna")?.gateway).toEqual({ only: ["openai", "bedrock"] });
+  it("asks GPT-6 for low reasoning effort and verbosity, under the azure key", () => {
+    expect(getProviderOptions("gpt-6-luna")).toEqual({ azure: { reasoningEffort: "low", textVerbosity: "low" } });
   });
 
-  it("adds nothing for other providers", () => {
-    expect(getProviderOptions("amazon/nova-micro")).toBeUndefined();
+  it("adds nothing for other deployments", () => {
+    expect(getProviderOptions("text-embedding-3-small")).toBeUndefined();
   });
 });

@@ -39,7 +39,7 @@ Runtime, in Coolify. `docker-compose.prod.yml` lists every one; a deploy fails w
 - `CRON_SECRET`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
-- `AI_GATEWAY_API_KEY`: required here. Vercel's automatic OIDC login doesn't exist elsewhere.
+- `AZURE_RESOURCE_NAME`, `AZURE_API_KEY`: the Microsoft Foundry (Azure OpenAI) resource from simpel/infra `azure/`. The name isn't secret; the key is.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: from Stripe directly, not Vercel's integration.
 - `SENTRY_DSN`, `AUTH_TRUSTED_ORIGINS`, `MCP_SESSION_IDLE_MINUTES`, `EVAL_USER_ID`: optional.
 
@@ -87,7 +87,5 @@ It runs whatever `apps/web/vercel.json` has due in that 5-minute slot, in UTC. T
 To roll back before new data has been written, point DNS back at Vercel and restore its `CRON_SECRET`.
 
 ## Still on Vercel afterwards
-
-AI Gateway: all model calls go through it, so the Vercel account has to stay in good standing.
 
 Vercel Analytics and Speed Insights only load on Vercel, so there are no page-view stats after cutover. If you turn on Coolify's PR previews, give them their own `DATABASE_URL`: every container migrates the database it is given.

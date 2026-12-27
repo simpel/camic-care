@@ -3,7 +3,9 @@
 ## Purpose
 
 All server-side LLM usage for the paid tier, on the Vercel AI SDK (v7)
-routed through the Vercel AI Gateway: the metered `run-llm` wrappers, the
+against Microsoft Foundry (Azure OpenAI) via `@ai-sdk/azure` (`src/azure.ts`;
+deployment names in `src/azure-models.ts`, deployments in simpel/infra
+`azure/variables.tf`): the metered `run-llm` wrappers, the
 insights engine, the chat tool set + persona, and progress-report
 generation.
 
@@ -11,7 +13,7 @@ generation.
 
 - `pnpm --filter @repo/ai check-types` — type-check the package.
 - `scripts/smoke.ts` (tsx, manual only) — end-to-end sanity of one metered
-  call; needs `AI_GATEWAY_API_KEY`, `DATABASE_URL`, and a paid test user.
+  call; needs `AZURE_RESOURCE_NAME`, `AZURE_API_KEY`, `DATABASE_URL`, and a paid test user.
 
 ## Conventions
 
