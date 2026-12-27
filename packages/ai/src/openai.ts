@@ -11,11 +11,10 @@ import { createOpenAI } from "@ai-sdk/openai";
  * fail-open/fail-closed handling around each call site still decides what
  * the user sees.
  *
- * `OPENAI_BASE_URL` is optional. Production sets it to OpenAI's EU
- * data-residency endpoint, `https://eu.api.openai.com/v1` (the
- * docker-compose.prod.yml default, which the privacy page relies on); it can
- * also point at an OpenAI-compatible gateway such as LiteLLM. Unset or empty,
- * calls go to OpenAI's global endpoint. The default is passed explicitly
+ * `OPENAI_BASE_URL` is optional: set, it points every call at an
+ * OpenAI-compatible endpoint instead (a self-hosted gateway such as LiteLLM,
+ * or OpenAI's EU endpoint for an EU-data-residency project). Unset or empty,
+ * calls go to OpenAI's default endpoint. The default is passed explicitly
  * because the provider would otherwise fall back to reading
  * `OPENAI_BASE_URL` itself, and compose sets it to "" when unset — an empty
  * base URL, not OpenAI's.

@@ -39,7 +39,7 @@ We run no advertising, analytics or behavioral-tracking scripts. The only cookie
 
 ## How the AI features handle your data
 
-These features call a language model on our own servers (not inside Claude), sent to [OpenAI](https://openai.com/policies/privacy-policy)'s API, using OpenAI's EU data residency, so the API requests and the data stored with them are processed and kept in the EU. We pick a model per feature mainly for cost and capability, and that choice can change over time. Rather than name a specific provider here and risk this page going stale the next time we do, here's what's actually configured right now:
+These features call a language model on our own servers (not inside Claude), sent to [OpenAI](https://openai.com/policies/privacy-policy)'s API. We pick a model per feature mainly for cost and capability, and that choice can change over time. Rather than name a specific provider here and risk this page going stale the next time we do, here's what's actually configured right now:
 
 <ModelsUsed />
 
@@ -64,7 +64,7 @@ None of this is a clinical read on you. It's reflection tooling built on top of 
 We don't sell data, and we don't share it for advertising. The below are the outside services this app relies on to run at all. Each sees only what it needs to do its job:
 
 - **Hetzner:** hosts the servers that run the app and the Postgres database everything above lives in.
-- **OpenAI:** runs the AI models behind the features above, through its API, with API data processed and stored in the EU (OpenAI EU data residency).
+- **OpenAI (US):** runs the AI models behind the features above, through its API.
 - **Anthropic:** if you choose to connect an optional MCP connector inside Claude; see [Interactive web app & optional integrations](#interactive-web-app--optional-integrations).
 - **Whichever model provider(s) are configured for the AI features that run on our own servers:** see the live list in [How the AI features handle your data](#how-the-ai-features-handle-your-data), which is the one place on this page that names specific models, kept accurate automatically rather than hardcoded here.
 - **Resend:** sends every email this app sends to users; see [Emails we send](#emails-we-send) for the full list.
