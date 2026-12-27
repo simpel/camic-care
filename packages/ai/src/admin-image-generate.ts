@@ -1,7 +1,7 @@
 import "server-only";
 import { APICallError, generateImage } from "ai";
 import { prisma } from "@repo/db";
-import { azure } from "./azure";
+import { openai } from "./openai";
 import {
   MODEL_CATALOG,
   buildHeroImagePrompt,
@@ -39,19 +39,15 @@ export async function generateHeroImage(args: {
   let result: Awaited<ReturnType<typeof generateImage>>;
   try {
     result = await generateImage({
-      model: azure.image(config.deploymentId),
+      model: openai.image(config.modelId),
       prompt,
       ...config.params,
     });
   } catch (err) {
-    // A 404 means the deployment doesn't exist on the Azure resource (e.g.
-    // `gpt-image-2` before its quota was granted). Callers show `message` to
-    // the admin per image, so say that rather than Azure's raw error body.
-    if (APICallError.isInstance(err) && err.statusCode === 404) {
-      throw new Error(
-        `The "${config.deploymentId}" image deployment isn't available on Azure yet — image generation is off until it's deployed.`,
-        { cause: err },
-      );
+    // Callers show `message` to the admin per image, so give them the
+    // provider's status rather than a raw response body.
+    if (APICallError.isInstance(err)) {
+      throw new Error(`Image generation failed (${config.modelId}, HTTP ${err.statusCode ?? "unknown"}).`, { cause: err });
     }
     throw err;
   }
@@ -60,7 +56,7 @@ export async function generateHeroImage(args: {
     await prisma.llmUsage.create({
       data: {
         feature: "admin-image",
-        model: config.deploymentId,
+        model: config.modelId,
         inputTokens: 0,
         outputTokens: 0,
         totalTokens: 0,
@@ -75,6 +71,6 @@ export async function generateHeroImage(args: {
     bytes: result.image.uint8Array,
     mediaType: result.image.mediaType ?? "image/png",
     prompt,
-    model: config.deploymentId,
+    model: config.modelId,
   };
 }

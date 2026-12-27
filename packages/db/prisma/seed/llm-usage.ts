@@ -38,7 +38,7 @@ function computeCostMicroUsd(
 }
 
 // Conversation-tier models a chat reply's LlmUsage row picks from — one
-// deployment on Azure today (packages/ai/src/azure-models.ts).
+// model today (packages/ai/src/models-catalog.ts).
 const CHAT_MODELS: { model: string; weight: number }[] = [{ model: "gpt-6-luna", weight: 1 }];
 
 function weightedModel(options: { model: string; weight: number }[]): string {

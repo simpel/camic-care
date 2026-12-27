@@ -2,7 +2,7 @@
  * Manual smoke test for `runGenerateText` — NOT run in CI.
  *
  * Requires:
- *   - AZURE_RESOURCE_NAME and AZURE_API_KEY set (the Microsoft Foundry resource)
+ *   - OPENAI_API_KEY set
  *   - DATABASE_URL set (points at a real Postgres with the Prisma schema applied)
  *   - A userId with enough BillingAccount.creditMilliBalance to cover the
  *     "chat" feature's resolved-preset credit estimate

@@ -140,7 +140,7 @@ export default async function AdminEvalsPage() {
 						<Link href="/admin/operations" className="underline">
 							Operations
 						</Link>
-						, which uses this environment&rsquo;s catalogue and Azure key — usually the only
+						, which uses this environment&rsquo;s catalogue and OpenAI key — usually the only
 						place both exist at once. The CLI equivalent is{" "}
 						<code className="text-sm">pnpm --filter evals eval:retrieval -- --calibrate --persist</code>
 						. Either way it spends no credits: one embedding call per case, no model turn.

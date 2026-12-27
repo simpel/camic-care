@@ -3,7 +3,7 @@
  * count) so client components stay simple prop consumers. */
 
 export type LanguageModelOption = {
-  /** The Azure deployment name. */
+  /** The OpenAI model id. */
   id: string;
   name: string;
 };

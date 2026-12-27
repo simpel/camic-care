@@ -13,7 +13,7 @@
  *
  * Pure and synchronous on purpose. Everything it needs is a handful of numbers,
  * so the whole decision is unit-testable with no database, no embedded
- * catalogue and no Azure key — which is the entire reason it does not live
+ * catalogue and no OpenAI key — which is the entire reason it does not live
  * in the route. Same split as the decision layer's pure modules, for the same
  * reason: the arithmetic that decides whether something happens should be the
  * cheapest part of the system to test.

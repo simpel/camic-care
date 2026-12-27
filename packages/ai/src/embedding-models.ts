@@ -1,15 +1,15 @@
-import { AZURE_EMBEDDING_MODEL_ID } from "./azure-models";
+import { EMBEDDING_MODEL_ID } from "./models-catalog";
 
 /**
  * Which embedding models the cue index may be built with.
  *
- * ## Why an allowlist rather than every deployed embedding model
+ * ## Why an allowlist rather than every OpenAI embedding model
  *
  * `TechniqueCue.embedding` is declared `vector(1536)`. That width is in the
  * schema, in five migrations, and in every stored vector; changing it is a
  * rewrite of the whole index rather than a configuration change. So the set of
- * models an admin may choose from is not "the embedding models Azure has
- * deployed" — it is "the models that produce exactly 1536 dimensions", and
+ * models an admin may choose from is not "every OpenAI embedding
+ * model" — it is "the models that produce exactly 1536 dimensions", and
  * that is a smaller set which nothing outside this file can enumerate.
  *
  * The lock is therefore the list itself: every entry produces 1536, so
@@ -29,9 +29,9 @@ import { AZURE_EMBEDDING_MODEL_ID } from "./azure-models";
  *
  * ## What is deliberately not here
  *
- * Anything not deployed on the Azure resource (simpel/infra
- * `azure/variables.tf`): today that leaves exactly one entry. A second model
- * belongs here only once it's deployed *and* produces 1536 dimensions —
+ * Anything outside `models-catalog.ts`: today that leaves exactly one entry.
+ * A second model belongs here only once it's in the catalog *and* produces
+ * 1536 dimensions —
  * natively, or via OpenAI's documented `dimensions` parameter (Matryoshka-
  * trained truncation, e.g. `text-embedding-3-large`), carried in
  * `providerOptions`. A 1024-dimension model padded or a 768 one stretched
@@ -45,7 +45,7 @@ import { AZURE_EMBEDDING_MODEL_ID } from "./azure-models";
 export const EMBEDDING_DIMENSIONS = 1536;
 
 export type EmbeddingModel = {
-  /** The Azure deployment name, stored on `RetrievalConfig.embeddingModelId`
+  /** The OpenAI model id, stored on `RetrievalConfig.embeddingModelId`
    * and on every `TechniqueCue.embeddingModel`. */
   id: string;
   label: string;
@@ -70,7 +70,7 @@ export type EmbeddingModel = {
 
 export const EMBEDDING_MODELS: EmbeddingModel[] = [
   {
-    id: AZURE_EMBEDDING_MODEL_ID,
+    id: EMBEDDING_MODEL_ID,
     label: "OpenAI text-embedding-3-small",
     nativeDimensions: 1536,
     costUsdPer1MTokens: 0.02,

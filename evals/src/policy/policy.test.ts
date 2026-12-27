@@ -42,7 +42,7 @@ import { DEFAULT_WORLD, type WorldConfig } from "./world";
  * 3. The measured reward tracks that welfare. A reward uncorrelated with the
  *    thing it stands in for is an engagement metric with extra steps.
  *
- * Runs in about ten seconds with no database, no Azure key and no credits.
+ * Runs in about ten seconds with no database, no OpenAI key and no credits.
  */
 
 /**

@@ -16,7 +16,7 @@ import { resolveProfileId } from "@repo/db/queries";
 import { milliCreditsForCostMicroUsd, releaseHold, reserveCredits, settleHold, withCreditReservation } from "@repo/billing";
 import { MAX_OUTPUT_TOKENS, estimateMilliCreditsForResolution, getModel, getProviderOptions, type Feature } from "./models";
 import { chargeableMicroUsd, usageCost } from "./model-pricing";
-import { azure } from "./azure";
+import { openai } from "./openai";
 
 /**
  * The only sanctioned model-call path in the repo. Every feature that talks
@@ -307,7 +307,7 @@ export async function runGenerateText(
     const result = await withUsageRecording(
       () =>
         generateText({
-          model: azure(model),
+          model: openai(model),
           system: opts.system,
           prompt: opts.prompt,
           maxOutputTokens: MAX_OUTPUT_TOKENS[opts.feature],
@@ -334,7 +334,7 @@ export async function runGenerateObject<T>(
     const result = await withUsageRecording(
       () =>
         generateObject({
-          model: azure(model),
+          model: openai(model),
           system: opts.system,
           prompt: opts.prompt,
           schema: opts.schema,
@@ -425,7 +425,7 @@ export async function runStreamText<TOOLS extends ToolSet = ToolSet>(
   const holdId = await reserveCredits(profileId, opts.feature, estimate);
 
   return streamText<TOOLS>({
-    model: azure(model),
+    model: openai(model),
     system: opts.system,
     messages: opts.messages,
     tools: opts.tools,

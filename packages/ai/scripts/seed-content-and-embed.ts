@@ -28,7 +28,7 @@
  * resolution condition is set. Next sets it; a bare `tsx` does not.
  *
  * Usage:
- *   DATABASE_URL="<target>" AZURE_RESOURCE_NAME="<name>" AZURE_API_KEY="<key>" \
+ *   DATABASE_URL="<target>" OPENAI_API_KEY="<key>" \
  *     pnpm --filter @repo/ai exec tsx --conditions react-server \
  *       scripts/seed-content-and-embed.ts [--force]
  */

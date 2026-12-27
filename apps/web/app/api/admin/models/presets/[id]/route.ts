@@ -1,8 +1,8 @@
 import { prisma } from "@repo/db";
 import {
   GATED_FEATURES,
-  azureModelName,
-  isAzureLanguageModel,
+  catalogModelName,
+  isCatalogLanguageModel,
   isSafetyReviewedModel,
   refreshFeaturePresetCache,
   type Feature,
@@ -47,8 +47,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     );
   }
 
-  if (!isAzureLanguageModel(gatewayModelId)) {
-    return Response.json({ error: `Unknown model "${gatewayModelId}" — not a deployed Azure language model.` }, { status: 400 });
+  if (!isCatalogLanguageModel(gatewayModelId)) {
+    return Response.json({ error: `Unknown model "${gatewayModelId}" — not a language model this app uses (models-catalog.ts).` }, { status: 400 });
   }
 
   // Safety-reviewed allowlist enforcement (issue #188), defense-in-depth
@@ -73,12 +73,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   try {
     const preset = await prisma.$transaction(async (tx) => {
-      // The FK target. The migration that moved to Azure inserted a row per
-      // deployment; this keeps a deployment added to azure-models.ts later
+      // The FK target. The migration that moved to OpenAI inserted a row per
+      // catalog model; this keeps a model added to models-catalog.ts later
       // from failing the FK.
       await tx.gatewayModel.upsert({
         where: { id: gatewayModelId },
-        create: { id: gatewayModelId, name: azureModelName(gatewayModelId), provider: "azure", modelType: "language" },
+        create: { id: gatewayModelId, name: catalogModelName(gatewayModelId), provider: "openai", modelType: "language" },
         update: {},
       });
       if (isDefault) {

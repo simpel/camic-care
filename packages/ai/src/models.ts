@@ -130,8 +130,8 @@ export const MAX_OUTPUT_TOKENS: Record<Feature, number> = {
  * `run-llm.ts` itself and `apps/web/src/features/privacy/models-used.tsx`'s
  * `ModelsUsed` — both need their own `await` (issue #166's amendment).
  *
- * Returns `modelId` (the Azure deployment name, e.g. `"gpt-6-luna"` — see
- * `azure-models.ts`) and
+ * Returns `modelId` (the OpenAI model id, e.g. `"gpt-6-luna"` — see
+ * `models-catalog.ts`) and
  * `marginPercent` for `run-llm.ts` to price the call at, plus `presetId` so
  * `LlmUsage` can snapshot which preset actually served it for audit
  * traceability (issue #162).
@@ -152,9 +152,7 @@ export async function getModel(
  */
 export function getProviderOptions(modelId: string): Record<string, Record<string, JSONValue>> | undefined {
   if (modelId.startsWith("gpt-6")) {
-    // Keyed `azure`: the Azure provider's Responses models read
-    // `providerOptions.azure` (falling back to `openai` only when it's absent).
-    return { azure: { reasoningEffort: "low", textVerbosity: "low" } };
+    return { openai: { reasoningEffort: "low", textVerbosity: "low" } };
   }
   return undefined;
 }

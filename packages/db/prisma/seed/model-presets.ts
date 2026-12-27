@@ -5,8 +5,8 @@ import { prisma } from "../../src/index";
  * baseline (issue #157/#160) — the same rows the `20260811140000_model_presets`
  * migration hand-inserts on first deploy (see that migration for why the
  * bootstrap insert lives there too). Both presets point at the one
- * deployed language model today; they stay separate so an admin can give
- * extraction its own margin or, once a second deployment exists, model. This module exists so the baseline can be re-established
+ * language model in the catalog today; they stay separate so an admin can give
+ * extraction its own margin or, once a second model exists, model. This module exists so the baseline can be re-established
  * on demand, the same way `seedTechniques`/`seedArticles` can — see
  * `packages/db/AGENTS.md` and `scripts/seed-model-presets.ts`.
  *
@@ -22,13 +22,13 @@ import { prisma } from "../../src/index";
  * one edited from the seeded defaults) is left untouched.
  */
 
-// The Azure deployments (simpel/infra azure/variables.tf). Mirrors
-// `@repo/ai`'s `AZURE_MODELS` (packages/ai/src/azure-models.ts) — restated
+// The models this app uses. Mirrors
+// `@repo/ai`'s `CATALOG_MODELS` (packages/ai/src/models-catalog.ts) — restated
 // rather than imported because @repo/ai depends on this package.
 const SEED_GATEWAY_MODELS = [
-  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "azure", modelType: "language" },
-  { id: "text-embedding-3-small", name: "text-embedding-3-small", provider: "azure", modelType: "embedding" },
-  { id: "gpt-image-2", name: "GPT Image 2", provider: "azure", modelType: "image" },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai", modelType: "language" },
+  { id: "text-embedding-3-small", name: "text-embedding-3-small", provider: "openai", modelType: "embedding" },
+  { id: "gpt-image-2", name: "GPT Image 2", provider: "openai", modelType: "image" },
 ] as const;
 
 const EXTRACTION_PRESET_ID = "model_preset_extraction_seed";

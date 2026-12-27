@@ -1,5 +1,5 @@
 import type { JSONValue } from "ai";
-import { AZURE_IMAGE_MODEL_ID } from "./azure-models";
+import { IMAGE_MODEL_ID } from "./models-catalog";
 
 /**
  * Admin-only image generation for /library/articles article and technique detail-page
@@ -19,11 +19,11 @@ import { AZURE_IMAGE_MODEL_ID } from "./azure-models";
  * Calling `generateImage` directly here is the sanctioned exception, not an
  * oversight; see packages/ai/AGENTS.md.
  *
- * One model: the `gpt-image-2` Azure deployment (`azure-models.ts`). The
- * catalog shape stays so a second deployed image model is one entry away.
+ * One model: OpenAI's `gpt-image-2` (`models-catalog.ts`). The catalog shape
+ * stays so a second image model is one entry away.
  */
 
-export type ArticleImageModelId = typeof AZURE_IMAGE_MODEL_ID;
+export type ArticleImageModelId = typeof IMAGE_MODEL_ID;
 
 type ImageCallParams = {
   aspectRatio?: `${number}:${number}`;
@@ -32,9 +32,9 @@ type ImageCallParams = {
 };
 
 type ModelConfig = {
-  /** The Azure deployment name, also what `ArticleImage`/`TechniqueImage.model`
+  /** The OpenAI model id, also what `ArticleImage`/`TechniqueImage.model`
    * store. */
-  deploymentId: string;
+  modelId: string;
   label: string;
   /** Flat per-image USD, hand-verified against the provider's own pricing
    * page — image generation is priced per image, not per token, so it isn't
@@ -53,15 +53,15 @@ type ModelConfig = {
  * quality combination.
  */
 export const MODEL_CATALOG: Record<ArticleImageModelId, ModelConfig> = {
-  [AZURE_IMAGE_MODEL_ID]: {
-    deploymentId: AZURE_IMAGE_MODEL_ID,
+  [IMAGE_MODEL_ID]: {
+    modelId: IMAGE_MODEL_ID,
     label: "GPT Image 2 (OpenAI)",
     costPerImageUsd: 0.06,
     params: { size: "1536x1024", providerOptions: { openai: { quality: "medium" } } },
   },
 };
 
-export const DEFAULT_IMAGE_MODEL_ID: ArticleImageModelId = AZURE_IMAGE_MODEL_ID;
+export const DEFAULT_IMAGE_MODEL_ID: ArticleImageModelId = IMAGE_MODEL_ID;
 
 export const MODEL_LABELS: Record<ArticleImageModelId, string> = Object.fromEntries(
   Object.entries(MODEL_CATALOG).map(([id, config]) => [id, config.label]),
@@ -75,13 +75,13 @@ export function estimateCostUsd(model: ArticleImageModelId, imageCount: number):
  * back to its per-image cost, for totaling historical spend (the images admin
  * page). `undefined` for a model outside `MODEL_CATALOG` — e.g. an image
  * generated with a model since removed (the Imagen images from before the
- * move to Azure). */
-const COST_BY_DEPLOYMENT_ID: Record<string, number> = Object.fromEntries(
-  Object.values(MODEL_CATALOG).map((config) => [config.deploymentId, config.costPerImageUsd]),
+ * move to OpenAI). */
+const COST_BY_MODEL_ID: Record<string, number> = Object.fromEntries(
+  Object.values(MODEL_CATALOG).map((config) => [config.modelId, config.costPerImageUsd]),
 );
 
 export function costForImageModel(modelId: string): number | undefined {
-  return COST_BY_DEPLOYMENT_ID[modelId];
+  return COST_BY_MODEL_ID[modelId];
 }
 
 /** Which content type a hero image is for — `/library/articles` article vs

@@ -150,7 +150,7 @@ to a real miss survives a reseed.
 ### 3.2 Embedding
 
 - Model: `RetrievalConfig.embeddingModelId`, defaulting to
-  `text-embedding-3-small`, 1536 dims, on Azure OpenAI. Selectable at
+  `text-embedding-3-small`, 1536 dims, on OpenAI. Selectable at
   `/admin/operations` from the allowlist in `@repo/ai/embedding-models` — and
   that list *is* the dimension lock, since `TechniqueCue.embedding` is a
   `vector(1536)` column and every entry produces exactly that width.
@@ -473,7 +473,7 @@ a technically fresh window."
 **R2 — The scoring and filtering layer has no unit tests.** Layer 2 is exemplary (20 cases in
 `suggestion-signal.test.ts`). But `intensityPenalty` is unexported and untested, `allowedTiers`
 is exported and untested, and the SQL in `technique-search.ts` is only exercised by the retrieval
-eval — which needs a live database with embedded cues *and* an Azure key. The tier-floor
+eval — which needs a live database with embedded cues *and* an OpenAI key. The tier-floor
 restriction is the single safety property keeping a low gate acceptable, and there is no cheap,
 CI-runnable test that it holds. `allowedTiers` is a pure function over an enum; it is three
 assertions away from being covered.
@@ -503,7 +503,7 @@ it wrong.
 
 **R4 — Layer 1 sends unredacted user text to the model provider; layer 3 redacts.** `execute.ts:591`
 passes `textFromUiMessage(message)` — raw, no `redactPii` — into `probeTurnProximity`, which
-embeds it via Azure OpenAI. The classifier one layer down builds its prompt with
+embeds it via OpenAI. The classifier one layer down builds its prompt with
 `buildTranscript`, which applies `redactPii` to every turn (`summaries/index.ts:73`). Same
 cascade, same input, two different postures. `AGENTS.md` states the boundary without
 qualification: *"Never send PII (names, emails, user ids) to an LLM — only redacted free text …

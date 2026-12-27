@@ -15,7 +15,7 @@
 
 /** Rough characters-per-token for English prose plus JSON punctuation.
  *
- * There is no honest way to count exactly here: Azure serves whatever
+ * There is no honest way to count exactly here: the provider serves whatever
  * model an admin has pointed the `chat` feature at, and each family tokenizes
  * differently. What this needs to be is *conservative and cheap* — it decides
  * how much history to keep, and being a little pessimistic costs a few dropped

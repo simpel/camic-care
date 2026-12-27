@@ -8,7 +8,7 @@ import {
 import type { RetrievalCase, RetrievalCaseOutcome } from "./types";
 
 /** How an utterance becomes a vector. Defaults to the real `embedQuery`, and
- * exists as a seam so the harness itself can be verified without an Azure key:
+ * exists as a seam so the harness itself can be verified without an OpenAI key:
  * a stand-in embedder exercises the real SQL, the real assertions and the real
  * metrics, leaving only the model out. Not a test hook bolted on — every call
  * site omits it and gets production behaviour. */
@@ -177,7 +177,7 @@ export async function runRetrievalCases(
   const outcomes: RetrievalCaseOutcome[] = [];
 
   // Sequential rather than parallel: the embedding calls are the slow part and
-  // hammering Azure with 50 concurrent requests is how a run gets rate
+  // hammering OpenAI with 50 concurrent requests is how a run gets rate
   // limited into looking like a retrieval regression.
   for (const testCase of cases) {
     const outcome = await runRetrievalCase(testCase, policy, {

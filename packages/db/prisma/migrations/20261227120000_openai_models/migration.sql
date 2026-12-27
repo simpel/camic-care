@@ -1,23 +1,22 @@
 -- Model calls move from the old provider-prefixed model ids ("openai/gpt-6-luna",
--- "anthropic/...", ...) to Microsoft Foundry (Azure OpenAI), where a model id
--- is a deployment name. Exactly three deployments exist (simpel/infra
--- azure/variables.tf, mirrored in packages/ai/src/azure-models.ts):
+-- "anthropic/...", ...) to OpenAI's API directly, where a model id is the bare
+-- model name. The app uses exactly three (packages/ai/src/models-catalog.ts):
 --   gpt-6-luna              every chat/text feature
 --   text-embedding-3-small  embeddings (1536 dims, same model as before)
 --   gpt-image-2             image generation
 --
 -- Two kinds of column are handled differently:
 --   * Configuration (what the app calls next): every old id is mapped to its
---     deployment, cross-model where needed (any text model -> gpt-6-luna).
+--     catalog model, cross-model where needed (any text model -> gpt-6-luna).
 --   * History (what served a past call): only same-model renames, so a row
 --     never claims a model served it that didn't. Rows from other models
 --     (Claude, Gemini, Nova, Imagen, ...) keep their original id.
 
--- 1. The model catalog: one row per deployment.
+-- 1. The model catalog: one row per catalog model.
 INSERT INTO "gateway_model" ("id", "name", "provider", "modelType", "updatedAt") VALUES
-  ('gpt-6-luna', 'GPT-6 Luna', 'azure', 'language', CURRENT_TIMESTAMP),
-  ('text-embedding-3-small', 'text-embedding-3-small', 'azure', 'embedding', CURRENT_TIMESTAMP),
-  ('gpt-image-2', 'GPT Image 2', 'azure', 'image', CURRENT_TIMESTAMP)
+  ('gpt-6-luna', 'GPT-6 Luna', 'openai', 'language', CURRENT_TIMESTAMP),
+  ('text-embedding-3-small', 'text-embedding-3-small', 'openai', 'embedding', CURRENT_TIMESTAMP),
+  ('gpt-image-2', 'GPT Image 2', 'openai', 'image', CURRENT_TIMESTAMP)
 ON CONFLICT ("id") DO UPDATE
   SET "name" = EXCLUDED."name", "provider" = EXCLUDED."provider",
       "modelType" = EXCLUDED."modelType", "updatedAt" = CURRENT_TIMESTAMP;

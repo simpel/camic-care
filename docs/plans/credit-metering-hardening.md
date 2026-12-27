@@ -313,7 +313,7 @@ user at 1 credit cannot start a call estimated at 50.
 
 ### Phase 6 — Self-correcting model rates (reconciliation)
 
-> **Removed** with the move to Microsoft Foundry (Azure OpenAI): Azure has no
+> **Removed** with the move to OpenAI's API directly: there is no
 > per-model spend report to reconcile against, so the cron and
 > `reconciliation.ts` are gone and `MODEL_PRICES` is the rate table again.
 > Kept below as the record of what was built.

@@ -34,12 +34,11 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   `estimateCostUsd` doesn't provide: totaling *historical* spend from
   already-generated rows goes from the stored `ArticleImage`/
   `TechniqueImage.model` to a cost, and rows from a model since removed (the
-  pre-Azure Imagen images) come back `undefined`.
+  pre-OpenAI Imagen images) come back `undefined`.
 
-- **`./azure-models`** is the list of Azure deployment names (`AZURE_MODELS`)
-  — no imports, so `/admin/models`' client components can read it. It's the
-  one place model ids live in code; simpel/infra `azure/variables.tf` is where
-  the deployments themselves are defined.
+- **`./models-catalog`** is the list of OpenAI models this app uses
+  (`CATALOG_MODELS`) — no imports, so `/admin/models`' client components can
+  read it. It's the one place model ids live in code.
 
 - **`./embedding-models`** is the same fix once more: `EMBEDDING_MODELS`,
   `EMBEDDING_DIMENSIONS` and the cost estimate are read *client-side* by
@@ -61,7 +60,7 @@ description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, .
   sampling, the Bayesian fit, the off-policy estimator, the training-row
   assembler and the promotion rule — and exists because the policy simulator
   (`evals/src/policy/`) runs the entire decision loop with no database, no
-  Azure key and no credits, which is the only reason it can run in CI. The
+  OpenAI key and no credits, which is the only reason it can run in CI. The
   `./jitai` barrel is now `export * from "./policy"` plus `decide.ts`/`veto.ts`,
   so nothing has two names and a server-side caller still has one import. The
   promotion rule lives there rather than beside its cron for the same reason:

@@ -37,12 +37,12 @@ describe("isSafetyReviewedModel", () => {
 
   it("rejects a non-allowlisted model for a gated feature", () => {
     expect(isSafetyReviewedModel("chat", "gpt-5-mini")).toBe(false);
-    expect(isSafetyReviewedModel("chat", "some-unreviewed-deployment")).toBe(false);
+    expect(isSafetyReviewedModel("chat", "some-unreviewed-model")).toBe(false);
   });
 
   it("leaves a non-gated feature unaffected regardless of model", () => {
     expect(isSafetyReviewedModel("insight_themes", "gpt-5-mini")).toBe(true);
-    expect(isSafetyReviewedModel("summary", "some-unreviewed-deployment")).toBe(true);
+    expect(isSafetyReviewedModel("summary", "some-unreviewed-model")).toBe(true);
     expect(isSafetyReviewedModel("report", "gpt-6-luna")).toBe(true);
   });
 

@@ -24,16 +24,16 @@ export {
   type UsageCost,
 } from "./model-pricing";
 export {
-  AZURE_MODELS,
-  AZURE_LANGUAGE_MODELS,
-  AZURE_CHAT_MODEL_ID,
-  AZURE_EMBEDDING_MODEL_ID,
-  AZURE_IMAGE_MODEL_ID,
-  azureModelName,
-  isAzureLanguageModel,
-  type AzureModel,
-  type AzureModelKind,
-} from "./azure-models";
+  CATALOG_MODELS,
+  CATALOG_LANGUAGE_MODELS,
+  CHAT_MODEL_ID,
+  EMBEDDING_MODEL_ID,
+  IMAGE_MODEL_ID,
+  catalogModelName,
+  isCatalogLanguageModel,
+  type CatalogModel,
+  type CatalogModelKind,
+} from "./models-catalog";
 export {
   runGenerateText,
   runGenerateObject,

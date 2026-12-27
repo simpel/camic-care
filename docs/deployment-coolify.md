@@ -39,7 +39,8 @@ Runtime, in Coolify. `docker-compose.prod.yml` lists every one; a deploy fails w
 - `CRON_SECRET`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
-- `AZURE_RESOURCE_NAME`, `AZURE_API_KEY`: the Microsoft Foundry (Azure OpenAI) resource from simpel/infra `azure/`. The name isn't secret; the key is.
+- `OPENAI_API_KEY`: required, from an OpenAI project created with EU data residency. Keys from any other project are rejected by the EU endpoint.
+- `OPENAI_BASE_URL`: optional. Compose defaults it to `https://eu.api.openai.com/v1`, OpenAI's EU data-residency endpoint, which the privacy page relies on. Override it only to put an OpenAI-compatible gateway (e.g. LiteLLM) in front, and keep that gateway on the EU endpoint.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: from Stripe directly, not Vercel's integration.
 - `SENTRY_DSN`, `AUTH_TRUSTED_ORIGINS`, `MCP_SESSION_IDLE_MINUTES`, `EVAL_USER_ID`: optional.
 

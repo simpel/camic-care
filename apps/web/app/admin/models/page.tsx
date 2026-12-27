@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@repo/db";
-import { ALL_FEATURES, AZURE_LANGUAGE_MODELS, azureModelName, type Feature } from "@repo/ai";
+import { ALL_FEATURES, CATALOG_LANGUAGE_MODELS, catalogModelName, type Feature } from "@repo/ai";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -35,15 +35,15 @@ export default async function AdminModelsPage() {
     id: preset.id,
     name: preset.name,
     gatewayModelId: preset.gatewayModelId,
-    modelLabel: azureModelName(preset.gatewayModelId),
+    modelLabel: catalogModelName(preset.gatewayModelId),
     marginPercent: preset.marginPercent,
     isDefault: preset.isDefault,
     assignmentCount: preset._count.assignments,
   }));
 
-  // The deployed language models (simpel/infra azure/variables.tf), not a DB
+  // The language models in packages/ai/src/models-catalog.ts, not a DB
   // catalog — there's nothing to sync.
-  const languageModelOptions: LanguageModelOption[] = AZURE_LANGUAGE_MODELS.map((model) => ({
+  const languageModelOptions: LanguageModelOption[] = CATALOG_LANGUAGE_MODELS.map((model) => ({
     id: model.id,
     name: model.name,
   }));
@@ -94,7 +94,7 @@ export default async function AdminModelsPage() {
             </PageIntro.Actions>
           </div>
           <PageIntro.Description>
-            Presets pair a deployed Azure model with a credit margin, and every AI feature is pointed at one.
+            Presets pair an OpenAI model with a credit margin, and every AI feature is pointed at one.
           </PageIntro.Description>
         </PageIntro.Main>
       </PageIntro>

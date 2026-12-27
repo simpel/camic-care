@@ -1386,8 +1386,8 @@ model LlmUsage {
 /// **Historical, no longer read or written.** Per-model observed pricing
 /// rate, calibrated by a reconciliation cron against the old AI provider's
 /// spend report (Phase 6, docs/plans/credit-metering-hardening.md). That
-/// report doesn't exist on Azure, so the cron was removed with the move to
-/// Microsoft Foundry and `model-pricing.ts` prices from `MODEL_PRICES` alone.
+/// report doesn't exist for OpenAI's API, so the cron was removed with the
+/// move to OpenAI and `model-pricing.ts` prices from `MODEL_PRICES` alone.
 /// Kept for its audit history; safe to drop in a later migration. One row
 /// per model; `ModelRateAdjustment` is this row's append-only history.
 ///
@@ -1498,26 +1498,25 @@ model ModelRateAdjustment {
   @@map("model_rate_adjustment")
 }
 
-/// One deployed model the app may call — a row per Azure deployment in
-/// `@repo/ai`'s `AZURE_MODELS` (packages/ai/src/azure-models.ts, mirroring
-/// simpel/infra azure/variables.tf). The name is from when this was a
+/// One model the app may call — a row per entry in `@repo/ai`'s
+/// `CATALOG_MODELS` (packages/ai/src/models-catalog.ts). The name is from when this was a
 /// snapshot of a model-gateway catalog; it's now the FK target that keeps
 /// `ModelPreset.gatewayModelId` pointing at a known model, written by the
-/// migration that moved to Azure, the model-presets seed, and the preset
+/// migration that moved to OpenAI, the model-presets seed, and the preset
 /// write routes. The pricing and `lastSeenAt` columns are leftovers of the
 /// catalog sync and no longer read.
 model GatewayModel {
-  /// The Azure deployment name, e.g. `"gpt-6-luna"` — the string passed to
-  /// the Azure provider and used throughout `Feature`→preset resolution.
+  /// The OpenAI model id, e.g. `"gpt-6-luna"` — the string passed to
+  /// the provider and used throughout `Feature`→preset resolution.
   id          String  @id
   name        String
   description String?
   provider    String
-  /// `"language"`, `"embedding"` or `"image"` — `AzureModelKind`. Free
+  /// `"language"`, `"embedding"` or `"image"` — `CatalogModelKind`. Free
   /// text, not a DB enum.
   modelType   String?
 
-  /// Unused since the move to Azure — pricing is `MODEL_PRICES` in
+  /// Unused since the move to OpenAI — pricing is `MODEL_PRICES` in
   /// `@repo/ai`. Null on every row written since.
   pricingInputUsdPerToken         Float?
   pricingOutputUsdPerToken        Float?

@@ -2,8 +2,8 @@
  * What each model costs, so a token can be counted as what it actually is.
  *
  * **Source of truth, in resolution order:**
- * 1. `MODEL_PRICES` below — OpenAI list prices for the Azure deployments this
- *    app calls (`azure-models.ts`).
+ * 1. `MODEL_PRICES` below — OpenAI list prices for the models this app calls
+ *    (`models-catalog.ts`).
  * 2. `FALLBACK_PRICE` — a model with no entry at all.
  *
  * This is a config object, not env vars, because a price has three numbers to
@@ -14,9 +14,8 @@
  * history cost.
  *
  * IMPORTANT, on trusting these numbers: they are published list prices,
- * entered by hand. Azure's own price for a deployment can differ from
- * OpenAI's page, and both change. So:
- * - Re-check the Azure pricing page before making a margin decision or
+ * entered by hand, and they change. So:
+ * - Re-check OpenAI's pricing page before making a margin decision or
  *   changing a plan's included allowance on the strength of these.
  * - A model that isn't listed here is charged at `FALLBACK_PRICE`, which is
  *   deliberately expensive. Since the plan's allowance is denominated in cost
@@ -55,7 +54,7 @@ export type ModelPrice = {
 };
 
 /**
- * Keyed by the Azure deployment name that gets stored on `LlmUsage.model`, so a
+ * Keyed by the OpenAI model id that gets stored on `LlmUsage.model`, so a
  * row and its price line up exactly. `gpt-image-2` isn't here: images are
  * priced per image, in `admin-image.ts`'s `MODEL_CATALOG`.
  */

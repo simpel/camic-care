@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { embed } from "ai";
 import { prisma } from "@repo/db";
-import { azure } from "./azure";
+import { openai } from "./openai";
 import { getDecisionConfigCached } from "./decision-config-cache";
 import {
   DEFAULT_EMBEDDING_MODEL_ID,
@@ -160,7 +160,7 @@ export async function embedText(text: string, model?: EmbeddingModel): Promise<n
   const resolved = model ?? (await resolveEmbeddingModel());
 
   const result = await embed({
-    model: azure.embedding(resolved.id),
+    model: openai.embedding(resolved.id),
     value: text,
     // Present only for a model that needs asking to return the column's width
     // (none today — see embedding-models.ts). Keyed by provider name, so a
@@ -227,7 +227,7 @@ export async function embedAndSaveCue(
  *
  * Chosen to cut a cold catalogue's wall-clock by roughly an order of magnitude
  * without becoming a thundering herd: this runs unattended (a nightly
- * cron) against the same Azure deployment quota that user-facing chat traffic
+ * cron) against the same OpenAI rate limits that user-facing chat traffic
  * is also spending, so the ceiling matters more than the throughput. Raise it
  * only with a rate-limit story. */
 const EMBED_CONCURRENCY = 8;

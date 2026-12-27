@@ -437,7 +437,7 @@ that answers an action, and a welfare function that says what actually happened
 to the person. The loop that ships runs inside it — `checkAvailability`,
 `assembleState`, `buildFeatures`, `sampleAction`, the veto, `accrueReward`,
 `assembleTrainingRows`, `fitAndEvaluate`, `decidePromotion` — all imported from
-`@repo/ai/jitai/policy`, none reimplemented. No database, no Azure key, no
+`@repo/ai/jitai/policy`, none reimplemented. No database, no OpenAI key, no
 credits, no model call.
 
 ```sh

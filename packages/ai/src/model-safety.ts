@@ -1,5 +1,5 @@
 import type { Feature } from "./models";
-import { AZURE_CHAT_MODEL_ID } from "./azure-models";
+import { CHAT_MODEL_ID } from "./models-catalog";
 
 /**
  * Safety-reviewed allowlist for clinically-adjacent features (issue #188,
@@ -9,7 +9,7 @@ import { AZURE_CHAT_MODEL_ID } from "./azure-models";
  * enforcement, non-clinical framing — assumes the underlying model actually
  * follows instructions and holds a baseline of safety alignment. Nothing
  * enforced that assumption at the routing layer: `/admin/models` lets any
- * admin repoint a `Feature` at any deployed model (`azure-models.ts`), with
+ * admin repoint a `Feature` at any catalog model (`models-catalog.ts`), with
  * no code-level restriction to models that have actually been reviewed for
  * this use case. A misconfiguration, a
  * well-intentioned cost optimization, or a compromised admin account could
@@ -50,17 +50,17 @@ export const GATED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
 ]);
 
 /**
- * Azure deployment names reviewed for use behind a gated feature.
+ * Model ids reviewed for use behind a gated feature.
  *
  * - `gpt-6-luna` is chat's shipped default (see `model-presets.ts`'s seed).
  *
- * Today that's the only language deployment there is (`azure-models.ts`), so
- * the allowlist bites only once a second one is added in simpel/infra: a new
- * deployment starts unreviewed. Cheaper extraction-tier models stay out
+ * Today that's the only language model in `models-catalog.ts`, so the
+ * allowlist bites only once a second one is added: a new model starts
+ * unreviewed. Cheaper extraction-tier models stay out
  * because they were too unreliable at following instructions and calling
  * tools for chat.
  */
-export const SAFETY_REVIEWED_MODEL_IDS: ReadonlySet<string> = new Set<string>([AZURE_CHAT_MODEL_ID]);
+export const SAFETY_REVIEWED_MODEL_IDS: ReadonlySet<string> = new Set<string>([CHAT_MODEL_ID]);
 
 /**
  * Whether `gatewayModelId` may serve `feature` — always `true` for a

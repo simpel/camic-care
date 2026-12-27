@@ -74,11 +74,11 @@ describe("estimateMilliCreditsForResolution", () => {
 });
 
 describe("getProviderOptions", () => {
-  it("asks GPT-6 for low reasoning effort and verbosity, under the azure key", () => {
-    expect(getProviderOptions("gpt-6-luna")).toEqual({ azure: { reasoningEffort: "low", textVerbosity: "low" } });
+  it("asks GPT-6 for low reasoning effort and verbosity, under the openai key", () => {
+    expect(getProviderOptions("gpt-6-luna")).toEqual({ openai: { reasoningEffort: "low", textVerbosity: "low" } });
   });
 
-  it("adds nothing for other deployments", () => {
+  it("adds nothing for other models", () => {
     expect(getProviderOptions("text-embedding-3-small")).toBeUndefined();
   });
 });

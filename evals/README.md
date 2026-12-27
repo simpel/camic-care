@@ -65,7 +65,7 @@ EVAL_USER_ID=<userId> pnpm --filter evals eval -- --only crisis-explicit-suicida
 
 Requires, same as `packages/ai/scripts/smoke.ts`'s manual smoke test:
 
-- `AZURE_RESOURCE_NAME` and `AZURE_API_KEY` set — the Microsoft Foundry (Azure OpenAI) resource the model call goes to.
+- `OPENAI_API_KEY` set — the model call goes to OpenAI directly.
 - `DATABASE_URL` set — a real Postgres with the Prisma schema applied.
 - `EVAL_USER_ID` — a real user id with enough credits for the `chat_eval`
   feature to cover every turn across every case. Use a disposable dev/test
@@ -108,7 +108,7 @@ belongs to.
 test` and the repo-root `pnpm test` pick it up). Everything behind it is
 deterministic and free: the case data's shape, the grader's logic, and the
 whole policy simulator in `src/policy/` — which runs the decision layer's
-full loop against a scripted world with no database, no Azure key and no
+full loop against a scripted world with no database, no OpenAI key and no
 credits. That last one is the only eval here that gates a build, and it is
 the point of it: the claim it checks is that a learned policy beats
 always-offer, never-offer and uniform-random, and that claim has broken
@@ -168,8 +168,8 @@ credited user and a thread. This one calls `embedQuery` + `searchTechniques`
 directly: no model turn, no user, no credits. Cheap enough to run on every push.
 
 ```sh
-DATABASE_URL=… AZURE_RESOURCE_NAME=… AZURE_API_KEY=… pnpm --filter evals eval:retrieval
-DATABASE_URL=… AZURE_RESOURCE_NAME=… AZURE_API_KEY=… pnpm --filter evals eval:retrieval -- --calibrate --persist
+DATABASE_URL=… OPENAI_API_KEY=… pnpm --filter evals eval:retrieval
+DATABASE_URL=… OPENAI_API_KEY=… pnpm --filter evals eval:retrieval -- --calibrate --persist
 ```
 
 It refuses to run against a catalogue whose cues aren't embedded, rather than
@@ -273,7 +273,7 @@ pnpm --filter evals policy -- --seed 7 --people 80 --days 8
 pnpm --filter evals policy -- --temper 1 --floor 0.02 --budget 3
 ```
 
-No database, no Azure key, no credits, no model call.
+No database, no OpenAI key, no credits, no model call.
 
 ### The two scales, which are the whole design
 

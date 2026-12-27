@@ -55,8 +55,8 @@ const modelsMock = {
 };
 vi.mock("./models", () => modelsMock);
 // The provider is a pass-through here, so assertions can compare the model
-// argument to the resolved deployment name directly.
-vi.mock("./azure", () => ({ azure: (deploymentId: string) => deploymentId }));
+// argument to the resolved model id directly.
+vi.mock("./openai", () => ({ openai: (modelId: string) => modelId }));
 vi.mock("ai", () => ({
   generateText,
   generateObject,
