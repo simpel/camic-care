@@ -12,6 +12,7 @@ import { Prisma, prisma } from "@repo/db";
 import { ProgressReportEmail } from "@repo/ui/emails/progress-report";
 import { articleUrl } from "@/lib/articles";
 import { reportUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 
 // Generation (one `runGenerateObject` call for the "report" feature) plus a
@@ -253,6 +254,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
+      replyTo: CONTACT_EMAIL,
       to: candidate.email,
       subject: content.subject,
       html,

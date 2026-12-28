@@ -13,6 +13,7 @@ import { SessionInviteEmail } from "@repo/ui/emails/session-invite";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { sessionInviteClickPath } from "@/lib/session-invite";
 import { sessionInviteUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 import { detectPattern, type DetectedPattern } from "@/src/features/api/cron/session-invites/detect";
 import { resolveInviteTechnique } from "@/src/features/api/cron/session-invites/resolve-technique";
@@ -382,6 +383,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
+      replyTo: CONTACT_EMAIL,
       to: candidate.email,
       subject: copy.subject,
       html,

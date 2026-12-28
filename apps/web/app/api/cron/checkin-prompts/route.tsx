@@ -7,6 +7,7 @@ import { CheckinEmail } from "@repo/ui/emails/checkin-email";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
 import { checkinPromptClickPath } from "@/lib/checkin-prompt";
 import { checkinPromptUnsubscribeUrl } from "@/lib/email-unsubscribe";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 
 // One magic-link mint + one Resend send per due user, times up to
@@ -263,6 +264,7 @@ async function processCandidate(candidate: Candidate): Promise<Outcome> {
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
+      replyTo: CONTACT_EMAIL,
       to: candidate.email,
       subject: subjectFor(candidate.cadence),
       html,

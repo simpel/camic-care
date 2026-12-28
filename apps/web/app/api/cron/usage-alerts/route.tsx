@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { getEntitlements, paidProfileWhere } from "@repo/billing";
 import { Prisma, prisma } from "@repo/db";
 import { UsageAlertEmail } from "@repo/ui/emails/usage-alert";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 import { pendingAlertKinds, type AlertKind } from "@/src/features/api/cron/usage-alerts/thresholds";
 
@@ -152,6 +153,7 @@ async function processProfile(profile: Awaited<ReturnType<typeof loadDueProfiles
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
+      replyTo: CONTACT_EMAIL,
       to: profile.email,
       subject: "You're running low on credits",
       html,

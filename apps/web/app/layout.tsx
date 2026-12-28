@@ -8,6 +8,7 @@ import { Toaster } from "@repo/ui/shadcn/components/ui/sonner";
 import { SiteHeader } from "@repo/ui/components/site-header";
 import { auth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-name";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { inter } from "@/lib/fonts";
 import { isProduction } from "@/lib/is-production";
 import { DevUserSwitcher } from "@/src/components/dev-user-switcher";
@@ -57,7 +58,7 @@ export const metadata: Metadata = {
 		"interactive therapy",
 		"AI therapy support",
 	],
-	authors: [{ name: "Joel Sandén", url: "mailto:me@joelsanden.se" }],
+	authors: [{ name: "Joel Sandén", url: `mailto:${CONTACT_EMAIL}` }],
 	creator: "Joel Sandén",
 	category: "health",
 	formatDetection: { telephone: false },

@@ -9,6 +9,7 @@ import { Resend } from "resend";
 import { prisma } from "@repo/db";
 import { consumeInviteForSignup, markInviteConsumedBy } from "@repo/db/queries";
 import { activateProfileAccess } from "@repo/billing";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 import { isProduction } from "@/lib/is-production";
 
@@ -187,6 +188,7 @@ export const auth = betterAuth({
         const resend = new Resend(process.env.RESEND_API_KEY);
         await resend.emails.send({
           from: getEmailSender(),
+          replyTo: CONTACT_EMAIL,
           to: email,
           subject: "Sign in",
           html: `<a href="${url}">Sign in</a>`,

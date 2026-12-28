@@ -11,6 +11,7 @@ import {
   getLastAdminDigestLog,
 } from "@repo/db/queries";
 import { AdminDigestEmail, type AdminDigestRow } from "@repo/ui/emails/admin-digest";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 
 // One aggregate read (a handful of counts) plus at most one Resend send —
@@ -106,6 +107,7 @@ export async function GET(request: Request) {
       const resend = new Resend(process.env.RESEND_API_KEY);
       await resend.emails.send({
         from: getEmailSender(),
+        replyTo: CONTACT_EMAIL,
         to: adminEmails,
         subject: "Daily activity digest",
         html,

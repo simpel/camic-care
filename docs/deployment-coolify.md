@@ -40,7 +40,7 @@ Runtime, in Coolify. `docker-compose.prod.yml` lists every one; a deploy fails w
 - `REPORT_UNSUBSCRIBE_SECRET`: same value as on Vercel, or links in sent emails break.
 - `CRON_SECRET`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-- `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
+- `RESEND_API_KEY`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`: the address is `notifications@mail.camic.app`, which only sends. Contact mail and replies go to `CONTACT_EMAIL` (`apps/web/lib/contact-email.ts`).
 - `OPENAI_API_KEY`: required.
 - AI calls go to OpenAI's standard global endpoint (`https://api.openai.com/v1`), not a regional one.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: from Stripe directly, not Vercel's integration.

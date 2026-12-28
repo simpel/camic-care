@@ -4,6 +4,7 @@ import { prisma } from "@repo/db";
 import { inviteEmail } from "@repo/db/queries";
 import { InviteCodeEmail } from "@repo/ui/emails/invite-code";
 import { auth, systemMagicLinkCaptureHeaders } from "@/lib/auth";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 import { requireAdmin } from "@/lib/require-admin";
 
@@ -56,6 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: getEmailSender(),
+      replyTo: CONTACT_EMAIL,
       to: email,
       subject: "You're in",
       html,

@@ -6,6 +6,7 @@ import { Resend } from "resend";
 import { joinWaitlist as joinWaitlistEntry } from "@repo/db/queries";
 import { auth } from "@/lib/auth";
 import { WaitlistConfirmationEmail } from "@repo/ui/emails/waitlist-confirmation";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { getEmailSender } from "@/lib/email-sender";
 import { APP_NAME } from "@/lib/app-name";
 import { waitlistSchema } from "./schema";
@@ -57,6 +58,7 @@ async function sendConfirmationEmail(email: string): Promise<void> {
   const resend = new Resend(process.env.RESEND_API_KEY);
   await resend.emails.send({
     from: getEmailSender(),
+    replyTo: CONTACT_EMAIL,
     to: email,
     subject: `You're on the ${APP_NAME} waiting list`,
     html,
