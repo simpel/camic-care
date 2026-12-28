@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Heart } from "lucide-react";
 import { cn } from "@repo/ui/shadcn/lib/utils";
 import { ThemeFooterToggle } from "./theme-toggle";
+import { CONTACT_EMAIL } from "@/lib/contact-email";
 import { AppName } from "./app-name";
 
 export function SiteFooter({ className }: { className?: string }) {
@@ -28,7 +29,7 @@ export function SiteFooter({ className }: { className?: string }) {
 				</Link>
 				<span className="inline-flex items-center gap-x-1.5">
 					Made with <Heart className="size-4 text-red-500 fill-red-500" /> by{" "}
-					<a href="mailto:me@joelsanden.se" className="underline hover:text-foreground">
+					<a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-foreground">
 						Joel Sandén
 					</a>
 				</span>
