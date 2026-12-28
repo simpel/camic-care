@@ -20,13 +20,27 @@ const DISALLOWED_PATHS = [
 	"/you",
 ];
 
+const AI_AGENTS = [
+	"GPTBot",
+	"OAI-SearchBot",
+	"ChatGPT-User",
+	"ClaudeBot",
+	"Claude-User",
+	"Claude-SearchBot",
+	"Google-Extended",
+	"Applebot-Extended",
+	"PerplexityBot",
+	"Perplexity-User",
+];
+
 export default function robots(): MetadataRoute.Robots {
 	return {
-		rules: {
-			userAgent: "*",
-			allow: "/",
-			disallow: DISALLOWED_PATHS,
-		},
+		rules: [
+			{ userAgent: "*", allow: "/", disallow: DISALLOWED_PATHS },
+			// AI search and assistants, named so they get the same rules and
+			// not a stricter default (a CDN's or a crawler's own).
+			{ userAgent: AI_AGENTS, allow: "/", disallow: DISALLOWED_PATHS },
+		],
 		sitemap: `${appUrl}/sitemap.xml`,
 	};
 }
