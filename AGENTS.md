@@ -16,7 +16,7 @@ pnpm dev
 ## Boundaries
 
 - **Run tools through `callTool` only.** It holds the access rules and the danger check. Never call `tool.run` or query a person's data from a service directly.
-- **A new action is a tool in `packages/core`**, never an endpoint in just one service. Keep `access` as narrow as it can be, and leave `third_party` out unless Joel has said otherwise.
+- **A new action is a tool in `packages/core`**, never an endpoint in just one service. Keep `access` as narrow as it can be, and leave `third_party` out unless the owner has said otherwise.
 - **Help texts and help lines are never written or changed by AI at runtime.** Check a number on the organisation's own site before changing it, and bump `HELP_VERSION`.
 - **Never save, log or report what someone wrote** outside the table it belongs in. Not in errors, Sentry or crises.
 - **Never send names, emails or ids to an AI model.**
@@ -33,7 +33,7 @@ pnpm dev
 - A bug fix comes with a test that fails without it. Don't write tests for coverage.
 - Keep the diff to the task, and delete what you replace.
 - Look for an existing helper first. Add a dependency only when the alternative is worse.
-- Joel tests features personally; don't automate the whole flow in a browser.
+- The owner tests features personally; don't automate the whole flow in a browser.
 
 ## Git
 

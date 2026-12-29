@@ -1,6 +1,6 @@
 # How it fits together
 
-Agreed with Joel on 29 December 2026.
+Agreed on 29 December 2026.
 
 ## Tools
 

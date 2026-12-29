@@ -50,7 +50,7 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
    ```
 
 4. Move the domains to the new resource and update the variables above.
-5. Stop the old resource. Delete it and its volume only when Joel says so.
+5. Stop the old resource. Delete it and its volume only when the owner says so.
 
 ## Rollback
 
