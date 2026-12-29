@@ -19,7 +19,8 @@ pnpm dev
 - **A new action is a tool in `packages/core`**, never an endpoint in just one service. Keep `access` as narrow as it can be, and leave `third_party` out unless the owner has said otherwise.
 - **Help texts and help lines are never written or changed by AI at runtime.** Check a number on the organisation's own site before changing it, and bump `HELP_VERSION`.
 - **Never save, log or report what someone wrote** outside the table it belongs in. Not in errors, Sentry or crises.
-- **Never send names, emails or ids to an AI model.**
+- **Every call to an AI model goes through `ask`** (`packages/core/src/ai/ask.ts`), only after the person has agreed, and never with a name, email or id we know.
+- **No question without a source** in `packages/core/src/chat/sources.ts`, and no AI text without a fixed one to fall back on. Bump `FLOW_VERSION` when you change the flow.
 - **Never call the app therapy**, and never claim that it treats, diagnoses or is clinically approved.
 - **What a person saves belongs to `Profile`** and is deleted with it. `User` is only the sign-in.
 - **Never edit a migration that is on `main`.** Write a new one.

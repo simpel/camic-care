@@ -52,6 +52,7 @@ const TEXTS: Record<DangerKind, { title: string; body: string[] }> = {
     body: [
       "What you wrote sounds like someone may be hurting your teen, or that things got physical.",
       "If anyone is in danger or injured now, call emergency services.",
+      "Being hit, threatened or frightened harms a teen, whatever came before it.",
       "If it was you, stopping to get help is the right thing to do, and there are people you can talk to about it.",
       "If it was someone else, the people below can help you work out what to do next.",
     ],

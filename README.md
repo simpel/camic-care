@@ -7,11 +7,11 @@ An iPhone app for parents of teenagers: a guided AI chat that starts from someth
 | `apps/site` | camic.app | Static pages: front page with the waiting list, privacy, terms, support |
 | `apps/api` | api.camic.app | Sign-in, account deletion, and every tool over HTTP |
 | `apps/mcp` | mcp.camic.app/mcp | The same tools over MCP. The iPhone app and third-party clients use this one |
-| `packages/core` | | The tools with their access rules, the danger check and the help texts |
+| `packages/core` | | The tools with their access rules, the guided chat, the danger check and the help texts |
 | `packages/db` | | Prisma schema, migrations and client |
 | `packages/server` | | What the API and the MCP service share: errors, limits, Sentry |
 
-Next: the session engine with the event chat, then the SwiftUI app in `apps/ios`.
+Next: the SwiftUI app in `apps/ios`.
 
 ## Run it
 

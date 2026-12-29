@@ -48,7 +48,7 @@ app.get("/v1/tools", signedIn, (c) =>
   }),
 );
 
-const STATUS = { unknown_tool: 404, not_found: 404, invalid_input: 400 } as const;
+const STATUS = { unknown_tool: 404, not_found: 404, invalid_input: 400, limit_reached: 429 } as const;
 
 app.post("/v1/tools/:name", signedIn, async (c) => {
   const input: unknown = await c.req.json().catch(() => undefined);

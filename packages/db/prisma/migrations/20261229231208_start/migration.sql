@@ -1,6 +1,9 @@
 -- CreateEnum
 CREATE TYPE "Role" AS ENUM ('parent', 'teen');
 
+-- CreateEnum
+CREATE TYPE "ChatStatus" AS ENUM ('open', 'done', 'stopped');
+
 -- CreateTable
 CREATE TABLE "user" (
     "id" TEXT NOT NULL,
@@ -219,6 +222,7 @@ CREATE TABLE "profile" (
     "id" TEXT NOT NULL,
     "role" "Role" NOT NULL,
     "market" TEXT,
+    "aiAgreedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -233,11 +237,43 @@ CREATE TABLE "moment" (
     "whatHappened" TEXT NOT NULL,
     "firstFeeling" TEXT,
     "otherAngle" TEXT,
+    "step" TEXT,
     "happenedOn" DATE NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "moment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "event_chat" (
+    "id" TEXT NOT NULL,
+    "profileId" TEXT NOT NULL,
+    "flowVersion" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "whatHappened" TEXT NOT NULL,
+    "happenedOn" DATE NOT NULL,
+    "status" "ChatStatus" NOT NULL DEFAULT 'open',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "event_chat_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "chat_turn" (
+    "id" TEXT NOT NULL,
+    "chatId" TEXT NOT NULL,
+    "index" INTEGER NOT NULL,
+    "key" TEXT NOT NULL,
+    "lines" TEXT[],
+    "choices" TEXT[],
+    "byAi" BOOLEAN NOT NULL,
+    "sourceVersion" TEXT,
+    "answer" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "chat_turn_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -360,6 +396,12 @@ CREATE INDEX "oauthConsent_userId_idx" ON "oauthConsent"("userId");
 CREATE INDEX "moment_profileId_happenedOn_idx" ON "moment"("profileId", "happenedOn");
 
 -- CreateIndex
+CREATE INDEX "event_chat_profileId_updatedAt_idx" ON "event_chat"("profileId", "updatedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "chat_turn_chatId_index_key" ON "chat_turn"("chatId", "index");
+
+-- CreateIndex
 CREATE INDEX "goal_profileId_idx" ON "goal"("profileId");
 
 -- CreateIndex
@@ -418,6 +460,12 @@ ALTER TABLE "profile" ADD CONSTRAINT "profile_id_fkey" FOREIGN KEY ("id") REFERE
 
 -- AddForeignKey
 ALTER TABLE "moment" ADD CONSTRAINT "moment_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "profile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "event_chat" ADD CONSTRAINT "event_chat_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "profile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "chat_turn" ADD CONSTRAINT "chat_turn_chatId_fkey" FOREIGN KEY ("chatId") REFERENCES "event_chat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "goal" ADD CONSTRAINT "goal_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "profile"("id") ON DELETE CASCADE ON UPDATE CASCADE;

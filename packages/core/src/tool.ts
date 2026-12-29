@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Market } from "./markets.ts";
+import type { DangerKind } from "./safety/detect.ts";
 import { Help } from "./safety/help.ts";
 
 export type Role = "parent" | "teen";
@@ -7,7 +8,7 @@ export type Role = "parent" | "teen";
 /** Which client is calling: our own iPhone app, or someone else's, such as Claude. Read from the signed token. */
 export type Channel = "app" | "third_party";
 
-export type Caller = { profileId: string; role: Role; market: Market | null; channel: Channel };
+export type Caller = { profileId: string; role: Role; market: Market | null; channel: Channel; /** They have agreed that what they write goes to an AI provider. */ aiAgreed: boolean };
 
 /** Who may use a tool. Every part has to be spelled out: a tool can't be opened by forgetting something. */
 export type Access = {
@@ -24,6 +25,8 @@ type Definition<I extends z.ZodObject, O extends z.ZodObject> = {
   access: Access;
   /** True when the tool changes nothing. */
   readOnly: boolean;
+  /** Part of an AI chat. Those stop for every kind of danger, also the ones other tools only show help for. */
+  isChat?: true;
   input: I;
   output: O;
   run: (input: z.output<I>, caller: Caller) => Promise<z.input<O>>;
@@ -65,9 +68,18 @@ export const resultSchema = (tool: Tool) =>
   z.object({ status: z.enum(["ok", "help"]), data: tool.output.optional(), help: Help.optional() });
 
 export class ToolError extends Error {
-  readonly code: "unknown_tool" | "invalid_input" | "not_found";
+  readonly code: "unknown_tool" | "invalid_input" | "not_found" | "limit_reached";
   constructor(code: ToolError["code"], message: string) {
     super(message);
     this.code = code;
+  }
+}
+
+/** Thrown by a tool that finds danger the phrase list missed. callTool turns it into help. */
+export class DangerFound extends Error {
+  readonly kinds: DangerKind[];
+  constructor(kinds: DangerKind[]) {
+    super("Danger was found.");
+    this.kinds = kinds;
   }
 }

@@ -21,6 +21,7 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 - `POSTGRES_PASSWORD`: hex, since it goes in a URL
 - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
 - `RESEND_API_KEY`, and `EMAIL_FROM` if it isn't `Camic Care <notifications@mail.camic.app>`
+- `OPENAI_API_KEY`
 - `THIRD_PARTY_EMAILS`: comma-separated accounts that may connect a client such as Claude. Empty means nobody
 - `BACKUP_S3_*`: the team's shared values
 - `SENTRY_DSN`: optional

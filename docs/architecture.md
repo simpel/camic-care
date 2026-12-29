@@ -32,10 +32,25 @@ Third parties can list and add moments, and list and rate goals. They can't use 
 - Signs of an eating disorder: the tool runs, and the help comes with the answer.
 - The help texts and numbers are written by hand, per country, with a version that is saved with the crisis. What the person wrote is never saved with it.
 
-It is a phrase list in English and Swedish that would rather show help too often. It will miss things. Before any AI chat opens, an AI check has to run beside it.
+It is a phrase list in English and Swedish that would rather show help too often. It will miss things, so the guided chats have an AI check as well.
 
-## AI conversations (not built yet)
+## Guided chats
 
-- The steps of a session are fixed in code. The server decides which comes next and the AI writes the words.
-- A reply is checked, then sent whole. Never streamed.
-- Steps, source cards, help texts and country settings are files in the repo. No CMS and no admin.
+`chats_start` and `chats_answer` run a chat about one moment. The questions, their order and a fixed text for each are in `packages/core/src/chat/flow.ts`, with the source behind each question in `sources.ts`. AI only writes the words of some of them.
+
+For each answer:
+
+1. The phrase list looks for danger, then an AI looks at the whole chat. Either one stops it: a crisis opens on the account, every open chat ends for good, and no new one starts until the parent has closed the crisis. In chats this goes for eating disorders too.
+2. AI writes the next question, from what was said, the task and the source.
+3. Fixed rules, then a second AI, check it: one question, no diagnosis, no blame, no punishment, no claim to know the teen.
+4. It is sent whole, never streamed.
+
+Any doubt, delay or error in 2 or 3 gives the fixed text. If the AI check in 1 can't run, the chat goes on with fixed text only and the answer has `showHelp`, so the app makes help easy to see. The whole chat works without AI.
+
+Nothing goes to the AI provider until the parent has agreed (`profile_update` with `aiAgreed`). Email addresses, phone numbers, links and account names are taken out first. Names can't be found reliably, so the app has to ask people not to write them.
+
+When the parent picks a step, the moment is saved with their first feeling, the other angle and the step.
+
+Not built: the open first chat, putting a new subject aside for later, the check-in a few days after, and adapting to feedback.
+
+Steps, sources, help texts and country settings are files in the repo. No CMS and no admin.

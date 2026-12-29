@@ -19,5 +19,5 @@ export async function callerFor(userId: string, channel: Channel): Promise<Calle
 
   // Everyone starts as a parent: teens can't sign up yet.
   const profile = user.profile ?? (await prisma.profile.upsert({ where: { id: userId }, create: { id: userId, role: "parent" }, update: {} }));
-  return { profileId: profile.id, role: profile.role, market: isMarket(profile.market) ? profile.market : null, channel };
+  return { profileId: profile.id, role: profile.role, market: isMarket(profile.market) ? profile.market : null, channel, aiAgreed: profile.aiAgreedAt !== null };
 }

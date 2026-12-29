@@ -1,14 +1,15 @@
 import { prisma } from "@camic/db";
 import { type DangerKind, detectDanger, textIn } from "../safety/detect.ts";
 import { HELP_VERSION, helpFor } from "../safety/help.ts";
-import { type Caller, type Tool, ToolError, type ToolResult, canUse } from "../tool.ts";
+import { type Caller, DangerFound, type Tool, ToolError, type ToolResult, canUse } from "../tool.ts";
+import { chatsAnswer, chatsGet, chatsList, chatsStart } from "./chats.ts";
 import { crisisClose, crisisStatus } from "./crisis.ts";
 import { goalsCreate, goalsList, goalsRate } from "./goals.ts";
 import { momentsAdd, momentsList } from "./moments.ts";
 import { profileGet, profileUpdate } from "./profile.ts";
 
 /** Every tool there is. The API and the MCP service are both built from this list, so they can't drift apart. */
-export const tools: readonly Tool[] = [profileGet, profileUpdate, momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, crisisStatus, crisisClose];
+export const tools: readonly Tool[] = [profileGet, profileUpdate, momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, crisisStatus, crisisClose, chatsStart, chatsAnswer, chatsGet, chatsList];
 
 export const toolsFor = (caller: Caller): Tool[] => tools.filter((tool) => canUse(tool, caller));
 
@@ -19,19 +20,29 @@ export async function callTool(name: string, input: unknown, caller: Caller): Pr
   if (!tool || !canUse(tool, caller)) throw new ToolError("unknown_tool", `There is no tool called ${name}.`);
 
   const found = detectDanger(textIn(input).join("\n"));
-  const urgent = found.filter((kind) => kind !== "eating_disorder");
-  if (urgent[0]) {
-    await openCrises(urgent, tool.name, caller.profileId);
-    return { status: "help", help: helpFor(urgent[0], caller.market) };
-  }
+  const urgent = tool.isChat ? found : found.filter((kind) => kind !== "eating_disorder");
+  if (urgent.length) return stop(urgent, tool.name, caller);
 
-  const data = await tool.run(input, caller);
-  // An eating disorder is serious but rarely a matter of minutes: what they wrote is saved, and the help comes along.
-  return found[0] ? { status: "ok", data, help: helpFor(found[0], caller.market) } : { status: "ok", data };
+  try {
+    const data = await tool.run(input, caller);
+    // Outside the chats, signs of an eating disorder don't stop anything: what they wrote is saved, and help comes along.
+    return found[0] ? { status: "ok", data, help: helpFor(found[0], caller.market) } : { status: "ok", data };
+  } catch (error) {
+    if (error instanceof DangerFound) return stop(error.kinds, tool.name, caller);
+    throw error;
+  }
 }
 
-async function openCrises(kinds: DangerKind[], tool: string, profileId: string) {
-  const open = await prisma.crisis.findMany({ where: { profileId, closedAt: null, kind: { in: kinds } }, select: { kind: true } });
-  const missing = kinds.filter((kind) => !open.some((c) => c.kind === kind));
-  await prisma.crisis.createMany({ data: missing.map((kind) => ({ profileId, kind, tool, helpVersion: HELP_VERSION })) });
+const MOST_URGENT_FIRST: DangerKind[] = ["teen_at_risk", "writer_at_risk", "teen_hurt", "writer_hurt", "eating_disorder"];
+
+/** Opens a crisis on the account, ends every open chat for good, and gives the fixed help for what is most urgent. */
+async function stop(found: DangerKind[], tool: string, { profileId, market }: Caller): Promise<ToolResult> {
+  const kinds = MOST_URGENT_FIRST.filter((kind) => found.includes(kind));
+  await prisma.$transaction(async (tx) => {
+    const open = await tx.crisis.findMany({ where: { profileId, closedAt: null }, select: { kind: true } });
+    const missing = kinds.filter((kind) => !open.some((c) => c.kind === kind));
+    await tx.crisis.createMany({ data: missing.map((kind) => ({ profileId, kind, tool, helpVersion: HELP_VERSION })) });
+    await tx.eventChat.updateMany({ where: { profileId, status: "open" }, data: { status: "stopped" } });
+  });
+  return { status: "help", help: helpFor(kinds[0]!, market) };
 }

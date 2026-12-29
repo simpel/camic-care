@@ -19,6 +19,7 @@ x-env: &env
   API_URL: ${API_URL:?set API_URL, such as https://api.camic.app}
   MCP_URL: ${MCP_URL:?set MCP_URL, such as https://mcp.camic.app/mcp}
   THIRD_PARTY_EMAILS: ${THIRD_PARTY_EMAILS:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
   SENTRY_DSN: ${SENTRY_DSN:-}
   PORT: "3000"
 

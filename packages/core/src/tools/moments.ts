@@ -8,6 +8,7 @@ const MomentOut = z.object({
   whatHappened: z.string(),
   firstFeeling: z.string().nullable(),
   otherAngle: z.string().nullable(),
+  step: z.string().nullable().describe("What the parent chose to do about it"),
   happenedOn: z.iso.date(),
 });
 

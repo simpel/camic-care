@@ -16,15 +16,18 @@ enum Role {
 /// The person behind an account. Shares its id with User, and everything they save hangs off it, so deleting the
 /// user deletes all of it.
 model Profile {
-  id        String   @id
-  user      User     @relation(fields: [id], references: [id], onDelete: Cascade)
-  role      Role
+  id         String    @id
+  user       User      @relation(fields: [id], references: [id], onDelete: Cascade)
+  role       Role
   /// Country code from packages/core/src/markets.ts. Null until chosen; the strictest rules apply until then.
-  market    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  market     String?
+  /// When they agreed that what they write is sent to an AI provider. Null: nothing is sent.
+  aiAgreedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   moments Moment[]
+  chats   EventChat[]
   goals   Goal[]
   crises  Crisis[]
 
@@ -40,12 +43,58 @@ model Moment {
   whatHappened String
   firstFeeling String?
   otherAngle   String?
+  /// What the parent chose to do about it.
+  step         String?
   happenedOn   DateTime @db.Date
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@index([profileId, happenedOn])
   @@map("moment")
+}
+
+enum ChatStatus {
+  open
+  done
+  /// Stopped for safety, and never picked up again.
+  stopped
+}
+
+/// A guided chat about one moment. The order of the questions is code (packages/core/src/chat/flow.ts).
+model EventChat {
+  id           String     @id @default(cuid())
+  profileId    String
+  profile      Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  flowVersion  String
+  title        String
+  whatHappened String
+  happenedOn   DateTime   @db.Date
+  status       ChatStatus @default(open)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  turns        ChatTurn[]
+
+  @@index([profileId, updatedAt])
+  @@map("event_chat")
+}
+
+model ChatTurn {
+  id            String    @id @default(cuid())
+  chatId        String
+  chat          EventChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  index         Int
+  /// Key in flow.ts: which question this is.
+  key           String
+  lines         String[]
+  choices       String[]
+  /// Who wrote the lines. False means the fixed text.
+  byAi          Boolean
+  sourceVersion String?
+  answer        String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([chatId, index])
+  @@map("chat_turn")
 }
 
 /// Something the parent wants to do. Never about how the teen should behave.
