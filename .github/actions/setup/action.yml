@@ -1,0 +1,22 @@
+name: Setup
+description: Node, pnpm, dependencies and the Turborepo cache.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+
+    # Unchanged packages replay their last passing result. PRs can read main's
+    # cache, which is why CI also runs on pushes to main.
+    - uses: actions/cache@v4
+      with:
+        path: .turbo/cache
+        key: turbo-${{ github.job }}-${{ github.sha }}
+        restore-keys: turbo-${{ github.job }}-

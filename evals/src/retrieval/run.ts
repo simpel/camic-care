@@ -144,6 +144,18 @@ async function main() {
     console.log(`  ${row.register.padEnd(12)} ${pct(row.recallAt5).padStart(6)}  (${row.cases} cases)`);
   }
 
+  if (calibrate) {
+    const best = recommendThreshold(thresholdSweep)?.threshold;
+    console.log(`\n── Threshold sweep ──`);
+    for (const point of thresholdSweep) {
+      console.log(
+        `  ${point.threshold.toFixed(2)}  kept ${point.kept}  lost ${point.lost}  ` +
+          `empty ok ${point.correctlyEmpty}  empty wrong ${point.wronglyEmpty}` +
+          (point.threshold === best ? "  ← recommended" : ""),
+      );
+    }
+  }
+
   if (persist) {
     const run = await prisma.retrievalEvalRun.create({
       data: retrievalRunCreateData({

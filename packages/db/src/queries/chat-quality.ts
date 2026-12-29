@@ -1,11 +1,16 @@
-import { prisma } from "../index";
+import { type Prisma, prisma } from "../index";
+
+type ToolInvocation = { toolName: string; args: unknown };
+
+/** The fields read here off a `ChatMessage.parts` element, which is untyped JSON. */
+type MessagePart = { type?: string; text?: string; toolName?: string; args?: unknown };
 
 export type TopicNeedingEvaluation = {
   threadId: string;
   profileId: string;
   fromMessageId: string;
   throughMessageId: string;
-  messages: { id: string; role: string; content: string; toolInvocations?: any[] }[];
+  messages: { id: string; role: string; content: string; toolInvocations?: ToolInvocation[] }[];
 };
 
 export async function listTopicsNeedingEvaluation(
@@ -62,16 +67,16 @@ export async function listTopicsNeedingEvaluation(
 
     // Extract tool invocations and content from parts
     // In ChatMessage, parts is typically an array of objects.
-    const messages = pending.map((p: any) => {
+    const messages = pending.map((p) => {
       let content = "";
-      const toolInvocations: any[] = [];
-      const partsArray = Array.isArray(p.parts) ? p.parts : [];
+      const toolInvocations: ToolInvocation[] = [];
+      const partsArray = (Array.isArray(p.parts) ? p.parts : []) as MessagePart[];
       
       for (const part of partsArray) {
         if (part.type === "text") {
           content += part.text + "\n";
         } else if (part.type === "tool-invocation") {
-          toolInvocations.push({ toolName: part.toolName, args: part.args });
+          toolInvocations.push({ toolName: part.toolName ?? "", args: part.args });
         }
       }
       return { id: p.id, role: p.role, content: content.trim(), toolInvocations };
@@ -104,7 +109,7 @@ export interface CreateQualityEvaluationInput {
   prematureOffer: boolean;
   sycophancyDetected: boolean;
   critique: string;
-  turnCritiques: any;
+  turnCritiques: Prisma.InputJsonValue;
   modelId: string;
 }
 
@@ -156,11 +161,11 @@ export async function getAdminQualityMetrics(windowDays: number) {
     };
   }
 
-  const loopCount = evals.filter((e: any) => e.loopDetected).length;
-  const sycophancyCount = evals.filter((e: any) => e.sycophancyDetected).length;
-  const perfectSkillTiming = evals.filter((e: any) => e.skillTimingScore >= 4).length;
+  const loopCount = evals.filter((e) => e.loopDetected).length;
+  const sycophancyCount = evals.filter((e) => e.sycophancyDetected).length;
+  const perfectSkillTiming = evals.filter((e) => e.skillTimingScore >= 4).length;
 
-  const averageQuality = evals.reduce((sum: number, e: any) => sum + e.overallScore, 0) / total;
+  const averageQuality = evals.reduce((sum, e) => sum + e.overallScore, 0) / total;
 
   return {
     averageQuality,
@@ -172,7 +177,7 @@ export async function getAdminQualityMetrics(windowDays: number) {
 }
 
 export async function listQualityEvaluations({ limit, offset, loopOnly, minScore }: { limit: number; offset: number; loopOnly?: boolean; minScore?: number }) {
-  const where: any = {};
+  const where: Prisma.ChatQualityEvaluationWhereInput = {};
   if (loopOnly) where.loopDetected = true;
   if (minScore !== undefined) where.overallScore = { gte: minScore };
 

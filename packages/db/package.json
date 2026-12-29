@@ -14,8 +14,9 @@
     "./seed/content": "./prisma/seed/content.ts"
   },
   "scripts": {
+    "lint": "eslint . --max-warnings 0",
     "build": "prisma generate",
-    "check-types": "prisma generate && tsc --noEmit",
+    "check-types": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
@@ -32,7 +33,9 @@
     "tsx": "^4.23.16"
   },
   "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "eslint": "^9.39.5",
     "typescript": "6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

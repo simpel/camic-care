@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/chat/**
-description: "@repo/ai chat conventions — the OpenUI reply contract, where a rule belongs (system prompt vs tool description), when to merge near-duplicate tools, and chat's output-token ceiling. Session confinement and the suggestion gate are split into sibling files. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/src/chat/**"
+description: "@repo/ai chat conventions — the OpenUI reply contract, where a rule belongs (system prompt vs tool description), when to merge near-duplicate tools, and chat's output-token ceiling. Session confinement and the suggestion gate are split into sibling files."
 ---
 # @repo/ai — chat tools & prompt
 
@@ -35,4 +37,4 @@ description: "@repo/ai chat conventions — the OpenUI reply contract, where a r
   stream — the chat route flags it on the message metadata and the client
   offers to continue.
 
-- **Session threads and injected context** (why no tool may start a session, the `contextBrief` bridge, `sanitizeInjectedText` at the leaf) are split into [`.agents/rules/ai/session-context.md`](../../.agents/rules/ai/session-context.md), and **the decision layer** into [`.agents/rules/ai/jitai.md`](../../.agents/rules/ai/jitai.md) — this file grew past the ~10,000-character re-split threshold in root `AGENTS.md`. `packages/ai/AGENTS.md` imports both for Claude Code; Antigravity loads them glob-scoped to `packages/ai/src/chat/**`.
+- **Session threads and injected context** (why no tool may start a session, the `contextBrief` bridge, `sanitizeInjectedText` at the leaf) are split into [`.agents/rules/ai/session-context.md`](../../.agents/rules/ai/session-context.md), and **the decision layer** into [`.agents/rules/ai/jitai.md`](../../.agents/rules/ai/jitai.md).

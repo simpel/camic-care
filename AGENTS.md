@@ -8,10 +8,11 @@ Cross-tool project instructions — Claude Code loads this file automatically vi
 
 ```sh
 pnpm install
+pnpm check    # lint + typecheck + tests, cached. The same command CI runs.
 pnpm build
-pnpm lint
-pnpm run check-types
 ```
+
+Run tasks for one package through turbo, which generates the Prisma client first: `pnpm turbo run check-types test --filter=@repo/ai`.
 
 Per-package commands (migrations, seeding, MCP inspector, etc.) live in that package's own `AGENTS.md` — see "Monorepo structure" below.
 
@@ -35,10 +36,19 @@ The scannable version of the rules with real, hard-to-reverse consequences if sk
 - **Merging to `main` does not deploy.** release-please keeps one open release PR that bumps the version and writes `CHANGELOG.md` from those titles (`fix` = patch, `feat` = minor). Merging the release PR tags `vX.Y.Z` and deploys that commit to production (`.github/workflows/release.yml`). Never edit the version or `CHANGELOG.md` by hand.
 - **Rollback:** run the Release workflow by hand with an earlier SHA; it redeploys that image without building.
 
-## Testing
+## Code quality
 
-- Unit and type tests (`check-types`, package `test` scripts against mocked data) are cheap; run them locally as you go.
-- CI replays every migration from empty on a throwaway Postgres and seeds it (`database` in `.github/workflows/ci.yml`).
+- **Done means `pnpm check` passes.** Zero warnings: fix the cause rather than disabling a rule. A disable comment needs a reason after `--`.
+- **No `any`.** Use `unknown` and narrow it, or the generated Prisma types. `next build` skips type errors, so `check-types` is the only thing that catches them.
+- **A bug fix comes with a test that fails without it.** Don't write tests for coverage alone.
+- **Keep the diff to the task.** No drive-by refactors or reformatting; most files aren't Prettier-formatted, so don't run `pnpm format` as part of other work.
+- **Delete what you replace.** No dead code, unused exports or commented-out blocks. Git has the history.
+- **Look for an existing helper before writing one**, and add a dependency only when the alternative is worse.
+
+## CI
+
+- `ci.yml` runs on pull requests and `main`, except for docs-only changes: `check` (`pnpm check`), and `database-and-build` (every migration from empty, seed, production build).
+- GitHub can't enforce checks on this plan. **Don't merge until CI is green**, the release PR included, since merging that one deploys.
 - For anything that needs a real database, use the Docker one: `pnpm db:up`, then `pnpm db:deploy` and `pnpm db:seed`. Never point local tools at production.
 - The person who owns this repo tests features themselves; don't automate the full feature flow.
 
@@ -54,9 +64,14 @@ Each package documents its own commands and conventions in its own package-level
 - [`packages/mcp`](packages/mcp/AGENTS.md) — Stateless MCP server
 - [`packages/config`](packages/config/AGENTS.md) — Shared ESLint/TypeScript configs
 
-Every package's conventions live in its own `AGENTS.md`, same status as this file — a package's `CLAUDE.md` is always just a one-line `@AGENTS.md` import, so Claude Code and Antigravity end up with identical content everywhere in the tree, not just at the root.
+A package's `CLAUDE.md` is always a one-line `@AGENTS.md` import, so every tool reads the same text.
 
-**Why some packages also have files under `.agents/rules/`:** Claude Code loads a directory's `CLAUDE.md`/`AGENTS.md` in full, however long, the moment it reads a file there. Google Antigravity's equivalent — a nested `AGENTS.md`, auto-loaded once you enable **Settings → Agent → "Load nested AGENTS.md files"** — silently truncates anything past ~12,000 characters with no warning. `apps/web`, `packages/billing`, `packages/ai`, and `packages/db` had content that didn't fit a single file under that limit, so the overflow is split out into topic files under [`.agents/rules/`](.agents/rules/) (e.g. `.agents/rules/web/admin-cms.md`), each glob-scoped to the paths it covers and independently under the limit. Claude Code still gets everything in one shot — each package's `AGENTS.md` pulls its rule files back in via `@` imports — while Antigravity loads the package index plus whichever rule files match the path it's working in, all still under the limit individually. Don't grow one of these package or rule files back past ~10,000 characters without re-splitting; there's no warning when Antigravity silently drops the rest.
+**Topic rules** live in [`.agents/rules/`](.agents/rules/), one file per topic, and load only when a matching file is touched. `.claude/rules` is a symlink to it. The frontmatter carries both formats: `paths` for Claude Code, `trigger`/`glob` for Antigravity. When adding or editing one:
+
+- Keep `paths` and `glob` in step and as narrow as they can be.
+- Never `@`-import a rule from an `AGENTS.md`: an import loads every time and defeats the scoping.
+- Quote the `description`. Invalid YAML makes Claude Code ignore `paths` and load the rule in every session.
+- Stay under ~10,000 characters per file. Antigravity silently truncates past ~12,000.
 
 ## Agent skills
 

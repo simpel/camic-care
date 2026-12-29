@@ -20,6 +20,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
 
+// eslint-disable-next-line turbo/no-undeclared-env-vars -- run by hand, never through turbo
 const targetUrl = process.env.TARGET_DATABASE_URL;
 if (!targetUrl) {
   console.error("Set TARGET_DATABASE_URL to the target's DATABASE_URL and re-run.");

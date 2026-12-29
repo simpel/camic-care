@@ -33,16 +33,16 @@ Next.js 16 App Router app — pages, API routes, the MCP route, and UI compositi
 - `app/api/[transport]/route.ts` (matches `mcp-handler`'s expected mount convention — URL is still `/api/mcp`) is auth-gated (Better Auth OAuth session via `withMcpAuth`, or `MCP_API_KEY` bearer token as a dev-only shortcut for non-browser clients like MCP Inspector's CLI) before delegating to `@repo/mcp`'s stateless handler — keep it that way when adding real tools.
 - `proxy.ts` (Next 16's renamed `middleware.ts`) does two things: (1) answers CORS (incl. OPTIONS preflight) with `Access-Control-Allow-Origin: *` for the MCP OAuth + transport endpoints (`/api/auth/mcp/*`, `/api/mcp`) so browser-based MCP clients (claude.ai, Inspector's "Direct" mode) can reach them — these authenticate with a bearer token/PKCE, never cookies, so wildcard-origin is safe; Better Auth also sets `*` on the actual responses. (2) Injects an `x-pathname` request header on page routes so authed layouts can build redirect-after-login URLs. The credentialed session endpoints (`/api/auth/sign-in/*`, `get-session`) deliberately get **no** CORS — they must stay same-origin, which is why `lib/auth-client.ts` sets no `baseURL` (defaults to the current origin) and `auth.ts` trusts `VERCEL_URL` + `AUTH_TRUSTED_ORIGINS` for CSRF on preview deploys.
 
-## Paid-tier, admin, and main-thread routing
+## Topic rules
 
-Split into separate files under `.agents/rules/web/` — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all six in below; Antigravity loads them on its own, glob-scoped to the paths named in each.
+Loaded automatically when you touch a matching file. Open one yourself if you are planning before editing.
 
-@../../.agents/rules/web/paid-tier-routes.md
-@../../.agents/rules/web/crons.md
-@../../.agents/rules/web/crons-retrieval.md
-@../../.agents/rules/web/crons-decision.md
-@../../.agents/rules/web/main-thread-content.md
-@../../.agents/rules/web/admin-cms.md
+- [`web/paid-tier-routes.md`](../../.agents/rules/web/paid-tier-routes.md): Stripe webhook, checkout, chat route
+- [`web/crons.md`](../../.agents/rules/web/crons.md): every cron: schedule, auth, duplicate-send safety
+- [`web/crons-retrieval.md`](../../.agents/rules/web/crons-retrieval.md): threshold calibration and cue drafting
+- [`web/crons-decision.md`](../../.agents/rules/web/crons-decision.md): reward accrual and policy training
+- [`web/main-thread-content.md`](../../.agents/rules/web/main-thread-content.md): home, technique and session routes, emails, library
+- [`web/admin-cms.md`](../../.agents/rules/web/admin-cms.md): `/admin` models, content and images
 
 <!-- BEGIN:nextjs-agent-rules -->
 

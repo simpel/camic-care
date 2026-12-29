@@ -20,21 +20,15 @@ vi.mock("@repo/billing", () => {
     settleHold,
     releaseHold,
     milliCreditsForCostMicroUsd,
-    withCreditReservation: async (profileId: any, feature: any, estimate: any, fn: any) => {
-      let holdId: string;
+    withCreditReservation: async (
+      profileId: string,
+      feature: string,
+      estimate: number,
+      fn: (holdId: string) => Promise<unknown>,
+    ) => {
+      const holdId = await reserveCredits(profileId, feature, estimate);
       try {
-        holdId = await reserveCredits(profileId, feature, estimate);
-      } catch (err) {
-        throw err;
-      }
-      
-      let actualCost: number | undefined;
-      try {
-        const result = await fn(holdId);
-        // Note: The actual withCreditReservation expects fn to return an object with a cost or similar?
-        // Let's just wrap it. Wait, how does settleHold get the cost?
-        // Ah, fn returns the cost? 
-        return result;
+        return await fn(holdId);
       } catch (err) {
         await releaseHold(holdId);
         throw err;
@@ -64,7 +58,7 @@ vi.mock("ai", () => ({
 }));
 
 const { runGenerateText, runGenerateObject, runStreamText, logFailOpenLlmError } = await import("./run-llm");
-const { milliCreditsForCostMicroUsd, reserveCredits, withCreditReservation, settleHold, releaseHold } = await import("@repo/billing");
+const { milliCreditsForCostMicroUsd, reserveCredits, settleHold, releaseHold } = await import("@repo/billing");
 
 beforeEach(() => {
   vi.clearAllMocks();

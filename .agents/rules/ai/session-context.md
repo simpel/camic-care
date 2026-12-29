@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/chat/**
-description: "@repo/ai session threads — why no tool may start one, the contextBrief snapshot that is a session's only inbound channel, what the brief's origin changes, and the leaf-level sanitizeInjectedText rule for any re-injected text. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/src/chat/**"
+description: "@repo/ai session threads — why no tool may start one, the contextBrief snapshot that is a session's only inbound channel, what the brief's origin changes, and the leaf-level sanitizeInjectedText rule for any re-injected text."
 ---
 
 # @repo/ai — session threads & injected context

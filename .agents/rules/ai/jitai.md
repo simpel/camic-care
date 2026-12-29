@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/jitai/**
-description: "@repo/ai's decision layer — why offering is a policy rather than a threshold, what may never be learned, and the invariants that make the data usable. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/src/jitai/**"
+description: "@repo/ai's decision layer — why offering is a policy rather than a threshold, what may never be learned, and the invariants that make the data usable."
 ---
 
 # @repo/ai — the decision layer
@@ -114,10 +116,7 @@ attributed to timing rather than to somebody already reaching for help.
   A policy that could learn to offer a breathing exercise instead of a hotline
   is a policy with the wrong action space.
 - **The learning half — fitting, off-policy evaluation, promotion — is split
-  into [`.agents/rules/ai/jitai-learning.md`](./jitai-learning.md)**; this file
-  was past the ~10,000-character re-split threshold in root `AGENTS.md` with it
-  inline. `packages/ai/AGENTS.md` imports both for Claude Code; Antigravity
-  loads them glob-scoped to `packages/ai/src/jitai/**`.
+  into [`.agents/rules/ai/jitai-learning.md`](./jitai-learning.md)**.
 - **Delivery is the server's, not the model's.** An offer card is written into
   the stream by `apps/web/app/api/chat/route.ts`. It used to be a tool the model
   was told to call, and it could simply not call it — a tracked, non-zero

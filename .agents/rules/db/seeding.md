@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/db/prisma/seed/**
-description: "@repo/db seeding — which seed modules are safe to run against production, why every seeded dev user needs a BillingAccount and a consumed InviteCode, and the single content-seeder list. Also loaded via packages/db/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/db/prisma/seed/**"
+description: "@repo/db seeding — which seed modules are safe to run against production, why every seeded dev user needs a BillingAccount and a consumed InviteCode, and the single content-seeder list."
 ---
 
 # @repo/db — seeding

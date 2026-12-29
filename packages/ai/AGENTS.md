@@ -84,29 +84,14 @@ generation.
   diagnosis, early-warning copy phrased as "consider reaching out for
   support".
 
-## Chat tools & prompt
+## Topic rules
 
-Split across four files under `.agents/rules/ai/` — the reply-shape and tool-design contract, session-thread confinement, the decision layer, and the decision layer's learning half — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all four in below; Antigravity loads them on its own, glob-scoped to `packages/ai/src/chat/**` and `packages/ai/src/jitai/**`.
+Loaded automatically when you touch a matching file. Open one yourself if you are planning before editing.
 
-@../../.agents/rules/ai/chat-tools.md
-@../../.agents/rules/ai/session-context.md
-@../../.agents/rules/ai/jitai.md
-@../../.agents/rules/ai/jitai-learning.md
-
-## Subpath exports
-
-Split into `.agents/rules/ai/subpath-exports.md` — this file was just over Antigravity's ~12,000-character nested-file limit with this section inline (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/src/**`.
-
-@../../.agents/rules/ai/subpath-exports.md
-
-## Model resolution, pricing & safety
-
-Split into `.agents/rules/ai/model-resolution.md` to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/src/**`.
-
-@../../.agents/rules/ai/model-resolution.md
-
-## Technique retrieval
-
-Split into `.agents/rules/ai/technique-retrieval.md` for the same reason. Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/ai/**`. Its read-side counterpart is `.agents/rules/db/technique-retrieval.md`.
-
-@../../.agents/rules/ai/technique-retrieval.md
+- [`ai/chat-tools.md`](../../.agents/rules/ai/chat-tools.md): reply shape (OpenUI Lang), tool design, output-token ceiling
+- [`ai/session-context.md`](../../.agents/rules/ai/session-context.md): session threads and injected context
+- [`ai/jitai.md`](../../.agents/rules/ai/jitai.md): the decision layer: when and what to offer
+- [`ai/jitai-learning.md`](../../.agents/rules/ai/jitai-learning.md): how a policy is fitted, evaluated and promoted
+- [`ai/model-resolution.md`](../../.agents/rules/ai/model-resolution.md): model presets, pricing, the safety allowlist
+- [`ai/subpath-exports.md`](../../.agents/rules/ai/subpath-exports.md): why some modules are exported outside the barrel
+- [`ai/technique-retrieval.md`](../../.agents/rules/ai/technique-retrieval.md): technique cue embeddings

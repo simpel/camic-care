@@ -488,7 +488,7 @@ export function makeMoment(input: {
   distress: number;
   rng: Rng;
 }): Moment {
-  const { person, config, dayIndex, turnIndex, rng } = input;
+  const { config, dayIndex, turnIndex, rng } = input;
 
   const span = (DAY_END_HOUR - DAY_START_HOUR) / Math.max(config.turnsPerDay, 1);
   const hourFraction = DAY_START_HOUR + span * (turnIndex + uniform(rng, 0.1, 0.9));

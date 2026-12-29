@@ -1,7 +1,10 @@
 ---
 trigger: glob
 glob: apps/web/app/**
-description: apps/web home, technique and session routes, how the chat and sessions share their UI, emails and /library/articles. Also loaded via apps/web/AGENTS.md's import for Claude Code.
+paths:
+  - "apps/web/app/**"
+  - "apps/web/src/features/chat/**"
+description: "apps/web home, technique and session routes, how the chat and sessions share their UI, emails and /library/articles."
 ---
 
 # apps/web — main thread & content

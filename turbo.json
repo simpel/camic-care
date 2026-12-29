@@ -31,9 +31,15 @@
 		"PORT"
 	],
 	"tasks": {
+		"transit": {
+			"dependsOn": [
+				"^transit"
+			]
+		},
 		"build": {
 			"dependsOn": [
-				"^build"
+				"^build",
+				"@repo/db#db:generate"
 			],
 			"inputs": [
 				"$TURBO_DEFAULT$",
@@ -47,16 +53,20 @@
 		},
 		"lint": {
 			"dependsOn": [
-				"^lint"
+				"transit"
 			]
 		},
 		"check-types": {
 			"dependsOn": [
-				"^check-types"
+				"transit",
+				"@repo/db#db:generate"
 			]
 		},
 		"test": {
-			"dependsOn": []
+			"dependsOn": [
+				"transit",
+				"@repo/db#db:generate"
+			]
 		},
 		"dev": {
 			"cache": false,
@@ -69,6 +79,16 @@
 		"db:generate": {
 			"cache": false,
 			"persistent": false
+		},
+		"@repo/db#db:generate": {
+			"inputs": [
+				"prisma/schema.prisma",
+				"prisma.config.ts",
+				"package.json"
+			],
+			"outputs": [
+				"generated/**"
+			]
 		},
 		"db:migrate": {
 			"cache": false,

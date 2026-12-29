@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/billing/**
-description: "@repo/billing Stripe client and webhook handling — the pinned apiVersion, claimed-vs-completed webhook idempotency, and why every Subscription write goes through sync.ts. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/billing/**"
+description: "@repo/billing Stripe client and webhook handling — the pinned apiVersion, claimed-vs-completed webhook idempotency, and why every Subscription write goes through sync.ts."
 ---
 
 # @repo/billing — Stripe client & webhook handling

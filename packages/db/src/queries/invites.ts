@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { Prisma, prisma } from "../index";
+import { prisma } from "../index";
 
 // Excludes 0/O and 1/I so a code read aloud or typed by hand isn't ambiguous.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -36,7 +36,7 @@ export async function joinWaitlist(email: string): Promise<JoinWaitlistOutcome> 
     await prisma.waitlistEntry.create({ data: { email } });
     return "created";
   } catch (error) {
-    if (typeof error === "object" && error !== null && (error as any).code === "P2002") {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
       return "already-joined";
     }
     throw error;

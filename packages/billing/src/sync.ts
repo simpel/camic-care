@@ -1,5 +1,5 @@
 import type Stripe from "stripe";
-import { Prisma, prisma } from "@repo/db";
+import { prisma } from "@repo/db";
 import { getStripe } from "./stripe";
 import { CREDIT_SUBUNITS } from "./plans";
 
@@ -165,7 +165,7 @@ export async function ensureBillingAccountFromCheckoutSession(
   } catch (err) {
     // Lost a race with a concurrent webhook delivery for the same session —
     // the other request already wrote the row, so there's nothing left to do.
-    if (typeof err !== "object" || err === null || (err as any).code !== "P2002") {
+    if (typeof err !== "object" || err === null || !("code" in err) || err.code !== "P2002") {
       throw err;
     }
   }

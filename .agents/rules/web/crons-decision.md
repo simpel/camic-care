@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: apps/web/app/api/cron/**
-description: "apps/web decision-layer crons — the nightly reward accrual that settles what a decision earned, and the policy training that learns from it. Split out of .agents/rules/web/crons.md; also loaded via apps/web/AGENTS.md's import for Claude Code."
+paths:
+  - "apps/web/app/api/cron/**"
+description: "apps/web decision-layer crons — the nightly reward accrual that settles what a decision earned, and the policy training that learns from it. Split out of .agents/rules/web/crons.md."
 ---
 
 # apps/web — decision-layer crons

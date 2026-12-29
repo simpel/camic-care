@@ -3,39 +3,36 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+
+permissions:
+  contents: read
+
+# A new push to a PR replaces the run for the old one. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint-and-typecheck:
+  # Same command as locally. This is the only typecheck: `next build` skips it.
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Two at a time: the runner has few cores, and starving the
+      # compute-heavy tests makes them time out.
+      - run: pnpm check --concurrency=2
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm run check-types
-
-      # Unit tests mock @repo/db, so this needs no database and no Prisma
-      # generate step — see the `test` task in turbo.json.
-      - name: Test
-        run: pnpm test
-
-  # Replays every migration from empty, then seeds.
-  database:
+  # Replays every migration from empty, seeds, then builds the app, so a broken
+  # build shows up here and not after a release has been tagged.
+  database-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       db:
         image: pgvector/pgvector:pg17
@@ -52,16 +49,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/camic
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Generate Prisma client
         run: pnpm --filter @repo/db db:generate
@@ -71,3 +59,8 @@ jobs:
 
       - name: Seed
         run: pnpm --filter @repo/db db:seed
+
+      - name: Build
+        run: pnpm --filter web build
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3030
