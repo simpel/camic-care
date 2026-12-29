@@ -4,14 +4,13 @@ An iPhone app for parents of teenagers: a guided AI chat that starts from someth
 
 | Part | Address | What it does |
 | --- | --- | --- |
+| `apps/ios` | | The iPhone app, in SwiftUI |
 | `apps/site` | camic.app | Static pages: front page with the waiting list, privacy, terms, support |
 | `apps/api` | api.camic.app | Sign-in, account deletion, and every tool over HTTP |
 | `apps/mcp` | mcp.camic.app/mcp | The same tools over MCP. The iPhone app and third-party clients use this one |
 | `packages/core` | | The tools with their access rules, the guided chat, the danger check and the help texts |
 | `packages/db` | | Prisma schema, migrations and client |
 | `packages/server` | | What the API and the MCP service share: errors, limits, Sentry |
-
-Next: the SwiftUI app in `apps/ios`.
 
 ## Run it
 
@@ -23,6 +22,8 @@ pnpm db:up && pnpm db:deploy
 pnpm dev      # api :3000, mcp :3001, site :3002
 pnpm check    # lint, types and tests, the same as CI
 ```
+
+The iPhone app needs Xcode 27: open `apps/ios/CamicCare.xcodeproj` and run it in the simulator, with `pnpm dev` running. No Mac at hand: every pull request that touches the app has pictures of its screens, under Actions → iPhone app → *screens*.
 
 `local.env` has settings that work as they are. Your own keys go in `.env`. Without a Resend key, emails and sign-in codes are printed in the terminal.
 

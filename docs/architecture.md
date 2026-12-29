@@ -51,6 +51,19 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 
 When the parent picks a step, the moment is saved with their first feeling, the other angle and the step.
 
-Not built: the open first chat, putting a new subject aside for later, the check-in a few days after, and adapting to feedback.
+Not built: the open first chat, screens for moments and goals, putting a new subject aside for later, the check-in a few days after, and adapting to feedback.
+
+## The iPhone app
+
+`apps/ios/App`, SwiftUI for iOS 26, with one dependency: the official MCP client for Swift.
+
+- `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and nothing else talks to a server.
+- `Look.swift` has every colour, font and size.
+- The server decides the chat's questions and when it stops; the app shows what it gets.
+- "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.
+- The session is in the keychain, on this phone only.
+- `Sample.swift` holds made-up content for the pictures CI takes.
+
+A debug build talks to `localhost:3000`, a release build to `api.camic.app`.
 
 Steps, sources, help texts and country settings are files in the repo. No CMS and no admin.
