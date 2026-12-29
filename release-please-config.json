@@ -4,15 +4,8 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "package-name": "camic-health",
-      "include-component-in-tag": false,
-      "extra-files": [
-        {
-          "type": "json",
-          "path": "apps/web/package.json",
-          "jsonpath": "$.version"
-        }
-      ]
+      "package-name": "camic-care",
+      "include-component-in-tag": false
     }
   }
 }

@@ -22,11 +22,7 @@ fi
 case "$rel" in
   packages/db/prisma/migrations/*)
     if git -C "$root" cat-file -e "origin/main:$rel" 2>/dev/null; then
-      echo "$rel is already on main, so it may be applied. Write a new migration instead (.agents/rules/db/migrations.md)." >&2
+      echo "$rel is already on main, so it may be applied. Write a new migration instead." >&2
       exit 2
     fi ;;
-  packages/ui/src/shadcn/*/form.tsx) ;;
-  packages/ui/src/shadcn/*)
-    echo "$rel is overwritten by 'shadcn update'. Compose or wrap it outside src/shadcn/ (packages/ui/AGENTS.md)." >&2
-    exit 2 ;;
 esac

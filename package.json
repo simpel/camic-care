@@ -1,52 +1,38 @@
 {
-  "name": "camic-health",
+  "name": "camic-care",
   "version": "0.1.1",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev dev:stripe",
-    "lint": "turbo run lint",
-    "check": "turbo run lint check-types test",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "check-types": "turbo run check-types",
-    "db:generate": "turbo run db:generate",
-    "db:migrate": "pnpm --filter @repo/db db:migrate",
-    "db:reset": "pnpm --filter @repo/db db:reset",
-    "db:deploy": "turbo run db:deploy",
-    "db:studio": "turbo run db:studio",
-    "db:seed": "turbo run db:seed",
+    "check": "pnpm lint && pnpm check-types && pnpm test",
+    "lint": "eslint . --max-warnings 0",
+    "check-types": "tsc -p .",
+    "test": "vitest run",
+    "postinstall": "pnpm --filter @camic/db generate",
+    "dev": "node --env-file=local.env --env-file-if-exists=.env --run dev:all",
+    "dev:all": "pnpm --parallel --filter './apps/*' dev",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
-    "test": "turbo run test",
-    "env:pull": "node scripts/pull-env.mjs development",
-    "env:pull:development": "node scripts/pull-env.mjs development",
-    "env:pull:preview": "node scripts/pull-env.mjs preview",
-    "env:pull:production": "node scripts/pull-env.mjs production"
+    "db:migrate": "pnpm --filter @camic/db migrate",
+    "db:deploy": "pnpm --filter @camic/db deploy:migrations"
   },
   "devDependencies": {
-    "prettier": "^3.10.3",
-    "turbo": "^2.11.17",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "eslint": "^9.39.5",
     "typescript": "6.0.3",
-    "vite": "^8.4.6",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "pnpm": {
-    "overrides": {
-      "@vercel/cli-config>zod": "4.6.7",
-      "shadcn>zod": "4.6.7"
-    },
     "onlyBuiltDependencies": [
-      "@prisma/client",
       "@prisma/engines",
-      "@sentry/cli",
-      "better-sqlite3",
       "esbuild",
-      "prisma",
-      "sharp"
+      "prisma"
     ]
   }
 }

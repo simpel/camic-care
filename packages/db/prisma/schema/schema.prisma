@@ -1,0 +1,102 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../../generated"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  parent
+  teen
+}
+
+/// The person behind an account. Shares its id with User, and everything they save hangs off it, so deleting the
+/// user deletes all of it.
+model Profile {
+  id        String   @id
+  user      User     @relation(fields: [id], references: [id], onDelete: Cascade)
+  role      Role
+  /// Country code from packages/core/src/markets.ts. Null until chosen; the strictest rules apply until then.
+  market    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  moments Moment[]
+  goals   Goal[]
+  crises  Crisis[]
+
+  @@map("profile")
+}
+
+/// A situation the parent has talked through or written down.
+model Moment {
+  id           String   @id @default(cuid())
+  profileId    String
+  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title        String
+  whatHappened String
+  firstFeeling String?
+  otherAngle   String?
+  happenedOn   DateTime @db.Date
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([profileId, happenedOn])
+  @@map("moment")
+}
+
+/// Something the parent wants to do. Never about how the teen should behave.
+model Goal {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime     @default(now())
+  closedAt  DateTime?
+  ratings   GoalRating[]
+
+  @@index([profileId])
+  @@map("goal")
+}
+
+model GoalRating {
+  id      String   @id @default(cuid())
+  goalId  String
+  goal    Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  /// 0 to 10.
+  value   Int
+  ratedAt DateTime @default(now())
+
+  @@index([goalId, ratedAt])
+  @@map("goal_rating")
+}
+
+/// Belongs to the account, so a new chat doesn't clear it. Never holds what the person wrote.
+model Crisis {
+  id          String    @id @default(cuid())
+  profileId   String
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// HelpKind in packages/core/src/safety/help.ts.
+  kind        String
+  /// The tool whose input raised it, and which version of the fixed text was shown.
+  tool        String
+  helpVersion String
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+
+  @@index([profileId, closedAt])
+  @@map("crisis")
+}
+
+/// The waiting list from Camic Health, copied over at launch. Not tied to accounts. Never wipe it.
+model WaitlistEntry {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  createdAt DateTime  @default(now())
+  invitedAt DateTime?
+
+  @@map("waitlist_entry")
+}

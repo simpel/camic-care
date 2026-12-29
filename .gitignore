@@ -1,49 +1,15 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# Dependencies
 node_modules
-.pnp
-.pnp.js
-
-# Local env files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Contains real Stripe test-mode secret key — do not commit
-.env.production.example
-.env.preview.example
-.env.development.example
-
-# Testing
 coverage
-
-# Turbo
-.turbo
-
-# Vercel
-.vercel
-
-# Build Outputs
-.next/
-out/
-build
-dist
-
-
-# Debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Misc
 .DS_Store
+*.log
 *.pem
+*.p8
 
-**/generated/prisma
+# Your own keys. local.env, which is committed, holds the harmless defaults.
+.env*
+
+# The Prisma client, written by `prisma generate`
+packages/db/generated
 
 # Agent worktrees (isolated background-agent checkouts, not repo content)
 .claude/worktrees/
-.env*

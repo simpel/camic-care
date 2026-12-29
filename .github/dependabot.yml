@@ -14,10 +14,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Held back on purpose: 1.7 moves MCP sign-in to a new package (STATUS.md).
-      - dependency-name: better-auth
-        update-types: ["version-update:semver-minor"]
-      - dependency-name: mcp-handler
+      # Better Auth's packages have to move together, and its tables are generated from them (packages/db).
+      - dependency-name: "better-auth"
+      - dependency-name: "@better-auth/*"
 
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/*"]
