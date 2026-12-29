@@ -24,7 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: pnpm check
+      # Two at a time: the runner has few cores, and starving the
+      # compute-heavy tests makes them time out.
+      - run: pnpm check --concurrency=2
 
   # Replays every migration from empty, seeds, then builds the app, so a broken
   # build shows up here and not after a release has been tagged.
