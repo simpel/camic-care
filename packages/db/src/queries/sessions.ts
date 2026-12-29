@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "../index";
-import { buildSessionSlug, truncateThreadTitle } from "../slug";
+import { buildSessionSlug } from "../slug";
 
 import { averageMoodRating, deriveMoodTrend, type MoodTrend } from "./checkins";
 import { resolveProfileId } from "./profile";

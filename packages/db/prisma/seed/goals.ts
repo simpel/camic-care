@@ -2,7 +2,6 @@ import { prisma, type GoalSource, type GoalStatus } from "../../src/index";
 import {
   ACTIVITY_PROFILES,
   daysAgoAt,
-  pick,
   randomInt,
   sampleDistinct,
 } from "./activity";

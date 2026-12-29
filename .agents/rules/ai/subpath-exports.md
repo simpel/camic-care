@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/**
-description: @repo/ai subpath exports — why ./insights/kinds, ./admin-image, ./admin-image-generate exist separately from the barrel. Also loaded via packages/ai/AGENTS.md's import for Claude Code.
+paths:
+  - "packages/ai/src/**"
+description: "@repo/ai subpath exports — why ./insights/kinds, ./admin-image, ./admin-image-generate exist separately from the barrel."
 ---
 
 # @repo/ai — subpath exports

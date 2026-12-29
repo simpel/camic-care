@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/**
-description: "@repo/ai model resolution, pricing, and safety gating — admin-editable presets, the ModelRate/MODEL_PRICES resolution order, the clinically-gated model allowlist, and per-provider request options. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/src/**"
+description: "@repo/ai model resolution, pricing, and safety gating — admin-editable presets, the ModelRate/MODEL_PRICES resolution order, the clinically-gated model allowlist, and per-provider request options."
 ---
 
 # @repo/ai — model resolution, pricing, and safety gating

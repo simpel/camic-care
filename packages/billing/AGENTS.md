@@ -87,16 +87,11 @@ attributes via `client_reference_id` at checkout-completion time instead;
 `createCheckoutSession`, so the fallback should see decreasingly little
 traffic.
 
-## Credit grant paths
+## Topic rules
 
-Top-ups and free-tier enrollment are split into `.agents/rules/billing/credit-grants.md` to keep this file under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls it in below; Antigravity loads it independently, glob-scoped to `packages/billing/**`.
+Loaded automatically when you touch a matching file. Open one yourself if you are planning before editing.
 
-@../../.agents/rules/billing/credit-grants.md
-
-## Conventions
-
-Split across three files under `.agents/rules/billing/` — entitlements/pricing, credit accounting, and Stripe webhook handling — each independently under Antigravity's ~12,000-character nested-file limit (root `AGENTS.md`'s "Monorepo structure" section explains why). Claude Code pulls all three in below; Antigravity loads them on its own, glob-scoped to `packages/billing/**`.
-
-@../../.agents/rules/billing/conventions.md
-@../../.agents/rules/billing/credit-accounting.md
-@../../.agents/rules/billing/stripe-webhooks.md
+- [`billing/conventions.md`](../../.agents/rules/billing/conventions.md): entitlements and pricing
+- [`billing/credit-accounting.md`](../../.agents/rules/billing/credit-accounting.md): reserve, call, settle; holds; micro-USD
+- [`billing/credit-grants.md`](../../.agents/rules/billing/credit-grants.md): top-ups and free-tier enrollment
+- [`billing/stripe-webhooks.md`](../../.agents/rules/billing/stripe-webhooks.md): Stripe client, webhook idempotency, `sync.ts`

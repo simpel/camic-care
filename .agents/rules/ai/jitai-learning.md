@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/src/jitai/**
-description: "@repo/ai's decision layer, learning half — how a policy is fitted, how it is evaluated off-policy, and what has to hold before it may be promoted. Split out of .agents/rules/ai/jitai.md; also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/src/jitai/**"
+description: "@repo/ai's decision layer, learning half — how a policy is fitted, how it is evaluated off-policy, and what has to hold before it may be promoted. Split out of .agents/rules/ai/jitai.md."
 ---
 
 # @repo/ai — the decision layer's learning half

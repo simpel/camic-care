@@ -5,7 +5,7 @@ import { redactPii } from "../redact";
 export interface ChatMessageEvalPayload {
   role: "user" | "assistant";
   content: string;
-  toolInvocations?: { toolName: string; args: any }[];
+  toolInvocations?: { toolName: string; args: unknown }[];
 }
 
 export interface JudgeSessionOpts {

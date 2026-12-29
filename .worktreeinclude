@@ -1,0 +1,3 @@
+# Gitignored files copied into new worktrees by `claude --worktree`.
+apps/web/.env.local
+packages/db/.env

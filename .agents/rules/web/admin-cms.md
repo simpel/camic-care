@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: apps/web/app/admin/**
-description: apps/web admin CMS surfaces (/admin/models, /admin/content, /admin/images, hero image generation). Also loaded via apps/web/AGENTS.md's import for Claude Code.
+paths:
+  - "apps/web/app/admin/**"
+description: "apps/web admin CMS surfaces (/admin/models, /admin/content, /admin/images, hero image generation)."
 ---
 
 # apps/web — admin CMS surfaces

@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/db/prisma/**
-description: @repo/db migration workflow — hand-writing vs generating migration.sql, verification path. Also loaded via packages/db/AGENTS.md's import for Claude Code.
+paths:
+  - "packages/db/prisma/**"
+description: "@repo/db migration workflow — hand-writing vs generating migration.sql, verification path."
 ---
 
 # @repo/db — migration workflow

@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/billing/**
-description: "@repo/billing credit accounting — the reserve->call->settle per-call gate, CreditHold and the stale-hold sweeper, micro-USD as the unit of account, and the admin cost/margin views. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/billing/**"
+description: "@repo/billing credit accounting — the reserve->call->settle per-call gate, CreditHold and the stale-hold sweeper, micro-USD as the unit of account, and the admin cost/margin views."
 ---
 
 # @repo/billing — credit accounting

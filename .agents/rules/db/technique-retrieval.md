@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/db/**
-description: "@repo/db technique cues, their embeddings, and the config the retrieval reads. Paired with .agents/rules/db/decision-layer.md. Also loaded via packages/db/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/db/**"
+description: "@repo/db technique cues, their embeddings, and the config the retrieval reads. Paired with .agents/rules/db/decision-layer.md."
 ---
 
 # @repo/db — technique cues and embeddings

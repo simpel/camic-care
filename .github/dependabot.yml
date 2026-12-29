@@ -1,0 +1,31 @@
+# One PR a month per ecosystem. Majors are upgraded by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Held back on purpose: 1.7 moves MCP sign-in to a new package (STATUS.md).
+      - dependency-name: better-auth
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: mcp-handler
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

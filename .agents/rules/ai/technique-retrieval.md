@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/ai/**
-description: "@repo/ai technique cue embeddings — one vector per cue rather than per technique, the seed-and-embed command, and why scripts/ needs tsx --conditions react-server. Paired with .agents/rules/db/technique-retrieval.md on the query side. Also loaded via packages/ai/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/ai/**"
+description: "@repo/ai technique cue embeddings — one vector per cue rather than per technique, the seed-and-embed command, and why scripts/ needs tsx --conditions react-server. Paired with .agents/rules/db/technique-retrieval.md on the query side."
 ---
 
 # @repo/ai — technique retrieval

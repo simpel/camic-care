@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/billing/**
-description: "@repo/billing credit grant paths — one-off top-up packs (and why customer_creation must be \"always\"), and the real Stripe-backed $0 subscription every signup is auto-enrolled in. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/billing/**"
+description: "@repo/billing credit grant paths — one-off top-up packs (and why customer_creation must be \"always\"), and the real Stripe-backed $0 subscription every signup is auto-enrolled in."
 ---
 
 # @repo/billing — credit grant paths

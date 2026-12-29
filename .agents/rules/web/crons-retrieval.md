@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: apps/web/app/api/cron/**
-description: "apps/web retrieval-catalogue crons — the nightly suggestion-threshold calibration and the weekly cue-drafting job that fills the review queue. Split out of .agents/rules/web/crons.md; also loaded via apps/web/AGENTS.md's import for Claude Code."
+paths:
+  - "apps/web/app/api/cron/**"
+description: "apps/web retrieval-catalogue crons — the nightly suggestion-threshold calibration and the weekly cue-drafting job that fills the review queue. Split out of .agents/rules/web/crons.md."
 ---
 
 # apps/web — retrieval-catalogue crons

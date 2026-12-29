@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/db/**
-description: "@repo/db's decision-layer tables — the four invariants the database enforces, what the two config rows own, and the retention clocks. Paired with .agents/rules/ai/jitai.md on the decision side. Also loaded via packages/db/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/db/**"
+description: "@repo/db's decision-layer tables — the four invariants the database enforces, what the two config rows own, and the retention clocks. Paired with .agents/rules/ai/jitai.md on the decision side."
 ---
 
 # @repo/db — the decision layer's tables

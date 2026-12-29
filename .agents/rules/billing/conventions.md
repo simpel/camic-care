@@ -1,7 +1,9 @@
 ---
 trigger: glob
 glob: packages/billing/**
-description: "@repo/billing entitlements and pricing — the credits-only gate (there is no free/paid feature split), getEntitlements/assertLlmAllowed, and why no tier price is ever a literal. Also loaded via packages/billing/AGENTS.md's import for Claude Code."
+paths:
+  - "packages/billing/**"
+description: "@repo/billing entitlements and pricing — the credits-only gate (there is no free/paid feature split), getEntitlements/assertLlmAllowed, and why no tier price is ever a literal."
 ---
 
 # @repo/billing — entitlements & pricing
@@ -72,4 +74,4 @@ tier's price comes from. Spending and reconciling a credit is
   source that could drift from the `PriceTier` catalog the rest of the
   package already trusted. Never reintroduce a cached/literal copy of the
   price — always call `getBasePriceUsdCents()`.
-- **Credit accounting** (the reserve->call->settle per-call gate, `CreditHold`, micro-USD as the unit of account, admin cost/margin views) is split into [`.agents/rules/billing/credit-accounting.md`](../../.agents/rules/billing/credit-accounting.md), and **Stripe client & webhook handling** into [`.agents/rules/billing/stripe-webhooks.md`](../../.agents/rules/billing/stripe-webhooks.md) — this file grew past the ~10,000-character re-split threshold in root `AGENTS.md`. `packages/billing/AGENTS.md` imports both for Claude Code; Antigravity loads them glob-scoped to `packages/billing/**`.
+- **Credit accounting** (the reserve->call->settle per-call gate, `CreditHold`, micro-USD as the unit of account, admin cost/margin views) is split into [`.agents/rules/billing/credit-accounting.md`](../../.agents/rules/billing/credit-accounting.md), and **Stripe client & webhook handling** into [`.agents/rules/billing/stripe-webhooks.md`](../../.agents/rules/billing/stripe-webhooks.md).
