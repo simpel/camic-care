@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What the build settings can't say. Xcode adds the rest (GENERATE_INFOPLIST_FILE). -->
+<plist version="1.0">
+<dict>
+	<key>APIURL</key>
+	<string>$(API_URL)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>FamiljenGrotesk-SemiBold.ttf</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

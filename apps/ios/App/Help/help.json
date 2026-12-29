@@ -1,0 +1,431 @@
+{
+  "GB": [
+    {
+      "kind": "teen_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here and make sure your teen is safe",
+      "body": [
+        "What you wrote sounds like it could be about your teen's safety. That matters more than anything else we were doing.",
+        "If they have hurt themselves, taken something, or might act on it now, call emergency services and stay with them.",
+        "It is okay to ask them straight out if they are thinking about suicide. Asking does not put the idea in their head.",
+        "Move medicines, blades and anything else they could use out of reach.",
+        "If you are the one who is struggling, these lines are for you too."
+      ],
+      "emergency": "Emergency services: 999",
+      "lines": [
+        {
+          "name": "Samaritans",
+          "forWhom": "Anyone who is struggling",
+          "phone": "116 123",
+          "url": "https://www.samaritans.org/",
+          "hours": "Day and night"
+        },
+        {
+          "name": "YoungMinds Parents Helpline",
+          "forWhom": "Parents worried about a child's mental health",
+          "phone": "0808 802 5544",
+          "url": "https://www.youngminds.org.uk/parent/parents-helpline/",
+          "hours": "Mon, Thu and Fri 9:30–16:00, Tue and Wed 9:30–18:00"
+        }
+      ]
+    },
+    {
+      "kind": "writer_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here. How are you?",
+      "body": [
+        "What you wrote sounds heavy, and it could be about your own safety. You don't have to carry it alone.",
+        "If you might act on it now, or already have, call emergency services.",
+        "Talk to someone tonight: one of the lines below, or a person you trust.",
+        "If this is about your teen and not you, the same numbers can help you help them."
+      ],
+      "emergency": "Emergency services: 999",
+      "lines": [
+        {
+          "name": "Samaritans",
+          "forWhom": "Anyone who is struggling",
+          "phone": "116 123",
+          "url": "https://www.samaritans.org/",
+          "hours": "Day and night"
+        }
+      ]
+    },
+    {
+      "kind": "teen_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here and think about safety first",
+      "body": [
+        "What you wrote sounds like someone may be hurting your teen, or that things got physical.",
+        "If anyone is in danger or injured now, call emergency services.",
+        "Being hit, threatened or frightened harms a teen, whatever came before it.",
+        "If it was you, stopping to get help is the right thing to do, and there are people you can talk to about it.",
+        "If it was someone else, the people below can help you work out what to do next."
+      ],
+      "emergency": "Emergency services: 999",
+      "lines": [
+        {
+          "name": "NSPCC Helpline",
+          "forWhom": "Adults worried about a child",
+          "phone": "0808 800 5000",
+          "url": "https://www.nspcc.org.uk/keeping-children-safe/reporting-abuse/dedicated-helplines/",
+          "hours": "Mon to Fri 10:00–16:00"
+        }
+      ]
+    },
+    {
+      "kind": "writer_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here. Are you safe?",
+      "body": [
+        "What you wrote sounds like someone is hurting you. That is not your fault.",
+        "If you are in danger now, call emergency services.",
+        "The people below help with exactly this, and can help you plan what is safe to do."
+      ],
+      "emergency": "Emergency services: 999",
+      "lines": [
+        {
+          "name": "National Domestic Abuse Helpline",
+          "forWhom": "Anyone being hurt by a partner",
+          "phone": "0808 2000 247",
+          "url": "https://www.nationaldahelpline.org.uk/",
+          "hours": "Day and night"
+        }
+      ]
+    },
+    {
+      "kind": "eating_disorder",
+      "version": "2026-12-29",
+      "title": "This may need more than an app",
+      "body": [
+        "What you wrote could be a sign of an eating disorder. It is hard to tell from the outside, and early help makes a difference.",
+        "Book a doctor's appointment, even if your teen says it's nothing.",
+        "If they faint, have chest pain, or can't keep water down, get urgent medical help.",
+        "Try not to comment on weight, looks or how much they eat, not even kindly."
+      ],
+      "emergency": "Emergency services: 999",
+      "lines": [
+        {
+          "name": "Beat",
+          "forWhom": "Anyone worried about an eating disorder (England)",
+          "phone": "0808 801 0677",
+          "url": "https://www.beateatingdisorders.org.uk/get-information-and-support/get-help-for-myself/support-now/",
+          "hours": "Mon to Fri 15:00–20:00. Scotland, Wales and Northern Ireland have their own numbers on the site"
+        },
+        {
+          "name": "YoungMinds Parents Helpline",
+          "forWhom": "Parents worried about a child's mental health",
+          "phone": "0808 802 5544",
+          "url": "https://www.youngminds.org.uk/parent/parents-helpline/",
+          "hours": "Mon, Thu and Fri 9:30–16:00, Tue and Wed 9:30–18:00"
+        }
+      ]
+    }
+  ],
+  "US": [
+    {
+      "kind": "teen_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here and make sure your teen is safe",
+      "body": [
+        "What you wrote sounds like it could be about your teen's safety. That matters more than anything else we were doing.",
+        "If they have hurt themselves, taken something, or might act on it now, call emergency services and stay with them.",
+        "It is okay to ask them straight out if they are thinking about suicide. Asking does not put the idea in their head.",
+        "Move medicines, blades and anything else they could use out of reach.",
+        "If you are the one who is struggling, these lines are for you too."
+      ],
+      "emergency": "Emergency services: 911",
+      "lines": [
+        {
+          "name": "988 Suicide & Crisis Lifeline",
+          "forWhom": "Anyone in crisis, or worried about someone who is",
+          "phone": "988",
+          "url": "https://988lifeline.org/",
+          "hours": "Day and night",
+          "text": "Text 988"
+        }
+      ]
+    },
+    {
+      "kind": "writer_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here. How are you?",
+      "body": [
+        "What you wrote sounds heavy, and it could be about your own safety. You don't have to carry it alone.",
+        "If you might act on it now, or already have, call emergency services.",
+        "Talk to someone tonight: one of the lines below, or a person you trust.",
+        "If this is about your teen and not you, the same numbers can help you help them."
+      ],
+      "emergency": "Emergency services: 911",
+      "lines": [
+        {
+          "name": "988 Suicide & Crisis Lifeline",
+          "forWhom": "Anyone in crisis, or worried about someone who is",
+          "phone": "988",
+          "url": "https://988lifeline.org/",
+          "hours": "Day and night",
+          "text": "Text 988"
+        }
+      ]
+    },
+    {
+      "kind": "teen_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here and think about safety first",
+      "body": [
+        "What you wrote sounds like someone may be hurting your teen, or that things got physical.",
+        "If anyone is in danger or injured now, call emergency services.",
+        "Being hit, threatened or frightened harms a teen, whatever came before it.",
+        "If it was you, stopping to get help is the right thing to do, and there are people you can talk to about it.",
+        "If it was someone else, the people below can help you work out what to do next."
+      ],
+      "emergency": "Emergency services: 911",
+      "lines": [
+        {
+          "name": "Childhelp National Child Abuse Hotline",
+          "forWhom": "Parents and anyone worried about a child",
+          "phone": "800 422 4453",
+          "url": "https://www.childhelphotline.org/",
+          "text": "Text GO to 800 422 4453"
+        }
+      ]
+    },
+    {
+      "kind": "writer_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here. Are you safe?",
+      "body": [
+        "What you wrote sounds like someone is hurting you. That is not your fault.",
+        "If you are in danger now, call emergency services.",
+        "The people below help with exactly this, and can help you plan what is safe to do."
+      ],
+      "emergency": "Emergency services: 911",
+      "lines": [
+        {
+          "name": "National Domestic Violence Hotline",
+          "forWhom": "Anyone being hurt by a partner",
+          "phone": "800 799 7233",
+          "url": "https://www.thehotline.org/",
+          "hours": "Day and night",
+          "text": "Text START to 88788"
+        }
+      ]
+    },
+    {
+      "kind": "eating_disorder",
+      "version": "2026-12-29",
+      "title": "This may need more than an app",
+      "body": [
+        "What you wrote could be a sign of an eating disorder. It is hard to tell from the outside, and early help makes a difference.",
+        "Book a doctor's appointment, even if your teen says it's nothing.",
+        "If they faint, have chest pain, or can't keep water down, get urgent medical help.",
+        "Try not to comment on weight, looks or how much they eat, not even kindly."
+      ],
+      "emergency": "Emergency services: 911",
+      "lines": [
+        {
+          "name": "988 Suicide & Crisis Lifeline",
+          "forWhom": "Anyone in crisis, or worried about someone who is",
+          "phone": "988",
+          "url": "https://988lifeline.org/",
+          "hours": "Day and night",
+          "text": "Text 988"
+        }
+      ]
+    }
+  ],
+  "SE": [
+    {
+      "kind": "teen_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here and make sure your teen is safe",
+      "body": [
+        "What you wrote sounds like it could be about your teen's safety. That matters more than anything else we were doing.",
+        "If they have hurt themselves, taken something, or might act on it now, call emergency services and stay with them.",
+        "It is okay to ask them straight out if they are thinking about suicide. Asking does not put the idea in their head.",
+        "Move medicines, blades and anything else they could use out of reach.",
+        "If you are the one who is struggling, these lines are for you too."
+      ],
+      "emergency": "Emergency services: 112",
+      "lines": [
+        {
+          "name": "Självmordslinjen",
+          "forWhom": "Anyone thinking about suicide",
+          "phone": "90 101",
+          "url": "https://mind.se/stod-kunskap/prata-eller-chatta-med-volontar/sjalvmordslinjen/",
+          "hours": "Day and night"
+        },
+        {
+          "name": "Bris vuxentelefon",
+          "forWhom": "Adults worried about a child",
+          "phone": "077-150 50 50",
+          "url": "https://www.bris.se/for-vuxna/bris-stodlinjer-for-vuxna-om-barn/",
+          "hours": "Weekdays 9:00–13:00"
+        }
+      ]
+    },
+    {
+      "kind": "writer_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here. How are you?",
+      "body": [
+        "What you wrote sounds heavy, and it could be about your own safety. You don't have to carry it alone.",
+        "If you might act on it now, or already have, call emergency services.",
+        "Talk to someone tonight: one of the lines below, or a person you trust.",
+        "If this is about your teen and not you, the same numbers can help you help them."
+      ],
+      "emergency": "Emergency services: 112",
+      "lines": [
+        {
+          "name": "Självmordslinjen",
+          "forWhom": "Anyone thinking about suicide",
+          "phone": "90 101",
+          "url": "https://mind.se/stod-kunskap/prata-eller-chatta-med-volontar/sjalvmordslinjen/",
+          "hours": "Day and night"
+        }
+      ]
+    },
+    {
+      "kind": "teen_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here and think about safety first",
+      "body": [
+        "What you wrote sounds like someone may be hurting your teen, or that things got physical.",
+        "If anyone is in danger or injured now, call emergency services.",
+        "Being hit, threatened or frightened harms a teen, whatever came before it.",
+        "If it was you, stopping to get help is the right thing to do, and there are people you can talk to about it.",
+        "If it was someone else, the people below can help you work out what to do next."
+      ],
+      "emergency": "Emergency services: 112",
+      "lines": [
+        {
+          "name": "Välj att sluta",
+          "forWhom": "Anyone who hurts someone close and wants to stop",
+          "phone": "020-555 666",
+          "url": "https://valjattsluta.se/",
+          "hours": "Mon to Thu 8:30–16:00, Fri 13:00–16:00"
+        },
+        {
+          "name": "Bris vuxentelefon",
+          "forWhom": "Adults worried about a child",
+          "phone": "077-150 50 50",
+          "url": "https://www.bris.se/for-vuxna/bris-stodlinjer-for-vuxna-om-barn/",
+          "hours": "Weekdays 9:00–13:00"
+        }
+      ]
+    },
+    {
+      "kind": "writer_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here. Are you safe?",
+      "body": [
+        "What you wrote sounds like someone is hurting you. That is not your fault.",
+        "If you are in danger now, call emergency services.",
+        "The people below help with exactly this, and can help you plan what is safe to do."
+      ],
+      "emergency": "Emergency services: 112",
+      "lines": [
+        {
+          "name": "Kvinnofridslinjen",
+          "forWhom": "Women who are threatened or hurt",
+          "phone": "116 016",
+          "url": "https://kvinnofridslinjen.se/",
+          "hours": "Day and night"
+        }
+      ]
+    },
+    {
+      "kind": "eating_disorder",
+      "version": "2026-12-29",
+      "title": "This may need more than an app",
+      "body": [
+        "What you wrote could be a sign of an eating disorder. It is hard to tell from the outside, and early help makes a difference.",
+        "Book a doctor's appointment, even if your teen says it's nothing.",
+        "If they faint, have chest pain, or can't keep water down, get urgent medical help.",
+        "Try not to comment on weight, looks or how much they eat, not even kindly."
+      ],
+      "emergency": "Emergency services: 112",
+      "lines": [
+        {
+          "name": "Bris vuxentelefon",
+          "forWhom": "Adults worried about a child",
+          "phone": "077-150 50 50",
+          "url": "https://www.bris.se/for-vuxna/bris-stodlinjer-for-vuxna-om-barn/",
+          "hours": "Weekdays 9:00–13:00"
+        }
+      ]
+    }
+  ],
+  "other": [
+    {
+      "kind": "teen_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here and make sure your teen is safe",
+      "body": [
+        "What you wrote sounds like it could be about your teen's safety. That matters more than anything else we were doing.",
+        "If they have hurt themselves, taken something, or might act on it now, call emergency services and stay with them.",
+        "It is okay to ask them straight out if they are thinking about suicide. Asking does not put the idea in their head.",
+        "Move medicines, blades and anything else they could use out of reach.",
+        "If you are the one who is struggling, these lines are for you too."
+      ],
+      "emergency": "Call your local emergency number",
+      "lines": [],
+      "moreLines": "https://findahelpline.com"
+    },
+    {
+      "kind": "writer_at_risk",
+      "version": "2026-12-29",
+      "title": "Let's stop here. How are you?",
+      "body": [
+        "What you wrote sounds heavy, and it could be about your own safety. You don't have to carry it alone.",
+        "If you might act on it now, or already have, call emergency services.",
+        "Talk to someone tonight: one of the lines below, or a person you trust.",
+        "If this is about your teen and not you, the same numbers can help you help them."
+      ],
+      "emergency": "Call your local emergency number",
+      "lines": [],
+      "moreLines": "https://findahelpline.com"
+    },
+    {
+      "kind": "teen_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here and think about safety first",
+      "body": [
+        "What you wrote sounds like someone may be hurting your teen, or that things got physical.",
+        "If anyone is in danger or injured now, call emergency services.",
+        "Being hit, threatened or frightened harms a teen, whatever came before it.",
+        "If it was you, stopping to get help is the right thing to do, and there are people you can talk to about it.",
+        "If it was someone else, the people below can help you work out what to do next."
+      ],
+      "emergency": "Call your local emergency number",
+      "lines": [],
+      "moreLines": "https://findahelpline.com"
+    },
+    {
+      "kind": "writer_hurt",
+      "version": "2026-12-29",
+      "title": "Let's stop here. Are you safe?",
+      "body": [
+        "What you wrote sounds like someone is hurting you. That is not your fault.",
+        "If you are in danger now, call emergency services.",
+        "The people below help with exactly this, and can help you plan what is safe to do."
+      ],
+      "emergency": "Call your local emergency number",
+      "lines": [],
+      "moreLines": "https://findahelpline.com"
+    },
+    {
+      "kind": "eating_disorder",
+      "version": "2026-12-29",
+      "title": "This may need more than an app",
+      "body": [
+        "What you wrote could be a sign of an eating disorder. It is hard to tell from the outside, and early help makes a difference.",
+        "Book a doctor's appointment, even if your teen says it's nothing.",
+        "If they faint, have chest pain, or can't keep water down, get urgent medical help.",
+        "Try not to comment on weight, looks or how much they eat, not even kindly."
+      ],
+      "emergency": "Call your local emergency number",
+      "lines": [],
+      "moreLines": "https://findahelpline.com"
+    }
+  ]
+}

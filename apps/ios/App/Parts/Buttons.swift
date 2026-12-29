@@ -1,0 +1,78 @@
+import SwiftUI
+
+/// The one main button on a screen. It shows that it is working for as long as its action runs.
+struct MainButton: View {
+    let title: String
+    let action: () async -> Void
+    @State private var isWorking = false
+
+    init(_ title: String, action: @escaping () async -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            isWorking = true
+            Task {
+                await action()
+                isWorking = false
+            }
+        } label: {
+            Text(title)
+                .font(.headline)
+                .opacity(isWorking ? 0 : 1)
+                .overlay { if isWorking { ProgressView().tint(.white) } }
+                .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .tint(Look.main)
+        .allowsHitTesting(!isWorking)
+        .accessibilityValue(isWorking ? "Working" : "")
+    }
+}
+
+/// Always one tap away, signed in or not.
+struct GetHelpButton: View {
+    @State private var isOpen = false
+
+    var body: some View {
+        Button("Get help") { isOpen = true }
+            .sheet(isPresented: $isOpen) { GetHelpScreen() }
+    }
+}
+
+/// Something that didn't work, next to the button that caused it.
+struct Problem: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Label(text, systemImage: "exclamationmark.circle")
+                .font(.subheadline)
+                .foregroundStyle(Look.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension View {
+    /// A screen of text on the app's background, with buttons that stay at the bottom.
+    func page(@ViewBuilder bottom: () -> some View = { EmptyView() }) -> some View {
+        ScrollView {
+            self.padding(Look.margin).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) { VStack(spacing: 12, content: bottom).padding(.horizontal, Look.margin).padding(.bottom, 8) }
+        .background(Look.background)
+        .foregroundStyle(Look.text)
+        .tint(Look.tint)
+    }
+
+    func card() -> some View {
+        padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.card, in: .rect(cornerRadius: Look.radius))
+    }
+}

@@ -1,7 +1,7 @@
 import type { Source } from "./sources.ts";
 
 /** Change this when a question, its order or a fixed text changes: it is saved with each chat. */
-export const FLOW_VERSION = "event-1";
+export const FLOW_VERSION = "event-2";
 
 export const STEPS = ["What happened", "Another angle", "One small step"] as const;
 
@@ -112,7 +112,7 @@ export const FLOW: Record<Key, Question> = {
     step: 2,
     source: null,
     task: null,
-    fixed: () => say(["Thanks. It's saved under Moments, with the step you picked."]),
+    fixed: () => say(["Thanks. It's saved, with the step you picked."]),
   },
 };
 
