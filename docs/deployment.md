@@ -35,7 +35,9 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 
 ## The switch from Camic Health
 
-The code is on `app` until then, and nothing there deploys by itself. Don't start the Release workflow by hand on `app` before the new resource is in place: it would deploy to whatever `COOLIFY_APP_UUID` points at.
+`main` is Camic Care. Camic Health's code is on `old_site`, and it keeps running until the last step here. Point its Coolify resource at that branch before Camic Care is merged into `main`: otherwise a redeploy there picks up the new `docker-compose.prod.yml`.
+
+A release builds and deploys nothing until the variable `HEALTH_URLS` is set. Set it last, after `COOLIFY_APP_UUID` points at the new resource.
 
 1. Cancel the Stripe subscriptions.
 2. Take a last backup of the old database.
@@ -52,7 +54,7 @@ The code is on `app` until then, and nothing there deploys by itself. Don't star
    rm waitlist.tsv
    ```
 
-4. Merge `app` into `main`, and then the release PR. Set `COOLIFY_APP_UUID` first.
+4. Set `COOLIFY_APP_UUID` to the new resource and then `HEALTH_URLS`, and merge the release PR.
 5. Move the domains to the new resource and update the variables above.
 6. Stop the old resource. Delete it and its volume only when the owner says so.
 

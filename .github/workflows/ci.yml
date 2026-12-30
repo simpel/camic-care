@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main, app]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
-    branches: [main, app]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**"]
 
 permissions:

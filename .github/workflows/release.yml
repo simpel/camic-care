@@ -37,8 +37,9 @@ jobs:
   publish-images:
     needs: release-please
     # After a release, or by hand without a rollback SHA. !cancelled() lets it run when release-please was skipped.
+    # Without HEALTH_URLS the new server isn't in place, and COOLIFY_APP_UUID may still be Camic Health's.
     if: >-
-      !cancelled() && (
+      !cancelled() && vars.HEALTH_URLS != '' && (
         needs.release-please.outputs.releases_created == 'true' ||
         (github.event_name == 'workflow_dispatch' && inputs.sha == '')
       )
@@ -78,7 +79,7 @@ jobs:
     needs: [release-please, publish-images]
     # After a build, or alone for a rollback.
     if: >-
-      !cancelled() && (
+      !cancelled() && vars.HEALTH_URLS != '' && (
         needs.publish-images.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && inputs.sha != '')
       )
