@@ -1,4 +1,5 @@
-// Draws things or places with the real AI, to see what comes out before anyone else does. Saves nothing in the database.
+// Draws things or places with the real AI, to see what comes out before anyone else does. The drawings are only saved as
+// files here. The database, when there is one, only counts the calls.
 //   OPENAI_API_KEY=... node packages/core/src/pictures/try.ts thing guitar "house keys"
 //   OPENAI_API_KEY=... node packages/core/src/pictures/try.ts scene "a bus stop in the rain, a bench and a school bag"
 import { writeFile } from "node:fs/promises";
