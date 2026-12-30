@@ -5,7 +5,6 @@ struct ChatScreen: View {
     @State private var draft = ""
     @Environment(Account.self) private var account
     @State private var source: Chat.Source?
-    @State private var isShowingSteps = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tab) private var tab
 
@@ -30,10 +29,11 @@ struct ChatScreen: View {
         .defaultScrollAnchor(session.help == nil ? .bottom : .top)
         .defaultScrollAnchor(.top, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .background(Look.background)
         .foregroundStyle(Look.text)
-        .tint(Look.tint)
+        .tint(Look.text)
         .navigationTitle(session.chat?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -50,7 +50,6 @@ struct ChatScreen: View {
             ToolbarItem { GetHelpButton() }
         }
         .sheet(item: $source) { SourceSheet(source: $0) }
-        .sheet(isPresented: $isShowingSteps) { if let chat = session.chat { StepsSheet(chat: chat) } }
         .task { await session.load() }
     }
 
@@ -82,7 +81,14 @@ struct ChatScreen: View {
 
     @ViewBuilder private var bottom: some View {
         if session.help == nil {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
+                if let chat = session.chat, chat.status == .open, chat.steps.count > 1 {
+                    let now = (chat.turns.last?.step ?? 0) + 1
+                    ProgressView(value: Double(now), total: Double(chat.steps.count))
+                        .padding(.horizontal, Look.margin)
+                        .accessibilityLabel("Step \(now) of \(chat.steps.count): \(chat.steps[now - 1])")
+                        .accessibilityValue("")
+                }
                 VStack(spacing: 6) {
                     if session.showHelp {
                         Text("Camic can miss signs of danger. If you're worried about anyone's safety, use Get help.").font(.footnote).multilineTextAlignment(.center)
@@ -96,11 +102,8 @@ struct ChatScreen: View {
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 16)
-                if let chat = session.chat, chat.status == .open, chat.steps.count > 1 {
-                    StepsBar(chat: chat) { isShowingSteps = true }
-                }
             }
-            .padding(.top, 8)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
             .background(Look.background)
         }
@@ -131,9 +134,9 @@ private struct Composer: View {
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Look.background)
                     .frame(width: 36, height: 36)
-                    .background(Look.main, in: .circle)
+                    .background(Look.text, in: .circle)
                     .frame(width: 48, height: 48)
             }
             .accessibilityLabel("Send")

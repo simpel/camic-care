@@ -8,7 +8,7 @@ struct EmailScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TextField("Email", text: $email, prompt: Text("you@example.com"))
+            TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -21,7 +21,7 @@ struct EmailScreen: View {
                 .foregroundStyle(Look.quietText)
             Problem(text: problem)
         }
-        .page(PageHeader(title: "What's your email?", color: Look.yellow, object: "mug")) { MainButton("Send me a code", action: send).disabled(!address.contains("@")) }
+        .page(PageHeader(title: "What's your email?")) { MainButton("Send me a code", action: send).disabled(!address.contains("@")) }
         .toolbar { GetHelpButton() }
         .navigationDestination(isPresented: $isSent) { CodeScreen(email: address) }
     }
@@ -62,7 +62,7 @@ struct CodeScreen: View {
             if let note { Text(note).font(.subheadline).foregroundStyle(Look.quietText) }
             Button("Send a new code") { Task { await sendAgain() } }.linkStyle()
         }
-        .page(PageHeader(title: "Check your email", color: Look.yellow, object: "mug")) { MainButton("Sign in", action: signIn).disabled(code.count != 6) }
+        .page(PageHeader(title: "Check your email")) { MainButton("Sign in", action: signIn).disabled(code.count != 6) }
         .toolbar { GetHelpButton() }
         .onAppear { isFocused = true }
         .onChange(of: code) { _, new in code = String(new.filter(\.isNumber).prefix(6)) }

@@ -19,7 +19,7 @@ struct BeforeScreen: View {
                 StatisticsChoice(statistics: account.statistics)
                 Problem(text: problem)
             }
-            .page(PageHeader(title: "Before we start", color: Look.blue, object: "door")) {
+            .page(PageHeader(title: "Before we start")) {
                 MainButton("Continue") {
                     do {
                         try await account.agree(agreed)

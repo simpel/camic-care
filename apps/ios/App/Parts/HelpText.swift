@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Help with one kind of danger. Every word comes from Help, written by people. No drawings here.
+/// Help with one kind of danger. Every word comes from Help, written by people. No pictures here.
 struct HelpText: View {
     let help: Help
 
@@ -15,7 +15,7 @@ struct HelpText: View {
             }
         }
         .foregroundStyle(Look.text)
-        .tint(Look.tint)
+        .tint(Look.text)
     }
 }
 
@@ -26,9 +26,9 @@ struct EmergencyCall: View {
         if let url = phoneLink(text) {
             Link(destination: url) {
                 Label(text, systemImage: "phone.fill")
-                    .mainLabel()
+                    .mainLabel(Look.danger)
             }
-            .mainStyle()
+            .buttonStyle(.plain)
         } else {
             Text(text).font(.headline)
         }

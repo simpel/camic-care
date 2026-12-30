@@ -54,16 +54,12 @@ struct MomentsContent: View {
     let more: (() async -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             TeenFilter(only: $only)
             Problem(text: problem)
             if !moments.isEmpty {
-                if !untold.isEmpty { Part(title: "How did these go?") { Carousel(items: untold) { ask($0) } } }
                 ForEach(weeks) { week in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(week.name).font(.subheadline.weight(.semibold)).foregroundStyle(Look.quietText).padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
-                        MomentRows(moments: week.moments) { $0.followUp?.happened ?? $0.otherAngle ?? "" }
-                    }
+                    Part(title: week.name) { MomentRows(moments: week.moments) { $0.followUp?.happened ?? $0.otherAngle } }
                 }
                 if let more { Button("Show older") { Task { await more() } }.linkStyle() }
             } else if hasLoaded {
@@ -73,19 +69,7 @@ struct MomentsContent: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .page(PageHeader(title: "Moments", text: "Every situation you've talked through, with the angle you landed on.", color: Look.blue, object: "bag"))
-    }
-
-    private func ask(_ moment: Moment) -> some View {
-        AskCard(label: moment.shortDay, title: moment.title, text: moment.step, teenIds: moment.teenIds) {
-            NavigationLink(value: Place.chat(.followUp(about: "moment", id: moment.id))) { Text("Tell me how it went").mainLabel() }.mainStyle()
-        }
-    }
-
-    /// The latest steps we haven't heard about, once there has been time to try them.
-    private var untold: [Moment] {
-        let days = 3.0 * 24 * 60 * 60
-        return Array(moments.filter { $0.step != nil && $0.followUp == nil && ($0.day ?? .now).timeIntervalSinceNow < -days }.prefix(3))
+        .page(PageHeader(title: "Moments"))
     }
 
     private struct Week: Identifiable {
@@ -104,23 +88,15 @@ struct MomentsContent: View {
     }
 }
 
-/// Moments in one card, each leading to the whole of it.
+/// Each leads to the whole moment.
 struct MomentRows: View {
     let moments: [Moment]
-    var title: (Moment) -> String = { $0.title }
-    let note: (Moment) -> String
+    let note: (Moment) -> String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(moments) { moment in
-                NavigationLink(value: Place.moment(moment)) {
-                    LinkRow(title: title(moment), note: note(moment), teenIds: moment.teenIds).padding(.vertical, 10)
-                }
-                if moment.id != moments.last?.id { Divider().overlay(Look.line) }
-            }
+        Rows(items: moments) { moment in
+            NavigationLink(value: Place.moment(moment)) { LinkRow(title: moment.title, note: note(moment), teenIds: moment.teenIds) }
         }
-        .padding(.horizontal, 16)
-        .background(Look.card, in: .rect(cornerRadius: Look.radius))
     }
 }
 
@@ -142,25 +118,19 @@ struct MomentScreen: View {
     let moment: Moment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 14) {
-                Labelled(label: "What happened", text: moment.whatHappened)
-                if let text = moment.firstFeeling { Labelled(label: "First it felt like", text: text) }
-                if let text = moment.otherAngle { Labelled(label: "It could also be", text: text, isBold: true) }
-                if let text = moment.step { Labelled(label: "Your step", text: text) }
-            }
-            .card()
+        VStack(alignment: .leading, spacing: 20) {
+            Labelled(label: "What happened", text: moment.whatHappened)
+            if let text = moment.firstFeeling { Labelled(label: "First it felt like", text: text) }
+            if let text = moment.otherAngle { Labelled(label: "It could also be", text: text, isBold: true) }
+            if let text = moment.step { Labelled(label: "Your step", text: text) }
             if let followUp = moment.followUp {
-                VStack(alignment: .leading, spacing: 14) {
-                    Labelled(label: "Since we talked", text: followUp.happened)
-                    Labelled(label: followUp.label, text: followUp.note)
-                }
-                .card()
+                Labelled(label: "Since we talked", text: followUp.happened)
+                Labelled(label: followUp.label, text: followUp.note)
             }
+            if let chat = moment.chatIds.first { NavigationLink("Read the chat", value: Place.chat(.goOn(id: chat))).linkStyle() }
             NavigationLink(value: Place.chat(.followUp(about: "moment", id: moment.id))) { Text("Tell me how it's been since").softLabel() }
-            if let chat = moment.chatIds.first { NavigationLink(value: Place.chat(.goOn(id: chat))) { Text("Read the chat").softLabel() } }
         }
-        .page(PageHeader(title: moment.title, text: moment.day?.formatted(.dateTime.weekday(.wide).day().month(.wide)), color: Look.blue, object: "door", teenIds: moment.teenIds))
+        .page(PageHeader(title: moment.title, text: moment.day?.formatted(.dateTime.weekday(.wide).day().month(.wide)), teenIds: moment.teenIds))
         .toolbar { GetHelpButton() }
     }
 }

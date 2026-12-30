@@ -7,12 +7,11 @@ struct GoalsScreen: View {
     @Environment(Account.self) private var account
     @Environment(\.isInFront) private var isInFront
     @State private var goals: [Goal]?
-    @State private var tried: [Moment] = []
     @State private var learned: [Learned] = []
     @State private var problem: String?
 
     var body: some View {
-        GoalsContent(goals: goals, tried: tried, learned: learned, problem: problem, tick: tick) { advice in
+        GoalsContent(goals: goals, learned: learned, problem: problem, tick: tick) { advice in
             do {
                 try await account.makeGoal(of: advice)
                 await load()
@@ -26,10 +25,8 @@ struct GoalsScreen: View {
 
     private func load() async {
         do {
-            async let moments = account.moments([:])
             async let advice = account.learned()
             let new = try await account.ask("goals_list", as: GoalList.self).goals
-            tried = try await moments.filter { $0.step != nil }
             learned = try await advice
             goals = new
             problem = nil
@@ -57,7 +54,6 @@ struct GoalsScreen: View {
 
 struct GoalsContent: View {
     let goals: [Goal]?
-    let tried: [Moment]
     let learned: [Learned]
     let problem: String?
     let tick: (Goal) -> Void
@@ -65,17 +61,11 @@ struct GoalsContent: View {
     @State private var only: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 40) {
             TeenFilter(only: $only)
             Problem(text: problem)
             if let goals {
-                GoalList(goals: goals.filter { isShown($0.teenIds) }, asks: true, tick: tick)
-                let steps = tried.filter { isShown($0.teenIds) }.prefix(5)
-                if !steps.isEmpty {
-                    Part(title: "Steps you've chosen") {
-                        MomentRows(moments: Array(steps), title: { $0.step ?? "" }) { $0.followUp?.happened ?? "You haven't told me how it went" }
-                    }
-                }
+                GoalList(goals: goals.filter { isShown($0.teenIds) }, tick: tick)
                 if let advice = learned.first(where: { !$0.isGoal && isShown($0.teenIds) }) {
                     Part(title: "A goal I'd suggest") { LearnedCard(learned: advice) { await makeGoal(advice) } }
                 }
@@ -83,7 +73,7 @@ struct GoalsContent: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .page(PageHeader(title: "Goals", text: "What you do, never how your teen should behave.", color: Look.mint, object: "mug"))
+        .page(PageHeader(title: "Goals"))
     }
 
     private func isShown(_ teenIds: [String]) -> Bool { only.map(teenIds.contains) ?? true }

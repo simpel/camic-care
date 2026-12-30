@@ -76,8 +76,8 @@ Not built: the back-and-forth drawn out for a pattern ("when you ask, when you w
 
 - `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and `Services/Statistics.swift` counts how the app is used, only after a yes. Nothing else talks to a server.
 - `Services/Reminders.swift` plans one notification on the phone itself, for `remindAt` in `home_get`, at the time of day the parent chose. No push service is involved, and the server doesn't know who has reminders on. It is off until they say yes, never says who or what it is about, and is taken back when a chat stops for danger or they sign out. It is planned again each time Home loads and when a chat is done, so nothing more comes until they have opened the app.
-- `Look.swift` has every colour, font and size.
-- The server decides the chat's questions, when it stops and what Home shows; the app shows what it gets.
+- `Look.swift` has every colour, font and size, and [`DESIGN.md`](../DESIGN.md) says why it looks like it does.
+- The server decides the chat's questions, when it stops and what matters most on Home. Of what `home_get` answers with, the app shows the question, or else the step, and what is saved for later. Goals and patterns have their own tabs.
 - "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.

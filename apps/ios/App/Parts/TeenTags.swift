@@ -3,13 +3,12 @@ import SwiftUI
 /// Who something is about. With one teen there is nothing to tell apart, so nothing is shown.
 struct TeenTags: View {
     let ids: [String]
-    var isOnYellow = false
     @Environment(Account.self) private var account
 
     var body: some View {
         let teens = account.teens.filter { ids.contains($0.id) }
         if account.teens.count > 1, !teens.isEmpty {
-            HStack(spacing: -6) { ForEach(teens) { TeenMark(teen: $0, isOnYellow: isOnYellow) } }
+            HStack(spacing: -6) { ForEach(teens) { TeenMark(teen: $0) } }
                 .accessibilityElement()
                 .accessibilityLabel("About \(teens.map(\.nickname).formatted())")
         }
@@ -18,8 +17,6 @@ struct TeenTags: View {
 
 struct TeenMark: View {
     let teen: Teen
-    /// White, since the first colour is yellow too.
-    var isOnYellow = false
     var size: CGFloat = 28
     @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
 
@@ -28,8 +25,8 @@ struct TeenMark: View {
             .font(size > 40 ? .title2.weight(.semibold) : .subheadline.weight(.semibold))
             .foregroundStyle(Look.text)
             .frame(width: size * scale, height: size * scale)
-            .background(isOnYellow ? Look.card : Look.teens[teen.color % Look.teens.count], in: .circle)
-            .overlay { Circle().stroke(Look.text, lineWidth: 1.5) }
+            .background(Look.line, in: .circle)
+            .overlay { Circle().stroke(Look.background, lineWidth: 2) }
             .accessibilityHidden(true)
     }
 }
@@ -89,8 +86,7 @@ private struct Chip: View {
             .padding(.trailing, 16)
             .frame(minHeight: 44)
             .foregroundStyle(Look.text)
-            .background(Look.card, in: .capsule)
-            .overlay { Capsule().stroke(isOn ? Look.tint : Look.line, lineWidth: isOn ? 2 : 1) }
+            .overlay { Capsule().stroke(isOn ? Look.text : Look.line, lineWidth: isOn ? 2 : 1) }
         }
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

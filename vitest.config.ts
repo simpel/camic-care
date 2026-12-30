@@ -5,7 +5,7 @@ const server = process.env.TEST_DATABASE_SERVER ?? "postgresql://postgres:postgr
 
 export default defineConfig({
   test: {
-    include: ["{apps,packages}/**/*.test.ts"],
+    include: ["*.test.ts", "{apps,packages}/**/*.test.ts"],
     globalSetup: "./vitest.setup.ts",
     env: {
       DATABASE_URL: `${server}/camic_care_test`,

@@ -16,21 +16,10 @@ struct TeensScreen: View {
                 ForEach(account.teens) { teen in
                     Button { edited = teen } label: { row(teen) }
                 }
-                Button { isAdding = true } label: {
-                    HStack(spacing: 20) {
-                        Image(systemName: "plus").accessibilityHidden(true)
-                        Text("Add another teen")
-                        Spacer()
-                    }
-                    .foregroundStyle(Look.text)
-                    .padding(.horizontal, 28)
-                    .frame(minHeight: 72)
-                    .dashed(RoundedRectangle(cornerRadius: Look.radius))
-                    .contentShape(.rect)
-                }
+                Button("Add another teen") { isAdding = true }.linkStyle().frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .page(PageHeader(title: "Who is this about?", color: Look.yellow, object: "bag")) {
+        .page(PageHeader(title: "Who is this about?")) {
             if account.teens.isEmpty {
                 MainButton("Add your teen") { isAdding = true }
                 Button("Skip for now", action: next).linkStyle()
@@ -44,17 +33,7 @@ struct TeensScreen: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 14) {
-            Button { isAdding = true } label: {
-                Image(systemName: "plus").font(.largeTitle).foregroundStyle(Look.text).frame(width: 148, height: 148).dashed(Circle()).contentShape(.circle)
-            }
-            .accessibilityLabel("Add your teen")
-            Text("No one here yet").font(Look.subtitle)
-            Text("Add your teen, so I know who you mean. If you have more than one, add them one at a time.").multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 40)
-        .padding(.horizontal, 24)
+        Text("Add your teen, so I know who you mean. If you have more than one, add them one at a time.").foregroundStyle(Look.quietText).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func row(_ teen: Teen) -> some View {
@@ -65,10 +44,10 @@ struct TeensScreen: View {
                 if !teen.more.isEmpty { Text(teen.more).font(.subheadline).foregroundStyle(Look.quietText) }
             }
             Spacer()
-            Text("Edit").foregroundStyle(Look.tint)
+            Text("Edit").foregroundStyle(Look.text)
         }
         .foregroundStyle(Look.text)
-        .card()
+        .padding(.vertical, 4)
     }
 }
 
@@ -108,7 +87,7 @@ struct TeenSheet: View {
             if let teen {
                 Problem(text: problem)
                 Button("Remove \(teen.nickname)", role: .destructive) { isRemoving = true }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Look.danger)
                     .frame(minHeight: 44)
                     .confirmationDialog("Remove \(teen.nickname)?", isPresented: $isRemoving, titleVisibility: .visible) {
                         Button("Remove", role: .destructive) { remove(teen) }

@@ -22,9 +22,9 @@
             case "tabs": return AnyView(MainScreen().environment(family))
             case "moments": return tab(MomentsContent(moments: moments, only: .constant(nil), hasLoaded: true, problem: nil, more: nil))
             case "moment": return inStack(MomentScreen(moment: moments[1]))
-            case "patterns": return tab(PatternsContent(found: found, moments: moments, problem: nil))
+            case "patterns": return tab(PatternsContent(found: found, problem: nil))
             case "pattern": return inStack(PatternScreen(pattern: found.patterns[1], moments: Array(moments.prefix(3))))
-            case "goals": return tab(GoalsContent(goals: goals, tried: moments, learned: learned, problem: nil, tick: { _ in }, makeGoal: { _ in }))
+            case "goals": return tab(GoalsContent(goals: goals, learned: learned, problem: nil, tick: { _ in }, makeGoal: { _ in }))
             case "learned": return inStack(LearnedContent(learned: learned, problem: nil, makeGoal: { _ in }))
             case "follow-up": return chat(followUp)
             case "first-chat": return chat(firstChat)
@@ -34,7 +34,6 @@
             case "summary": return chat(story(upTo: 8))
             case "stopped": return chat(story(upTo: 2), help: Help.about(.teenAtRisk, in: .GB))
             case "source": return AnyView(SourceSheet(source: source))
-            case "steps": return AnyView(StepsSheet(chat: story(upTo: 4)))
             case "help": return AnyView(GetHelpScreen())
             case "you": return inStack(YouScreen())
             case "privacy": return inStack(PrivacyScreen(agreed: true))
@@ -55,7 +54,7 @@
         }
 
         private static func home(_ feed: HomeFeed) -> AnyView {
-            tab(HomeContent(feed: feed, problem: nil, tick: { _ in }, notYet: { _ in }, makeGoal: { _ in }, reload: {}))
+            tab(HomeContent(feed: feed, problem: nil, notYet: { _ in }, reload: {}))
         }
 
         private static func chat(_ chat: Chat?, help: Help? = nil) -> AnyView {
@@ -63,8 +62,8 @@
         }
 
         private static let teens: [Teen] = [
-            .init(id: "b", nickname: "Bear", age: .from13to15, identity: "Girl", color: 0),
-            .init(id: "s", nickname: "Sparrow", age: .from16to17, identity: "Boy", color: 1),
+            .init(id: "b", nickname: "Bear", age: .from13to15, identity: "Girl"),
+            .init(id: "s", nickname: "Sparrow", age: .from16to17, identity: "Boy"),
         ]
         private static let family = Account(teens: teens)
 
@@ -74,28 +73,28 @@
                 about: "moment", id: "2", label: "The cancelled weekend", title: "How did your small step go?", text: "Ask what would have made it better, and just listen",
                 action: "Tell me what you noticed", notYet: "I didn't get to it", teenIds: ["b"]
             ),
-            goals: goals, laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], patterns: found.patterns.reversed(), learned: learned
+            laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])]
         )
 
         private static let early = HomeFeed(
             paused: false, step: .init(momentId: "1", title: "Sit in the same room for ten minutes, without bringing it up", text: "I'll ask how it went in a few days.", teenIds: ["b"]),
-            moments: [moments[1]], laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], lookingFor: .init(count: 1, needed: 3, teenIds: ["b"]), remindAt: "2027-01-08T19:00:00.000Z"
+            laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], remindAt: "2027-01-08T19:00:00.000Z"
         )
 
-        /// Dated back from today, so that weeks and the timeline always have something in them.
+        /// Dated back from today, so that weeks always have something in them.
         private static let moments = [
-            moment("1", 1, "Straight to her room", "They were worn out", ["b"], strength: 2, nil),
+            moment("1", 1, "Straight to her room", "They were worn out", ["b"], nil),
             moment("2", 6, "The test he didn't mention", "Afraid I'd be disappointed", ["s"], FollowUp(happened: "He told me more", lead: .helped, note: "I kept it short")),
             moment("3", 8, "The cancelled weekend", "She wanted a say in it", ["b"], nil),
-            moment("4", 16, "Shouting on the stairs", "They were both worn out", ["b", "s"], strength: 2, nil),
-            moment("5", 27, "Phone at midnight", "Something with a friend", ["b"], strength: 2, FollowUp(happened: "It's been calmer", lead: .helped, note: "We agreed on a time together")),
+            moment("4", 16, "Shouting on the stairs", "They were both worn out", ["b", "s"], nil),
+            moment("5", 27, "Phone at midnight", "Something with a friend", ["b"], FollowUp(happened: "It's been calmer", lead: .helped, note: "We agreed on a time together")),
         ]
 
-        private static func moment(_ id: String, _ daysAgo: Int, _ title: String, _ angle: String, _ teenIds: [String], strength: Int = 1, _ followUp: FollowUp?) -> Moment {
+        private static func moment(_ id: String, _ daysAgo: Int, _ title: String, _ angle: String, _ teenIds: [String], _ followUp: FollowUp?) -> Moment {
             let day = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now) ?? .now
             return Moment(
                 id: id, title: title, whatHappened: "The light was still on at midnight, and it ended in shouting.", firstFeeling: "Mostly worried", otherAngle: angle,
-                step: "Knock, leave something warm to drink, and go", strength: strength, happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"]
+                step: "Knock, leave something warm to drink, and go", happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"]
             )
         }
 

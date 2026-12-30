@@ -16,7 +16,7 @@ struct GetHelpScreen: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Get help now").font(Look.bigTitle).accessibilityAddTraits(.isHeader)
+                Text("Get help now").font(Look.title).accessibilityAddTraits(.isHeader)
                 if let emergency = Help.about(.teenAtRisk, in: account.market)?.emergency {
                     EmergencyCall(text: emergency)
                     Text("If anyone is in danger now.").font(.subheadline).foregroundStyle(Look.quietText)

@@ -12,7 +12,7 @@ struct MainScreen: View {
             Tab("Patterns", systemImage: "chart.bar", value: MainTab.patterns) { TabStack { _ in PatternsScreen() } }
             Tab("Goals", systemImage: "flag", value: MainTab.goals) { TabStack { GoalsScreen(path: $0) } }
         }
-        .tint(Look.tint)
+        .tint(Look.text)
         .environment(\.tab, $tab)
         .onChange(of: account.reminders.timesOpened) { tab = .home }
         .onChange(of: tab, initial: true) { account.statistics.count(.opened(tab)) }

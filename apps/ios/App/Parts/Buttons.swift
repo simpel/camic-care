@@ -21,10 +21,10 @@ struct MainButton: View {
         } label: {
             Text(title)
                 .opacity(isWorking ? 0 : 1)
-                .overlay { if isWorking { ProgressView().tint(.white) } }
+                .overlay { if isWorking { ProgressView().tint(Look.background) } }
                 .mainLabel()
         }
-        .mainStyle()
+        .buttonStyle(.plain)
         .allowsHitTesting(!isWorking)
         .accessibilityValue(isWorking ? "Working" : "")
     }
@@ -33,13 +33,11 @@ struct MainButton: View {
 /// Every other button. It shows that it is working for as long as its action runs.
 struct SoftButton: View {
     let title: String
-    let color: Color
     let action: () async -> Void
     @State private var isWorking = false
 
-    init(_ title: String, color: Color = Look.soft, action: @escaping () async -> Void) {
+    init(_ title: String, action: @escaping () async -> Void) {
         self.title = title
-        self.color = color
         self.action = action
     }
 
@@ -51,7 +49,7 @@ struct SoftButton: View {
                 isWorking = false
             }
         } label: {
-            Text(title).softLabel(color).opacity(isWorking ? 0.5 : 1)
+            Text(title).softLabel().opacity(isWorking ? 0.5 : 1)
         }
         .disabled(isWorking)
     }
@@ -71,19 +69,18 @@ struct GetHelpButton: View {
 /// Leads to another screen.
 struct LinkRow: View {
     let title: String
-    let note: String
+    var note: String?
     var teenIds: [String] = []
 
     var body: some View {
         HStack(spacing: 12) {
-            // The drawing of a moment stands here.
-            TeenTags(ids: teenIds)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Look.rowTitle)
-                Text(note).font(.subheadline).foregroundStyle(Look.quietText)
+                if let note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Look.quietText) }
             }
             .multilineTextAlignment(.leading)
             Spacer()
+            TeenTags(ids: teenIds)
             Chevron()
         }
         .foregroundStyle(Look.text)
@@ -139,7 +136,7 @@ extension View {
         .scrollBounceBehavior(.basedOnSize)
         .background(Look.background)
         .foregroundStyle(Look.text)
-        .tint(Look.tint)
+        .tint(Look.text)
     }
 
     /// The same, with buttons that stay at the bottom.
@@ -154,45 +151,47 @@ extension View {
         }
     }
 
-    /// The red button. Its text needs mainLabel, since the colour of the page's text reaches it otherwise.
-    func mainStyle() -> some View {
-        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Look.main)
-    }
-
-    func mainLabel() -> some View { modifier(MainLabel()) }
+    /// The look of the one main button. Red only for the emergency number.
+    func mainLabel(_ color: Color = Look.text) -> some View { modifier(MainLabel(color: color)) }
 
     /// A button or link that is only text.
     func linkStyle() -> some View {
-        foregroundStyle(Look.tint).multilineTextAlignment(.leading).frame(minHeight: 44)
+        fontWeight(.medium).foregroundStyle(Look.text).underline().multilineTextAlignment(.leading).frame(minHeight: 44)
     }
 
     /// The look of every other button, for links too.
-    func softLabel(_ color: Color = Look.soft) -> some View {
+    func softLabel() -> some View {
         font(.headline)
             .foregroundStyle(Look.text)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(color, in: .rect(cornerRadius: 23))
-            .contentShape(.rect)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .overlay { Capsule().stroke(Look.edge) }
+            .contentShape(.capsule)
     }
 
-    /// One that fills the height it is given is as tall as the ones beside it.
-    func card(_ color: Color = Look.card, fills: Bool = false) -> some View {
+    /// Things that belong together. Never one in another.
+    func card() -> some View {
         padding(16)
-            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
-            .background(color, in: .rect(cornerRadius: Look.radius))
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Look.card, in: .rect(cornerRadius: Look.radius))
     }
 }
 
 private struct MainLabel: ViewModifier {
+    let color: Color
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         content
             .font(.headline)
-            .foregroundStyle(isEnabled ? .white : Look.quietText)
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .foregroundStyle(isEnabled ? Look.background : Look.quietText)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(isEnabled ? color : Look.line, in: .capsule)
+            .contentShape(.capsule)
     }
 }

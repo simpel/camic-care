@@ -16,8 +16,8 @@ struct ChatLog: View {
                 if !turn.soFar.isEmpty { Summary(parts: turn.soFar) }
                 ForEach(turn.lines.dropFirst(), id: \.self) { said($0) }
                 if isWaiting, let why = turn.why {
-                    Button("Why I'm asking this", systemImage: "info.circle") { explain(why) }
-                        .font(.subheadline.weight(.medium))
+                    Button("Why I'm asking this") { explain(why) }
+                        .font(.subheadline)
                         .linkStyle()
                         .padding(.top, -10)
                 }
@@ -43,7 +43,7 @@ struct ChatLog: View {
         Text(text)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(Look.mine, in: .rect(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+            .background(Look.card, in: .rect(cornerRadius: Look.radius))
             .padding(.leading, 60)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityLabel("You: \(text)")
@@ -51,24 +51,22 @@ struct ChatLog: View {
 
     private func choices(_ choices: [String]) -> some View {
         VStack(spacing: 0) {
+            Divider().overlay(Look.line)
             ForEach(choices, id: \.self) { choice in
                 Button { answer(choice) } label: {
                     HStack(spacing: 10) {
                         if let teen = account.teens.first(where: { $0.nickname == choice }) { TeenMark(teen: teen) }
                         Text(choice).fontWeight(.medium).multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
-                        Image(systemName: "arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(Look.tint).accessibilityHidden(true)
                     }
                     .foregroundStyle(Look.text)
                     .padding(.vertical, 12)
                     .frame(minHeight: 48)
                     .contentShape(.rect)
                 }
-                if choice != choices.last { Divider().overlay(Look.line) }
+                Divider().overlay(Look.line)
             }
         }
-        .padding(.horizontal, 16)
-        .background(Look.card, in: .rect(cornerRadius: Look.radius))
     }
 
     private func scale(_ choices: [String]) -> some View {

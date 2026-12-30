@@ -22,7 +22,7 @@ struct HopesScreen: View {
                         HStack {
                             Text(hope.name).multilineTextAlignment(.leading)
                             Spacer()
-                            Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(isOn ? Look.tint : Look.edge).accessibilityHidden(true)
+                            Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(isOn ? Look.text : Look.edge).accessibilityHidden(true)
                         }
                         .foregroundStyle(Look.text)
                         .frame(minHeight: 50)
@@ -36,11 +36,9 @@ struct HopesScreen: View {
                     .padding(.vertical, 14)
                     .onChange(of: note) { _, new in if new.count > 200 { note = String(new.prefix(200)) } }
             }
-            .padding(.horizontal, 16)
-            .background(Look.card, in: .rect(cornerRadius: Look.radius))
             Problem(text: problem)
         }
-        .page(PageHeader(title: "What would you like help with?", text: "Pick as many as fit. Change them at any time.", color: Look.salmon, object: "plate")) {
+        .page(PageHeader(title: "What would you like help with?")) {
             MainButton(isFirst ? "Continue" : "Save", action: save)
             if isFirst { Button("Skip for now", action: next).linkStyle() }
         }
@@ -86,7 +84,7 @@ struct VoiceScreen: View {
             Choice(title: "Questions", options: Profile.Questions.allCases, name: \.name, chosen: $questions)
             Problem(text: problem)
         }
-        .page(PageHeader(title: "How should Camic talk with you?", text: "Safety checks are the same for everyone.", color: Look.blue, object: "sofa")) {
+        .page(PageHeader(title: "How should Camic talk with you?", text: "Safety checks are the same for everyone.")) {
             MainButton(isFirst ? "Start talking" : "Save") {
                 do {
                     _ = try await account.prefer(["tone": .string(tone.rawValue), "startsWith": .string(startsWith.rawValue), "questions": .string(questions.rawValue)])
@@ -115,7 +113,7 @@ struct Choice<Option: Hashable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.quietText).padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.quietText).accessibilityAddTraits(.isHeader)
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
             layout {
                 ForEach(options, id: \.self) { option in
@@ -125,14 +123,14 @@ struct Choice<Option: Hashable>: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Look.text)
                             .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(isOn ? Look.card : .clear, in: .rect(cornerRadius: 20))
+                            .background(isOn ? Look.background : .clear, in: .rect(cornerRadius: 20))
                             .contentShape(.rect)
                     }
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
             .padding(3)
-            .background(Look.soft, in: .rect(cornerRadius: 23))
+            .background(Look.line, in: .rect(cornerRadius: 23))
         }
     }
 }

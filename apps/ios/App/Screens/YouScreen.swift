@@ -10,7 +10,7 @@ struct YouScreen: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 36) {
             Problem(text: problem)
             group("Your teens") {
                 ForEach(account.teens) { teen in
@@ -48,14 +48,14 @@ struct YouScreen: View {
                 Button { Task { await account.signOut() } } label: { row("Sign out", leads: false) }
                 Divider().overlay(Look.line)
                 Button("Delete account", role: .destructive) { isDeleting = true }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Look.danger)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             }
             #if DEBUG
                 DevPeopleButton()
             #endif
         }
-        .page(PageHeader(title: "You", color: Look.yellow, object: "mug"))
+        .page(PageHeader(title: "You"))
         .toolbar { GetHelpButton() }
         .sheet(isPresented: $isAdding) { TeenSheet(teen: nil) }
         .sheet(item: $edited) { TeenSheet(teen: $0) }
@@ -72,9 +72,9 @@ struct YouScreen: View {
 
     private func group(_ title: String?, note: String? = nil, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.quietText).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
-            VStack(spacing: 0, content: content).padding(.horizontal, 16).background(Look.card, in: .rect(cornerRadius: Look.radius))
-            if let note { Text(note).font(.footnote).foregroundStyle(Look.quietText).padding(.horizontal, 16) }
+            if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Look.quietText).accessibilityAddTraits(.isHeader) }
+            VStack(spacing: 0, content: content)
+            if let note { Text(note).font(.footnote).foregroundStyle(Look.quietText) }
         }
     }
 
@@ -138,7 +138,7 @@ struct PrivacyScreen: View {
             AIChoice(agreed: $agreed)
             Problem(text: problem)
         }
-        .page(PageHeader(title: "Who reads what you write", color: Look.yellow, object: "book"))
+        .page(PageHeader(title: "Who reads what you write"))
         .toolbar { GetHelpButton() }
         .onChange(of: agreed) { _, new in
             guard new != account.profile?.aiAgreed else { return }
@@ -171,9 +171,9 @@ struct DownloadScreen: View {
             Text("You get your chats, moments and goals as one text file. Think about where you keep it: anyone who opens it can read everything.")
             Problem(text: problem)
         }
-        .page(PageHeader(title: "Download what you've written", color: Look.yellow, object: "book")) {
+        .page(PageHeader(title: "Download what you've written")) {
             if let file {
-                ShareLink(item: file) { Text("Save the file").mainLabel() }.mainStyle()
+                ShareLink(item: file) { Text("Save the file").mainLabel() }.buttonStyle(.plain)
             } else {
                 MainButton("Make the file", action: make)
             }

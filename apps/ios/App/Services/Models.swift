@@ -130,7 +130,6 @@ nonisolated struct Teen: Decodable, Identifiable, Sendable {
     let nickname: String
     let age: Age?
     let identity: String?
-    let color: Int
 
     enum Age: String, Decodable, CaseIterable, Sendable {
         case from13to15, from16to17, other
@@ -169,8 +168,6 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
     let firstFeeling: String?
     let otherAngle: String?
     let step: String?
-    /// 0 fading, 1 quite strong, 2 very strong.
-    let strength: Int?
     /// YYYY-MM-DD
     let happenedOn: String
     let teenIds: [String]
@@ -236,9 +233,10 @@ nonisolated struct Underneath: Decodable, Sendable {
     let count: Int
     let reasons: [Reason]
 
-    struct Reason: Decodable, Sendable {
+    struct Reason: Decodable, Identifiable, Sendable {
         let title: String
         let count: Int
+        var id: String { title }
     }
 }
 
@@ -254,17 +252,12 @@ nonisolated struct Learned: Decodable, Identifiable, Sendable {
     var id: String { key }
 }
 
-/// What Home shows. The server decides what matters most right now.
+/// What Home shows. The server decides what matters most right now, and sends more than Home has room for.
 nonisolated struct HomeFeed: Decodable, Sendable {
     let paused: Bool
     var question: Question?
     var step: Step?
-    var goals: [Goal] = []
-    var moments: [Moment] = []
     var laters: [Later] = []
-    var lookingFor: LookingFor?
-    var patterns: [Pattern] = []
-    var learned: [Learned] = []
     /// When there will be something new to ask, as an ISO date and time.
     var remindAt: String?
 
@@ -295,12 +288,6 @@ nonisolated struct HomeFeed: Decodable, Sendable {
         let title: String
         /// The chat that offers to go on with it.
         let chatId: String?
-        let teenIds: [String]
-    }
-
-    struct LookingFor: Decodable, Sendable {
-        let count: Int
-        let needed: Int
         let teenIds: [String]
     }
 }

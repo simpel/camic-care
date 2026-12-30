@@ -42,14 +42,14 @@ struct LearnedContent: View {
     @Environment(Account.self) private var account
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 40) {
             Problem(text: problem)
             if let learned {
                 Part(title: "What has helped") {
                     if learned.isEmpty {
                         Text("Nothing yet. When you've told me at least twice that the same thing helped, you'll see it here.").foregroundStyle(Look.quietText)
                     } else {
-                        Carousel(items: learned) { advice in LearnedCard(learned: advice) { await makeGoal(advice) } }
+                        Rows(items: learned) { advice in LearnedCard(learned: advice) { await makeGoal(advice) } }
                     }
                 }
             } else if problem == nil {
@@ -64,13 +64,11 @@ struct LearnedContent: View {
                         Divider().overlay(Look.line)
                         row("What you'd like help with", profile.wishes.isEmpty ? "You haven't said yet" : profile.wishes.formatted(), .hopes)
                     }
-                    .padding(.horizontal, 16)
-                    .background(Look.card, in: .rect(cornerRadius: Look.radius))
                 }
             }
-            Labelled(label: "What never changes", text: "Checks for danger and the methods behind each question are the same for everyone.").card()
+            Labelled(label: "What never changes", text: "Checks for danger and the methods behind each question are the same for everyone.")
         }
-        .page(PageHeader(title: "What I've learned about you", color: Look.salmon, object: "sofa"))
+        .page(PageHeader(title: "What I've learned about you"))
         .toolbar { GetHelpButton() }
     }
 
