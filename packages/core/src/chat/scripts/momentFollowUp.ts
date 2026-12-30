@@ -9,7 +9,7 @@ const LABELS = { helped: "What helped", noticed: "What you noticed", hardest: "T
 
 /** Asks how things have been, some days after a moment was talked through. */
 export const momentFollowUp: Script = {
-  version: "moment-follow-up-1",
+  version: "moment-follow-up-2",
   steps: ["Since we talked"],
   background: ({ moment }) => (moment ? [moment.whatHappened, moment.step].filter(Boolean).join("\n") : ""),
   soFar: (answers) => [
@@ -29,7 +29,7 @@ export const momentFollowUp: Script = {
       task: null,
       fixed: (answers) =>
         ({
-          helped: say(["What do you think helped?"], ["Something I did", "We gave it a few days", "I'm not sure"]),
+          helped: say(["What do you think helped?"], ["My small step", "We gave it a few days", "We agreed on it together"]),
           noticed: say(["That's worth knowing too.", "What have you noticed?"], ["We haven't talked about it", "It keeps coming up", "I'm not sure"]),
           hardest: say(["I'm sorry it's been harder.", "What has been the hardest part?"], ["They won't talk to me", "We keep arguing about it", "I don't know what to do next"]),
         })[leadFrom(answers)],

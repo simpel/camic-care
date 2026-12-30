@@ -1,4 +1,5 @@
 import { type Answers, type Script, say } from "../script.ts";
+import { SCALE, closeness } from "./newGoal.ts";
 
 const SAME = "No real difference";
 const FINISHED = "It's finished for now";
@@ -7,7 +8,7 @@ const leadFrom = ({ happened }: Answers) => (happened === SAME ? "noticed" : "he
 
 /** Talks through a goal the parent has just ticked off. */
 export const goalFollowUp: Script = {
-  version: "goal-follow-up-1",
+  version: "goal-follow-up-2",
   steps: ["How it went"],
   background: ({ goal }) => goal?.title ?? "",
   soFar: (answers) => [
@@ -31,6 +32,17 @@ export const goalFollowUp: Script = {
           : say(["That's worth knowing too.", "What was it like for you?"], ["Hard to hold back", "Fine, just quiet", "I'm not sure"]),
       async save(tx, { profileId, goalId }, answers) {
         await tx.followUp.create({ data: { profileId, goalId, happened: answers.happened ?? "", lead: leadFrom(answers), note: answers.note ?? "" } });
+      },
+    },
+    close: {
+      step: 0,
+      source: "goal",
+      task: null,
+      isScale: true,
+      fixed: () => say(["How close are you to your goal now? 0 is not at all, and 10 is all the way there."], SCALE),
+      async save(tx, { goalId, profileId }, { close }) {
+        const value = closeness(close);
+        if (value !== null && (await tx.goal.count({ where: { id: goalId ?? "", profileId } }))) await tx.goalRating.create({ data: { goalId: goalId ?? "", value } });
       },
     },
     keep: {

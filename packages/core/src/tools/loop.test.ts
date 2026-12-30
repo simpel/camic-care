@@ -21,9 +21,11 @@ async function use<T = { id: string }>(name: string, input: object = {}, as = ca
   if (result.status !== "ok") throw new Error("Expected the tool to run.");
   return Object.values(result.data).at(0) as T;
 }
-const cards = async () => {
+type Home = { paused: boolean; question: { about: string; id: string } | null; step: { momentId: string } | null; laters: { id: string; title: string; chatId: string | null }[]; lookingFor: object | null };
+const home = async () => {
   const result = await callTool("home_get", {}, caller);
-  return result.status === "ok" ? (result.data.cards as { about: string; id: string; label: string }[]) : [];
+  if (result.status !== "ok") throw new Error("Expected home to open.");
+  return result.data as Home;
 };
 
 type Chat = { id: string; status: string; turns: { index: number }[] };
@@ -70,16 +72,16 @@ describe("after a moment", () => {
   it("home shows the step, then asks how it went, and stops once it is told", async () => {
     const { id } = await moment();
     await age(id, 1);
-    expect(await cards()).toMatchObject([{ about: "moment", id, label: "Your step this week" }]);
+    expect(await home()).toMatchObject({ step: { momentId: id }, question: null });
     await age(id, 4);
-    expect(await cards()).toMatchObject([{ about: "moment", id, label: "How did this go?" }]);
+    expect(await home()).toMatchObject({ step: null, question: { about: "moment", id } });
 
     const chat = await use<Chat>("chats_follow_up", { about: "moment", id });
-    expect(await cards()).toMatchObject([{ about: "chat", id: chat.id }]);
+    expect(await home()).toMatchObject({ step: null, question: null });
     expect((await use<Chat>("chats_follow_up", { about: "moment", id })).id).toBe(chat.id);
 
     expect((await talk(chat, ["It's been harder", "We keep arguing about it"])).status).toBe("done");
-    expect(await cards()).toEqual([]);
+    expect(await home()).toMatchObject({ step: null, question: null });
     expect(await use("moments_list")).toMatchObject([{ followUp: { happened: "It's been harder", lead: "hardest", note: "We keep arguing about it" }, chatIds: [chat.id] }]);
   });
 
@@ -88,23 +90,114 @@ describe("after a moment", () => {
     await age(id, 4);
     const chat = await use<Chat>("chats_follow_up", { about: "moment", id });
     expect(await callTool("chats_answer", { chatId: chat.id, index: 0, answer: "she said she wants to kill herself" }, caller)).toMatchObject({ status: "help" });
-    expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { paused: true, cards: [] } });
+    expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { paused: true, question: null } });
     for (const crisis of await prisma.crisis.findMany({ where: { profileId: caller.profileId } })) await callTool("crisis_close", { id: crisis.id }, caller);
-    expect(await cards()).toEqual([]);
+    expect(await home()).toMatchObject({ step: null, question: null });
   });
+});
+
+it("a parent who hasn't got to their step is asked again later", async () => {
+  const { id } = await moment();
+  await age(id, 4);
+  await expect(callTool("moments_ask_later", { momentId: id }, other)).rejects.toMatchObject({ code: "not_found" });
+  await use("moments_ask_later", { momentId: id });
+  expect(await home()).toMatchObject({ step: { momentId: id }, question: null });
+  await prisma.moment.update({ where: { id }, data: { askAt: new Date() } });
+  expect(await home()).toMatchObject({ step: null, question: { id } });
+});
+
+type Offering = Chat & { teenIds: string[]; offer: { laterId: string; title: string; whatHappened: string } | null; leadsTo: string | null };
+const open = (kind: string, laterId?: string) => use<Offering>("chats_open", { kind, laterId });
+
+describe("the open start", () => {
+  it("offers what they told a chat of its own, and keeps it on Home until they take it", async () => {
+    const bear = await teen("Bear");
+    await teen("Sparrow");
+    const chat = (await talk(await open("talk"), ["Something that happened", "Bear", "The door slammed again"])) as Offering;
+    expect(chat).toMatchObject({ status: "done", teenIds: [bear.id], offer: { title: "The door slammed again", whatHappened: "The door slammed again" } });
+    expect((await home()).laters).toMatchObject([{ chatId: chat.id }]);
+
+    await use("chats_start", { ...chat.offer, happenedOn: "2026-12-28", teenIds: chat.teenIds });
+    expect((await home()).laters).toEqual([]);
+    expect(await use("chats_get", { chatId: chat.id })).toMatchObject({ offer: null });
+  });
+
+  it("comes back to something they mentioned, which stays until they have told about it", async () => {
+    const { id: chatId } = await open("lookBack");
+    const { id } = await prisma.later.create({ data: { profileId: caller.profileId, chatId, title: "Fighting since summer" } });
+    await expect(callTool("chats_open", { kind: "talk", laterId: id }, other)).rejects.toMatchObject({ code: "not_found" });
+    const chat = await open("talk", id);
+    expect(chat.turns).toMatchObject([{ lines: [expect.stringContaining("Fighting since summer"), expect.anything()] }]);
+    expect((await home()).laters).toMatchObject([{ id, chatId: null }]);
+    await talk(chat, ["We argue about dinner"]);
+    expect((await home()).laters).toMatchObject([{ title: "We argue about dinner", chatId: chat.id }]);
+  });
+
+  it("is not saved when it was left without a word", async () => {
+    await open("talk");
+    expect(await home()).toMatchObject({ question: null });
+    await open("talk");
+    expect(await prisma.chat.count({ where: { profileId: caller.profileId } })).toBe(1);
+  });
+});
+
+describe("a goal chat", () => {
+  it("saves the goal, how close they are and the first step", async () => {
+    const chat = (await talk(await open("newGoal"), ["Wait before I ask", "4", "I do it once this week"])) as Offering;
+    expect(chat).toMatchObject({ status: "done", leadsTo: "goals" });
+    expect(await use("goals_list")).toMatchObject([{ title: "Wait before I ask", step: "I do it once this week", ratings: [{ value: 4 }] }]);
+  });
+});
+
+it("home asks to look back after four weeks, and not again right after", async () => {
+  for (let i = 0; i < 3; i++) {
+    const { id } = await moment();
+    await prisma.moment.update({ where: { id }, data: { createdAt: new Date(Date.now() - 29 * DAY) } });
+  }
+  expect(await home()).toMatchObject({ question: { about: "look_back" } });
+  expect((await talk(await open("lookBack"), ["No, it still feels hard", "Nothing yet"])).status).toBe("done");
+  expect(await home()).toMatchObject({ question: null });
+});
+
+it("two moments with the same thing helping become advice with a source, which can be made a goal", async () => {
+  for (const title of ["First", "Second"]) {
+    const { id } = await use("moments_add", { title, whatHappened: "A door", happenedOn: "2026-12-20" });
+    expect(await use("learned_list")).toEqual([]);
+    await prisma.followUp.create({ data: { profileId: caller.profileId, momentId: id, happened: "It's been calmer", lead: "helped", note: "I took my time" } });
+  }
+  const [learned] = await use<{ key: string; advice: string; why: object; isGoal: boolean }[]>("learned_list");
+  expect(learned).toMatchObject({ key: "waited", isGoal: false, why: { url: expect.stringContaining("https://") } });
+  await use("goals_create", { title: learned!.advice });
+  expect(await use("learned_list")).toMatchObject([{ isGoal: true }]);
+});
+
+it("how Camic talks is kept, and more questions gives the long chat", async () => {
+  await callTool("profile_update", { questions: "more", hopes: ["understand"], hopeNote: "Mornings" }, caller);
+  const saved = await callTool("profile_update", { tone: "direct" }, caller);
+  expect(saved).toMatchObject({ data: { tone: "direct", questions: "more", hopes: ["understand"], hopeNote: "Mornings" } });
+  const { id } = await use<Chat>("chats_start", { whatHappened: "A door", happenedOn: "2026-12-28" });
+  expect(await prisma.chat.findUnique({ where: { id } })).toMatchObject({ script: "eventLong" });
+});
+
+it("the download holds what they have written, and nobody else's", async () => {
+  await moment();
+  await use("goals_create", { title: "Theirs alone" }, other);
+  const text = await use<string>("profile_download");
+  expect(text).toContain("Something small");
+  expect(text).not.toContain("Theirs alone");
 });
 
 describe("a goal", () => {
   it.each([
-    ["Keep it going", [{ done: false, followUp: { happened: "It was calmer than usual", lead: "helped", note: "I kept it short" } }]],
+    ["Keep it going", [{ done: false, followUp: { happened: "It was calmer than usual", lead: "helped", note: "I kept it short" }, ratings: [{ value: 7 }] }]],
     ["It's finished for now", []],
   ])("is talked through once it is ticked off: %s", async (keep, left) => {
     const { id } = await use("goals_create", { title: "Wait until after dinner" });
     await expect(callTool("chats_follow_up", { about: "goal", id }, caller)).rejects.toMatchObject({ code: "not_found" });
     await use("goals_tick", { goalId: id, done: true });
-    expect(await cards()).toMatchObject([{ about: "goal", id }]);
-    await talk(await use<Chat>("chats_follow_up", { about: "goal", id }), ["It was calmer than usual", "I kept it short", keep]);
-    expect(await cards()).toEqual([]);
+    expect(await home()).toMatchObject({ question: { about: "goal", id } });
+    await talk(await use<Chat>("chats_follow_up", { about: "goal", id }), ["It was calmer than usual", "I kept it short", "7", keep]);
+    expect(await home()).toMatchObject({ step: null, question: null });
     expect(await use("goals_list")).toMatchObject(left);
   });
 });

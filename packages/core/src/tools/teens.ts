@@ -86,6 +86,7 @@ export const teensRemove = defineTool({
       prisma.chat.deleteMany({ where: onlyThem }),
       prisma.moment.deleteMany({ where: onlyThem }),
       prisma.goal.deleteMany({ where: onlyThem }),
+      prisma.later.deleteMany({ where: onlyThem }),
       prisma.teen.delete({ where: { id: teenId } }),
     ]);
     return { removed: true };

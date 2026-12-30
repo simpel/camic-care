@@ -2,20 +2,20 @@ import { prisma } from "@camic/db";
 import { type DangerKind, detectDanger, textIn } from "../safety/detect.ts";
 import { HELP_VERSION, helpFor } from "../safety/help.ts";
 import { type Caller, DangerFound, type Tool, ToolError, type ToolResult, canUse } from "../tool.ts";
-import { chatsAnswer, chatsFollowUp, chatsGet, chatsStart } from "./chats.ts";
+import { chatsAnswer, chatsFollowUp, chatsGet, chatsOpen, chatsStart } from "./chats.ts";
 import { crisisClose, crisisStatus } from "./crisis.ts";
 import { goalsCreate, goalsList, goalsRate, goalsTick } from "./goals.ts";
 import { homeGet } from "./home.ts";
-import { momentsAdd, momentsList } from "./moments.ts";
-import { patternsAnswer, patternsList } from "./patterns.ts";
-import { profileGet, profileUpdate } from "./profile.ts";
+import { momentsAdd, momentsAskLater, momentsList } from "./moments.ts";
+import { learnedList, patternsAnswer, patternsList } from "./patterns.ts";
+import { profileDownload, profileGet, profileUpdate } from "./profile.ts";
 import { teensAdd, teensList, teensRemove, teensUpdate } from "./teens.ts";
 
 /** Every tool there is. The API and the MCP service are both built from this list, so they can't drift apart. */
 export const tools: readonly Tool[] = [
-  ...[profileGet, profileUpdate, teensList, teensAdd, teensUpdate, teensRemove, homeGet],
-  ...[momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, goalsTick, patternsList, patternsAnswer],
-  ...[chatsStart, chatsFollowUp, chatsAnswer, chatsGet, crisisStatus, crisisClose],
+  ...[profileGet, profileUpdate, profileDownload, teensList, teensAdd, teensUpdate, teensRemove, homeGet],
+  ...[momentsList, momentsAdd, momentsAskLater, goalsList, goalsCreate, goalsRate, goalsTick, patternsList, patternsAnswer, learnedList],
+  ...[chatsOpen, chatsStart, chatsFollowUp, chatsAnswer, chatsGet, crisisStatus, crisisClose],
 ];
 
 export const toolsFor = (caller: Caller): Tool[] => tools.filter((tool) => canUse(tool, caller));

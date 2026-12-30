@@ -1,15 +1,51 @@
-import { type Answers, type Script, say } from "../script.ts";
+import { TOO_MANY, TOO_VAGUE } from "../../preferences.ts";
+import { type About, type Answers, type Question, type Script, say } from "../script.ts";
+import type { Prisma } from "@camic/db";
 
 export const NONE = "None of these";
+
+export const HURT = "Something else that day had hurt or worried them";
+export const CHECKING = "They were checking that I'd stay, even at their worst";
+export const WORN_OUT = "They were worn out, and one more thing was too much";
+
+export const NEARBY = ["Sit in the same room for ten minutes, without bringing it up", "Knock, leave something warm to drink, and go", "Do something ordinary together, and let it be quiet"];
 
 const STRONG = ["It's fading", "Quite strong", "Very strong"];
 
 /** The angle the parent landed on: the one they picked, or their own when none of ours fitted. */
 const reading = ({ angle, reason }: Answers) => (angle === NONE ? reason : angle);
 
+/** Saves the moment that the chat has been about. The step is the point of it, so this runs then, even if they leave before the last questions. */
+export async function saveMoment(tx: Prisma.TransactionClient, { id, profileId, title, whatHappened, happenedOn, teens }: About, answers: Answers, otherAngle = reading(answers)) {
+  if (whatHappened === null || happenedOn === null) throw new Error("A chat about a moment had no moment.");
+  const { feeling: firstFeeling, step } = answers;
+  const strength = STRONG.indexOf(answers.strength ?? "");
+  await tx.moment.create({
+    data: { profileId, title, whatHappened, happenedOn, firstFeeling, otherAngle, step, strength: strength < 0 ? null : strength, teens: { connect: teens.map((t) => ({ id: t.id })) }, chats: { connect: { id } } },
+  });
+}
+
+export const strength: Question = {
+  step: 0,
+  source: "notice",
+  task: null,
+  fixed: () => say(["That's a hard thing to be met with.", "How strong is that feeling right now?"], ["Very strong", "Quite strong", "It's fading"]),
+};
+
+export const fit: Question = {
+  step: 2,
+  source: null,
+  task: null,
+  fixed: ({ now }) =>
+    say(
+      [now === "Heavier" ? "Thanks for telling me. Some moments stay heavy, and Get help is there if you want to talk to a person." : "Thanks for telling me.", "One last thing. How was this chat for you?"],
+      ["Right for me", TOO_MANY, TOO_VAGUE, "It didn't fit us"],
+    ),
+};
+
 /** Looks at one moment that has just been told. */
 export const event: Script = {
-  version: "event-2",
+  version: "event-3",
   steps: ["What happened", "Another angle", "One small step"],
   background: ({ whatHappened }) => whatHappened ?? "",
   soFar: (answers) => [
@@ -32,12 +68,7 @@ export const event: Script = {
         "In one line, say back what happened as plain events, without judging anyone. Then ask what it felt like for the parent. Give 2 or 3 short choices in the parent's voice that fit what they told you.",
       fixed: () => say(["Thanks. Let's stay with you for a second.", "What did that feel like?"], ["Like I'd done something wrong", "Like I don't matter", "Mostly worried"]),
     },
-    strength: {
-      step: 0,
-      source: "notice",
-      task: null,
-      fixed: () => say(["That's a hard thing to be met with.", "How strong is that feeling right now?"], ["Very strong", "Quite strong", "It's fading"]),
-    },
+    strength,
     angle: {
       step: 1,
       source: "need",
@@ -46,7 +77,7 @@ export const event: Script = {
       fixed: () =>
         say(
           ["There is often something underneath a moment like this. Only your teen knows what, but here are three possibilities.", "Does any of them ring true?"],
-          ["Something else that day had hurt or worried them", "They were checking that I'd stay, even at their worst", "They were worn out, and one more thing was too much"],
+          [HURT, CHECKING, WORN_OUT],
         ),
       always: [NONE],
     },
@@ -54,6 +85,7 @@ export const event: Script = {
       step: 1,
       source: "separate",
       task: null,
+      skip: ({ angle }, { wantsFewer }) => wantsFewer && angle !== NONE,
       fixed: ({ angle }) =>
         angle === NONE ? say(["That's fine, you know them best.", "What do you think it could be?"]) : say(["What makes you think it could be that?"], ["Something I noticed", "It's just a feeling"]),
     },
@@ -73,17 +105,9 @@ export const event: Script = {
       fixed: () =>
         say(
           ["You can show that without having to talk about it.", "Which of these could you do this week?"],
-          ["Sit in the same room for ten minutes, without bringing it up", "Knock, leave something warm to drink, and go", "Do something ordinary together, and let it be quiet"],
+          NEARBY,
         ),
-      // The step is the point of the chat, so the moment is saved then, even if they leave before the last questions.
-      async save(tx, { id, profileId, title, whatHappened, happenedOn, teens }, answers) {
-        if (whatHappened === null || happenedOn === null) throw new Error("A chat about a moment had no moment.");
-        const { feeling: firstFeeling, step } = answers;
-        const strength = STRONG.indexOf(answers.strength ?? "");
-        await tx.moment.create({
-          data: { profileId, title, whatHappened, happenedOn, firstFeeling, otherAngle: reading(answers), step, strength: strength < 0 ? null : strength, teens: { connect: teens.map((t) => ({ id: t.id })) }, chats: { connect: { id } } },
-        });
-      },
+      save: saveMoment,
     },
     now: {
       step: 2,
@@ -92,19 +116,7 @@ export const event: Script = {
       showsSoFar: true,
       fixed: () => say(["Here is where you got to.", "How does it feel now, compared to when we started?"], ["A bit lighter", "The same", "Heavier"]),
     },
-    fit: {
-      step: 2,
-      source: null,
-      task: null,
-      fixed: ({ now }) =>
-        say(
-          [
-            now === "Heavier" ? "Thanks for telling me. Some moments stay heavy, and Get help is there if you want to talk to a person." : "Thanks for telling me.",
-            "One last thing. How was this chat for you?",
-          ],
-          ["Right for me", "Too many questions", "Too vague", "It didn't fit us"],
-        ),
-    },
+    fit,
     end: {
       step: 2,
       source: null,

@@ -4,6 +4,7 @@ import { NoAnswer, ask } from "../ai/ask.ts";
 import type { Caller, ToolResult } from "../tool.ts";
 import { callTool } from "../tools/index.ts";
 import { breaksRules } from "./check.ts";
+import { NOTHING } from "./given.ts";
 import type { Question } from "./script.ts";
 import { NONE } from "./scripts/event.ts";
 import { SCRIPTS } from "./scripts/index.ts";
@@ -81,7 +82,7 @@ describe("the AI's words", () => {
     ["a review that doesn't come", () => (ai.verdict = () => { throw new NoAnswer("slow"); })],
   ])("are dropped for the fixed text after %s", async (_why, arrange) => {
     arrange();
-    expect(chatIn(await start()).turns[0]).toMatchObject({ byAi: false, lines: SCRIPTS.event.questions.before!.fixed({}).lines });
+    expect(chatIn(await start()).turns[0]).toMatchObject({ byAi: false, lines: SCRIPTS.event.questions.before!.fixed({}, NOTHING).lines });
   });
 
   it("are not asked for when the danger check couldn't run", async () => {
@@ -140,6 +141,17 @@ describe("danger", () => {
   });
 });
 
+it("names what was told and keeps what else was brought up, without sending the nickname", async () => {
+  await prisma.teen.create({ data: { profileId: caller.profileId, nickname: "Bear", color: 0 } });
+  const answers = { title: "The slammed door", alsoMentioned: "Fighting since summer" };
+  vi.mocked(ask).mockImplementation(async ({ schema, data }) => schema.parse("told" in data ? answers : { found: [] }));
+  const opened = chatIn(await callTool("chats_open", { kind: "talk" }, caller));
+  const chat = chatIn(await answer(chatIn(await answer(opened, "Something that happened")), "Bear slammed the door"));
+  expect(chat).toMatchObject({ status: "done", offer: { title: "The slammed door", whatHappened: "Bear slammed the door" } });
+  expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { laters: [{ title: "Fighting since summer", chatId: null }, { title: "The slammed door", chatId: chat.id }] } });
+  expect(JSON.stringify(vi.mocked(ask).mock.calls.map(([{ data }]) => data))).not.toContain("Bear");
+});
+
 it("sending the same answer twice moves the chat one step", async () => {
   const chat = chatIn(await start());
   const [first, second] = await Promise.all([answer(chat, "I asked"), answer(chat, "I asked")]);
@@ -158,7 +170,7 @@ const questions = Object.entries(SCRIPTS).flatMap(([script, { questions }]) => O
 
 it.each(questions.filter(([name]) => !name.endsWith(".end")))("the fixed text of %s keeps the rules the AI has to keep", (_name, { fixed }) => {
   for (const answers of [{}, { angle: NONE }, { now: "Heavier" }, { since: "It's been calmer" }, { since: "It's been harder" }, { happened: "No real difference" }]) {
-    const said = fixed(answers);
+    const said = fixed(answers, NOTHING);
     expect(breaksRules({ ...said, choices: said.choices.slice(0, 3) })).toBe(false);
   }
 });

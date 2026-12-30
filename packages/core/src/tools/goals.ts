@@ -5,9 +5,10 @@ import { FollowUpOut, latestFollowUp } from "./followUp.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
 
 const Rating = z.object({ value: z.int(), ratedAt: z.iso.datetime() });
-const GoalOut = z.object({
+export const GoalOut = z.object({
   id: z.string(),
   title: z.string(),
+  step: z.string().nullable().describe("What one step closer looks like to the parent"),
   createdAt: z.iso.datetime(),
   done: z.boolean().describe("Ticked off, and waiting for the parent to say how it went"),
   ratings: z.array(Rating).describe("Oldest first"),
@@ -15,13 +16,14 @@ const GoalOut = z.object({
   followUp: FollowUpOut.nullable().describe("How it went the last time they talked it through"),
 });
 
-const withAll = { ratings: { orderBy: { ratedAt: "asc" } }, teens: true, followUps: latestFollowUp } as const;
-type Full = Prisma.GoalGetPayload<{ include: typeof withAll }>;
+export const goalWithAll = { ratings: { orderBy: { ratedAt: "asc" } }, teens: true, followUps: latestFollowUp } as const;
+type Full = Prisma.GoalGetPayload<{ include: typeof goalWithAll }>;
 
 const toRating = (r: GoalRating) => ({ value: r.value, ratedAt: r.ratedAt.toISOString() });
-const toOut = ({ id, title, createdAt, doneAt, ratings, teens, followUps }: Full) => ({
+export const goalToOut = ({ id, title, step, createdAt, doneAt, ratings, teens, followUps }: Full) => ({
   id,
   title,
+  step,
   createdAt: createdAt.toISOString(),
   done: doneAt !== null,
   ratings: ratings.map(toRating),
@@ -37,8 +39,8 @@ export const goalsList = defineTool({
   input: z.object({}),
   output: z.object({ goals: z.array(GoalOut) }),
   async run(_input, { profileId }) {
-    const goals = await prisma.goal.findMany({ where: { profileId, closedAt: null }, orderBy: { createdAt: "asc" }, include: withAll });
-    return { goals: goals.map(toOut) };
+    const goals = await prisma.goal.findMany({ where: { profileId, closedAt: null }, orderBy: { createdAt: "asc" }, include: goalWithAll });
+    return { goals: goals.map(goalToOut) };
   },
 });
 
@@ -51,7 +53,7 @@ export const goalsCreate = defineTool({
   output: z.object({ goal: GoalOut }),
   async run({ title, teenIds }, { profileId }) {
     const teens = await ownTeens(teenIds, profileId);
-    return { goal: toOut(await prisma.goal.create({ data: { profileId, title, teens }, include: withAll })) };
+    return { goal: goalToOut(await prisma.goal.create({ data: { profileId, title, teens }, include: goalWithAll })) };
   },
 });
 
@@ -66,7 +68,7 @@ export const goalsRate = defineTool({
     const goal = await prisma.goal.findFirst({ where: { id: goalId, profileId, closedAt: null } });
     if (!goal) throw new ToolError("not_found", "There is no open goal with that id.");
     return {
-      goal: toOut(await prisma.goal.update({ where: { id: goalId }, data: { ratings: { create: { value } } }, include: withAll })),
+      goal: goalToOut(await prisma.goal.update({ where: { id: goalId }, data: { ratings: { create: { value } } }, include: goalWithAll })),
     };
   },
 });
@@ -81,6 +83,6 @@ export const goalsTick = defineTool({
   async run({ goalId, done }, { profileId }) {
     const goal = await prisma.goal.findFirst({ where: { id: goalId, profileId, closedAt: null } });
     if (!goal) throw new ToolError("not_found", "There is no open goal with that id.");
-    return { goal: toOut(await prisma.goal.update({ where: { id: goalId }, data: { doneAt: done ? (goal.doneAt ?? new Date()) : null }, include: withAll })) };
+    return { goal: goalToOut(await prisma.goal.update({ where: { id: goalId }, data: { doneAt: done ? (goal.doneAt ?? new Date()) : null }, include: goalWithAll })) };
   },
 });
