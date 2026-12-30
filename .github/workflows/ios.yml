@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/ios
@@ -55,6 +55,15 @@ jobs:
           # The same with the text size some parents use.
           xcrun simctl ui "$phone" content_size accessibility-large
           for screen in before home patterns goals voice chat stopped; do take "$screen" "$screen-large-text"; done
+
+      # The pictures come from a debug build. This is the one people get, up to where Apple's keys are needed.
+      - name: Build for the App Store
+        run: |
+          ./archive.sh "$RUNNER_TEMP/CamicCare.xcarchive" 0.0.1 1.1
+          xcrun altool --help > "$RUNNER_TEMP/altool.txt" 2>&1 || true
+          for flag in upload-package wait api-key api-issuer; do
+            grep -q -e "--$flag" "$RUNNER_TEMP/altool.txt" || { echo "::error::altool has no --$flag, which testflight.yml uses"; exit 1; }
+          done
 
       # For coding agents, whose network can read this log but not download the artifact.
       - name: Print small copies
