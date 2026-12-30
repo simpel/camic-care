@@ -38,9 +38,14 @@ It is a phrase list in English and Swedish that would rather show help too often
 
 One engine (`packages/core/src/tools/chats.ts`) runs every chat. What a chat asks, in which order, with a fixed text for each question and what an answer saves, is a script in `packages/core/src/chat/scripts`. A new kind of chat is a new script, and the app shows it without a new version. The source behind each question is in `sources.ts`. AI only writes the words of some of them.
 
-- `event`: one moment that was just told. Saves the moment.
+- `talk`: the open start. Hears what is on their mind, and picks out one moment to offer a chat of its own. What else they brought up is kept as a `Later` and shown on Home.
+- `event`: one moment that was just told. Saves the moment. `eventLong` is the same in ten steps, for a parent who has asked for more questions.
+- `newGoal`: a goal, how close they are from 0 to 10, and a first step.
+- `lookBack`: every four weeks, does what we've counted match how it feels, and are the goals still right.
 - `momentFollowUp`: how things have been since, some days later.
 - `goalFollowUp`: how it went with a goal that was ticked off, and whether to keep it.
+
+A script can leave out questions that don't apply (`skip`), such as who it is about when there is one teen. What it may know about the parent is in `given.ts`. How they want Camic to talk (`preferences.ts`) changes the wording and the number of questions, never the danger checks, the rules or the sources.
 
 For each answer:
 
@@ -56,9 +61,10 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 ## Teens, moments, goals and Home
 
 - A teen is the parent's own description (a nickname, an age span, how they identify), not an account. Chats, moments and goals carry `teenIds`: one, several or none. Removing a teen deletes what is only about them.
-- A moment or goal leads to a follow-up chat, and its answers are saved as a `FollowUp`: what happened, and what helped, what they noticed or what was hardest. Advice is to be built on these.
+- A moment or goal leads to a follow-up chat, and its answers are saved as a `FollowUp`: what happened, and what helped, what they noticed or what was hardest. `learned.ts` sorts what helped into a fixed list. Twice or more gives a piece of advice, with fixed words and a source, that the parent can make a goal.
 - Patterns (`packages/core/src/patterns.ts`) are counted from the moments each time and never saved, per teen, over 90 days. AI only sorts each new moment into a fixed list of situations, after the parent has agreed. At least three moments and a third of them have to share one. How strong a feeling was needs no AI. The parent says whether they recognise it, and a no hides it until three more moments are behind it.
-- `home_get` decides what Home shows and in which order: chats to go on with, at most two follow-ups that are due (a moment is due after three days, for a month), then the step they are trying and a pattern they haven't answered. It writes every word, so changing it needs no new version of the app. Nobody is asked again about something that ended with help.
+- What they found underneath the moments is counted the same way, and shown under Patterns.
+- `home_get` decides what Home shows, in sections: one question for now (a chat to go on with, a goal that is done, a step that is due after three days, or looking back), the step they are trying, goals, moments, patterns and what has helped. A parent who hasn't got to their step can have the question later. Nobody is asked again about something that ended with help.
 
 ## Pictures
 
@@ -72,7 +78,7 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 - `header.ts` decides what the top of Home says and shows: a step it is time to ask about, then a pattern the parent recognises at the time of day it often starts (from the phone's `localTime`), then the step they are trying. It gives no advice other than what the parent has said helps.
 - To see what the image model makes: `OPENAI_API_KEY=… node packages/core/src/pictures/try.ts thing guitar`.
 
-Not built: the open first chat, advice from patterns (each piece needs a source first), reminders, how the parent wants Camic to talk, and anything shared between a parent's and a teen's account.
+Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
 

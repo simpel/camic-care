@@ -33,6 +33,9 @@ struct Drawing: View {
         }
     }
 
+    /// One of our own places: a file in drawn/scenes.
+    static func scene(_ name: String) -> URL? { file("scenes", name) }
+
     private static func file(_ kind: String, _ name: String) -> URL? {
         Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "drawn/\(kind)")
     }
@@ -60,12 +63,22 @@ struct HomeHeader: View {
         .foregroundStyle(picture != nil && header.isDark ? .white : Look.text)
         .background(alignment: .bottom) {
             if let picture {
-                Color.clear
-                    .overlay(alignment: .bottom) { Drawing.image(picture).scaledToFill() }
-                    .clipped()
-                    .padding(.top, -barHeight)
-                    .accessibilityHidden(true)
+                Backdrop(picture: picture, barHeight: barHeight)
             }
         }
+    }
+}
+
+/// A place, filling what it lies behind and the space up behind the bar.
+struct Backdrop: View {
+    let picture: URL
+    let barHeight: CGFloat
+
+    var body: some View {
+        Color.clear
+            .overlay(alignment: .bottom) { Drawing.image(picture).scaledToFill() }
+            .clipped()
+            .padding(.top, -barHeight)
+            .accessibilityHidden(true)
     }
 }

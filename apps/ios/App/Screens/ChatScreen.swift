@@ -26,8 +26,9 @@ struct ChatScreen: View {
             }
             .padding(Look.margin)
         }
-        // Help is read from its top; a chat is read from its last question.
+        // Help is read from its top, a chat from its last question. A short chat starts at the top too.
         .defaultScrollAnchor(session.help == nil ? .bottom : .top)
+        .defaultScrollAnchor(.top, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .background(Look.background)
