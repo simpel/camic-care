@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { adminApi } from "../../../../lib/api.ts";
 
-export const metadata: Metadata = { title: "AI" };
+export const metadata: Metadata = { title: "AI use" };
 
 const PERIODS = { "1": "Last 24 hours", "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days" };
 
@@ -18,9 +18,10 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<R
 
   return (
     <>
-      <h1>AI</h1>
+      <h1>AI use</h1>
       <p>
         {use.total.calls} calls for {dollars(use.total.dollars)}. {share(use.total.notUsed, use.total.calls)} not used, {share(use.total.failed, use.total.calls)} failed.
+        {use.evals.calls > 0 && ` Evals made another ${use.evals.calls} calls for ${dollars(use.evals.dollars)}, which aren't in the tables.`}
       </p>
       {use.withoutPrice.length > 0 && <p className="notice">We have no price for {use.withoutPrice.join(", ")}, so the cost is higher than shown.</p>}
       <form className="find">

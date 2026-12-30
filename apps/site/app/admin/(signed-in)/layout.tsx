@@ -9,7 +9,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         <Brand href="/admin" />
         <nav aria-label="Admin">
           <a href="/admin/waiting-list">Waiting list</a>
-          <a href="/admin/ai">AI</a>
+          <a href="/admin/ai">AI use</a>
+          <a href="/admin/evals">Evals</a>
         </nav>
         <form action={signOut}>
           <button className="link">Sign out</button>

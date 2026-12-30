@@ -1,4 +1,4 @@
-import { aiUse } from "@camic/core";
+import { EVAL_NAMES, aiUse, evalResults, evalSets, startEval } from "@camic/core";
 import { prisma } from "@camic/db";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -92,6 +92,18 @@ export const admin = new Hono()
     return c.json({ invited: mine.length });
   })
   .get("/ai", checked("query", z.object({ days: z.coerce.number().int().min(1).max(366).default(30) })), async (c) => c.json(await aiUse(c.req.valid("query").days)))
+  .get("/evals", async (c) => c.json({ sets: await evalSets() }))
+  .get("/evals/:id", checked("param", z.object({ id: z.string() })), async (c) => {
+    const run = await evalResults(c.req.valid("param").id);
+    return run ? c.json(run) : c.json({ error: "not_found" }, 404);
+  })
+  // Answers right away. A run takes up to a few minutes, and the admin looks again while it does.
+  .post("/evals", checked("json", z.object({ set: z.enum(EVAL_NAMES) })), async (c) => {
+    const run = await startEval(c.req.valid("json").set);
+    if (typeof run === "string") return c.json({ error: run }, 409);
+    run.done.catch((error: Error) => console.error("eval:", error.name));
+    return c.json({ id: run.id }, 201);
+  })
   // One at a time on purpose: nothing here can empty the list.
   .delete("/waitlist/:id", checked("param", z.object({ id: z.string() })), async (c) => {
     const { count } = await prisma.waitlistEntry.deleteMany({ where: { id: c.req.valid("param").id } });

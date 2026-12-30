@@ -29,3 +29,7 @@ blockquote { margin: 0; padding: 1rem; background: var(--paper); border-radius: 
 .admin header nav { margin: 0 auto 0 1.5rem; }
 .admin .number { text-align: right; font-variant-numeric: tabular-nums; }
 .admin .scroll > p { padding: 0.6rem 0.9rem; margin: 0; }
+.cases td { white-space: pre-line; vertical-align: top; min-width: 9rem; }
+.cases td:nth-child(2), .cases td:nth-child(4) { min-width: 16rem; }
+.cases .note { display: block; font-size: 0.9rem; }
+.failed { color: #a3220d; }

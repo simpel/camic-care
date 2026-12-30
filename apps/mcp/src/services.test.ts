@@ -260,7 +260,8 @@ describe("the admin", () => {
     for (const [bearer, status] of [[{}, 401], [parent.bearer, 403]] as const) {
       expect((await admin("", bearer)).status).toBe(status);
       expect((await admin("/everyone", bearer)).status).toBe(status);
-      expect((await fetch(`${API_URL}/admin/ai`, { headers: bearer })).status).toBe(status);
+      for (const page of ["ai", "evals", "evals/some-id"]) expect((await fetch(`${API_URL}/admin/${page}`, { headers: bearer })).status).toBe(status);
+      expect((await fetch(`${API_URL}/admin/evals`, json({ set: "danger" }, bearer))).status).toBe(status);
       expect((await admin("/some-id", bearer, { method: "DELETE" })).status).toBe(status);
       expect((await post("", bearer, { emails: ["sneaky@example.com"] })).status).toBe(status);
       expect((await post("/invite", bearer, { ids: ["some-id"] })).status).toBe(status);

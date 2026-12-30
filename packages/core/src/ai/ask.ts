@@ -1,10 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { type OpenAILanguageModelResponsesOptions, createOpenAI } from "@ai-sdk/openai";
 import { type AiOutcome, prisma } from "@camic/db";
 import { type LanguageModelUsage, NoObjectGeneratedError, Output, generateText } from "ai";
 import type { z } from "zod";
 
-const MODEL = "gpt-6-luna";
+export const MODEL = "gpt-6-luna";
 
 /** What we ask AI for. Every call is counted under one of these, and the admin shows them with these words. */
 export const PROMPTS = {
@@ -16,6 +17,12 @@ export const PROMPTS = {
   helped: "Sort what helped",
 } as const;
 export type Prompt = keyof typeof PROMPTS;
+
+/** The eval that is asking, if it is one. Its calls are counted apart from the parents'. */
+export const evalRun = new AsyncLocalStorage<string>();
+
+/** Changes when the text does, so that numbers can be told apart before and after. */
+export const fingerprint = (rules: string) => createHash("sha256").update(rules).digest("hex").slice(0, 8);
 
 /** Thrown when there is no answer to use: no key, too slow, or not in the shape we asked for. */
 export class NoAnswer extends Error {}
@@ -33,9 +40,10 @@ export async function ask<S extends z.ZodType>(question: { prompt: Prompt; rules
       .create({
         data: {
           prompt: question.prompt,
-          version: createHash("sha256").update(question.rules).digest("hex").slice(0, 8),
+          version: fingerprint(question.rules),
           model: MODEL,
           outcome,
+          evalRunId: evalRun.getStore(),
           ms: Date.now() - started,
           inputTokens: usage?.inputTokens,
           cachedTokens: usage?.inputTokenDetails.cacheReadTokens,

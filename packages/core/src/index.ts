@@ -1,4 +1,5 @@
 export { aiUse, dangerCheckHealth } from "./ai/use.ts";
+export { EVAL_NAMES, evalResults, evalSets, startEval } from "./evals/index.ts";
 export { callerFor } from "./caller.ts";
 export { MARKETS, type Market } from "./markets.ts";
 export type { DangerKind } from "./safety/detect.ts";
