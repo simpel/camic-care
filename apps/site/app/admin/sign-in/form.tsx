@@ -1,7 +1,19 @@
 "use client";
 
 import { useActionState } from "react";
-import { type SignIn, signIn } from "./actions.ts";
+import { type SignIn, signIn, signInLocally } from "./actions.ts";
+
+export function LocalSignIn() {
+  const [state, action, pending] = useActionState<SignIn>(signInLocally, { email: "", codeSent: false });
+  return (
+    <form action={action} className="narrow">
+      <button className="link" disabled={pending}>
+        Sign in as admin@example.com (development)
+      </button>
+      <p role="alert">{state.error}</p>
+    </form>
+  );
+}
 
 export function SignInForm() {
   const [state, action, pending] = useActionState<SignIn, FormData>(signIn, { email: "", codeSent: false });

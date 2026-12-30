@@ -19,6 +19,9 @@ struct WelcomeScreen: View {
                 }
                 .mainStyle()
                 .disabled(!isAdult)
+                #if DEBUG
+                    DevPeopleButton()
+                #endif
             }
             .navigationTitle("Camic Care")
             .navigationBarTitleDisplayMode(.inline)

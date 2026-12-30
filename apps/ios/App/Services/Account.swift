@@ -42,6 +42,15 @@ final class Account {
             self.init()
             self.teens = teens
         }
+
+        /// Signs out, and in again as one of the made-up people.
+        func become(_ person: DevPerson) async throws {
+            let session = try await api.devSignIn(as: person)
+            await signOut()
+            Keychain.session = session
+            if !person.isNew { finishBefore(startChat: false) }
+            await load()
+        }
     #endif
 
     var profile: Profile? {
