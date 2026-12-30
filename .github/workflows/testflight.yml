@@ -1,0 +1,57 @@
+name: TestFlight
+# Builds the iPhone app, signs it and uploads it to TestFlight. Started by hand, on any branch or tag, as often as you
+# like. Setup: docs/testflight.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: app-store
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Save Apple's key
+        run: |
+          test -n "$ASC_KEY" && test -n "$ASC_KEY_ID" && test -n "$ASC_ISSUER_ID" && test -n "$APPLE_TEAM_ID" || { echo "::error::ASC_KEY, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID are not all set in the environment app-store (docs/testflight.md)"; exit 1; }
+          mkdir -p ~/.appstoreconnect/private_keys
+          (umask 077; printf '%s\n' "$ASC_KEY" > ~/.appstoreconnect/private_keys/"AuthKey_$ASC_KEY_ID.p8")
+        env:
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+
+      # Apple takes a build number once. The run and its attempt make each one new.
+      - name: Build
+        run: apps/ios/archive.sh "$RUNNER_TEMP/CamicCare.xcarchive" "$(plutil -extract version raw package.json)" "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+
+      - name: Sign
+        run: |
+          options=$RUNNER_TEMP/export.plist
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string export "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/CamicCare.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$options" \
+            -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/"AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          mv "$RUNNER_TEMP"/export/*.ipa "$RUNNER_TEMP/CamicCare.ipa"
+
+      - name: Upload
+        run: |
+          set -o pipefail
+          # Waits for Apple to look it through, so that what is wrong with it shows here and not only in an email.
+          xcrun altool --upload-package "$RUNNER_TEMP/CamicCare.ipa" --wait --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.txt"
+          # It can fail and still say that it worked.
+          ! grep -E '\*\*\* Error|ERROR:|UPLOAD FAILED' "$RUNNER_TEMP/upload.txt"
