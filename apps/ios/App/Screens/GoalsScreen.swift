@@ -59,7 +59,7 @@ struct GoalsContent: View {
             Problem(text: problem)
             if let goals {
                 ForEach(goals.filter { only == nil || $0.teenIds.contains(only ?? "") }) { row($0) }
-                Button("Add a goal", systemImage: "plus", action: add).font(.headline).frame(minHeight: 44)
+                Button("Add a goal", systemImage: "plus", action: add).font(.headline).linkStyle()
             } else if problem == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -78,7 +78,7 @@ struct GoalsContent: View {
                 Text(goal.title).font(Look.rowTitle).accessibilityHidden(true)
                 if let followUp = goal.followUp { Text("\(followUp.label): \(followUp.note)").font(.subheadline).foregroundStyle(Look.quietText) }
                 if goal.done {
-                    NavigationLink("Tell me how it went", value: Place.chat(.followUp(about: "goal", id: goal.id))).font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    NavigationLink("Tell me how it went", value: Place.chat(.followUp(about: "goal", id: goal.id))).font(.subheadline.weight(.medium)).linkStyle()
                 }
             }
             .padding(.top, 10)

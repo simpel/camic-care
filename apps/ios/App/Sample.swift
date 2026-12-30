@@ -14,6 +14,7 @@
             case "teens": return inStack(TeensScreen { MainButton("Continue") {} })
             case "teen": return AnyView(TeenSheet(teen: teens[0]).environment(family))
             case "home": return inStack(HomeContent(feed: feed, problem: nil).toolbar { GetHelpButton() })
+            case "tabs": return AnyView(MainScreen().environment(family))
             case "moments": return inStack(MomentsContent(moments: moments, only: .constant(nil), hasLoaded: true, problem: nil, more: nil).toolbar { GetHelpButton() })
             case "moment": return inStack(MomentScreen(moment: moments[1]))
             case "goals": return inStack(GoalsContent(goals: goals, problem: nil, tick: { _ in }, add: {}).toolbar { GetHelpButton() })

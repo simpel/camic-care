@@ -63,7 +63,7 @@ struct ChatScreen: View {
                 if session.help == nil { dismiss() }
             }
         }
-        .frame(minHeight: 44)
+        .linkStyle()
     }
 
     @ViewBuilder private var bottom: some View {

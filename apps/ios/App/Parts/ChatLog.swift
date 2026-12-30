@@ -21,7 +21,7 @@ struct ChatLog: View {
                 if isWaiting, let why = turn.why {
                     Button("Why I'm asking this", systemImage: "info.circle") { explain(why) }
                         .font(.subheadline.weight(.medium))
-                        .frame(minHeight: 44)
+                        .linkStyle()
                         .padding(.top, -10)
                 }
                 if let mine = turn.answer { wrote(mine) }

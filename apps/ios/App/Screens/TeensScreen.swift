@@ -28,7 +28,7 @@ struct TeensScreen<Bottom: View>: View {
                     .card()
                 }
             }
-            Button(account.teens.isEmpty ? "Add your teen" : "Add another teen", systemImage: "plus") { isAdding = true }.font(.headline).frame(minHeight: 44)
+            Button(account.teens.isEmpty ? "Add your teen" : "Add another teen", systemImage: "plus") { isAdding = true }.font(.headline).linkStyle()
         }
         .page { bottom }
         .toolbar { GetHelpButton() }

@@ -13,7 +13,7 @@ struct SourceSheet: View {
                 part("Tested on", source.testedOn)
                 part("What Camic changed", source.whatCamicChanged)
                 part("Reviewed by a clinician", source.reviewedByClinician ? "Yes" : "Not yet")
-                Link("Read the source", destination: source.url).fontWeight(.medium).frame(minHeight: 44)
+                Link("Read the source", destination: source.url).fontWeight(.medium).linkStyle()
             }
             .page()
             .navigationTitle("Why I'm asking this")

@@ -62,10 +62,10 @@ struct MomentsContent: View {
                     }
                 }
                 .card()
-                if let more { Button("Show older") { Task { await more() } }.frame(minHeight: 44) }
+                if let more { Button("Show older") { Task { await more() } }.linkStyle() }
             } else if hasLoaded {
                 Text("Nothing here yet. When something happens, tell me about it.").foregroundStyle(Look.quietText)
-                NavigationLink("Talk about a moment", value: Place.chat(.newMoment)).font(.headline).frame(minHeight: 44)
+                NavigationLink("Talk about a moment", value: Place.chat(.newMoment)).font(.headline).linkStyle()
             } else if problem == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -102,8 +102,8 @@ struct MomentScreen: View {
                 .card()
             }
             VStack(alignment: .leading, spacing: 4) {
-                NavigationLink("Tell me how it's been since", value: Place.chat(.followUp(about: "moment", id: moment.id))).frame(minHeight: 44)
-                if let chat = moment.chatIds.first { NavigationLink("Read the chat", value: Place.chat(.goOn(id: chat))).frame(minHeight: 44) }
+                NavigationLink("Tell me how it's been since", value: Place.chat(.followUp(about: "moment", id: moment.id))).linkStyle()
+                if let chat = moment.chatIds.first { NavigationLink("Read the chat", value: Place.chat(.goOn(id: chat))).linkStyle() }
             }
             .font(.headline)
         }

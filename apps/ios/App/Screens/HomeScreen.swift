@@ -36,11 +36,9 @@ struct HomeContent: View {
             } else {
                 Text("Think of one moment with your teen that stayed with you. It takes about five minutes.")
                 NavigationLink(value: Place.chat(.newMoment)) {
-                    Text("Talk about a moment").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                    Text("Talk about a moment").mainLabel()
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Look.main)
+                .mainStyle()
             }
             Problem(text: problem)
             if let feed {

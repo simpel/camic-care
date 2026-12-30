@@ -20,14 +20,11 @@ struct MainButton: View {
             }
         } label: {
             Text(title)
-                .font(.headline)
                 .opacity(isWorking ? 0 : 1)
                 .overlay { if isWorking { ProgressView().tint(.white) } }
-                .frame(maxWidth: .infinity, minHeight: 34)
+                .mainLabel()
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .tint(Look.main)
+        .mainStyle()
         .allowsHitTesting(!isWorking)
         .accessibilityValue(isWorking ? "Working" : "")
     }
@@ -95,21 +92,55 @@ struct Problem: View {
 }
 
 extension View {
-    /// A screen of text on the app's background, with buttons that stay at the bottom.
-    func page(@ViewBuilder bottom: () -> some View = { EmptyView() }) -> some View {
+    /// A screen of text on the app's background.
+    func page() -> some View {
         ScrollView {
             self.padding(Look.margin).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) { VStack(spacing: 12, content: bottom).padding(.horizontal, Look.margin).padding(.bottom, 8) }
         .background(Look.background)
         .foregroundStyle(Look.text)
         .tint(Look.tint)
+    }
+
+    /// The same, with buttons that stay at the bottom.
+    func page(@ViewBuilder bottom: () -> some View) -> some View {
+        page().safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 12, content: bottom)
+                .padding(.horizontal, Look.margin)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Look.background)
+                .foregroundStyle(Look.text)
+        }
+    }
+
+    /// The red button. Its text needs mainLabel, since the colour of the page's text reaches it otherwise.
+    func mainStyle() -> some View {
+        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Look.main)
+    }
+
+    func mainLabel() -> some View { modifier(MainLabel()) }
+
+    /// A button or link that is only text.
+    func linkStyle() -> some View {
+        foregroundStyle(Look.tint).multilineTextAlignment(.leading).frame(minHeight: 44)
     }
 
     func card() -> some View {
         padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Look.card, in: .rect(cornerRadius: Look.radius))
+    }
+}
+
+private struct MainLabel: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(.headline)
+            .foregroundStyle(isEnabled ? .white : Look.quietText)
+            .frame(maxWidth: .infinity, minHeight: 34)
     }
 }

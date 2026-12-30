@@ -15,11 +15,9 @@ struct WelcomeScreen: View {
                 NavigationLink {
                     EmailScreen()
                 } label: {
-                    Text("Continue with email").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                    Text("Continue with email").mainLabel()
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Look.main)
+                .mainStyle()
                 .disabled(!isAdult)
             }
             .navigationTitle("Camic Care")

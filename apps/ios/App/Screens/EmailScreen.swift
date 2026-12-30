@@ -62,7 +62,7 @@ struct CodeScreen: View {
                 .field()
             Problem(text: problem)
             if let note { Text(note).font(.subheadline).foregroundStyle(Look.quietText) }
-            Button("Send a new code") { Task { await sendAgain() } }.frame(minHeight: 44)
+            Button("Send a new code") { Task { await sendAgain() } }.linkStyle()
         }
         .page { MainButton("Sign in", action: signIn).disabled(code.count != 6) }
         .toolbar { GetHelpButton() }

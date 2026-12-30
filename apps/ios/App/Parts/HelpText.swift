@@ -11,7 +11,7 @@ struct HelpText: View {
             ForEach(help.body, id: \.self) { Text($0) }
             ForEach(help.lines) { LineCard(line: $0) }
             if let moreLines = help.moreLines {
-                Link("Find a help line in your country", destination: moreLines).frame(minHeight: 44)
+                Link("Find a help line in your country", destination: moreLines).linkStyle()
             }
         }
         .foregroundStyle(Look.text)
@@ -26,12 +26,9 @@ struct EmergencyCall: View {
         if let url = phoneLink(text) {
             Link(destination: url) {
                 Label(text, systemImage: "phone.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .mainLabel()
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Look.main)
+            .mainStyle()
         } else {
             Text(text).font(.headline)
         }
@@ -47,17 +44,23 @@ private struct LineCard: View {
             Text(line.forWhom).font(.subheadline)
             if let hours = line.hours { Text(hours).font(.subheadline).foregroundStyle(Look.quietText) }
             if let text = line.text { Text(text).font(.subheadline) }
-            HStack(spacing: 24) {
-                if let url = phoneLink(line.phone) {
-                    Link(destination: url) { Label(line.phone, systemImage: "phone") }
-                        .accessibilityLabel("Call \(line.name), \(line.phone)")
-                }
-                Link("Website", destination: line.url).accessibilityLabel("Website of \(line.name)")
+            // Side by side when there is room. A number is never broken in two.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 24) { links }
+                VStack(alignment: .leading, spacing: 0) { links }
             }
-            .font(.body.weight(.medium))
-            .frame(minHeight: 44)
+            .fontWeight(.medium)
         }
         .card()
+    }
+
+    @ViewBuilder private var links: some View {
+        if let url = phoneLink(line.phone) {
+            Link(destination: url) { Label(line.phone, systemImage: "phone").fixedSize() }
+                .linkStyle()
+                .accessibilityLabel("Call \(line.name), \(line.phone)")
+        }
+        Link("Website", destination: line.url).linkStyle().accessibilityLabel("Website of \(line.name)")
     }
 }
 

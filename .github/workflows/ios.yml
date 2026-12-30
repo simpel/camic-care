@@ -50,7 +50,7 @@ jobs:
             sleep 3
             xcrun simctl io "$phone" screenshot "$out/$2.png" > /dev/null 2>&1
           }
-          for screen in welcome email code before teens teen home moments moment goals add-goal new-chat chat summary follow-up stopped source steps help you; do take "$screen" "$screen"; done
+          for screen in welcome email code before teens teen tabs home moments moment goals add-goal new-chat chat summary follow-up stopped source steps help you; do take "$screen" "$screen"; done
           # The same with the text size some parents use.
           xcrun simctl ui "$phone" content_size accessibility-large
           for screen in before home goals chat stopped; do take "$screen" "$screen-large-text"; done
