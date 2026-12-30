@@ -1,0 +1,299 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../../generated"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  parent
+  teen
+}
+
+/// The person behind an account. Shares its id with User, and everything they save hangs off it, so deleting the
+/// user deletes all of it.
+model Profile {
+  id         String    @id
+  user       User      @relation(fields: [id], references: [id], onDelete: Cascade)
+  role       Role
+  /// Country code from packages/core/src/markets.ts. Null until chosen; the strictest rules apply until then.
+  market     String?
+  /// When they agreed that what they write is sent to an AI provider. Null: nothing is sent.
+  aiAgreedAt DateTime?
+  /// What they would like help with (HOPES in packages/core/src/preferences.ts), and in their own words.
+  hopes      String[]
+  hopeNote   String?
+  /// How they want Camic to talk with them, from the same file. Null until chosen.
+  tone       String?
+  startsWith String?
+  questions  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  teens     Teen[]
+  moments   Moment[]
+  chats     Chat[]
+  goals     Goal[]
+  followUps FollowUp[]
+  patterns  PatternAnswer[]
+  crises    Crisis[]
+  laters    Later[]
+
+  @@map("profile")
+}
+
+enum TeenAge {
+  from13to15
+  from16to17
+  other
+}
+
+/// Who a parent writes about, as that parent describes them. Not an account, and never shown to the teen.
+model Teen {
+  id        String   @id @default(cuid())
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// A word only the parent would recognise. Taken out of everything that goes to an AI provider.
+  nickname  String
+  age       TeenAge?
+  /// "Girl", "Boy", "Non-binary" or the parent's own words.
+  identity  String?
+  /// Which of the app's colours marks them. Stays the same when another teen is removed.
+  color     Int
+  createdAt DateTime @default(now())
+
+  moments  Moment[]
+  chats    Chat[]
+  goals    Goal[]
+  patterns PatternAnswer[]
+  laters   Later[]
+
+  @@index([profileId])
+  @@map("teen")
+}
+
+/// A situation the parent has talked through or written down.
+model Moment {
+  id           String    @id @default(cuid())
+  profileId    String
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title        String
+  whatHappened String
+  firstFeeling String?
+  otherAngle   String?
+  /// What the parent chose to do about it.
+  step         String?
+  /// How strong the feeling was: 0 fading, 1 quite strong, 2 very strong. Null when they put it in their own words.
+  strength     Int?
+  /// Which of the situations in packages/core/src/patterns.ts it was. Null until the AI has sorted it.
+  situations   String[]
+  sortedAt     DateTime?
+  /// What the parent found underneath, as one of REASONS in the same file. Sorted together with the situations.
+  reasons      String[]
+  /// They hadn't got to the step yet. Not asked about before this.
+  askAt        DateTime?
+  happenedOn   DateTime  @db.Date
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  teens     Teen[]
+  chats     Chat[]
+  followUps FollowUp[]
+
+  @@index([profileId, happenedOn])
+  @@map("moment")
+}
+
+enum ChatStatus {
+  open
+  done
+  /// Stopped for safety, and never picked up again.
+  stopped
+}
+
+/// A guided chat. What it asks, and in which order, is a script in packages/core/src/chat/scripts.
+model Chat {
+  id            String     @id @default(cuid())
+  profileId     String
+  profile       Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  script        String
+  scriptVersion String
+  title         String
+  status        ChatStatus @default(open)
+  /// What a chat about a new moment starts from.
+  whatHappened  String?
+  happenedOn    DateTime?  @db.Date
+  /// What a chat that follows up is about.
+  momentId      String?
+  moment        Moment?    @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  goalId        String?
+  goal          Goal?      @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  turns  ChatTurn[]
+  teens  Teen[]
+  laters Later[]
+
+  @@index([profileId, updatedAt])
+  @@index([momentId])
+  @@index([goalId])
+  @@map("chat")
+}
+
+model ChatTurn {
+  id            String   @id @default(cuid())
+  chatId        String
+  chat          Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  index         Int
+  /// Which of the script's questions this is.
+  key           String
+  lines         String[]
+  choices       String[]
+  /// Who wrote the lines. False means the fixed text.
+  byAi          Boolean
+  sourceVersion String?
+  answer        String?
+  createdAt     DateTime @default(now())
+
+  @@unique([chatId, index])
+  @@map("chat_turn")
+}
+
+/// Something the parent wants to do. Never about how the teen should behave.
+model Goal {
+  id        String    @id @default(cuid())
+  profileId String
+  profile   Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  title     String
+  /// What one step closer looks like, when they have said.
+  step      String?
+  createdAt DateTime  @default(now())
+  /// Ticked off, but not talked through yet.
+  doneAt    DateTime?
+  closedAt  DateTime?
+
+  ratings   GoalRating[]
+  followUps FollowUp[]
+  chats     Chat[]
+  teens     Teen[]
+
+  @@index([profileId])
+  @@map("goal")
+}
+
+model GoalRating {
+  id      String   @id @default(cuid())
+  goalId  String
+  goal    Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  /// 0 to 10.
+  value   Int
+  ratedAt DateTime @default(now())
+
+  @@index([goalId, ratedAt])
+  @@map("goal_rating")
+}
+
+enum FollowUpLead {
+  helped
+  noticed
+  hardest
+}
+
+/// How it went after a moment or with a goal, in the parent's words. What Camic learns from.
+model FollowUp {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  momentId  String?
+  moment    Moment?      @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  goalId    String?
+  goal      Goal?        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  happened  String
+  /// What "note" is about.
+  lead      FollowUpLead
+  note      String
+  /// Which of WAYS in packages/core/src/learned.ts the note is about, when AI has sorted it.
+  ways      String[]
+  sortedAt  DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([momentId])
+  @@index([goalId])
+  @@map("follow_up")
+}
+
+/// Something the parent told or mentioned, that hasn't had a chat of its own yet. Gone once it has one.
+model Later {
+  id           String   @id @default(cuid())
+  profileId    String
+  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The chat it came up in.
+  chatId       String
+  chat         Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  title        String
+  /// What they wrote, when they told it. Null when they only mentioned it.
+  whatHappened String?
+  createdAt    DateTime @default(now())
+
+  teens Teen[]
+
+  @@index([profileId, createdAt])
+  @@index([chatId])
+  @@map("later")
+}
+
+enum Recognised {
+  yes
+  partly
+  no
+}
+
+/// Whether the parent recognises a pattern. The pattern itself is counted from the moments each time, and never saved.
+model PatternAnswer {
+  id        String     @id @default(cuid())
+  profileId String
+  profile   Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  teenId    String?
+  teen      Teen?      @relation(fields: [teenId], references: [id], onDelete: Cascade)
+  /// Which pattern, from packages/core/src/patterns.ts.
+  key       String
+  answer    Recognised
+  /// How many moments it built on then. After a no, more of them are needed before we ask again.
+  count     Int
+  updatedAt DateTime   @updatedAt
+
+  @@unique([profileId, key])
+  @@map("pattern_answer")
+}
+
+/// Belongs to the account, so a new chat doesn't clear it. Never holds what the person wrote.
+model Crisis {
+  id          String    @id @default(cuid())
+  profileId   String
+  profile     Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// HelpKind in packages/core/src/safety/help.ts.
+  kind        String
+  /// The tool whose input raised it, and which version of the fixed text was shown.
+  tool        String
+  helpVersion String
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+
+  @@index([profileId, closedAt])
+  @@map("crisis")
+}
+
+/// The waiting list from Camic Health, copied over at launch. Not tied to accounts. Never wipe it.
+model WaitlistEntry {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  createdAt DateTime  @default(now())
+  invitedAt DateTime?
+
+  @@map("waitlist_entry")
+}

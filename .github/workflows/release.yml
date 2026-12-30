@@ -1,15 +1,15 @@
 name: Release
 # Versioned releases from Conventional Commits. On every push to main, release-please (shared workflow in
 # simpel/workflows) opens or updates a release PR that bumps the version and writes CHANGELOG.md. Merging that PR
-# creates the vX.Y.Z tag and GitHub release; only then is the image built and deployed to production.
+# creates the vX.Y.Z tag and GitHub release; only then are the images built and deployed to production.
 # Other pushes to main deploy nothing.
 #
-# The image is built here in GitHub Actions, pushed to GHCR tagged with the git SHA (and the version), and
-# Coolify pulls and runs it via the shared coolify-deploy workflow. The server never builds: a build leaves
-# gigabytes of cache on its 20 GB disk. Same server and setup as bibi and the_game; see docs/deployment-coolify.md.
+# The images (Dockerfile) are built here in GitHub Actions, pushed to GHCR tagged with the git SHA (and the version), and
+# Coolify pulls and runs them via the shared coolify-deploy workflow. The server never builds: a build leaves
+# gigabytes of cache on its 20 GB disk. Same server and setup as bibi and the_game; see docs/deployment.md.
 #
 # Run by hand (workflow_dispatch):
-#   - with `sha`: rollback. Skips the build and redeploys that image, which must already be in GHCR.
+#   - with `sha`: rollback. Skips the build and redeploys those images, which must already be in GHCR.
 #   - without `sha`: builds the selected branch's head and deploys it (redeploy without a new release).
 
 on:
@@ -18,12 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Full git SHA of an image already in GHCR (rollback). Leave empty to build and deploy the branch head.
+        description: Full git SHA of images already in GHCR (rollback). Leave empty to build and deploy the branch head.
         required: false
         type: string
-
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   release-please:
@@ -37,11 +34,12 @@ jobs:
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-  publish-image:
+  publish-images:
     needs: release-please
     # After a release, or by hand without a rollback SHA. !cancelled() lets it run when release-please was skipped.
+    # Without HEALTH_URLS the new server isn't in place, and COOLIFY_APP_UUID may still be Camic Health's.
     if: >-
-      !cancelled() && (
+      !cancelled() && vars.HEALTH_URLS != '' && (
         needs.release-please.outputs.releases_created == 'true' ||
         (github.event_name == 'workflow_dispatch' && inputs.sha == '')
       )
@@ -49,6 +47,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+    strategy:
+      matrix:
+        include:
+          - target: server
+            image: ghcr.io/simpel/camic-care
+          - target: site
+            image: ghcr.io/simpel/camic-care-site
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v4
@@ -57,32 +62,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # NEXT_PUBLIC_* is inlined into the bundle, so it comes from the repo's Actions variables.
       # Deploys go by SHA; the version tag (vX.Y.Z, releases only) is a label for humans.
       - uses: docker/build-push-action@v7
         with:
           context: .
-          target: runner
+          target: ${{ matrix.target }}
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ needs.release-please.outputs.tag_name && format('{0}:{1}', env.IMAGE, needs.release-please.outputs.tag_name) || '' }}
-          build-args: |
-            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
-            NEXT_PUBLIC_APP_NAME=${{ vars.NEXT_PUBLIC_APP_NAME }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
-          secrets: |
-            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ matrix.image }}:${{ github.sha }}
+            ${{ needs.release-please.outputs.tag_name && format('{0}:{1}', matrix.image, needs.release-please.outputs.tag_name) || '' }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
 
   deploy:
-    needs: [release-please, publish-image]
+    needs: [release-please, publish-images]
     # After a build, or alone for a rollback.
     if: >-
-      !cancelled() && (
-        needs.publish-image.result == 'success' ||
+      !cancelled() && vars.HEALTH_URLS != '' && (
+        needs.publish-images.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && inputs.sha != '')
       )
     # One production rollout at a time; queued, never cancelled.
@@ -96,6 +94,7 @@ jobs:
     with:
       sha: ${{ inputs.sha || github.sha }}
       environment: production
-      images: ghcr.io/${{ github.repository }}
-      health-urls: ${{ vars.NEXT_PUBLIC_APP_URL }}/api/health
+      images: ghcr.io/simpel/camic-care ghcr.io/simpel/camic-care-site
+      # The three public addresses, space-separated (docs/deployment.md).
+      health-urls: ${{ vars.HEALTH_URLS }}
     secrets: inherit

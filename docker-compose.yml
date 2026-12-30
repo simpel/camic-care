@@ -1,21 +1,18 @@
-# Local development database. Production runs on Coolify, see
-# docs/deployment-coolify.md.
+# The local database: `pnpm db:up`.
 services:
   db:
-    image: pgvector/pgvector:pg17
+    image: postgres:18
     ports:
-      - "127.0.0.1:${DB_PORT:-5432}:5432"
+      - "5432:5432"
     environment:
-      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: camic
+      POSTGRES_DB: camic_care
     volumes:
-      - db:/var/lib/postgresql/data
+      - camic-care-db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d camic"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 2s
-      timeout: 3s
       retries: 30
 
 volumes:
-  db:
+  camic-care-db:

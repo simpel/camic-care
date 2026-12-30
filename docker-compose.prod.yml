@@ -1,8 +1,6 @@
-# The one Coolify Docker Compose resource for camic-health, like bibi and Road. CI builds the image
-# (.github/workflows/release.yml), pushes it to GHCR and sets IMAGE_TAG to the git SHA; the server
-# never builds. The web container applies pending migrations before it serves (docker-entrypoint.sh).
-# In Coolify, put the domain on `web` with the container port: https://<domain>:3000
-# Secrets are set in Coolify, never here. See docs/deployment-coolify.md.
+# The Coolify Docker Compose resource for Camic Care. CI builds both images (.github/workflows/release.yml), pushes
+# them to GHCR and sets IMAGE_TAG to the git SHA; the server never builds. Domains, secrets and the move from
+# Camic Health: docs/deployment.md.
 
 x-logging: &logging
   driver: json-file
@@ -10,72 +8,109 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+x-server: &server
+  image: ghcr.io/simpel/camic-care:${IMAGE_TAG:?set IMAGE_TAG to the git sha}
+  restart: unless-stopped
+  mem_limit: 384m
+  logging: *logging
+
+x-env: &env
+  DATABASE_URL: postgresql://camic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/camic_care
+  API_URL: ${API_URL:?set API_URL, such as https://api.camic.app}
+  MCP_URL: ${MCP_URL:?set MCP_URL, such as https://mcp.camic.app/mcp}
+  THIRD_PARTY_EMAILS: ${THIRD_PARTY_EMAILS:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  PORT: "3000"
+
+x-health: &health
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  retries: 5
+
 services:
-  # pgvector: the plain postgres image fails on the `vector` migration.
   db:
-    image: pgvector/pgvector:pg17
+    image: postgres:18
     restart: unless-stopped
     mem_limit: 512m
-    command:
-      - postgres
-      - -c
-      - shared_buffers=128MB
-      - -c
-      - work_mem=8MB
-      - -c
-      - max_connections=40
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "work_mem=8MB", "-c", "max_connections=60"]
     environment:
       POSTGRES_USER: camic
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      POSTGRES_DB: camic
+      POSTGRES_DB: camic_care
     volumes:
-      - camic-db:/var/lib/postgresql/data
+      # Not `camic-db`: that one holds Camic Health's data and must stay as it is.
+      - camic-care-db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U camic -d camic"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U camic -d camic_care"]
       interval: 5s
       timeout: 3s
       retries: 20
     logging: *logging
 
-  web:
-    image: ghcr.io/simpel/camic-health:${IMAGE_TAG:?set IMAGE_TAG to the git sha}
-    restart: unless-stopped
-    mem_limit: 768m
-    expose:
-      - "3000"
-    environment:
-      DATABASE_URL: postgresql://camic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/camic
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set BETTER_AUTH_URL}
-      REPORT_UNSUBSCRIBE_SECRET: ${REPORT_UNSUBSCRIBE_SECRET:?set REPORT_UNSUBSCRIBE_SECRET}
-      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
-      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
-      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:?set EMAIL_FROM_NAME}
-      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:?set EMAIL_FROM_ADDRESS}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?set STRIPE_WEBHOOK_SECRET}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-}
-      MCP_SESSION_IDLE_MINUTES: ${MCP_SESSION_IDLE_MINUTES:-}
-      EVAL_USER_ID: ${EVAL_USER_ID:-}
+  # Runs once per deploy. The services wait for it, so new code never meets an old schema.
+  migrate:
+    <<: *server
+    restart: "no"
+    working_dir: /repo/packages/db
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment: *env
     depends_on:
       db: { condition: service_healthy }
+
+  api:
+    <<: *server
+    command: ["node", "apps/api/src/server.ts"]
+    expose: ["3000"]
+    environment:
+      <<: *env
+      SITE_URL: ${SITE_URL:?set SITE_URL, such as https://camic.app}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    healthcheck: *health
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  mcp:
+    <<: *server
+    command: ["node", "apps/mcp/src/server.ts"]
+    expose: ["3000"]
+    environment:
+      <<: *env
+      API_INTERNAL_URL: http://api:3000
+    healthcheck: *health
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  site:
+    image: ghcr.io/simpel/camic-care-site:${IMAGE_TAG:?set IMAGE_TAG to the git sha}
+    restart: unless-stopped
+    mem_limit: 64m
+    expose: ["8080"]
+    environment:
+      SITE_URL: ${SITE_URL:?set SITE_URL, such as https://camic.app}
+      API_INTERNAL_URL: http://api:3000
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     logging: *logging
 
-  # Nightly pg_dump to simpel-backups/camic/db/, kept 30 days (simpel/infra, backup/README.md).
+  # Nightly pg_dump, kept 30 days (simpel/infra, backup/README.md).
   backup:
     image: ghcr.io/simpel/pg-backup:1
     restart: unless-stopped
     mem_limit: 256m
     environment:
-      BACKUP_NAME: camic
+      BACKUP_NAME: camic-care
       PGHOST: db
       PGUSER: camic
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      PGDATABASE: camic
+      PGDATABASE: camic_care
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT}
       AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:?set BACKUP_S3_ACCESS_KEY}
@@ -89,4 +124,4 @@ services:
     logging: *logging
 
 volumes:
-  camic-db:
+  camic-care-db:

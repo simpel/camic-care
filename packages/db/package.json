@@ -1,43 +1,17 @@
 {
-  "name": "@repo/db",
+  "name": "@camic/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./queries": "./src/queries/index.ts",
-    "./constants": "./src/constants.ts",
-    "./seed/techniques": "./prisma/seed/techniques.ts",
-    "./seed/articles": "./prisma/seed/articles.ts",
-    "./seed/model-presets": "./prisma/seed/model-presets.ts",
-    "./seed/eval-user": "./prisma/seed/eval-user.ts",
-    "./seed/content": "./prisma/seed/content.ts"
-  },
+  "exports": { ".": "./src/index.ts" },
   "scripts": {
-    "lint": "eslint . --max-warnings 0",
-    "build": "prisma generate",
-    "check-types": "tsc --noEmit",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset",
-    "db:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed/index.ts",
-    "test": "vitest run"
+    "generate": "prisma generate",
+    "migrate": "prisma generate && prisma migrate dev",
+    "deploy:migrations": "prisma migrate deploy"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "prisma": "^7.10.1",
-    "dotenv": "^18.0.10",
-    "tsx": "^4.23.16"
-  },
-  "devDependencies": {
-    "@repo/eslint-config": "workspace:*",
-    "@repo/typescript-config": "workspace:*",
-    "eslint": "^9.39.5",
-    "typescript": "6.0.3",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "prisma": "^7.10.1"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@camic/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./app": "./src/app.ts" },
+  "scripts": {
+    "dev": "node --env-file=../../local.env --env-file-if-exists=../../.env --watch src/server.ts",
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
+    "@camic/core": "workspace:*",
+    "@camic/db": "workspace:*",
+    "@camic/server": "workspace:*",
+    "better-auth": "1.7.32",
+    "hono": "^5.0.6",
+    "resend": "^6.51.2",
+    "zod": "^4.6.7"
+  }
+}

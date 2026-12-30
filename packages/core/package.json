@@ -1,0 +1,13 @@
+{
+  "name": "@camic/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.145",
+    "@camic/db": "workspace:*",
+    "ai": "^7.1.22",
+    "zod": "^4.6.7"
+  }
+}
