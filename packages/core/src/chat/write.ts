@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NoAnswer, ask } from "../ai/ask.ts";
+import { NoAnswer, ask, notUsed } from "../ai/ask.ts";
 import { type History, breaksRules, passesReview } from "./check.ts";
 import type { Given } from "./given.ts";
 import type { Answers, Question, Said } from "./script.ts";
@@ -31,11 +31,22 @@ export async function write(question: Question, { answers, given, happened, hist
 
   try {
     const { method, comesFrom } = SOURCES[source];
-    const reply = await ask({ rules: RULES, data: { happened, teens: mask.teens, history, task, method, comesFrom, style: given.style }, schema: REPLY, timeout: 10_000 });
+    const reply = await ask({ prompt: "reply", rules: RULES, data: { happened, teens: mask.teens, history, task, method, comesFrom, style: given.style }, schema: REPLY, timeout: 10_000 });
     const shown: Said = { lines: reply.lines.map(mask.show), choices: reply.choices.map(mask.show) };
     // The number of choices is part of the task, so a missing one is a broken rule.
     const tappable = shown.choices.length > 0 === instead.choices.length > always.length;
-    if (!tappable || breaksRules(shown) || !(await passesReview(reply, task, SOURCES[source], happened, history))) return instead;
+    if (!tappable || breaksRules(shown)) {
+      void notUsed(reply, "brokeRules");
+      return instead;
+    }
+    const passes = await passesReview(reply, task, SOURCES[source], happened, history).catch((error: unknown) => {
+      if (error instanceof NoAnswer) return false;
+      throw error;
+    });
+    if (!passes) {
+      void notUsed(reply, "stopped");
+      return instead;
+    }
     return { ...withAlways(shown), byAi: true };
   } catch (error) {
     if (error instanceof NoAnswer) return instead;

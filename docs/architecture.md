@@ -90,5 +90,7 @@ Steps, sources, help texts and country settings are files in the repo. No CMS.
 - The waiting list form works without JavaScript. The site passes it on to the API's `POST /waitlist`.
 - `/admin` is for the accounts in `ADMIN_EMAILS`. They sign in with the same emailed code as in the app. The session token is kept in a cookie that scripts can't read, and works for a week. The API checks it, and the list, on every call.
 - Admin actions are endpoints under `/admin` in `apps/api/src/admin.ts`. They aren't tools, so neither the app nor a third party can get to them.
+- `/admin/ai` shows how AI is used. `ask` saves one row per call in `ai_call`: which prompt and a fingerprint of its text, the model, the time, the tokens and how it ended. Never what anyone wrote, what the AI answered or whose call it was. Prices are in `packages/core/src/ai/use.ts`.
+- The API emails the admins when the AI's look for danger keeps failing (`apps/api/src/alarm.ts`), since the chats carry on with fixed texts and nobody would notice.
 - An invitation from the waiting list is one email with the address in `INVITE_URL`. It doesn't open an account or give any rights: who can install the app is decided by TestFlight or the App Store.
 - Statistics and recordings (Umami, on our own server) load only after the visitor has said yes, on `camic.app` only, and never in the admin. The waiting list form is left out of recordings.

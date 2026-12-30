@@ -45,3 +45,12 @@ export async function sendInvites(to: string[]) {
   if (!email) throw new Error("INVITE_URL is not set.");
   await send(...to.map((address) => ({ to: address, ...email })));
 }
+
+export const sendDangerCheckAlarm = (to: string[], failed: number, calls: number) =>
+  send(
+    ...to.map((address) => ({
+      to: address,
+      subject: "Camic Care: the AI's check for danger is failing",
+      text: `In the last hour, ${failed} of ${calls} checks got no answer. The phrase list still runs, and those chats go on with fixed texts and the way to help in sight.\n\nSee the numbers under AI in the admin, and OpenAI's status at https://status.openai.com.`,
+    })),
+  );

@@ -19,7 +19,7 @@ export async function pickOut(chatId: string, { hide, show }: Mask): Promise<voi
   const later = await prisma.later.findFirst({ where: { chatId, whatHappened: { not: null } }, include: { teens: { select: { id: true } } } });
   if (!later?.whatHappened) return;
   try {
-    const picked = await ask({ rules: RULES, data: { told: hide(later.whatHappened) }, schema: PICKED, timeout: 5000 });
+    const picked = await ask({ prompt: "name", rules: RULES, data: { told: hide(later.whatHappened) }, schema: PICKED, timeout: 5000 });
     const title = show(picked.title).trim();
     const also = picked.alsoMentioned && show(picked.alsoMentioned).trim();
     const changes: Prisma.PrismaPromise<unknown>[] = [];

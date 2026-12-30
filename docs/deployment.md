@@ -22,7 +22,7 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
 - `RESEND_API_KEY`, and `EMAIL_FROM` if it isn't `Camic Care <notifications@mail.camic.app>`
 - `OPENAI_API_KEY`
-- `ADMIN_EMAILS`: comma-separated accounts that may use `https://camic.app/admin`. Empty means nobody
+- `ADMIN_EMAILS`: comma-separated accounts that may use `https://camic.app/admin`, and who get an email when the AI's look for danger keeps failing. Empty means nobody
 - `INVITE_URL`: where an invitation from the waiting list leads, such as a TestFlight link. Nobody can be invited until it is set
 - `THIRD_PARTY_EMAILS`: comma-separated accounts that may connect a client such as Claude. Empty means nobody
 - `BACKUP_S3_*`: the team's shared values

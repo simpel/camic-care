@@ -1,3 +1,4 @@
+import { aiUse } from "@camic/core";
 import { prisma } from "@camic/db";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -10,7 +11,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
 
 /** Read on every call, so taking someone off the list works at once. Empty means nobody. */
-const isAdmin = (email: string) => (process.env.ADMIN_EMAILS ?? "").split(",").some((admin) => admin.trim().toLowerCase() === email.toLowerCase());
+export const admins = () => (process.env.ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
 
 const adminsOnly = createMiddleware(async (c, next) => {
   // Only the header counts, as for the tools: a cookie would let another website act for the admin.
@@ -18,7 +19,7 @@ const adminsOnly = createMiddleware(async (c, next) => {
   const signedIn = authorization && (await auth.api.getSession({ headers: new Headers({ authorization }) }));
   // The app stays signed in for half a year. That is too long for a key to everyone's addresses.
   if (!signedIn || Date.now() - signedIn.session.createdAt.getTime() > WEEK) return c.json({ error: "not_signed_in" }, 401);
-  if (!signedIn.user.emailVerified || !isAdmin(signedIn.user.email)) return c.json({ error: "not_admin" }, 403);
+  if (!signedIn.user.emailVerified || !admins().includes(signedIn.user.email.toLowerCase())) return c.json({ error: "not_admin" }, 403);
   await next();
 });
 
@@ -90,6 +91,7 @@ export const admin = new Hono()
     }
     return c.json({ invited: mine.length });
   })
+  .get("/ai", checked("query", z.object({ days: z.coerce.number().int().min(1).max(366).default(30) })), async (c) => c.json(await aiUse(c.req.valid("query").days)))
   // One at a time on purpose: nothing here can empty the list.
   .delete("/waitlist/:id", checked("param", z.object({ id: z.string() })), async (c) => {
     const { count } = await prisma.waitlistEntry.deleteMany({ where: { id: c.req.valid("param").id } });

@@ -288,6 +288,36 @@ model Crisis {
   @@map("crisis")
 }
 
+enum AiOutcome {
+  used
+  /// The answer broke one of the fixed rules, so it was thrown away.
+  brokeRules
+  /// The AI that checks replies said no, or couldn't be asked.
+  stopped
+  tooSlow
+  failed
+}
+
+/// One call to an AI model, to see what it costs and how well it works. Never what anyone wrote, what the AI answered,
+/// or whose call it was: there is nothing here to link it to a person by.
+model AiCall {
+  id           String    @id @default(cuid())
+  at           DateTime  @default(now())
+  /// One of PROMPTS in packages/core/src/ai/ask.ts, and a fingerprint of its text, which changes when the text does.
+  prompt       String
+  version      String
+  model        String
+  outcome      AiOutcome
+  ms           Int
+  /// Everything sent, cachedTokens included. Null when the provider didn't say.
+  inputTokens  Int?
+  cachedTokens Int?
+  outputTokens Int?
+
+  @@index([at])
+  @@map("ai_call")
+}
+
 /// The waiting list from Camic Health, copied over at launch. Not tied to accounts. Never wipe it.
 model WaitlistEntry {
   id        String    @id @default(cuid())

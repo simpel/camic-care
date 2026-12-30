@@ -68,7 +68,7 @@ export async function sortFollowUps(profileId: string, { hide }: Mask): Promise<
       const text = note === MY_STEP ? moment?.step : note;
       if (!text || pickedIn(text).length) return;
       try {
-        const { ways } = await ask({ rules: RULES, data: { helped: hide(text) }, schema: SORTED, timeout: 5000 });
+        const { ways } = await ask({ prompt: "helped", rules: RULES, data: { helped: hide(text) }, schema: SORTED, timeout: 5000 });
         await prisma.followUp.updateMany({ where: { id }, data: { ways: [...new Set(ways)], sortedAt: new Date() } });
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;

@@ -26,3 +26,6 @@ dialog { width: min(34rem, calc(100vw - 2rem)); padding: 1.5rem; border: 0; bord
 dialog::backdrop { background: rgb(43 28 32 / 45%); }
 dialog h2 { margin-top: 0; overflow-wrap: anywhere; }
 blockquote { margin: 0; padding: 1rem; background: var(--paper); border-radius: 0.8rem; white-space: pre-line; }
+.admin header nav { margin: 0 auto 0 1.5rem; }
+.admin .number { text-align: right; font-variant-numeric: tabular-nums; }
+.admin .scroll > p { padding: 0.6rem 0.9rem; margin: 0; }

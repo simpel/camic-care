@@ -43,7 +43,7 @@ export async function sortMoments(profileId: string, { hide }: Mask): Promise<vo
   await Promise.all(
     moments.map(async ({ id, title, whatHappened, otherAngle }) => {
       try {
-        const { situations, reasons } = await ask({ rules: RULES, data: { sort: { title: hide(title), whatHappened: hide(whatHappened), otherAngle: otherAngle && hide(otherAngle) } }, schema: SORTED, timeout: 5000 });
+        const { situations, reasons } = await ask({ prompt: "moments", rules: RULES, data: { sort: { title: hide(title), whatHappened: hide(whatHappened), otherAngle: otherAngle && hide(otherAngle) } }, schema: SORTED, timeout: 5000 });
         // It may have been deleted while the AI was reading.
         await prisma.moment.updateMany({ where: { id }, data: { situations: [...new Set(situations)], reasons: [...new Set(reasons)], sortedAt: new Date() } });
       } catch (error) {

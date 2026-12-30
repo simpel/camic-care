@@ -1,3 +1,4 @@
+export { aiUse, dangerCheckHealth } from "./ai/use.ts";
 export { callerFor } from "./caller.ts";
 export { MARKETS, type Market } from "./markets.ts";
 export type { DangerKind } from "./safety/detect.ts";

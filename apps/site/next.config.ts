@@ -15,6 +15,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Our instructions for agents are in the repository root.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // `pnpm check` does this, for the whole repository.
   typescript: { ignoreBuildErrors: true },
   headers: async () => [
