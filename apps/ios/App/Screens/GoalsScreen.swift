@@ -3,9 +3,9 @@ import SwiftUI
 
 /// What the parent wants to do. Never how the teen should behave.
 struct GoalsScreen: View {
+    @Binding var path: [Place]
     @Environment(Account.self) private var account
     @Environment(\.isInFront) private var isInFront
-    @Environment(\.open) private var open
     @State private var goals: [Goal]?
     @State private var problem: String?
     @State private var isAdding = false
@@ -33,7 +33,7 @@ struct GoalsScreen: View {
             do {
                 _ = try await account.ask("goals_tick", ["goalId": .string(goal.id), "done": .bool(!goal.done)], as: OneGoal.self)
                 await load()
-                if !goal.done { open(.chat(.followUp(about: "goal", id: goal.id))) }
+                if !goal.done { path.append(.chat(.followUp(about: "goal", id: goal.id))) }
             } catch {
                 problem = reason(error)
             }
