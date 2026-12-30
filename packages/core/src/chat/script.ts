@@ -50,5 +50,5 @@ export const say = (lines: string[], choices: string[] = []): Said => ({ lines, 
 /** What something is called until it has a better name. */
 export function firstWords(text: string): string {
   const words = text.split(/\s+/);
-  return words.slice(0, 6).join(" ").slice(0, 60) + (words.length > 6 ? "…" : "");
+  return words.slice(0, 6).join(" ").slice(0, 59) + (words.length > 6 ? "…" : "");
 }

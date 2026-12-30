@@ -3,12 +3,13 @@ import SwiftUI
 /// Who something is about. With one teen there is nothing to tell apart, so nothing is shown.
 struct TeenTags: View {
     let ids: [String]
+    var isOnYellow = false
     @Environment(Account.self) private var account
 
     var body: some View {
         let teens = account.teens.filter { ids.contains($0.id) }
         if account.teens.count > 1, !teens.isEmpty {
-            HStack(spacing: -6) { ForEach(teens) { TeenMark(teen: $0) } }
+            HStack(spacing: -6) { ForEach(teens) { TeenMark(teen: $0, isOnYellow: isOnYellow) } }
                 .accessibilityElement()
                 .accessibilityLabel("About \(teens.map(\.nickname).formatted())")
         }
@@ -17,14 +18,18 @@ struct TeenTags: View {
 
 struct TeenMark: View {
     let teen: Teen
-    @ScaledMetric(relativeTo: .subheadline) private var size = 28
+    /// White, since the first colour is yellow too.
+    var isOnYellow = false
+    var size: CGFloat = 28
+    @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
 
     var body: some View {
         Text(teen.nickname.prefix(1).uppercased())
-            .font(.subheadline.weight(.semibold))
+            .font(size > 40 ? .title2.weight(.semibold) : .subheadline.weight(.semibold))
             .foregroundStyle(Look.text)
-            .frame(width: size, height: size)
-            .background(Look.teens[teen.color % Look.teens.count], in: .circle)
+            .frame(width: size * scale, height: size * scale)
+            .background(isOnYellow ? Look.card : Look.teens[teen.color % Look.teens.count], in: .circle)
+            .overlay { Circle().stroke(Look.text, lineWidth: 1.5) }
             .accessibilityHidden(true)
     }
 }

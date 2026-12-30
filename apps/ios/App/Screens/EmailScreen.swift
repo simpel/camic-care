@@ -8,7 +8,6 @@ struct EmailScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("What's your email?").font(Look.title).accessibilityAddTraits(.isHeader)
             TextField("Email", text: $email, prompt: Text("you@example.com"))
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
@@ -22,7 +21,7 @@ struct EmailScreen: View {
                 .foregroundStyle(Look.quietText)
             Problem(text: problem)
         }
-        .page { MainButton("Send me a code", action: send).disabled(!address.contains("@")) }
+        .page(PageHeader(title: "What's your email?", color: Look.yellow, object: "mug")) { MainButton("Send me a code", action: send).disabled(!address.contains("@")) }
         .toolbar { GetHelpButton() }
         .navigationDestination(isPresented: $isSent) { CodeScreen(email: address) }
     }
@@ -52,7 +51,6 @@ struct CodeScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Check your email").font(Look.title).accessibilityAddTraits(.isHeader)
             Text("We sent a code with six digits to \(email). It works for ten minutes.")
             TextField("Code", text: $code, prompt: Text("000000"))
                 .textContentType(.oneTimeCode)
@@ -64,7 +62,7 @@ struct CodeScreen: View {
             if let note { Text(note).font(.subheadline).foregroundStyle(Look.quietText) }
             Button("Send a new code") { Task { await sendAgain() } }.linkStyle()
         }
-        .page { MainButton("Sign in", action: signIn).disabled(code.count != 6) }
+        .page(PageHeader(title: "Check your email", color: Look.yellow, object: "mug")) { MainButton("Sign in", action: signIn).disabled(code.count != 6) }
         .toolbar { GetHelpButton() }
         .onAppear { isFocused = true }
         .onChange(of: code) { _, new in code = String(new.filter(\.isNumber).prefix(6)) }

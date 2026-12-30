@@ -15,6 +15,8 @@ final class Account {
     private(set) var problem: String?
     /// They have been through "Before we start" on this phone.
     private(set) var hasSeenBefore = UserDefaults.standard.bool(forKey: "hasSeenBefore")
+    /// They have just said that they want to start talking, so the first thing they see is a chat.
+    private(set) var startsWithChat = false
 
     private(set) var teens: [Teen] = []
 
@@ -41,10 +43,13 @@ final class Account {
         }
     #endif
 
+    var profile: Profile? {
+        if case .signedIn(let profile) = state { profile } else { nil }
+    }
+
     /// Decides the help lines: what they chose, or else what the phone is set to.
     var market: Market? {
-        if case .signedIn(let profile) = state, let market = profile.market { return market }
-        return .ofThisPhone
+        profile?.market ?? .ofThisPhone
     }
 
     func load() async {
@@ -78,7 +83,8 @@ final class Account {
         await forget()
     }
 
-    func finishBefore() {
+    func finishBefore(startChat: Bool) {
+        startsWithChat = startChat
         UserDefaults.standard.set(true, forKey: "hasSeenBefore")
         hasSeenBefore = true
     }
@@ -89,6 +95,26 @@ final class Account {
 
     func agree(_ agreed: Bool) async throws {
         try await update(["aiAgreed": .bool(agreed)])
+    }
+
+    /// Saves how Camic talks with them. What comes back is help that has to be shown.
+    func prefer(_ input: [String: Value]) async throws -> Help? {
+        let outcome: Outcome<Profile> = try await call("profile_update", input)
+        switch outcome {
+        case .ran(let profile, let help):
+            state = .signedIn(profile)
+            return help
+        case .stopped(let help): return help
+        }
+    }
+
+    /// Ticks a goal off, or takes that back.
+    func tick(_ goal: Goal) async throws {
+        _ = try await ask("goals_tick", ["goalId": .string(goal.id), "done": .bool(!goal.done)], as: Done.self)
+    }
+
+    func makeGoal(of learned: Learned) async throws {
+        _ = try await ask("goals_create", ["title": .string(learned.advice), "teenIds": .array(learned.teenIds.map(Value.string))], as: Done.self)
     }
 
     func loadTeens() async throws {
@@ -102,7 +128,7 @@ final class Account {
 
     /// Saves something the parent has written. What comes back is help that has to be shown.
     func save(_ tool: String, _ input: [String: Value]) async throws -> Saved {
-        let outcome: Outcome<Nothing> = try await call(tool, input)
+        let outcome: Outcome<Done> = try await call(tool, input)
         switch outcome {
         case .ran(_, let help): return Saved(isSaved: true, help: help)
         case .stopped(let help): return Saved(isSaved: false, help: help)
@@ -137,6 +163,7 @@ final class Account {
         Keychain.session = nil
         UserDefaults.standard.removeObject(forKey: "hasSeenBefore")
         hasSeenBefore = false
+        startsWithChat = false
         teens = []
         state = .signedOut
         await tools?.disconnect()
@@ -146,7 +173,8 @@ final class Account {
 
 nonisolated private struct TeenList: Decodable, Sendable { let teens: [Teen] }
 nonisolated private struct Removed: Decodable, Sendable { let removed: Bool }
-nonisolated private struct Nothing: Decodable, Sendable {}
+/// For tools whose answer is loaded again anyway.
+nonisolated struct Done: Decodable, Sendable {}
 
 /// What to tell the parent when something didn't work.
 func reason(_ error: Error) -> String {

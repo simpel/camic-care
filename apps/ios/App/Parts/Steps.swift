@@ -1,27 +1,26 @@
 import SwiftUI
 
-/// Where in the chat they are. Tap it for all the steps.
+/// Where in the chat they are, at the very bottom. Tap it for all the steps.
 struct StepsBar: View {
     let chat: Chat
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
-            VStack(spacing: 7) {
+            VStack(spacing: 6) {
+                Capsule().fill(Look.edge).frame(width: 36, height: 4)
                 HStack(alignment: .firstTextBaseline) {
                     Text(chat.steps[now]).font(Look.rowTitle)
                     Spacer()
                     Text("\(now + 1) of \(chat.steps.count)").font(.subheadline).monospacedDigit().foregroundStyle(Look.quietText)
-                    Image(systemName: "chevron.down").font(.footnote).foregroundStyle(Look.quietText)
+                    Image(systemName: "chevron.up").font(.footnote).foregroundStyle(Look.quietText)
                 }
-                HStack(spacing: 6) {
-                    ForEach(chat.steps.indices, id: \.self) { Capsule().fill($0 <= now ? Look.tint : Look.stepsLeft).frame(height: 6) }
-                }
+                .padding(.vertical, 8)
             }
             .foregroundStyle(Look.text)
             .padding(.horizontal, Look.margin)
-            .padding(.vertical, 8)
-            .background(Look.background)
+            .padding(.top, 8)
+            .background { UnevenRoundedRectangle(topLeadingRadius: Look.radius, topTrailingRadius: Look.radius).fill(Look.card).ignoresSafeArea(edges: .bottom) }
         }
         .buttonStyle(.plain)
         .accessibilityElement()
@@ -40,18 +39,21 @@ struct StepsSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(chat.steps.enumerated()), id: \.offset) { index, step in
+                    let isNow = index == chat.stepNow
                     HStack(spacing: 14) {
-                        Image(systemName: index < chat.stepNow ? "checkmark.circle.fill" : "\(index + 1).circle\(index == chat.stepNow ? ".fill" : "")")
+                        Image(systemName: index < chat.stepNow ? "checkmark.circle.fill" : "\(index + 1).circle\(isNow ? ".fill" : "")")
                             .font(.title2)
                             .foregroundStyle(index <= chat.stepNow ? Look.tint : Look.edge)
                             .accessibilityLabel(index < chat.stepNow ? "Done" : "Step \(index + 1)")
-                        VStack(alignment: .leading) {
-                            Text(step).fontWeight(index == chat.stepNow ? .semibold : .regular)
-                            if index == chat.stepNow { Text("You're here").font(.subheadline).foregroundStyle(Look.quietText) }
-                        }
+                        Text(step).font(isNow ? Look.rowTitle : .body)
+                        Spacer(minLength: 8)
+                        if isNow { Text("You're here").font(.subheadline).foregroundStyle(Look.quietText) }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(isNow ? Look.card : .clear, in: .rect(cornerRadius: 14))
                     .accessibilityElement(children: .combine)
                 }
             }

@@ -5,30 +5,35 @@ struct BeforeScreen: View {
     @Environment(Account.self) private var account
     @State var agreed: Bool
     @State private var problem: String?
-    @State private var isAddingTeens = false
+    @State private var path: [Question] = []
+
+    private enum Question { case teens, hopes, voice }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Before we start").font(Look.title).accessibilityAddTraits(.isHeader)
                 part("Camic is an AI", "It doesn't replace a doctor or anyone else who knows your family, and it can be wrong. Talk to a doctor before you decide anything about health.")
                 part("Your chats are private", "Your teen can't see them. Leave out names, so nobody can be recognised.")
                 part("Some things need more than a chat", "If someone may be in danger, Camic stops and shows who to call.")
                 AIChoice(agreed: $agreed)
                 Problem(text: problem)
             }
-            .page {
+            .page(PageHeader(title: "Before we start", color: Look.blue, object: "door")) {
                 MainButton("Continue") {
                     do {
                         try await account.agree(agreed)
                         problem = nil
-                        isAddingTeens = true
+                        path = [.teens]
                     } catch { problem = reason(error) }
                 }
             }
             .toolbar { GetHelpButton() }
-            .navigationDestination(isPresented: $isAddingTeens) {
-                TeensScreen { MainButton(account.teens.isEmpty ? "Skip for now" : "Continue") { account.finishBefore() } }
+            .navigationDestination(for: Question.self) { question in
+                switch question {
+                case .teens: TeensScreen { path.append(.hopes) }
+                case .hopes: HopesScreen(isFirst: true) { path.append(.voice) }
+                case .voice: VoiceScreen(isFirst: true) { account.finishBefore(startChat: $0) }
+                }
             }
         }
     }

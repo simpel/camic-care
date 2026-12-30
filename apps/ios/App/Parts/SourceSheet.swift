@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Where a question comes from, and how sure anyone can be about it.
+/// Where a question or a piece of advice comes from, and how sure anyone can be about it.
 struct SourceSheet: View {
     let source: Chat.Source
+    var title = "Why I'm asking this"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -16,7 +17,7 @@ struct SourceSheet: View {
                 Link("Read the source", destination: source.url).fontWeight(.medium).linkStyle()
             }
             .page()
-            .navigationTitle("Why I'm asking this")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
