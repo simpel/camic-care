@@ -8,7 +8,7 @@ Make a **new** resource. The old one's volume, `camic-db`, holds Camic Health's 
 
 | Service | Domain |
 | --- | --- |
-| `site` | `https://camic.app:8080` |
+| `site` | `https://camic.app:3000` |
 | `api` | `https://api.camic.app:3000` |
 | `mcp` | `https://mcp.camic.app:3000` |
 
@@ -22,6 +22,8 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
 - `RESEND_API_KEY`, and `EMAIL_FROM` if it isn't `Camic Care <notifications@mail.camic.app>`
 - `OPENAI_API_KEY`
+- `ADMIN_EMAILS`: comma-separated accounts that may use `https://camic.app/admin`, and who get an email when the AI's look for danger keeps failing. Empty means nobody
+- `INVITE_URL`: where an invitation from the waiting list leads, such as a TestFlight link. Nobody can be invited until it is set
 - `THIRD_PARTY_EMAILS`: comma-separated accounts that may connect a client such as Claude. Empty means nobody
 - `BACKUP_S3_*`: the team's shared values
 - `SENTRY_DSN`: optional
@@ -32,6 +34,10 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 - Variable `HEALTH_URLS`: `https://camic.app https://api.camic.app/health https://mcp.camic.app/health`
 - Environment `production`: `DEPLOY_HOST`, `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`, `COOLIFY_TOKEN`, and `COOLIFY_APP_UUID`, which has to be the **new** resource
 - The server pulls without signing in, so make the packages `camic-care` and `camic-care-site` public, or sign in once on the server
+
+## Statistics
+
+The site's id in Umami (`stats.joelsanden.se`) is in `apps/site/lib/stats.ts`. Recordings are set up in Umami, under the website's **Replays & Heatmaps**. Keep **Mask Level** at `moderate` or `strict`: the privacy page says that what people type is never recorded. Umami doesn't delete old recordings by itself when you host it.
 
 ## The switch from Camic Health
 
@@ -53,6 +59,8 @@ A release builds and deploys nothing until the variable `HEALTH_URLS` is set. Se
    wc -l waitlist.tsv && docker exec $NEW psql -U camic -d camic_care -c 'SELECT count(*) FROM waitlist_entry'
    rm waitlist.tsv
    ```
+
+   Then compare with the numbers at `/admin`, before anyone is invited.
 
 4. Set `COOLIFY_APP_UUID` to the new resource and then `HEALTH_URLS`, and merge the release PR.
 5. Move the domains to the new resource and update the variables above.

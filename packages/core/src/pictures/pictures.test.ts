@@ -64,9 +64,9 @@ describe("a new drawing", () => {
     await make(parent);
     expect(await picture(parent)).toBe("http://localhost:3900/pictures/things/guitar");
     expect((await pictureFile("things", "guitar"))!.type).toBe("image/webp");
-    const { prompt } = vi.mocked(draw).mock.calls[0]![0];
-    expect(prompt).toContain("guitar");
-    expect(prompt).not.toMatch(/Bear|chords/);
+    const { what } = vi.mocked(draw).mock.calls[0]![0];
+    expect(what).toContain("guitar");
+    expect(what).not.toMatch(/Bear|chords/);
     expect(JSON.stringify(vi.mocked(ask).mock.calls.map(([question]) => question.data))).not.toContain("Bear");
 
     await moment(other, "He played all night");

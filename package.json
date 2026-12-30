@@ -6,7 +6,7 @@
   "scripts": {
     "check": "pnpm lint && pnpm check-types && pnpm test",
     "lint": "eslint . --max-warnings 0",
-    "check-types": "tsc -p .",
+    "check-types": "tsc -p . && pnpm --filter @camic/site check-types",
     "test": "vitest run",
     "postinstall": "pnpm --filter @camic/db generate",
     "dev": "pnpm --parallel --filter './apps/*' dev",

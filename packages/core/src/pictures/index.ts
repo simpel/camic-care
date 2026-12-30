@@ -61,7 +61,7 @@ async function choose({ about }: Unpictured, { hide }: Mask): Promise<{ thing: s
   const [things, scenes] = await Promise.all([known("thing"), known("scene")]);
   const hidden = Object.fromEntries(Object.entries(about).map(([key, text]) => [key, hide(text)]));
   const data = { wrote: hidden, things: [...Object.keys(THINGS), ...things], scenes: { ...SCENES, ...Object.fromEntries(scenes.map((name) => [name, name])) } };
-  const { thing, scene } = await ask({ rules: RULES, data, schema: CHOSEN, timeout: 20_000 });
+  const { thing, scene } = await ask({ prompt: "picture", rules: RULES, data, schema: CHOSEN, timeout: 20_000 });
   const usable = async (kind: Kind, name: string | null) => (name && (isDrawn(kind, name) || canBeDrawn(kind, name)) && (await make(kind, name)) ? name : null);
   return { thing: await usable("thing", thing), scene: "step" in about ? await usable("scene", scene) : null };
 }

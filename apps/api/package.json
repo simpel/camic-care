@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { "./app": "./src/app.ts" },
+  "exports": { "./app": "./src/app.ts", "./admin": "./src/admin.ts" },
   "scripts": {
     "dev": "node --env-file=../../local.env --env-file-if-exists=../../.env --watch src/server.ts",
     "start": "node src/server.ts"

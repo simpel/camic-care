@@ -3,6 +3,7 @@ import { prisma } from "@camic/db";
 import { clientIp, createApp, required } from "@camic/server";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
+import { admin } from "./admin.ts";
 import { AUTH_PATH, appToken, auth } from "./auth.ts";
 import { sendWaitlistWelcome } from "./email.ts";
 import { consentPage, signInPage } from "./pages.ts";
@@ -67,6 +68,8 @@ app.get("/pictures/:kind/:name", async (c) => {
   if (!picture) return c.notFound();
   return c.body(picture.bytes, 200, { "Content-Type": picture.type, "Cache-Control": "public, max-age=604800" });
 });
+
+app.route("/admin", admin);
 
 // The form on the website, sent here by its web server. It answers with a page, so the site needs no script.
 const WINDOW = 10 * 60 * 1000;

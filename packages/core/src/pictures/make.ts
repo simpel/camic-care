@@ -1,6 +1,6 @@
 import { prisma } from "@camic/db";
 import { z } from "zod";
-import { NoAnswer, ask, draw } from "../ai/ask.ts";
+import { NoAnswer, ask, draw, notUsed } from "../ai/ask.ts";
 import { neverIn } from "../chat/check.ts";
 import { detectDanger } from "../safety/detect.ts";
 import { type Kind, type Scene, type Thing, drawnFile, isDrawn } from "./drawn.ts";
@@ -23,19 +23,19 @@ const STYLE = `The pictures given show the style. Follow it closely: a simple in
 Use only these colours: #2f5d62, #3f6c8f, #28465a, #e2593f, #ffd77a, #ffeccf, #bcd8e6, #5d8a63, #ba714f, #7a3f35, #f0a996 and white.
 No people, faces, body parts, words, letters, numbers, logos or brands. Copy none of the objects in the pictures unless they are asked for.`;
 
-const HOW: Record<Kind, { like: (Thing | Scene)[]; size: `${number}x${number}`; background: "transparent" | "opaque"; prompt: (name: string) => string }> = {
+const HOW: Record<Kind, { like: (Thing | Scene)[]; size: `${number}x${number}`; background: "transparent" | "opaque"; what: (name: string) => string }> = {
   thing: {
     like: ["bag", "door", "mug", "car"],
     size: "1024x1024",
     background: "transparent",
-    prompt: (name) => `Draw one object: ${name}. Only the object, seen from the front or slightly from the side, filling most of the square, on a transparent background.\n${STYLE}`,
+    what: (name) => `Draw one object: ${name}. Only the object, seen from the front or slightly from the side, filling most of the square, on a transparent background.`,
   },
   scene: {
     like: ["kitchen", "chair", "living-room"],
     size: "1152x1072",
     background: "opaque",
-    prompt: (name) =>
-      `Draw this place: ${name}. Nobody is there. The wall is one flat colour, #ffd77a, all the way up to the top edge. Everything is small and stands in the lower right part. The top half, and the left third, are empty wall, since text goes there.\n${STYLE}`,
+    what: (name) =>
+      `Draw this place: ${name}. Nobody is there. The wall is one flat colour, #ffd77a, all the way up to the top edge. Everything is small and stands in the lower right part. The top half, and the left third, are empty wall, since text goes there.`,
   },
 };
 
@@ -59,8 +59,9 @@ export async function make(kind: Kind, name: string): Promise<boolean> {
   if ((await prisma.picture.count({ where: { createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } })) >= MADE_A_DAY) throw new NoAnswer("enough for today");
 
   const image = await makeUnchecked(kind, name);
-  const { showsIt, ...faults } = await ask({ rules: LOOK_RULES, data: { shouldShow: name }, image, schema: SEEN, timeout: 30_000 });
+  const { showsIt, ...faults } = await ask({ prompt: "look", rules: LOOK_RULES, data: { shouldShow: name }, image, schema: SEEN, timeout: 30_000 });
   const passes = showsIt && !Object.values(faults).includes(true);
+  if (!passes) await notUsed(image, "stopped");
   // Someone else may have had it made in the meantime. Then theirs stays.
   await prisma.picture.createMany({ data: { kind, name, image: passes ? image : null }, skipDuplicates: true });
   return passes;
@@ -68,6 +69,6 @@ export async function make(kind: Kind, name: string): Promise<boolean> {
 
 /** Only the few words in "name" go to the image model, never anything that a person has written. */
 export async function makeUnchecked(kind: Kind, name: string) {
-  const { like, prompt, size, background } = HOW[kind];
-  return draw({ prompt: prompt(name), like: await Promise.all(like.map((l) => drawnFile(kind, l))), size, background });
+  const { like, what, size, background } = HOW[kind];
+  return draw({ what: what(name), style: STYLE, like: await Promise.all(like.map((l) => drawnFile(kind, l))), size, background });
 }

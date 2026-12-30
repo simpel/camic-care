@@ -14,6 +14,8 @@ export default defineConfig({
       SITE_URL: "http://localhost:3902",
       BETTER_AUTH_SECRET: "tests-only-not-a-real-secret-0000000000",
       THIRD_PARTY_EMAILS: "allowed@example.com",
+      ADMIN_EMAILS: "admin@example.com",
+      INVITE_URL: "https://example.com/try",
       RESEND_API_KEY: "",
       OPENAI_API_KEY: "",
       SENTRY_DSN: "",
