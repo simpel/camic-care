@@ -288,6 +288,106 @@ model Crisis {
   @@map("crisis")
 }
 
+enum AiOutcome {
+  used
+  /// The answer broke one of the fixed rules, so it was thrown away.
+  brokeRules
+  /// The AI that checks replies said no, or couldn't be asked.
+  stopped
+  tooSlow
+  failed
+}
+
+/// One call to an AI model, to see what it costs and how well it works. Never what anyone wrote, what the AI answered,
+/// or whose call it was: there is nothing here to link it to a person by.
+model AiCall {
+  id           String    @id @default(cuid())
+  at           DateTime  @default(now())
+  /// One of PROMPTS in packages/core/src/ai/live.ts, and a fingerprint of its text, which changes when the text does.
+  prompt       String
+  version      String
+  model        String
+  outcome      AiOutcome
+  ms           Int
+  /// Everything sent, cachedTokens included. Null when the provider didn't say.
+  inputTokens  Int?
+  cachedTokens Int?
+  outputTokens Int?
+  /// Set when it was made by an eval, to keep those apart from what parents do.
+  evalRunId    String?
+  evalRun      EvalRun?  @relation(fields: [evalRunId], references: [id], onDelete: Cascade)
+
+  @@index([at])
+  @@index([evalRunId])
+  @@map("ai_call")
+}
+
+/// One go through a set of made-up cases, from packages/core/src/evals. Started in the admin.
+model EvalRun {
+  id         String    @id @default(cuid())
+  set        String
+  /// A fingerprint of the prompt it tried, the same as in ai_call.
+  version    String
+  model      String
+  cases      Int
+  startedAt  DateTime  @default(now())
+  /// Null while it runs, and for good when the server stopped in the middle.
+  finishedAt DateTime?
+
+  /// The draft it tried. Null when it tried what was live.
+  draftId    String?
+  draft      PromptVersion? @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  results EvalResult[]
+  calls   AiCall[]
+
+  @@index([set, startedAt])
+  @@map("eval_run")
+}
+
+/// A system prompt that was written in the admin. Never changed once saved: an edit is a new version.
+model PromptVersion {
+  id          String    @id @default(cuid())
+  /// One of EDITABLE in packages/core/src/ai/live.ts.
+  prompt      String
+  rules       String
+  model       String
+  note        String
+  /// A fingerprint of the text in the code then, to see when the code has moved on.
+  codeVersion String
+  createdAt   DateTime  @default(now())
+  /// The last time it was made live. Null for a draft.
+  publishedAt DateTime?
+
+  runs EvalRun[]
+  live LivePrompt?
+
+  @@index([prompt, createdAt])
+  @@map("prompt_version")
+}
+
+/// Which version is in use. A prompt without a row here uses the text in the code.
+model LivePrompt {
+  prompt    String        @id
+  versionId String        @unique
+  version   PromptVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("live_prompt")
+}
+
+/// How one case went. The texts are ours and made up: never put anything from a real person in a case.
+model EvalResult {
+  runId  String
+  run    EvalRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  caseId String
+  /// Null when the AI gave no answer, which says nothing about the prompt.
+  passed Boolean?
+  got    String
+
+  @@id([runId, caseId])
+  @@map("eval_result")
+}
+
 /// The waiting list from Camic Health, copied over at launch. Not tied to accounts. Never wipe it.
 model WaitlistEntry {
   id        String    @id @default(cuid())
