@@ -4,10 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file=../../local.env --env-file-if-exists=../../.env --watch dev.ts"
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "check-types": "tsc -p ."
+  },
+  "dependencies": {
+    "hono": "^5.0.6",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@hono/node-server": "^2.2.0",
-    "hono": "^5.0.6"
+    "@camic/api": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "6.0.3"
   }
 }

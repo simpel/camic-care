@@ -8,6 +8,10 @@ coverage
 # Your own keys. local.env, which is committed, holds the harmless defaults.
 .env*
 
+.next
+next-env.d.ts
+*.tsbuildinfo
+
 # The Prisma client, written by `prisma generate`
 packages/db/generated
 

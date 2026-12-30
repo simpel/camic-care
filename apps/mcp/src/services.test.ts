@@ -250,3 +250,57 @@ describe("the waiting list", () => {
     expect((await join("many6@example.com", "10.1.0.3")).headers.get("location")).toContain("/try-again");
   });
 });
+
+describe("the admin", () => {
+  const admin = (path: string, bearer: Record<string, string>, init: RequestInit = {}) =>
+    fetch(`${API_URL}/admin/waitlist${path}`, { ...init, headers: { "content-type": "application/json", ...bearer } });
+  const post = (path: string, bearer: Record<string, string>, body: object) => admin(path, bearer, { method: "POST", body: JSON.stringify(body) });
+
+  it("is closed to everyone who isn't on the list of admins", async () => {
+    for (const [bearer, status] of [[{}, 401], [parent.bearer, 403]] as const) {
+      expect((await admin("", bearer)).status).toBe(status);
+      expect((await admin("/everyone", bearer)).status).toBe(status);
+      expect((await admin("/some-id", bearer, { method: "DELETE" })).status).toBe(status);
+      expect((await post("", bearer, { emails: ["sneaky@example.com"] })).status).toBe(status);
+      expect((await post("/invite", bearer, { ids: ["some-id"] })).status).toBe(status);
+    }
+  });
+
+  it("asks for a new sign-in after a week", async () => {
+    const { bearer, response } = await signIn("admin@example.com");
+    expect((await admin("", bearer)).status).toBe(200);
+    const { user } = (await response.json()) as { user: { id: string } };
+    await prisma.session.updateMany({ where: { userId: user.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+    expect((await admin("", bearer)).status).toBe(401);
+  });
+
+  it("adds, finds, invites and removes people", async () => {
+    const { bearer } = await signIn("admin@example.com");
+    const added = await post("", bearer, { emails: ["Listed@Example.com ", "listed@example.com", "nope"] });
+    expect(await added.json()).toEqual({ added: 1, already: 0, invalid: ["nope"] });
+
+    const find = async (query: string) => ((await (await admin(query, bearer)).json()) as { entries: { id: string; email: string; invitedAt: string | null }[] }).entries;
+    const [entry] = await find("?search=listed&show=waiting");
+    expect(entry).toMatchObject({ email: "listed@example.com", invitedAt: null });
+
+    lastEmail = "";
+    // Two clicks at once send one email.
+    const answers = await Promise.all([1, 2].map(async () => (await post("/invite", bearer, { ids: [entry!.id] })).json() as Promise<{ invited: number }>));
+    expect(answers.reduce((sum, { invited }) => sum + invited, 0)).toBe(1);
+    expect(lastEmail).toContain("https://example.com/try");
+    expect(await find("?search=listed&show=waiting")).toEqual([]);
+    expect((await find("?search=listed&show=invited"))[0]?.invitedAt).toBeTruthy();
+
+    expect(await (await admin(`/${entry!.id}`, bearer, { method: "DELETE" })).json()).toEqual({ removed: 1 });
+    expect(await find("?search=listed")).toEqual([]);
+  });
+
+  it("invites nobody while there is nowhere to send them", async () => {
+    const { bearer } = await signIn("admin@example.com");
+    const { id } = await prisma.waitlistEntry.create({ data: { email: "early@example.com" } });
+    vi.stubEnv("INVITE_URL", "");
+    expect((await post("/invite", bearer, { ids: [id] })).status).toBe(409);
+    vi.unstubAllEnvs();
+    expect(await prisma.waitlistEntry.findUnique({ where: { id } })).toMatchObject({ invitedAt: null });
+  });
+});

@@ -17,6 +17,8 @@ pnpm dev
 
 - **Run tools through `callTool` only.** It holds the access rules and the danger check. Never call `tool.run` or query a person's data from a service directly.
 - **A new action is a tool in `packages/core`**, never an endpoint in just one service. Keep `access` as narrow as it can be, and leave `third_party` out unless the owner has said otherwise.
+- **The admin is never a tool.** What the owner does there are endpoints in `apps/api/src/admin.ts`, behind `ADMIN_EMAILS`, and they show nothing people wrote in the app. `apps/site` has no database access.
+- **Nothing is loaded from the statistics server before a yes** (`apps/site/components/consent.tsx`), and never in the admin. Change the privacy page with it.
 - **Help texts and help lines are never written or changed by AI at runtime.** Check a number on the organisation's own site before changing it, and bump `HELP_VERSION`. The iPhone app has a copy, which `help.test.ts -u` rewrites.
 - **Never save, log or report what someone wrote** outside the table it belongs in. Not in errors, Sentry or crises.
 - **Every call to an AI model goes through `ask`** (`packages/core/src/ai/ask.ts`), only after the person has agreed, and never with a name, nickname, email or id we know (`chat/teens.ts` hides nicknames).

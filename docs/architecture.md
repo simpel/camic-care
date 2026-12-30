@@ -81,4 +81,14 @@ Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask,
 
 A debug build talks to `localhost:3000`, a release build to `api.camic.app`.
 
-Steps, sources, help texts and country settings are files in the repo. No CMS and no admin.
+Steps, sources, help texts and country settings are files in the repo. No CMS.
+
+## The website and the admin
+
+`apps/site` is Next.js. It has no database and no secrets: everything goes through the API, on the server.
+
+- The waiting list form works without JavaScript. The site passes it on to the API's `POST /waitlist`.
+- `/admin` is for the accounts in `ADMIN_EMAILS`. They sign in with the same emailed code as in the app. The session token is kept in a cookie that scripts can't read, and works for a week. The API checks it, and the list, on every call.
+- Admin actions are endpoints under `/admin` in `apps/api/src/admin.ts`. They aren't tools, so neither the app nor a third party can get to them.
+- An invitation from the waiting list is one email with the address in `INVITE_URL`. It doesn't open an account or give any rights: who can install the app is decided by TestFlight or the App Store.
+- Statistics and recordings (Umami, on our own server) load only after the visitor has said yes, on `camic.app` only, and never in the admin. The waiting list form is left out of recordings.

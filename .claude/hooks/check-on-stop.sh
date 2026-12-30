@@ -7,7 +7,7 @@ input=$(cat)
 cd "$(jq -r '.cwd // empty' <<<"$input")" 2>/dev/null || cd "$CLAUDE_PROJECT_DIR" || exit 0
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 [ -d node_modules ] || exit 0
-[ -n "$(git status --porcelain -- '*.ts' '*.js' '*.prisma')" ] || exit 0
+[ -n "$(git status --porcelain -- '*.ts' '*.tsx' '*.js' '*.prisma')" ] || exit 0
 
 if ! out=$(pnpm --silent lint 2>&1 && pnpm --silent check-types 2>&1); then
   { echo "Lint or typecheck failed. Fix what your changes caused; if it was already broken, say so and stop."
