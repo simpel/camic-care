@@ -23,7 +23,8 @@ on:
         type: string
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  # Not taken from the name of the repo, which is camic-care now. docker-compose.prod.yml pulls this one.
+  IMAGE: ghcr.io/simpel/camic-health
 
 jobs:
   release-please:
@@ -96,6 +97,6 @@ jobs:
     with:
       sha: ${{ inputs.sha || github.sha }}
       environment: production
-      images: ghcr.io/${{ github.repository }}
+      images: ghcr.io/simpel/camic-health
       health-urls: ${{ vars.NEXT_PUBLIC_APP_URL }}/api/health
     secrets: inherit
