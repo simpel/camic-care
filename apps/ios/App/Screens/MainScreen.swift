@@ -14,10 +14,11 @@ struct MainScreen: View {
         }
         .tint(Look.tint)
         .environment(\.tab, $tab)
+        .onChange(of: tab, initial: true) { account.statistics.count(.opened(tab)) }
     }
 }
 
-nonisolated enum MainTab: Hashable, Sendable { case home, moments, patterns, goals }
+nonisolated enum MainTab: String, Sendable { case home, moments, patterns, goals }
 
 /// Where the rows and cards in every tab lead.
 enum Place: Hashable {

@@ -30,6 +30,7 @@ struct YouScreen: View {
                 Divider().overlay(Look.line)
                 NavigationLink { DownloadScreen() } label: { row("Download what you've written") }
             }
+            StatisticsChoice(statistics: account.statistics)
             group("Country", note: "Decides which numbers you see under Get help.") {
                 Picker("Country", selection: $market) {
                     if market == nil { Text("Choose").tag(Market?.none) }

@@ -20,6 +20,7 @@ final class Account {
 
     private(set) var teens: [Teen] = []
 
+    let statistics = Statistics()
     @ObservationIgnored let api: API
     @ObservationIgnored private var tools: Tools?
 
@@ -164,6 +165,7 @@ final class Account {
         UserDefaults.standard.removeObject(forKey: "hasSeenBefore")
         hasSeenBefore = false
         startsWithChat = false
+        statistics.isOn = false
         teens = []
         state = .signedOut
         await tools?.disconnect()

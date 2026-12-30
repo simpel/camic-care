@@ -16,6 +16,7 @@ struct BeforeScreen: View {
                 part("Your chats are private", "Your teen can't see them. Leave out names, so nobody can be recognised.")
                 part("Some things need more than a chat", "If someone may be in danger, Camic stops and shows who to call.")
                 AIChoice(agreed: $agreed)
+                StatisticsChoice(statistics: account.statistics)
                 Problem(text: problem)
             }
             .page(PageHeader(title: "Before we start", color: Look.blue, object: "door")) {
@@ -42,6 +43,21 @@ struct BeforeScreen: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(Look.subtitle).accessibilityAddTraits(.isHeader)
             Text(text).foregroundStyle(Look.quietText)
+        }
+    }
+}
+
+/// Off until they turn it on. What it says has to be all that Statistics counts.
+struct StatisticsChoice: View {
+    @Bindable var statistics: Statistics
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Count how I use the app, so it can get better", isOn: $statistics.isOn).card()
+            Text("We count which tabs you open and how many chats you start and finish. Never what you write, who it's about, where you are, or that you opened Get help. You can change this any time.")
+                .font(.footnote)
+                .foregroundStyle(Look.quietText)
+                .padding(.horizontal, 16)
         }
     }
 }

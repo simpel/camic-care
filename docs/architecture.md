@@ -72,13 +72,13 @@ Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask,
 
 `apps/ios/App`, SwiftUI for iOS 26, with one dependency: the official MCP client for Swift.
 
-- `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and nothing else talks to a server.
+- `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and `Services/Statistics.swift` counts how the app is used, only after a yes. Nothing else talks to a server.
 - `Look.swift` has every colour, font and size.
 - The server decides the chat's questions, when it stops and what Home shows; the app shows what it gets.
 - "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.
 
-A debug build talks to `localhost:3000`, a release build to `api.camic.app`.
+A debug build talks to `localhost:3000` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
 
 Steps, sources, help texts and country settings are files in the repo. No CMS and no admin.

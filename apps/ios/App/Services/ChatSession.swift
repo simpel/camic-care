@@ -65,6 +65,7 @@ final class ChatSession {
                 if help == nil { chat = try await account.ask("chats_follow_up", ["about": .string(about), "id": .string(id)], as: Reply.self).chat }
             }
             hasLoaded = true
+            countIfNew()
         } catch is CancellationError {
         } catch {
             problem = reason(error)
@@ -95,7 +96,10 @@ final class ChatSession {
             let outcome: Outcome<Reply> = try await account.call(tool, input)
             switch outcome {
             case .ran(let reply, _):
+                let before = chat
                 chat = reply.chat
+                if reply.chat.id != before?.id { countIfNew() }
+                if reply.chat.status == .done, before?.status == .open { account.statistics.count(.chatFinished) }
                 showHelp = reply.showHelp
             case .stopped(let found):
                 help = found
@@ -105,6 +109,11 @@ final class ChatSession {
             problem = reason(error)
             return false
         }
+    }
+
+    /// A follow-up can be one they left open.
+    private func countIfNew() {
+        if let chat, chat.status == .open, chat.turns.allSatisfy({ $0.answer == nil }) { account.statistics.count(.chatStarted) }
     }
 
     /// Only the parent decides that they are ready to go on. The chat that was stopped stays stopped.
