@@ -24,9 +24,9 @@ pnpm dev
 - **No question without a source** in `packages/core/src/chat/sources.ts`, and no AI text without a fixed one to fall back on. A chat is a script in `packages/core/src/chat/scripts`: bump its `version` when you change it.
 - **Never call the app therapy**, and never claim that it treats, diagnoses or is clinically approved.
 - **What a person saves belongs to `Profile`** and is deleted with it. `User` is only the sign-in.
-- **Never edit a migration that is on `main`.** Write a new one.
+- **Never edit a migration that is on `app` or `main`.** Write a new one.
 - **Never run this branch's migrations on Camic Health's database**, and never wipe the waiting list (`waitlist_entry`).
-- **Never push to `main`**, or edit files on it.
+- **Never push to `app`, `main` or `old_site`**, or edit files on them.
 
 ## Code
 
@@ -39,6 +39,7 @@ pnpm dev
 
 ## Git
 
-- Branch from `main` as `claude/<feature>` or `<tool>/<feature>`, and open pull requests against it. Check for an existing one first ([`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)).
+- `app` is Camic Care. `main` is still Camic Health, live, until `app` is merged into it at launch. `old_site` keeps Camic Health's last version.
+- Branch from `app` as `claude/<feature>` or `<tool>/<feature>`, and open pull requests against `app`. Check for an existing one first ([`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)).
 - Pull request titles are Conventional Commits (`feat: …`, `fix: …`, `chore: …`; `!` for a breaking change). They are squash-merged and become the changelog, so never edit the version or `CHANGELOG.md`.
-- Don't merge until CI is green. Merging to `main` doesn't deploy; merging the release PR does ([`docs/deployment.md`](docs/deployment.md)).
+- Don't merge until CI is green. Merging to `app` deploys nothing. On `main`, merging the release PR deploys ([`docs/deployment.md`](docs/deployment.md)).

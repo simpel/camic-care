@@ -35,6 +35,8 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
 
 ## The switch from Camic Health
 
+The code is on `app` until then, and nothing there deploys by itself. Don't start the Release workflow by hand on `app` before the new resource is in place: it would deploy to whatever `COOLIFY_APP_UUID` points at.
+
 1. Cancel the Stripe subscriptions.
 2. Take a last backup of the old database.
 3. Copy the waiting list, with the names of the old and new database containers. People already on the new list stay as they are.
@@ -50,8 +52,9 @@ Variables. Names also have to be added in [`simpel/infra`](https://github.com/si
    rm waitlist.tsv
    ```
 
-4. Move the domains to the new resource and update the variables above.
-5. Stop the old resource. Delete it and its volume only when the owner says so.
+4. Merge `app` into `main`, and then the release PR. Set `COOLIFY_APP_UUID` first.
+5. Move the domains to the new resource and update the variables above.
+6. Stop the old resource. Delete it and its volume only when the owner says so.
 
 ## Rollback
 

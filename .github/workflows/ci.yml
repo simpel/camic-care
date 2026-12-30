@@ -2,16 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, app]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
-    branches: [main]
+    branches: [main, app]
     paths-ignore: ["**.md", "docs/**"]
 
 permissions:
   contents: read
 
-# A new push to a PR replaces the run for the old one. Runs on main always finish.
+# A new push to a PR replaces the run for the old one. Runs on main and app always finish.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
