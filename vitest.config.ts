@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /** The tests use a database of their own, made from the migrations: `pnpm db:up` starts the server it lives on. */
-const server = process.env.TEST_DATABASE_SERVER ?? "postgresql://postgres:postgres@localhost:5432";
+const server = process.env.TEST_DATABASE_SERVER ?? "postgresql://postgres:postgres@localhost:5434";
 
 export default defineConfig({
   test: {
