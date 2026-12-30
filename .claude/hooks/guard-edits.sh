@@ -16,17 +16,15 @@ rel=$(git rev-parse --show-prefix)${file#"$dir"/}
 
 branch=$(git branch --show-current)
 case "$branch" in
-  main|app|old_site)
-    echo "On $branch. Create a branch from app first: git switch -c claude/<feature-name> origin/app" >&2
+  main|old_site)
+    echo "On $branch. Create a branch from main first: git switch -c claude/<feature-name> origin/main" >&2
     exit 2 ;;
 esac
 
 case "$rel" in
   packages/db/prisma/migrations/*)
-    for base in main app; do
-      if git -C "$root" cat-file -e "origin/$base:$rel" 2>/dev/null; then
-        echo "$rel is already on $base, so it may be applied. Write a new migration instead." >&2
-        exit 2
-      fi
-    done ;;
+    if git -C "$root" cat-file -e "origin/main:$rel" 2>/dev/null; then
+      echo "$rel is already on main, so it may be applied. Write a new migration instead." >&2
+      exit 2
+    fi ;;
 esac

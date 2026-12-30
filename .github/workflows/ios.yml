@@ -3,7 +3,7 @@ name: iPhone app
 # artifact "screens"). They show made-up content: apps/ios/App/Sample.swift.
 on:
   pull_request:
-    branches: [main, app]
+    branches: [main]
     paths:
       - apps/ios/**
       - packages/core/src/pictures/drawn/**
