@@ -25,7 +25,6 @@ struct WelcomeScreen: View {
                 ToolbarItem(placement: .topBarLeading) { Text("Camic Care").font(Look.subtitle).foregroundStyle(.white).fixedSize() }.sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) { GetHelpButton() }
             }
-            .toolbarColorScheme(.dark, for: .navigationBar)
         }
     }
 
