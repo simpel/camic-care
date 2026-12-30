@@ -99,7 +99,11 @@ final class ChatSession {
                 let before = chat
                 chat = reply.chat
                 if reply.chat.id != before?.id { countIfNew() }
-                if reply.chat.status == .done, before?.status == .open { account.statistics.count(.chatFinished) }
+                if reply.chat.status == .done, before?.status == .open {
+                    account.statistics.count(.chatFinished)
+                    // It can have led to a step to ask about, and they may close the app from here.
+                    Task { _ = try? await account.home() }
+                }
                 showHelp = reply.showHelp
             case .stopped(let found):
                 help = found

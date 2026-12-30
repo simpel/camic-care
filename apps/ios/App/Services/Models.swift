@@ -265,6 +265,10 @@ nonisolated struct HomeFeed: Decodable, Sendable {
     var lookingFor: LookingFor?
     var patterns: [Pattern] = []
     var learned: [Learned] = []
+    /// When there will be something new to ask, as an ISO date and time.
+    var remindAt: String?
+
+    var nextQuestion: Date? { remindAt.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) } }
 
     struct Question: Decodable, Sendable {
         let about: String

@@ -68,13 +68,14 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 - What they found underneath the moments is counted the same way, and shown under Patterns.
 - `home_get` decides what Home shows, in sections: one question for now (a chat to go on with, a goal that is done, a step that is due after three days, or looking back), the step they are trying, goals, moments, patterns and what has helped. A parent who hasn't got to their step can have the question later. Nobody is asked again about something that ended with help.
 
-Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
+Not built: the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
 
 `apps/ios/App`, SwiftUI for iOS 26, with one dependency: the official MCP client for Swift.
 
 - `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and `Services/Statistics.swift` counts how the app is used, only after a yes. Nothing else talks to a server.
+- `Services/Reminders.swift` plans one notification on the phone itself, for `remindAt` in `home_get`, at the time of day the parent chose. No push service is involved, and the server doesn't know who has reminders on. It is off until they say yes, never says who or what it is about, and is taken back when a chat stops for danger or they sign out. It is planned again each time Home loads and when a chat is done, so nothing more comes until they have opened the app.
 - `Look.swift` has every colour, font and size.
 - The server decides the chat's questions, when it stops and what Home shows; the app shows what it gets.
 - "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.

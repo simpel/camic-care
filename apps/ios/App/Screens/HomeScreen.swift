@@ -6,6 +6,7 @@ struct HomeScreen: View {
     @Binding var path: [Place]
     @Environment(Account.self) private var account
     @Environment(\.isInFront) private var isInFront
+    @Environment(\.scenePhase) private var phase
     @State private var feed: HomeFeed?
     @State private var problem: String?
 
@@ -21,13 +22,15 @@ struct HomeScreen: View {
             makeGoal: { try await account.makeGoal(of: $0) },
             reload: load
         )
-        .task(id: isInFront) { if isInFront { await load() } }
+        // Also when they come back to the app, which can be days later and from a reminder.
+        .task(id: isInFront && phase != .background) { if isInFront, phase != .background { await load() } }
+        .onChange(of: account.reminders.timesOpened) { path = [] }
         .refreshable { await load() }
     }
 
     private func load() async {
         do {
-            feed = try await account.ask("home_get", as: HomeFeed.self)
+            feed = try await account.home()
             problem = nil
         } catch is CancellationError {
         } catch {
@@ -44,6 +47,7 @@ struct HomeContent: View {
     let makeGoal: (Learned) async throws -> Void
     let reload: () async -> Void
     @State private var failure: String?
+    @Environment(Account.self) private var account
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -72,6 +76,7 @@ struct HomeContent: View {
         if let step = feed.step {
             Part(title: "Your step this week") { CardText(title: step.title, text: step.text, teenIds: step.teenIds).card() }
         }
+        if feed.nextQuestion != nil, account.reminders.isOn == nil { ReminderOffer(reminders: account.reminders) }
         if feed.isNew {
             VStack(alignment: .leading, spacing: 14) {
                 CardText(title: "Start with one moment", text: "Think of one time with your teen that stayed with you. It takes about five minutes.")
@@ -127,6 +132,20 @@ struct HomeContent: View {
         } catch {
             failure = reason(error)
         }
+    }
+}
+
+/// Asked once there is something to be reminded of, and only until they have answered.
+private struct ReminderOffer: View {
+    let reminders: Reminders
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CardText(title: "Shall I remind you?", text: "You get one notification when I have a question for you, such as how your step went. It never says who or what it's about.")
+            SoftButton("Remind me") { await reminders.choose(true) }
+            Button("No thanks") { Task { await reminders.choose(false) } }.linkStyle().frame(maxWidth: .infinity)
+        }
+        .card()
     }
 }
 
