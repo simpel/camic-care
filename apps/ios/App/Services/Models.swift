@@ -169,7 +169,7 @@ extension FormatStyle where Self == Date.ISO8601FormatStyle {
     /// YYYY-MM-DD where the parent is, not in Greenwich.
     nonisolated static var day: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
     /// The date and time where the parent is, and how far that is from Greenwich.
-    nonisolated static var withOffset: Self { day.time(includingFractionalSeconds: false).timeZone(separator: .colon) }
+    nonisolated static var withOffset: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .colon) }
 }
 
 extension ParseStrategy where Self == Date.ISO8601FormatStyle {

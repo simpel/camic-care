@@ -46,7 +46,7 @@ struct Timeline: View {
 
     private func mark(_ moment: Moment, isShown: Bool) -> some View {
         VStack(spacing: 6) {
-            Text(moment.day?.formatted(moment.picture == nil ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated)) ?? "").font(.caption).foregroundStyle(Look.quietText)
+            Text(moment.day?.formatted(moment.picture == nil ? Date.FormatStyle().month(.abbreviated) : Date.FormatStyle().day().month(.abbreviated)) ?? "").font(.caption).foregroundStyle(Look.quietText)
             Group {
                 if let picture = moment.picture { Drawing(url: picture, size: size - 8) } else { Text(moment.day?.formatted(.dateTime.day()) ?? "").font(.headline).foregroundStyle(Look.text) }
             }

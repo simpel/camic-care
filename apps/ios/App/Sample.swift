@@ -105,11 +105,13 @@
             moment("5", 27, "Phone at midnight", "Something with a friend", ["b"], strength: 2, FollowUp(happened: "It's been calmer", lead: .helped, note: "We agreed on a time together")),
         ]
 
+        private static let things: [String: String] = ["1": "bag", "2": "book", "3": "tent", "4": "stairs", "5": "phone"]
+
         private static func moment(_ id: String, _ daysAgo: Int, _ title: String, _ angle: String, _ teenIds: [String], strength: Int = 1, _ followUp: FollowUp?) -> Moment {
             let day = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now) ?? .now
             return Moment(
                 id: id, title: title, whatHappened: "The light was still on at midnight, and it ended in shouting.", firstFeeling: "Mostly worried", otherAngle: angle,
-                step: "Knock, leave something warm to drink, and go", strength: strength, happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"], picture: ["1": "bag", "2": "book", "3": "tent", "4": "stairs", "5": "phone"][id].flatMap { picture("things", $0) }
+                step: "Knock, leave something warm to drink, and go", strength: strength, happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"], picture: picture("things", things[id] ?? "mug")
             )
         }
 
