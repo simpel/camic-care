@@ -24,6 +24,8 @@ Third parties can list and add moments, and list and rate goals. They can't use 
 - A third-party client goes through OAuth on the API (`/sign-in`, `/consent`). Its token lacks the claim, so it is a third party. Only accounts in `THIRD_PARTY_EMAILS` may do this; when that is empty, clients can't even register.
 - The account is looked up on every call, so deleting it, or taking it off the list, works at once.
 
+- While developing, `pnpm dev` starts `apps/api/src/dev-server.ts`, which adds `/dev/sign-in`: a session without a code, for the made-up people in `packages/core/src/dev` and the local admin. Production starts `server.ts`, which never loads it.
+
 ## Danger check
 
 `callTool` is the only way to run a tool. Before the input is validated it checks every text in it for signs of danger (`packages/core/src/safety`).
@@ -79,7 +81,7 @@ Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask,
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.
 
-A debug build talks to `localhost:3000` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
+A debug build talks to `localhost:3020` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
 
 Steps, sources, help texts and country settings are files in the repo. No CMS.
 

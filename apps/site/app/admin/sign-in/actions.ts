@@ -19,7 +19,19 @@ export async function signIn(before: SignIn, form: FormData): Promise<SignIn> {
   const answer = await authPost("/sign-in/email-otp", { email: before.email, otp: code });
   const token = answer.headers.get("set-auth-token");
   if (!answer.ok || !token) return { ...before, error: answer.status === 429 ? TOO_MANY : "That code doesn't work. Check it, or get a new one." };
+  return enter(token);
+}
 
+/** Without a code, on your own computer. Only `pnpm dev` has the other end: apps/api/src/dev.ts. */
+export async function signInLocally(): Promise<SignIn> {
+  const before = { email: "", codeSent: false };
+  if (process.env.NODE_ENV !== "development") return before;
+  const answer = await fetch(`${API()}/dev/sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "admin@example.com" }) });
+  const token = answer.headers.get("set-auth-token");
+  return token ? enter(token) : { ...before, error: "admin@example.com isn't in ADMIN_EMAILS." };
+}
+
+async function enter(token: string): Promise<SignIn> {
   // Anyone can have an account, so the API has to say that this one is an admin's before it's kept.
   const allowed = await fetch(`${API()}/admin/waitlist`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
   if (!allowed.ok) {
