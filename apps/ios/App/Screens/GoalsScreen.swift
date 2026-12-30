@@ -7,19 +7,31 @@ struct GoalsScreen: View {
     @Environment(Account.self) private var account
     @Environment(\.isInFront) private var isInFront
     @State private var goals: [Goal]?
+    @State private var tried: [Moment] = []
+    @State private var learned: [Learned] = []
     @State private var problem: String?
-    @State private var isAdding = false
 
     var body: some View {
-        GoalsContent(goals: goals, problem: problem, tick: tick) { isAdding = true }
-            .task(id: isInFront && !isAdding) { if isInFront && !isAdding { await load() } }
-            .refreshable { await load() }
-            .sheet(isPresented: $isAdding) { AddGoalSheet() }
+        GoalsContent(goals: goals, tried: tried, learned: learned, problem: problem, tick: tick) { advice in
+            do {
+                try await account.makeGoal(of: advice)
+                await load()
+            } catch {
+                problem = reason(error)
+            }
+        }
+        .task(id: isInFront) { if isInFront { await load() } }
+        .refreshable { await load() }
     }
 
     private func load() async {
         do {
-            goals = try await account.ask("goals_list", as: GoalList.self).goals
+            async let moments = account.moments([:])
+            async let advice = account.learned()
+            let new = try await account.ask("goals_list", as: GoalList.self).goals
+            tried = try await moments.filter { $0.step != nil }
+            learned = try await advice
+            goals = new
             problem = nil
         } catch is CancellationError {
         } catch {
@@ -31,7 +43,7 @@ struct GoalsScreen: View {
     private func tick(_ goal: Goal) {
         Task {
             do {
-                _ = try await account.ask("goals_tick", ["goalId": .string(goal.id), "done": .bool(!goal.done)], as: OneGoal.self)
+                try await account.tick(goal)
                 await load()
                 if !goal.done { path.append(.chat(.followUp(about: "goal", id: goal.id))) }
             } catch {
@@ -39,70 +51,40 @@ struct GoalsScreen: View {
             }
         }
     }
-}
 
-nonisolated private struct GoalList: Decodable, Sendable { let goals: [Goal] }
-nonisolated private struct OneGoal: Decodable, Sendable { let goal: Goal }
+    nonisolated private struct GoalList: Decodable, Sendable { let goals: [Goal] }
+}
 
 struct GoalsContent: View {
     let goals: [Goal]?
+    let tried: [Moment]
+    let learned: [Learned]
     let problem: String?
     let tick: (Goal) -> Void
-    let add: () -> Void
+    let makeGoal: (Learned) async -> Void
     @State private var only: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Goals").font(Look.bigTitle).accessibilityAddTraits(.isHeader)
-            Text("Things you want to do, whatever your teen does.")
+        VStack(alignment: .leading, spacing: 32) {
             TeenFilter(only: $only)
             Problem(text: problem)
             if let goals {
-                ForEach(goals.filter { only == nil || $0.teenIds.contains(only ?? "") }) { row($0) }
-                Button("Add a goal", systemImage: "plus", action: add).font(.headline).linkStyle()
+                GoalList(goals: goals.filter { isShown($0.teenIds) }, asks: true, tick: tick)
+                let steps = tried.filter { isShown($0.teenIds) }.prefix(5)
+                if !steps.isEmpty {
+                    Part(title: "Steps you've chosen") {
+                        MomentRows(moments: Array(steps), title: { $0.step ?? "" }) { $0.followUp?.happened ?? "You haven't told me how it went" }
+                    }
+                }
+                if let advice = learned.first(where: { !$0.isGoal && isShown($0.teenIds) }) {
+                    Part(title: "A goal I'd suggest") { LearnedCard(learned: advice) { await makeGoal(advice) } }
+                }
             } else if problem == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .page()
+        .page(PageHeader(title: "Goals", text: "What you do, never how your teen should behave.", color: Look.mint, object: "mug"))
     }
 
-    private func row(_ goal: Goal) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Button { tick(goal) } label: {
-                Image(systemName: goal.done ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(Look.tint).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(goal.title)
-            .accessibilityValue(goal.done ? "Done" : "Not done")
-            VStack(alignment: .leading, spacing: 6) {
-                Text(goal.title).font(Look.rowTitle).accessibilityHidden(true)
-                if let followUp = goal.followUp { Text("\(followUp.label): \(followUp.note)").font(.subheadline).foregroundStyle(Look.quietText) }
-                if goal.done {
-                    NavigationLink("Tell me how it went", value: Place.chat(.followUp(about: "goal", id: goal.id))).font(.subheadline.weight(.medium)).linkStyle()
-                }
-            }
-            .padding(.top, 10)
-            Spacer()
-            TeenTags(ids: goal.teenIds).padding(.top, 8)
-        }
-        .card()
-    }
-}
-
-struct AddGoalSheet: View {
-    @Environment(Account.self) private var account
-    @State private var title = ""
-    @State private var about: Set<String> = []
-
-    var body: some View {
-        WriteSheet(title: "Add a goal", action: "Save", canSave: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, save: save) {
-            WriteField(label: "What do you want to do?", note: "Something you can do yourself, such as waiting until after dinner before you ask.", text: $title, limit: 200)
-            if account.teens.count > 1 { TeenChoice(chosen: $about) }
-        }
-        .onAppear { if let only = account.teens.first, account.teens.count == 1 { about = [only.id] } }
-    }
-
-    private func save() async throws -> Account.Saved {
-        try await account.save("goals_create", ["title": .string(title), "teenIds": .array(about.map(Value.string))])
-    }
+    private func isShown(_ teenIds: [String]) -> Bool { only.map(teenIds.contains) ?? true }
 }

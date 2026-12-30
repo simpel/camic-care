@@ -43,7 +43,7 @@ export function headerFor(focus: Focus) {
     return show(now.title, helped?.advice ?? "You've told me that you recognise this.", now.scene);
   }
   if (trying?.step) return show(`Your small step${withTeens(trying)}`, trying.step, trying.scene ?? "living-room");
-  if (isNew) return show("Think of one moment that stayed with you", "We look at it together. It takes about five minutes.", "kitchen");
+  if (isNew) return show("I'm here when something comes up", "Nothing is too small to talk about.", "kitchen");
   if (hasQuestion) return show("There's one thing waiting for you", "Whenever you have a few minutes.", "chair");
   return show("Nothing to try right now", "I'm here when something comes up.", "kitchen");
 }

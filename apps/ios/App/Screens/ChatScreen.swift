@@ -3,12 +3,11 @@ import SwiftUI
 struct ChatScreen: View {
     @State private var session: ChatSession
     @State private var draft = ""
-    @State private var day = Date.now
-    @State private var about: Set<String> = []
     @Environment(Account.self) private var account
     @State private var source: Chat.Source?
     @State private var isShowingSteps = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.tab) private var tab
 
     init(_ session: ChatSession) {
         _session = State(initialValue: session)
@@ -20,20 +19,16 @@ struct ChatScreen: View {
                 if let help = session.help {
                     stopped(help)
                 } else {
-                    ChatLog(chat: session.chat, isNew: session.isNew, sending: session.sending, explain: { source = $0 }, answer: send)
+                    ChatLog(chat: session.chat, sending: session.sending, explain: { source = $0 }, answer: send)
+                    if let chat = session.chat, chat.status == .done { next(after: chat) }
                 }
                 Problem(text: session.problem)
             }
             .padding(Look.margin)
         }
         // Help is read from its top; a chat is read from its last question.
-        .defaultScrollAnchor(session.help == nil && !session.isNew ? .bottom : .top)
+        .defaultScrollAnchor(session.help == nil ? .bottom : .top)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if session.help == nil, let chat = session.chat, chat.status == .open, chat.steps.count > 1 {
-                StepsBar(chat: chat) { isShowingSteps = true }
-            }
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .background(Look.background)
         .foregroundStyle(Look.text)
@@ -41,14 +36,32 @@ struct ChatScreen: View {
         .navigationTitle(session.chat?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if account.teens.count > 1, let chat = session.chat, !chat.teenIds.isEmpty { ToolbarItem { TeenTags(ids: chat.teenIds) }.sharedBackgroundVisibility(.hidden) }
+            if let chat = session.chat, account.teens.count > 1, !chat.teenIds.isEmpty {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 2) {
+                        Text(chat.title).font(.headline).lineLimit(1)
+                        Text(account.teens.filter { chat.teenIds.contains($0.id) }.map(\.nickname).formatted()).font(.caption).foregroundStyle(Look.quietText)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+            }
             ToolbarItem { GetHelpButton() }
         }
         .sheet(item: $source) { SourceSheet(source: $0) }
         .sheet(isPresented: $isShowingSteps) { if let chat = session.chat { StepsSheet(chat: chat) } }
-        .task {
-            if let only = account.teens.first, account.teens.count == 1 { about = [only.id] }
-            await session.load()
+        .task { await session.load() }
+    }
+
+    /// Where a chat that is over leads.
+    @ViewBuilder private func next(after chat: Chat) -> some View {
+        if let offer = chat.offer {
+            OfferCard(offer: offer, teenIds: chat.teenIds) { await session.take(offer, happenedOn: $0, about: $1) }
+        } else if chat.leadsTo == "goals" {
+            SoftButton("See your goals") {
+                dismiss()
+                tab.wrappedValue = .goals
+            }
         }
     }
 
@@ -68,32 +81,28 @@ struct ChatScreen: View {
 
     @ViewBuilder private var bottom: some View {
         if session.help == nil {
-            VStack(spacing: 6) {
-                if session.isNew {
-                    if account.teens.count > 1 { TeenChoice(chosen: $about) }
-                    DatePicker("When was it?", selection: $day, in: ...Date.now, displayedComponents: .date).padding(.horizontal, 6)
+            VStack(spacing: 8) {
+                VStack(spacing: 6) {
+                    if session.showHelp {
+                        Text("Camic can miss signs of danger. If you're worried about anyone's safety, use Get help.").font(.footnote).multilineTextAlignment(.center)
+                    }
+                    if let turn = session.chat?.turns.last, session.chat?.status == .open, !turn.isScale {
+                        Composer(draft: $draft, prompt: turn.choices.isEmpty ? "Your answer" : "Or write your own answer", canSend: session.canWrite) { send(draft) }
+                    }
+                    Text("Camic is an AI and can be wrong. Your teen can't see this chat.")
+                        .font(.footnote)
+                        .foregroundStyle(Look.quietText)
+                        .multilineTextAlignment(.center)
                 }
-                if session.showHelp {
-                    Text("Camic can miss signs of danger. If you're worried about anyone's safety, use Get help.").font(.footnote).multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                if let chat = session.chat, chat.status == .open, chat.steps.count > 1 {
+                    StepsBar(chat: chat) { isShowingSteps = true }
                 }
-                if session.isNew || session.chat?.status == .open {
-                    Composer(draft: $draft, prompt: prompt, canSend: session.canWrite) { send(draft) }
-                }
-                Text("Camic is an AI and can be wrong. Your teen can't see this chat.")
-                    .font(.footnote)
-                    .foregroundStyle(Look.quietText)
-                    .multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
             .frame(maxWidth: .infinity)
             .background(Look.background)
         }
-    }
-
-    private var prompt: String {
-        if session.isNew { return "What happened?" }
-        return session.chat?.turns.last?.choices.isEmpty == false ? "Or write your own answer" : "Your answer"
     }
 
     private func send(_ text: String) {
@@ -101,7 +110,7 @@ struct ChatScreen: View {
         guard session.canWrite, !text.isEmpty else { return }
         let written = draft
         draft = ""
-        Task { if await !session.send(text, happenedOn: day, about: about) { draft = written } }
+        Task { if await !session.send(text) { draft = written } }
     }
 }
 

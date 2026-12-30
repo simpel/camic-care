@@ -17,7 +17,16 @@ enum Look {
     static let line = Color(hex: 0xE6D3CD)
     /// The edge of something you can tap or write in.
     static let edge = Color(hex: 0xA08580)
-    static let stepsLeft = Color(hex: 0xDCC6BF)
+    /// Every other button, and what is not chosen.
+    static let soft = Color(hex: 0xF0DED8)
+    static let blue = Color(hex: 0xBCD8E6)
+    static let salmon = Color(hex: 0xF0A996)
+    static let mint = Color(hex: 0xBFD9D3)
+    static let paleSalmon = Color(hex: 0xF6CFBF)
+    static let paleYellow = Color(hex: 0xFFE7AD)
+    /// The table that things stand on, its top and its side.
+    static let table = Color(hex: 0xB9714F)
+    static let tableSide = Color(hex: 0x7A3F35)
     /// One for each teen, in the order they are added.
     static let teens = [0xFFD77A, 0xBFD9D3, 0xF6B9A6, 0xBCD3F0, 0xDCC8E6].map { Color(hex: $0) }
 

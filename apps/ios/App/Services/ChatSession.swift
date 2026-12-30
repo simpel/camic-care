@@ -5,12 +5,14 @@ import Observation
 /// One guided chat, as the screen shows it. The server decides every question and its order.
 @Observable
 final class ChatSession {
-    /// How a chat begins: with a new moment, where it was, or by asking how something went.
+    /// How a chat begins: with what is on their mind, a goal or the last weeks, where it was, or by asking how something went.
     enum Start: Hashable {
-        case newMoment
+        case open(Kind, laterId: String? = nil)
         case goOn(id: String)
         case followUp(about: String, id: String)
     }
+
+    enum Kind: String, Hashable { case talk, newGoal, lookBack }
 
     private(set) var chat: Chat?
     /// Signs of danger were found: the chat stops, and this is shown instead.
@@ -37,13 +39,12 @@ final class ChatSession {
             self.chat = chat
             self.help = help
             self.showHelp = showHelp
-            start = chat.map { .goOn(id: $0.id) } ?? .newMoment
+            start = .goOn(id: chat?.id ?? "")
             hasLoaded = true
         }
     #endif
 
-    var isNew: Bool { start == .newMoment && chat == nil }
-    var canWrite: Bool { help == nil && sending == nil && (isNew || chat?.status == .open) }
+    var canWrite: Bool { help == nil && sending == nil && chat?.status == .open }
 
     /// The chat to go on with, and any help the account has been stopped with.
     func load() async {
@@ -52,9 +53,14 @@ final class ChatSession {
         do {
             help = try await account.ask("crisis_status", as: CrisisList.self).open.first?.help
             switch start {
-            case .newMoment: break
+            // A crisis that is open answers a new chat with help, which is shown already.
+            case .open(let kind, let laterId):
+                if help == nil {
+                    var input: [String: Value] = ["kind": .string(kind.rawValue)]
+                    if let laterId { input["laterId"] = .string(laterId) }
+                    chat = try await account.ask("chats_open", input, as: Reply.self).chat
+                }
             case .goOn(let id): chat = try await account.ask("chats_get", ["chatId": .string(id)], as: OneChat.self).chat
-            // A crisis that is open answers this with help, which is shown already.
             case .followUp(let about, let id):
                 if help == nil { chat = try await account.ask("chats_follow_up", ["about": .string(about), "id": .string(id)], as: Reply.self).chat }
             }
@@ -66,20 +72,25 @@ final class ChatSession {
     }
 
     /// True when it got there. If not, the text goes back to where it was written.
-    func send(_ text: String, happenedOn day: Date, about teens: Set<String>) async -> Bool {
-        let tool: String
-        let input: [String: Value]
-        if let chat {
-            guard let turn = chat.turns.last else { return false }
-            tool = "chats_answer"
-            input = ["chatId": .string(chat.id), "index": .int(turn.index), "answer": .string(text)]
-        } else {
-            tool = "chats_start"
-            input = ["whatHappened": .string(text), "happenedOn": .string(day.formatted(.day)), "teenIds": .array(teens.map(Value.string))]
-        }
-        problem = nil
+    func send(_ text: String) async -> Bool {
+        guard let chat, let turn = chat.turns.last else { return false }
         sending = text
         defer { sending = nil }
+        return await use("chats_answer", ["chatId": .string(chat.id), "index": .int(turn.index), "answer": .string(text)])
+    }
+
+    /// Gives the moment this chat has picked out a chat of its own, and goes there.
+    func take(_ offer: Chat.Offer, happenedOn day: Date, about teens: Set<String>) async {
+        _ = await use(
+            "chats_start",
+            [
+                "whatHappened": .string(offer.whatHappened), "title": .string(offer.title), "laterId": .string(offer.laterId),
+                "happenedOn": .string(day.formatted(.day)), "teenIds": .array(teens.map(Value.string)),
+            ])
+    }
+
+    private func use(_ tool: String, _ input: [String: Value]) async -> Bool {
+        problem = nil
         do {
             let outcome: Outcome<Reply> = try await account.call(tool, input)
             switch outcome {

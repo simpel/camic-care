@@ -5,6 +5,42 @@ import Foundation
 nonisolated struct Profile: Decodable, Sendable {
     var market: Market?
     var aiAgreed: Bool
+    var hopes: [Hope] = []
+    var hopeNote: String?
+    var tone = Tone.gentle
+    var startsWith = StartsWith.listening
+    var questions = Questions.few
+
+    enum Hope: String, Decodable, CaseIterable, Sendable {
+        case fewerFights = "fewer_fights"
+        case understand
+        case talkMore = "talk_more"
+        case stayCalm = "stay_calm"
+
+        var name: String {
+            switch self {
+            case .fewerFights: "Fewer fights"
+            case .understand: "To understand my teen better"
+            case .talkMore: "To talk more"
+            case .stayCalm: "To stay calm myself"
+            }
+        }
+    }
+
+    enum Tone: String, Decodable, CaseIterable, Sendable {
+        case gentle, direct
+        var name: String { self == .gentle ? "Gentle" : "Straight to the point" }
+    }
+
+    enum StartsWith: String, Decodable, CaseIterable, Sendable {
+        case listening, doing
+        var name: String { self == .listening ? "Listening" : "Something to do" }
+    }
+
+    enum Questions: String, Decodable, CaseIterable, Sendable {
+        case few, more
+        var name: String { self == .few ? "A few" : "Take your time" }
+    }
 }
 
 nonisolated enum Market: String, Codable, CaseIterable, Sendable {
@@ -29,6 +65,16 @@ nonisolated struct Chat: Decodable, Identifiable, Sendable {
     let steps: [String]
     let turns: [Turn]
     let teenIds: [String]
+    /// The moment this chat has picked out, which can have a chat of its own.
+    var offer: Offer?
+    /// Where to go once it is done. Only "goals" for now.
+    var leadsTo: String?
+
+    struct Offer: Decodable, Sendable {
+        let laterId: String
+        let title: String
+        let whatHappened: String
+    }
 
     enum Status: String, Decodable, Sendable { case open, done, stopped }
 
@@ -37,6 +83,8 @@ nonisolated struct Chat: Decodable, Identifiable, Sendable {
         let step: Int
         let lines: [String]
         let choices: [String]
+        /// The choices are numbers, shown in a row.
+        var isScale = false
         let why: Source?
         /// What the chat has led to, shown after the first line. Usually empty.
         let soFar: [SoFar]
@@ -105,6 +153,8 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
     let firstFeeling: String?
     let otherAngle: String?
     let step: String?
+    /// 0 fading, 1 quite strong, 2 very strong.
+    let strength: Int?
     /// YYYY-MM-DD
     let happenedOn: String
     let teenIds: [String]
@@ -118,6 +168,8 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
 extension FormatStyle where Self == Date.ISO8601FormatStyle {
     /// YYYY-MM-DD where the parent is, not in Greenwich.
     nonisolated static var day: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
+    /// The date and time where the parent is, and how far that is from Greenwich.
+    nonisolated static var withOffset: Self { day.time(includingFractionalSeconds: false).timeZone(separator: .colon) }
 }
 
 extension ParseStrategy where Self == Date.ISO8601FormatStyle {
@@ -127,18 +179,22 @@ extension ParseStrategy where Self == Date.ISO8601FormatStyle {
 nonisolated struct Goal: Decodable, Identifiable, Sendable {
     let id: String
     let title: String
+    let step: String?
     let done: Bool
     let teenIds: [String]
     let followUp: FollowUp?
 }
 
 /// Something that keeps coming back, counted from the moments by the server.
-nonisolated struct Pattern: Decodable, Identifiable, Sendable {
+nonisolated struct Pattern: Decodable, Identifiable, Hashable, Sendable {
     let key: String
     let title: String
     let text: String
     let teenIds: [String]
-    let answer: Answer?
+    /// Newest first.
+    let momentIds: [String]
+    var picture: URL?
+    var answer: Answer?
     var id: String { key }
 
     enum Answer: String, Decodable, CaseIterable, Sendable {
@@ -162,10 +218,41 @@ nonisolated struct Pattern: Decodable, Identifiable, Sendable {
     }
 }
 
-/// What Home shows. The server decides what matters most right now, and every word of it.
+/// What the parent has found behind the moments, counted by the server.
+nonisolated struct Underneath: Decodable, Sendable {
+    let teenIds: [String]
+    let count: Int
+    let reasons: [Reason]
+
+    struct Reason: Decodable, Sendable {
+        let title: String
+        let count: Int
+    }
+}
+
+/// What has helped more than once, and the advice that follows from it.
+nonisolated struct Learned: Decodable, Identifiable, Sendable {
+    let key: String
+    let title: String
+    let text: String
+    let advice: String
+    let why: Chat.Source
+    let teenIds: [String]
+    var isGoal: Bool
+    var id: String { key }
+}
+
+/// What Home shows. The server decides what matters most right now.
 nonisolated struct HomeFeed: Decodable, Sendable {
     let paused: Bool
-    let cards: [Card]
+    var question: Question?
+    var step: Step?
+    var goals: [Goal] = []
+    var moments: [Moment] = []
+    var laters: [Later] = []
+    var lookingFor: LookingFor?
+    var patterns: [Pattern] = []
+    var learned: [Learned] = []
     var header: Header?
 
     struct Header: Decodable, Sendable {
@@ -176,13 +263,37 @@ nonisolated struct HomeFeed: Decodable, Sendable {
         let isDark: Bool
     }
 
-    struct Card: Decodable, Identifiable, Sendable {
+    struct Question: Decodable, Sendable {
         let about: String
         let id: String
         let label: String
         let title: String
         let text: String?
-        let action: String?
+        let action: String
+        /// A second answer, which puts it off.
+        let notYet: String?
+        let teenIds: [String]
+    }
+
+    struct Step: Decodable, Sendable {
+        let momentId: String
+        let title: String
+        let text: String
+        let teenIds: [String]
+    }
+
+    /// Mentioned in a chat, without one of its own yet.
+    struct Later: Decodable, Identifiable, Sendable {
+        let id: String
+        let title: String
+        /// The chat that offers to go on with it.
+        let chatId: String?
+        let teenIds: [String]
+    }
+
+    struct LookingFor: Decodable, Sendable {
+        let count: Int
+        let needed: Int
         let teenIds: [String]
     }
 }

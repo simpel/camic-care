@@ -51,10 +51,10 @@ jobs:
             sleep 3
             xcrun simctl io "$phone" screenshot "$out/$2.png" > /dev/null 2>&1
           }
-          for screen in welcome email code before teens teen tabs home home-evening moments moment patterns goals add-goal new-chat chat summary follow-up stopped source steps help you; do take "$screen" "$screen"; done
+          for screen in welcome email code before teens-empty teens teen hopes voice tabs home home-new home-early home-evening moments moment patterns pattern goals learned first-chat offer goal-chat chat summary follow-up stopped source steps help you privacy download; do take "$screen" "$screen"; done
           # The same with the text size some parents use.
           xcrun simctl ui "$phone" content_size accessibility-large
-          for screen in before home patterns goals chat stopped; do take "$screen" "$screen-large-text"; done
+          for screen in before home patterns goals voice chat stopped; do take "$screen" "$screen-large-text"; done
 
       # For coding agents, whose network can read this log but not download the artifact.
       - name: Print small copies
