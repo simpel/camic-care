@@ -79,7 +79,7 @@ Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask,
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.
 
-A debug build talks to `localhost:3000` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
+A debug build talks to `localhost:3020` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
 
 Steps, sources, help texts and country settings are files in the repo. No CMS.
 
