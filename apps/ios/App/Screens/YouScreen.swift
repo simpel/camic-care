@@ -7,6 +7,7 @@ struct YouScreen: View {
     @State private var isAdding = false
     @State private var isDeleting = false
     @State private var problem: String?
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -24,6 +25,9 @@ struct YouScreen: View {
                 NavigationLink(value: Place.hopes) { row("What you'd like help with") }
                 Divider().overlay(Look.line)
                 NavigationLink(value: Place.learned) { row("What I've learned about you") }
+            }
+            group("Reminders", note: "One when Camic has a question for you, and no more until you've opened the app. It never says who or what it's about.") {
+                RemindersChoice(reminders: account.reminders)
             }
             group("Privacy") {
                 NavigationLink { PrivacyScreen(agreed: account.profile?.aiAgreed ?? false) } label: { row("Who reads what you write") }
@@ -57,6 +61,8 @@ struct YouScreen: View {
         } message: {
             Text("Your chats, moments and goals are deleted for good. This can't be undone.")
         }
+        // They may have been in the phone's settings.
+        .task(id: phase) { await account.reminders.check() }
         .onAppear { market = account.profile?.market }
         .onChange(of: market) { _, new in if let new, new != account.profile?.market { save { try await account.choose(new) } } }
     }
@@ -88,6 +94,29 @@ struct YouScreen: View {
             do { try await change() } catch {
                 problem = reason(error)
                 market = account.profile?.market
+            }
+        }
+    }
+}
+
+private struct RemindersChoice: View {
+    @Bindable var reminders: Reminders
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Toggle("Remind me", isOn: Binding(get: { reminders.isOn == true && !reminders.isBlocked }, set: { on in Task { await reminders.choose(on) } }))
+            .frame(minHeight: 48)
+        if reminders.isOn == true {
+            Divider().overlay(Look.line)
+            if reminders.isBlocked {
+                Button {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                } label: {
+                    LinkRow(title: "Allow notifications", note: "They are off for Camic Care in this phone's settings")
+                }
+                .padding(.vertical, 8)
+            } else {
+                DatePicker("Time", selection: $reminders.time, displayedComponents: .hourAndMinute).frame(minHeight: 48)
             }
         }
     }

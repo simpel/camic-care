@@ -79,7 +79,7 @@
 
         private static let early = HomeFeed(
             paused: false, step: .init(momentId: "1", title: "Sit in the same room for ten minutes, without bringing it up", text: "I'll ask how it went in a few days.", teenIds: ["b"]),
-            moments: [moments[1]], laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], lookingFor: .init(count: 1, needed: 3, teenIds: ["b"])
+            moments: [moments[1]], laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], lookingFor: .init(count: 1, needed: 3, teenIds: ["b"]), remindAt: "2027-01-08T19:00:00.000Z"
         )
 
         /// Dated back from today, so that weeks and the timeline always have something in them.
