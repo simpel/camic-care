@@ -28,7 +28,7 @@ nonisolated struct Chat: Decodable, Identifiable, Sendable {
     let status: Status
     let steps: [String]
     let turns: [Turn]
-    let soFar: SoFar
+    let teenIds: [String]
 
     enum Status: String, Decodable, Sendable { case open, done, stopped }
 
@@ -38,14 +38,15 @@ nonisolated struct Chat: Decodable, Identifiable, Sendable {
         let lines: [String]
         let choices: [String]
         let why: Source?
+        /// What the chat has led to, shown after the first line. Usually empty.
+        let soFar: [SoFar]
         let answer: String?
         var id: Int { index }
     }
 
-    struct SoFar: Decodable, Sendable {
-        let firstFeeling: String?
-        let otherAngle: String?
-        let step: String?
+    struct SoFar: Decodable, Hashable, Sendable {
+        let label: String
+        let text: String
     }
 
     struct Source: Decodable, Identifiable, Sendable {
@@ -57,11 +58,92 @@ nonisolated struct Chat: Decodable, Identifiable, Sendable {
         let reviewedByClinician: Bool
         let url: URL
     }
+}
 
-    struct Summary: Decodable, Identifiable, Sendable {
+/// Who the parent writes about, as the parent describes them. Not an account.
+nonisolated struct Teen: Decodable, Identifiable, Sendable {
+    let id: String
+    let nickname: String
+    let age: Age?
+    let identity: String?
+    let color: Int
+
+    enum Age: String, Decodable, CaseIterable, Sendable {
+        case from13to15, from16to17, other
+
+        var name: String {
+            switch self {
+            case .from13to15: "13 to 15"
+            case .from16to17: "16 to 17"
+            case .other: "Another age"
+            }
+        }
+    }
+}
+
+/// How it went afterwards, in the parent's words.
+nonisolated struct FollowUp: Decodable, Hashable, Sendable {
+    let happened: String
+    let lead: Lead
+    let note: String
+
+    enum Lead: String, Decodable, Sendable { case helped, noticed, hardest }
+
+    var label: String {
+        switch lead {
+        case .helped: "What helped"
+        case .noticed: "What you noticed"
+        case .hardest: "The hardest part"
+        }
+    }
+}
+
+nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let whatHappened: String
+    let firstFeeling: String?
+    let otherAngle: String?
+    let step: String?
+    /// YYYY-MM-DD
+    let happenedOn: String
+    let teenIds: [String]
+    let followUp: FollowUp?
+    let chatIds: [String]
+
+    var day: Date? { try? Date(happenedOn, strategy: .day) }
+}
+
+extension FormatStyle where Self == Date.ISO8601FormatStyle {
+    /// YYYY-MM-DD where the parent is, not in Greenwich.
+    nonisolated static var day: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
+}
+
+extension ParseStrategy where Self == Date.ISO8601FormatStyle {
+    nonisolated static var day: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
+}
+
+nonisolated struct Goal: Decodable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let done: Bool
+    let teenIds: [String]
+    let followUp: FollowUp?
+}
+
+/// What Home shows. The server decides what matters most right now, and every word of it.
+nonisolated struct HomeFeed: Decodable, Sendable {
+    let paused: Bool
+    let cards: [Card]
+
+    struct Card: Decodable, Identifiable, Sendable {
+        let about: String
         let id: String
+        let label: String
         let title: String
-        let status: Status
+        let text: String?
+        let action: String?
+        let teenIds: [String]
     }
 }
 

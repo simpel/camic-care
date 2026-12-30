@@ -87,7 +87,8 @@ async function thirdPartyToken(email: string): Promise<string> {
 let parent: Awaited<ReturnType<typeof signIn>>;
 
 beforeAll(async () => {
-  await prisma.$transaction([prisma.user.deleteMany(), prisma.waitlistEntry.deleteMany(), prisma.verification.deleteMany(), prisma.oauthClient.deleteMany()]);
+  // The other test files run at the same time, with accounts at core.example.com.
+  await prisma.$transaction([prisma.user.deleteMany({ where: { email: { endsWith: "@example.com" } } }), prisma.waitlistEntry.deleteMany(), prisma.verification.deleteMany(), prisma.oauthClient.deleteMany()]);
   parent = await signIn("parent@example.com");
 });
 

@@ -43,6 +43,43 @@ struct GetHelpButton: View {
     }
 }
 
+/// Leads to another screen.
+struct LinkRow: View {
+    let title: String
+    let note: String
+    var teenIds: [String] = []
+
+    var body: some View {
+        HStack(spacing: 12) {
+            TeenTags(ids: teenIds)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Look.rowTitle)
+                Text(note).font(.subheadline).foregroundStyle(Look.quietText)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer()
+            Image(systemName: "chevron.right").foregroundStyle(Look.edge).accessibilityHidden(true)
+        }
+        .foregroundStyle(Look.text)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+    }
+}
+
+/// What the parent has said, under what it answers.
+struct Labelled: View {
+    let label: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.subheadline).foregroundStyle(Look.quietText)
+            Text(text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Something that didn't work, next to the button that caused it.
 struct Problem: View {
     let text: String?

@@ -16,7 +16,7 @@ struct ChatLog: View {
             ForEach(chat.turns) { turn in
                 let isWaiting = turn.answer == nil && chat.status == .open
                 said(turn.lines.first ?? "")
-                if turn.index == summaryAfter { Summary(soFar: chat.soFar) }
+                if !turn.soFar.isEmpty { Summary(parts: turn.soFar) }
                 ForEach(turn.lines.dropFirst(), id: \.self) { said($0) }
                 if isWaiting, let why = turn.why {
                     Button("Why I'm asking this", systemImage: "info.circle") { explain(why) }
@@ -34,12 +34,6 @@ struct ChatLog: View {
             wrote(sending)
             Thinking()
         }
-    }
-
-    /// The question right after the step was picked starts with where the parent got to.
-    private var summaryAfter: Int? {
-        guard let chat, chat.soFar.step != nil, let picked = chat.turns.first(where: { $0.step == chat.steps.count - 1 }) else { return nil }
-        return picked.index + 1
     }
 
     private func said(_ text: String) -> some View {
@@ -76,25 +70,13 @@ struct ChatLog: View {
 }
 
 private struct Summary: View {
-    let soFar: Chat.SoFar
+    let parts: [Chat.SoFar]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            part("First it felt like", soFar.firstFeeling)
-            part("It could also be", soFar.otherAngle)
-            part("Your step this week", soFar.step)
+            ForEach(parts, id: \.self) { Labelled(label: $0.label, text: $0.text) }
         }
         .card()
-    }
-
-    @ViewBuilder private func part(_ title: String, _ text: String?) -> some View {
-        if let text {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline).foregroundStyle(Look.quietText)
-                Text(text)
-            }
-            .accessibilityElement(children: .combine)
-        }
     }
 }
 

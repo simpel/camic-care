@@ -4,7 +4,9 @@ import { NoAnswer, ask } from "../ai/ask.ts";
 import type { Caller, ToolResult } from "../tool.ts";
 import { callTool } from "../tools/index.ts";
 import { breaksRules } from "./check.ts";
-import { FLOW, KEYS, NONE } from "./flow.ts";
+import type { Question } from "./script.ts";
+import { NONE } from "./scripts/event.ts";
+import { SCRIPTS } from "./scripts/index.ts";
 import { SOURCES } from "./sources.ts";
 
 vi.mock(import("../ai/ask.ts"), async (original) => ({ ...(await original()), ask: vi.fn() }));
@@ -15,18 +17,20 @@ const passes = { sticksToTheMethod: true, claimsToKnowTheTeen: false, blames: fa
 let ai: { found: () => string[]; reply: () => typeof good; verdict: () => typeof passes };
 
 const caller: Caller = { profileId: "chat-test", role: "parent", market: "SE", channel: "app", aiAgreed: true };
-type Chat = { id: string; status: string; turns: { index: number; lines: string[]; choices: string[]; byAi: boolean; why: object | null }[]; soFar: object };
+type Chat = { id: string; status: string; turns: { index: number; lines: string[]; choices: string[]; byAi: boolean; why: object | null; soFar: object[] }[]; teenIds: string[] };
 const chatIn = (result: ToolResult) => {
   if (result.status !== "ok") throw new Error("Expected the chat to go on.");
   return result.data.chat as Chat;
 };
+
+const ownTeen = (result: ToolResult) => (result.status === "ok" ? (result.data.teen as { id: string }).id : "");
 
 const start = (whatHappened = "She slammed the door when I asked about school") => callTool("chats_start", { whatHappened, happenedOn: "2026-12-28" }, caller);
 const answer = (chat: Chat, text: string) => callTool("chats_answer", { chatId: chat.id, index: chat.turns.at(-1)!.index, answer: text }, caller);
 
 beforeEach(async () => {
   await prisma.user.deleteMany({ where: { id: caller.profileId } });
-  await prisma.user.create({ data: { id: caller.profileId, name: "", email: "chat-test@example.com", profile: { create: { role: "parent" } } } });
+  await prisma.user.create({ data: { id: caller.profileId, name: "", email: "chat-test@core.example.com", profile: { create: { role: "parent" } } } });
   vi.mocked(ask).mockClear();
   ai = { found: () => [], reply: () => good, verdict: () => passes };
   vi.mocked(ask).mockImplementation(async ({ schema, data }) => {
@@ -46,7 +50,8 @@ describe("without AI", () => {
       chat = chatIn(await answer(chat, said));
 
     expect(chat.status).toBe("done");
-    expect(chat.turns).toHaveLength(KEYS.length);
+    expect(chat.turns).toHaveLength(Object.keys(SCRIPTS.event.questions).length);
+    expect(chat.turns.filter((turn) => turn.soFar.length)).toMatchObject([{ index: 7, soFar: [{ text: "Like I don't matter" }, { text: "They were worn out" }, { text: "Knock and leave a cup of tea" }] }]);
     expect(chat.turns.every((turn) => !turn.byAi)).toBe(true);
     expect(chat.turns[8]!.lines[0]).toContain("Get help");
     expect(await callTool("moments_list", {}, caller)).toMatchObject({
@@ -58,7 +63,8 @@ describe("without AI", () => {
     let chat = chatIn(await start());
     for (const said of ["I asked", "Worried", "Quite strong", NONE]) chat = chatIn(await answer(chat, said));
     expect(chat.turns.at(-1)!.lines).toContain("What do you think it could be?");
-    expect(chatIn(await answer(chat, "She fell out with a friend")).soFar).toMatchObject({ otherAngle: "She fell out with a friend" });
+    for (const said of ["She fell out with a friend", "Some space", "Knock and leave a cup of tea"]) chat = chatIn(await answer(chat, said));
+    expect(chat.turns.at(-1)!.soFar).toContainEqual({ label: "It could also be", text: "She fell out with a friend" });
   });
 });
 
@@ -75,7 +81,7 @@ describe("the AI's words", () => {
     ["a review that doesn't come", () => (ai.verdict = () => { throw new NoAnswer("slow"); })],
   ])("are dropped for the fixed text after %s", async (_why, arrange) => {
     arrange();
-    expect(chatIn(await start()).turns[0]).toMatchObject({ byAi: false, lines: FLOW.before.fixed({}).lines });
+    expect(chatIn(await start()).turns[0]).toMatchObject({ byAi: false, lines: SCRIPTS.event.questions.before!.fixed({}).lines });
   });
 
   it("are not asked for when the danger check couldn't run", async () => {
@@ -91,6 +97,22 @@ it("nothing goes to an AI provider until the parent has agreed", async () => {
   expect(ask).not.toHaveBeenCalled();
   expect(result).toMatchObject({ status: "ok", data: { showHelp: true, chat: { turns: [{ byAi: false }] } } });
 });
+
+it("what the parent calls their teens never reaches the AI, and comes back in its words", async () => {
+  const add = async (nickname: string, identity: string) => ownTeen(await callTool("teens_add", { nickname, identity }, caller));
+  const bear = await add("Bear", "Girl");
+  await add("Sparrow", "Something of my own");
+  ai.reply = () => ({ ...good, lines: ["[teen 1] went up to her room.", "What happened right before?"] });
+
+  const result = await callTool("chats_start", { whatHappened: "Bear can't bear it when Sparrow's music is on", happenedOn: "2026-12-28", teenIds: [bear] }, caller);
+  const chat = chatIn(result);
+  expect(chat).toMatchObject({ teenIds: [bear], turns: [{ byAi: true, lines: ["Bear went up to her room.", "What happened right before?"] }] });
+  await answer(chat, "I told Bear to be quiet");
+
+  const sent = JSON.stringify(vi.mocked(ask).mock.calls.map(([{ data }]) => data));
+  expect(sent).not.toMatch(/Bear|Sparrow|Girl|Something of my own/);
+  expect(sent).toContain("[teen 1] can't bear it when [teen 2]'s music is on");
+}, 15_000);
 
 describe("danger", () => {
   it("found by the AI stops the chat for good, also after the crisis is closed", async () => {
@@ -132,17 +154,16 @@ it("someone else's chat can't be read or answered", async () => {
   await expect(callTool("chats_answer", { chatId: chat.id, index: 0, answer: "Hi" }, other)).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("every fixed text keeps the rules the AI has to keep", () => {
-  for (const key of KEYS.filter((k) => k !== "end"))
-    for (const answers of [{}, { angle: NONE }, { now: "Heavier" }]) {
-      const said = FLOW[key].fixed(answers);
-      expect(breaksRules({ ...said, choices: said.choices.slice(0, 3) }), key).toBe(false);
-    }
+const questions = Object.entries(SCRIPTS).flatMap(([script, { questions }]) => Object.entries(questions).map(([key, q]): [string, Question] => [`${script}.${key}`, q]));
+
+it.each(questions.filter(([name]) => !name.endsWith(".end")))("the fixed text of %s keeps the rules the AI has to keep", (_name, { fixed }) => {
+  for (const answers of [{}, { angle: NONE }, { now: "Heavier" }, { since: "It's been calmer" }, { since: "It's been harder" }, { happened: "No real difference" }]) {
+    const said = fixed(answers);
+    expect(breaksRules({ ...said, choices: said.choices.slice(0, 3) })).toBe(false);
+  }
 });
 
-it("every question the AI writes has a source", () => {
-  for (const key of KEYS) if (FLOW[key].task) expect(SOURCES).toHaveProperty(FLOW[key].source!);
-});
+it.each(questions.filter(([, q]) => q.task))("the AI's question %s has a source", (_name, { source }) => expect(SOURCES).toHaveProperty(source!));
 
 it.each([
   ["two questions", { lines: ["Why? And then?"], choices: [] }],

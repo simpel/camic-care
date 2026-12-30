@@ -5,7 +5,7 @@
   "type": "module",
   "exports": { "./app": "./src/app.ts" },
   "scripts": {
-    "dev": "node --watch src/server.ts",
+    "dev": "node --env-file=../../local.env --env-file-if-exists=../../.env --watch src/server.ts",
     "start": "node src/server.ts"
   },
   "dependencies": {

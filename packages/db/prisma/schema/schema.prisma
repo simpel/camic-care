@@ -26,12 +26,42 @@ model Profile {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  moments Moment[]
-  chats   EventChat[]
-  goals   Goal[]
-  crises  Crisis[]
+  teens     Teen[]
+  moments   Moment[]
+  chats     Chat[]
+  goals     Goal[]
+  followUps FollowUp[]
+  crises    Crisis[]
 
   @@map("profile")
+}
+
+enum TeenAge {
+  from13to15
+  from16to17
+  other
+}
+
+/// Who a parent writes about, as that parent describes them. Not an account, and never shown to the teen.
+model Teen {
+  id        String   @id @default(cuid())
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// A word only the parent would recognise. Taken out of everything that goes to an AI provider.
+  nickname  String
+  age       TeenAge?
+  /// "Girl", "Boy", "Non-binary" or the parent's own words.
+  identity  String?
+  /// Which of the app's colours marks them. Stays the same when another teen is removed.
+  color     Int
+  createdAt DateTime @default(now())
+
+  moments Moment[]
+  chats   Chat[]
+  goals   Goal[]
+
+  @@index([profileId])
+  @@map("teen")
 }
 
 /// A situation the parent has talked through or written down.
@@ -49,6 +79,10 @@ model Moment {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  teens     Teen[]
+  chats     Chat[]
+  followUps FollowUp[]
+
   @@index([profileId, happenedOn])
   @@map("moment")
 }
@@ -60,30 +94,41 @@ enum ChatStatus {
   stopped
 }
 
-/// A guided chat about one moment. The order of the questions is code (packages/core/src/chat/flow.ts).
-model EventChat {
-  id           String     @id @default(cuid())
-  profileId    String
-  profile      Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  flowVersion  String
-  title        String
-  whatHappened String
-  happenedOn   DateTime   @db.Date
-  status       ChatStatus @default(open)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  turns        ChatTurn[]
+/// A guided chat. What it asks, and in which order, is a script in packages/core/src/chat/scripts.
+model Chat {
+  id            String     @id @default(cuid())
+  profileId     String
+  profile       Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  script        String
+  scriptVersion String
+  title         String
+  status        ChatStatus @default(open)
+  /// What a chat about a new moment starts from.
+  whatHappened  String?
+  happenedOn    DateTime?  @db.Date
+  /// What a chat that follows up is about.
+  momentId      String?
+  moment        Moment?    @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  goalId        String?
+  goal          Goal?      @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  turns ChatTurn[]
+  teens Teen[]
 
   @@index([profileId, updatedAt])
-  @@map("event_chat")
+  @@index([momentId])
+  @@index([goalId])
+  @@map("chat")
 }
 
 model ChatTurn {
   id            String    @id @default(cuid())
   chatId        String
-  chat          EventChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chat          Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
   index         Int
-  /// Key in flow.ts: which question this is.
+  /// Which of the script's questions this is.
   key           String
   lines         String[]
   choices       String[]
@@ -104,8 +149,14 @@ model Goal {
   profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title     String
   createdAt DateTime     @default(now())
+  /// Ticked off, but not talked through yet.
+  doneAt    DateTime?
   closedAt  DateTime?
+
   ratings   GoalRating[]
+  followUps FollowUp[]
+  chats     Chat[]
+  teens     Teen[]
 
   @@index([profileId])
   @@map("goal")
@@ -121,6 +172,33 @@ model GoalRating {
 
   @@index([goalId, ratedAt])
   @@map("goal_rating")
+}
+
+enum FollowUpLead {
+  helped
+  noticed
+  hardest
+}
+
+/// How it went after a moment or with a goal, in the parent's words. What Camic learns from.
+model FollowUp {
+  id        String       @id @default(cuid())
+  profileId String
+  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  momentId  String?
+  moment    Moment?      @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  goalId    String?
+  goal      Goal?        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  happened  String
+  /// What "note" is about.
+  lead      FollowUpLead
+  note      String
+  createdAt DateTime     @default(now())
+
+  @@index([profileId, createdAt])
+  @@index([momentId])
+  @@index([goalId])
+  @@map("follow_up")
 }
 
 /// Belongs to the account, so a new chat doesn't clear it. Never holds what the person wrote.

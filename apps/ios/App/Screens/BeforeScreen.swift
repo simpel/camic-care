@@ -5,6 +5,7 @@ struct BeforeScreen: View {
     @Environment(Account.self) private var account
     @State var agreed: Bool
     @State private var problem: String?
+    @State private var isAddingTeens = false
 
     var body: some View {
         NavigationStack {
@@ -18,10 +19,17 @@ struct BeforeScreen: View {
             }
             .page {
                 MainButton("Continue") {
-                    do { try await account.finishBefore(agreed: agreed) } catch { problem = reason(error) }
+                    do {
+                        try await account.agree(agreed)
+                        problem = nil
+                        isAddingTeens = true
+                    } catch { problem = reason(error) }
                 }
             }
             .toolbar { GetHelpButton() }
+            .navigationDestination(isPresented: $isAddingTeens) {
+                TeensScreen { MainButton(account.teens.isEmpty ? "Skip for now" : "Continue") { account.finishBefore() } }
+            }
         }
     }
 

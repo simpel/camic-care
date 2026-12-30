@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ask } from "../ai/ask.ts";
 import { type DangerKind, detectDanger } from "../safety/detect.ts";
-import type { Said } from "./flow.ts";
+import type { Said } from "./script.ts";
 import type { Source } from "./sources.ts";
 
 export type History = { asked: string; answered: string }[];

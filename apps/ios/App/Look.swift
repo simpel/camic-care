@@ -18,6 +18,8 @@ enum Look {
     /// The edge of something you can tap or write in.
     static let edge = Color(hex: 0xA08580)
     static let stepsLeft = Color(hex: 0xDCC6BF)
+    /// One for each teen, in the order they are added.
+    static let teens = [0xFFD77A, 0xBFD9D3, 0xF6B9A6, 0xBCD3F0, 0xDCC8E6].map { Color(hex: $0) }
 
     static let margin: CGFloat = 20
     static let radius: CGFloat = 20

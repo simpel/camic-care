@@ -16,6 +16,8 @@ final class Account {
     /// They have been through "Before we start" on this phone.
     private(set) var hasSeenBefore = UserDefaults.standard.bool(forKey: "hasSeenBefore")
 
+    private(set) var teens: [Teen] = []
+
     @ObservationIgnored let api: API
     @ObservationIgnored private var tools: Tools?
 
@@ -30,6 +32,14 @@ final class Account {
             UserDefaults.standard.set(true, forKey: "hasRun")
         }
     }
+
+    #if DEBUG
+        /// For Sample.
+        convenience init(teens: [Teen]) {
+            self.init()
+            self.teens = teens
+        }
+    #endif
 
     /// Decides the help lines: what they chose, or else what the phone is set to.
     var market: Market? {
@@ -46,6 +56,7 @@ final class Account {
             if profile.market == nil, let market = Market.ofThisPhone {
                 profile = try await ask("profile_update", ["market": .string(market.rawValue)], as: Profile.self)
             }
+            try await loadTeens()
             state = .signedIn(profile)
         } catch {
             problem = reason(error)
@@ -67,8 +78,7 @@ final class Account {
         await forget()
     }
 
-    func finishBefore(agreed: Bool) async throws {
-        try await update(["aiAgreed": .bool(agreed)])
+    func finishBefore() {
         UserDefaults.standard.set(true, forKey: "hasSeenBefore")
         hasSeenBefore = true
     }
@@ -80,6 +90,26 @@ final class Account {
     func agree(_ agreed: Bool) async throws {
         try await update(["aiAgreed": .bool(agreed)])
     }
+
+    func loadTeens() async throws {
+        teens = try await ask("teens_list", as: TeenList.self).teens
+    }
+
+    func remove(_ teen: Teen) async throws {
+        _ = try await ask("teens_remove", ["teenId": .string(teen.id)], as: Removed.self)
+        try await loadTeens()
+    }
+
+    /// Saves something the parent has written. What comes back is help that has to be shown.
+    func save(_ tool: String, _ input: [String: Value]) async throws -> Saved {
+        let outcome: Outcome<Nothing> = try await call(tool, input)
+        switch outcome {
+        case .ran(_, let help): return Saved(isSaved: true, help: help)
+        case .stopped(let help): return Saved(isSaved: false, help: help)
+        }
+    }
+
+    struct Saved { let isSaved: Bool; let help: Help? }
 
     /// Uses a tool. Chats need the full outcome, since help can come instead of an answer.
     func call<Answer: Decodable & Sendable>(_ tool: String, _ input: [String: Value] = [:]) async throws -> Outcome<Answer> {
@@ -107,11 +137,16 @@ final class Account {
         Keychain.session = nil
         UserDefaults.standard.removeObject(forKey: "hasSeenBefore")
         hasSeenBefore = false
+        teens = []
         state = .signedOut
         await tools?.disconnect()
         tools = nil
     }
 }
+
+nonisolated private struct TeenList: Decodable, Sendable { let teens: [Teen] }
+nonisolated private struct Removed: Decodable, Sendable { let removed: Bool }
+nonisolated private struct Nothing: Decodable, Sendable {}
 
 /// What to tell the parent when something didn't work.
 func reason(_ error: Error) -> String {

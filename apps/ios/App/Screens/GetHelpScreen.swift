@@ -23,17 +23,7 @@ struct GetHelpScreen: View {
                 }
                 ForEach(choices, id: \.0) { kind, title, more in
                     NavigationLink(value: kind) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(title).font(Look.rowTitle)
-                                Text(more).font(.subheadline)
-                            }
-                            .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(Look.edge).accessibilityHidden(true)
-                        }
-                        .foregroundStyle(Look.text)
-                        .card()
+                        LinkRow(title: title, note: more).card()
                     }
                 }
             }

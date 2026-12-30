@@ -1,14 +1,19 @@
-import { type ChatTurn, type EventChat, prisma } from "@camic/db";
+import { type ChatTurn, prisma } from "@camic/db";
 import { z } from "zod";
 import { NoAnswer } from "../ai/ask.ts";
 import { type History, findDanger } from "../chat/check.ts";
-import { type Answers, FLOW, FLOW_VERSION, KEYS, type Key, STEPS, keyAfter, reading } from "../chat/flow.ts";
+import type { About, Answers, Question } from "../chat/script.ts";
+import { SCRIPTS, type ScriptName, keyAfter, questionIn, scriptOf } from "../chat/scripts/index.ts";
 import { SOURCES, Source } from "../chat/sources.ts";
+import { type Mask, maskFor } from "../chat/teens.ts";
 import { write } from "../chat/write.ts";
 import type { DangerKind } from "../safety/detect.ts";
-import { type Access, DangerFound, ToolError, defineTool } from "../tool.ts";
+import { type Access, type Caller, DangerFound, ToolError, defineTool } from "../tool.ts";
+import { TeenIds, idsOf, ownTeens } from "./teens.ts";
 
 const access: Access = { channels: ["app"], roles: ["parent"], markets: "all" };
+
+const SoFar = z.array(z.object({ label: z.string(), text: z.string() }));
 
 const Turn = z.object({
   index: z.int(),
@@ -17,6 +22,7 @@ const Turn = z.object({
   choices: z.array(z.string()).describe("Answers to tap. The parent can always write their own instead"),
   byAi: z.boolean(),
   why: Source.nullable().describe('What "Why I\'m asking this" shows'),
+  soFar: SoFar.describe("What the chat has led to, to show after the first line. Usually empty"),
   answer: z.string().nullable(),
 });
 
@@ -26,7 +32,7 @@ const Chat = z.object({
   status: z.enum(["open", "done", "stopped"]),
   steps: z.array(z.string()),
   turns: z.array(Turn).describe("Oldest first. While the chat is open, the last one waits for an answer"),
-  soFar: z.object({ firstFeeling: z.string().nullable(), otherAngle: z.string().nullable(), need: z.string().nullable(), step: z.string().nullable() }),
+  teenIds: TeenIds,
 });
 
 const Reply = z.object({
@@ -34,34 +40,31 @@ const Reply = z.object({
   showHelp: z.boolean().describe("The AI check for danger couldn't run, so help has to be easy to see"),
 });
 
-type FullChat = EventChat & { turns: ChatTurn[] };
+type FullChat = About & { turns: ChatTurn[] };
 
-const isKey = (key: string): key is Key => (KEYS as readonly string[]).includes(key);
-const questionOf = (turn: ChatTurn) => {
-  if (!isKey(turn.key)) throw new Error("A saved chat has a question the app no longer knows.");
-  return FLOW[turn.key];
-};
 const answersIn = (turns: ChatTurn[]): Answers => Object.fromEntries(turns.flatMap((t) => (t.answer === null ? [] : [[t.key, t.answer]])));
 
 function toOut(chat: FullChat): z.input<typeof Chat> {
-  const answers = answersIn(chat.turns);
+  const script = scriptOf(chat);
+  const soFar = script.soFar(answersIn(chat.turns)).flatMap(({ label, text }) => (text ? [{ label, text }] : []));
   return {
     id: chat.id,
     title: chat.title,
     status: chat.status,
-    steps: [...STEPS],
+    steps: [...script.steps],
     turns: chat.turns.map((turn) => {
-      const { step, source } = questionOf(turn);
-      return { index: turn.index, step, lines: turn.lines, choices: turn.choices, byAi: turn.byAi, why: source && SOURCES[source], answer: turn.answer };
+      const { step, source, showsSoFar } = questionIn(script, turn.key);
+      const { index, lines, choices, byAi, answer } = turn;
+      return { index, step, lines, choices, byAi, why: source && SOURCES[source], soFar: showsSoFar ? soFar : [], answer };
     }),
-    soFar: { firstFeeling: answers.feeling ?? null, otherAngle: reading(answers) ?? null, need: answers.need ?? null, step: answers.step ?? null },
+    teenIds: idsOf(chat.teens),
   };
 }
 
-const withTurns = { turns: { orderBy: { index: "asc" } } } as const;
+const withAll = { turns: { orderBy: { index: "asc" } }, moment: true, goal: true, teens: true } as const;
 
 async function find(id: string, profileId: string): Promise<FullChat> {
-  const chat = await prisma.eventChat.findFirst({ where: { id, profileId }, include: withTurns });
+  const chat = await prisma.chat.findFirst({ where: { id, profileId }, include: withAll });
   if (!chat) throw new ToolError("not_found", "There is no chat with that id.");
   return chat;
 }
@@ -85,10 +88,10 @@ async function lookForDanger(aiAgreed: boolean, happened: string, history: Histo
   }
 }
 
-const sourceVersion = (key: Key) => {
-  const { source } = FLOW[key];
-  return source && SOURCES[source].version;
-};
+const sourceVersion = ({ source }: Question) => source && SOURCES[source].version;
+
+/** What the AI mustn't see is every nickname, also of the teens that this chat isn't about. */
+const maskOf = async (profileId: string): Promise<Mask> => maskFor(await prisma.teen.findMany({ where: { profileId }, orderBy: { createdAt: "asc" } }));
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHATS_A_DAY = 20;
@@ -98,9 +101,21 @@ const firstWords = (text: string) => {
   return words.slice(0, 6).join(" ").slice(0, 60) + (words.length > 6 ? "…" : "");
 };
 
+async function stopWhenTooMany(profileId: string) {
+  const today = await prisma.chat.count({ where: { profileId, createdAt: { gt: new Date(Date.now() - DAY) } } });
+  if (today >= CHATS_A_DAY) throw new ToolError("limit_reached", "That's a lot of chats for one day. You can start a new one tomorrow.");
+}
+
+/** What every new chat has: its script, and the first question. */
+async function opening(script: ScriptName, { profileId }: Caller, happened: string, mask: Mask, useAi: boolean) {
+  const [key, question] = Object.entries(SCRIPTS[script].questions)[0]!;
+  const { lines, choices, byAi } = await write(question, {}, happened, [], mask, useAi);
+  return { profileId, script, scriptVersion: SCRIPTS[script].version, turns: { create: { index: 0, key, lines, choices, byAi, sourceVersion: sourceVersion(question) } } };
+}
+
 export const chatsStart = defineTool({
   name: "chats_start",
-  description: "Starts a guided chat about one moment with the teen. The app decides the questions and their order.",
+  description: "Starts a guided chat about one moment with a teen. The app decides the questions and their order.",
   access,
   readOnly: false,
   isChat: true,
@@ -108,28 +123,53 @@ export const chatsStart = defineTool({
     whatHappened: z.string().trim().min(1).max(2000),
     title: z.string().trim().min(1).max(60).optional(),
     happenedOn: z.iso.date().describe("The day it happened, as YYYY-MM-DD"),
+    teenIds: TeenIds.default([]),
   }),
   output: Reply,
-  async run({ whatHappened, title, happenedOn }, { profileId, aiAgreed }) {
+  async run({ whatHappened, title, happenedOn, teenIds }, caller) {
+    const { profileId, aiAgreed } = caller;
     await stopWhileInCrisis(profileId);
-    const today = await prisma.eventChat.count({ where: { profileId, createdAt: { gt: new Date(Date.now() - DAY) } } });
-    if (today >= CHATS_A_DAY) throw new ToolError("limit_reached", "That's a lot of chats for one day. You can start a new one tomorrow.");
+    await stopWhenTooMany(profileId);
+    const teens = await ownTeens(teenIds, profileId);
 
-    const checked = await lookForDanger(aiAgreed, whatHappened, [], whatHappened);
-    const key = KEYS[0];
-    const { lines, choices, byAi } = await write(key, {}, whatHappened, [], checked);
-    const chat = await prisma.eventChat.create({
-      data: {
-        profileId,
-        flowVersion: FLOW_VERSION,
-        title: title ?? firstWords(whatHappened),
-        whatHappened,
-        happenedOn: new Date(happenedOn),
-        turns: { create: { index: 0, key, lines, choices, byAi, sourceVersion: sourceVersion(key) } },
-      },
-      include: withTurns,
+    const mask = await maskOf(profileId);
+    const happened = mask.hide(whatHappened);
+    const checked = await lookForDanger(aiAgreed, happened, [], happened);
+    const chat = await prisma.chat.create({
+      data: { ...(await opening("event", caller, happened, mask, checked)), title: title ?? firstWords(whatHappened), whatHappened, happenedOn: new Date(happenedOn), teens },
+      include: withAll,
     });
     return { chat: toOut(chat), showHelp: !checked };
+  },
+});
+
+export const chatsFollowUp = defineTool({
+  name: "chats_follow_up",
+  description: "Opens the short chat about how it went after a moment, or with a goal the parent has ticked off. Goes on with one that is already open.",
+  access,
+  readOnly: false,
+  isChat: true,
+  input: z.object({ about: z.enum(["moment", "goal"]), id: z.string() }),
+  output: Reply,
+  async run({ about, id }, caller) {
+    const { profileId } = caller;
+    await stopWhileInCrisis(profileId);
+    const link = about === "moment" ? { momentId: id } : { goalId: id };
+    const script = about === "moment" ? "momentFollowUp" : "goalFollowUp";
+    const open = await prisma.chat.findFirst({ where: { profileId, ...link, script, status: "open" }, include: withAll });
+    if (open) return { chat: toOut(open), showHelp: false };
+
+    const include = { teens: { select: { id: true } } };
+    const subject =
+      about === "moment"
+        ? await prisma.moment.findFirst({ where: { id, profileId }, include })
+        : await prisma.goal.findFirst({ where: { id, profileId, closedAt: null, doneAt: { not: null } }, include });
+    if (!subject) throw new ToolError("not_found", about === "moment" ? "There is no moment with that id." : "There is no goal with that id that has been ticked off.");
+    await stopWhenTooMany(profileId);
+    // The first question is always a fixed one, so nothing is sent anywhere.
+    const start = await opening(script, caller, "", maskFor([]), false);
+    const chat = await prisma.chat.create({ data: { ...start, ...link, title: subject.title, teens: { connect: subject.teens } }, include: withAll });
+    return { chat: toOut(chat), showHelp: false };
   },
 });
 
@@ -150,28 +190,28 @@ export const chatsAnswer = defineTool({
     const chat = await find(chatId, profileId);
     const turn = chat.turns.at(-1);
     // Already answered, by an earlier try or another phone: show where the chat is.
-    if (!turn || chat.status !== "open" || turn.index !== index || !isKey(turn.key)) return { chat: toOut(chat), showHelp: false };
+    if (!turn || chat.status !== "open" || turn.index !== index) return { chat: toOut(chat), showHelp: false };
 
-    const history = chat.turns.slice(0, -1).map((t) => ({ asked: t.lines.join(" "), answered: t.answer ?? "" }));
+    const script = scriptOf(chat);
+    const mask = await maskOf(profileId);
+    const happened = mask.hide(script.background(chat));
+    const history = chat.turns.slice(0, -1).map((t) => ({ asked: mask.hide(t.lines.join(" ")), answered: mask.hide(t.answer ?? "") }));
+    const latest = { asked: mask.hide(turn.lines.join(" ")), answered: mask.hide(answer) };
     // Our own choices have been checked already.
-    const checked = (aiAgreed && turn.choices.includes(answer)) || (await lookForDanger(aiAgreed, chat.whatHappened, history, answer));
+    const checked = (aiAgreed && turn.choices.includes(answer)) || (await lookForDanger(aiAgreed, happened, history, latest.answered));
 
     const answers: Answers = { ...answersIn(chat.turns), [turn.key]: answer };
-    const next = keyAfter(turn.key);
+    const next = keyAfter(script, turn.key);
     if (!next) throw new Error("An open chat had no next question.");
-    const said = await write(next, answers, chat.whatHappened, [...history, { asked: turn.lines.join(" "), answered: answer }], checked);
+    const question = questionIn(script, next);
+    const { lines, choices, byAi } = await write(question, answers, happened, [...history, latest], mask, checked);
 
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.chatTurn.updateMany({ where: { id: turn.id, answer: null, chat: { status: "open" } }, data: { answer } });
       if (count === 0) return;
-      const { lines, choices, byAi } = said;
-      await tx.chatTurn.create({ data: { chatId, index: index + 1, key: next, lines, choices, byAi, sourceVersion: sourceVersion(next) } });
-      // The step is the point of the chat, so the moment is saved then, even if they leave before the last questions.
-      if (turn.key === "step") {
-        const { title, whatHappened, happenedOn } = chat;
-        await tx.moment.create({ data: { profileId, title, whatHappened, happenedOn, firstFeeling: answers.feeling, otherAngle: reading(answers), step: answer } });
-      }
-      await tx.eventChat.update({ where: { id: chatId }, data: { status: keyAfter(next) ? "open" : "done" } });
+      await tx.chatTurn.create({ data: { chatId, index: index + 1, key: next, lines, choices, byAi, sourceVersion: sourceVersion(question) } });
+      await questionIn(script, turn.key).save?.(tx, chat, answers);
+      await tx.chat.update({ where: { id: chatId }, data: { status: keyAfter(script, next) ? "open" : "done" } });
     });
     return { chat: toOut(await find(chatId, profileId)), showHelp: !checked };
   },
@@ -185,17 +225,4 @@ export const chatsGet = defineTool({
   input: z.object({ chatId: z.string() }),
   output: z.object({ chat: Chat }),
   run: async ({ chatId }, { profileId }) => ({ chat: toOut(await find(chatId, profileId)) }),
-});
-
-export const chatsList = defineTool({
-  name: "chats_list",
-  description: "Lists the parent's guided chats, the latest first.",
-  access,
-  readOnly: true,
-  input: z.object({}),
-  output: z.object({ chats: z.array(z.object({ id: z.string(), title: z.string(), status: Chat.shape.status, updatedAt: z.iso.datetime() })) }),
-  async run(_input, { profileId }) {
-    const chats = await prisma.eventChat.findMany({ where: { profileId }, orderBy: { updatedAt: "desc" }, take: 100 });
-    return { chats: chats.map((c) => ({ ...c, updatedAt: c.updatedAt.toISOString() })) };
-  },
 });

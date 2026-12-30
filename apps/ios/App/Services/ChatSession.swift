@@ -5,6 +5,13 @@ import Observation
 /// One guided chat, as the screen shows it. The server decides every question and its order.
 @Observable
 final class ChatSession {
+    /// How a chat begins: with a new moment, where it was, or by asking how something went.
+    enum Start: Hashable {
+        case newMoment
+        case goOn(id: String)
+        case followUp(about: String, id: String)
+    }
+
     private(set) var chat: Chat?
     /// Signs of danger were found: the chat stops, and this is shown instead.
     private(set) var help: Help?
@@ -15,12 +22,12 @@ final class ChatSession {
     private(set) var problem: String?
 
     private let account: Account
-    private let id: String?
+    private let start: Start
     private var hasLoaded = false
 
-    init(account: Account, id: String? = nil) {
+    init(account: Account, start: Start) {
         self.account = account
-        self.id = id
+        self.start = start
     }
 
     #if DEBUG
@@ -30,12 +37,12 @@ final class ChatSession {
             self.chat = chat
             self.help = help
             self.showHelp = showHelp
-            id = chat?.id
+            start = chat.map { .goOn(id: $0.id) } ?? .newMoment
             hasLoaded = true
         }
     #endif
 
-    var isNew: Bool { id == nil && chat == nil }
+    var isNew: Bool { start == .newMoment && chat == nil }
     var canWrite: Bool { help == nil && sending == nil && (isNew || chat?.status == .open) }
 
     /// The chat to go on with, and any help the account has been stopped with.
@@ -44,7 +51,13 @@ final class ChatSession {
         problem = nil
         do {
             help = try await account.ask("crisis_status", as: CrisisList.self).open.first?.help
-            if let id { chat = try await account.ask("chats_get", ["chatId": .string(id)], as: OneChat.self).chat }
+            switch start {
+            case .newMoment: break
+            case .goOn(let id): chat = try await account.ask("chats_get", ["chatId": .string(id)], as: OneChat.self).chat
+            // A crisis that is open answers this with help, which is shown already.
+            case .followUp(let about, let id):
+                if help == nil { chat = try await account.ask("chats_follow_up", ["about": .string(about), "id": .string(id)], as: Reply.self).chat }
+            }
             hasLoaded = true
         } catch is CancellationError {
         } catch {
@@ -53,7 +66,7 @@ final class ChatSession {
     }
 
     /// True when it got there. If not, the text goes back to where it was written.
-    func send(_ text: String, happenedOn day: Date) async -> Bool {
+    func send(_ text: String, happenedOn day: Date, about teens: Set<String>) async -> Bool {
         let tool: String
         let input: [String: Value]
         if let chat {
@@ -62,7 +75,7 @@ final class ChatSession {
             input = ["chatId": .string(chat.id), "index": .int(turn.index), "answer": .string(text)]
         } else {
             tool = "chats_start"
-            input = ["whatHappened": .string(text), "happenedOn": .string(day.formatted(.iso8601.year().month().day()))]
+            input = ["whatHappened": .string(text), "happenedOn": .string(day.formatted(.day)), "teenIds": .array(teens.map(Value.string))]
         }
         problem = nil
         sending = text
@@ -99,3 +112,5 @@ final class ChatSession {
 nonisolated private struct OneChat: Decodable, Sendable { let chat: Chat }
 nonisolated private struct Reply: Decodable, Sendable { let chat: Chat; let showHelp: Bool }
 nonisolated private struct Closed: Decodable, Sendable { let closed: Bool }
+nonisolated private struct Crisis: Decodable, Sendable { let id: String; let help: Help }
+nonisolated private struct CrisisList: Decodable, Sendable { let open: [Crisis] }

@@ -12,6 +12,9 @@ struct YouScreen: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 22) {
                 Problem(text: problem)
+                NavigationLink { TeensScreen() } label: {
+                    LinkRow(title: "Who it's about", note: account.teens.isEmpty ? "Nobody added yet" : account.teens.map(\.nickname).formatted()).card()
+                }
                 AIChoice(agreed: $agreed)
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent("Country") {
@@ -33,7 +36,7 @@ struct YouScreen: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .card()
-                    Text("Deleting removes your chats, moments and goals for good.").font(.footnote).foregroundStyle(Look.quietText).padding(.horizontal, 16)
+                    Text("Deleting removes your chats, moments and goals, and who they are about, for good.").font(.footnote).foregroundStyle(Look.quietText).padding(.horizontal, 16)
                 }
             }
             .page()

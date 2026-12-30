@@ -2,14 +2,20 @@ import { prisma } from "@camic/db";
 import { type DangerKind, detectDanger, textIn } from "../safety/detect.ts";
 import { HELP_VERSION, helpFor } from "../safety/help.ts";
 import { type Caller, DangerFound, type Tool, ToolError, type ToolResult, canUse } from "../tool.ts";
-import { chatsAnswer, chatsGet, chatsList, chatsStart } from "./chats.ts";
+import { chatsAnswer, chatsFollowUp, chatsGet, chatsStart } from "./chats.ts";
 import { crisisClose, crisisStatus } from "./crisis.ts";
-import { goalsCreate, goalsList, goalsRate } from "./goals.ts";
+import { goalsCreate, goalsList, goalsRate, goalsTick } from "./goals.ts";
+import { homeGet } from "./home.ts";
 import { momentsAdd, momentsList } from "./moments.ts";
 import { profileGet, profileUpdate } from "./profile.ts";
+import { teensAdd, teensList, teensRemove, teensUpdate } from "./teens.ts";
 
 /** Every tool there is. The API and the MCP service are both built from this list, so they can't drift apart. */
-export const tools: readonly Tool[] = [profileGet, profileUpdate, momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, crisisStatus, crisisClose, chatsStart, chatsAnswer, chatsGet, chatsList];
+export const tools: readonly Tool[] = [
+  ...[profileGet, profileUpdate, teensList, teensAdd, teensUpdate, teensRemove, homeGet],
+  ...[momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, goalsTick],
+  ...[chatsStart, chatsFollowUp, chatsAnswer, chatsGet, crisisStatus, crisisClose],
+];
 
 export const toolsFor = (caller: Caller): Tool[] => tools.filter((tool) => canUse(tool, caller));
 
@@ -42,7 +48,7 @@ async function stop(found: DangerKind[], tool: string, { profileId, market }: Ca
     const open = await tx.crisis.findMany({ where: { profileId, closedAt: null }, select: { kind: true } });
     const missing = kinds.filter((kind) => !open.some((c) => c.kind === kind));
     await tx.crisis.createMany({ data: missing.map((kind) => ({ profileId, kind, tool, helpVersion: HELP_VERSION })) });
-    await tx.eventChat.updateMany({ where: { profileId, status: "open" }, data: { status: "stopped" } });
+    await tx.chat.updateMany({ where: { profileId, status: "open" }, data: { status: "stopped" } });
   });
   return { status: "help", help: helpFor(kinds[0]!, market) };
 }

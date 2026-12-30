@@ -36,7 +36,11 @@ It is a phrase list in English and Swedish that would rather show help too often
 
 ## Guided chats
 
-`chats_start` and `chats_answer` run a chat about one moment. The questions, their order and a fixed text for each are in `packages/core/src/chat/flow.ts`, with the source behind each question in `sources.ts`. AI only writes the words of some of them.
+One engine (`packages/core/src/tools/chats.ts`) runs every chat. What a chat asks, in which order, with a fixed text for each question and what an answer saves, is a script in `packages/core/src/chat/scripts`. A new kind of chat is a new script, and the app shows it without a new version. The source behind each question is in `sources.ts`. AI only writes the words of some of them.
+
+- `event`: one moment that was just told. Saves the moment.
+- `momentFollowUp`: how things have been since, some days later.
+- `goalFollowUp`: how it went with a goal that was ticked off, and whether to keep it.
 
 For each answer:
 
@@ -47,11 +51,15 @@ For each answer:
 
 Any doubt, delay or error in 2 or 3 gives the fixed text. If the AI check in 1 can't run, the chat goes on with fixed text only and the answer has `showHelp`, so the app makes help easy to see. The whole chat works without AI.
 
-Nothing goes to the AI provider until the parent has agreed (`profile_update` with `aiAgreed`). Email addresses, phone numbers, links and account names are taken out first. Names can't be found reliably, so the app has to ask people not to write them.
+Nothing goes to the AI provider until the parent has agreed (`profile_update` with `aiAgreed`). Email addresses, phone numbers, links and account names are taken out first. What the parent calls each teen is swapped for `[teen 1]` on the way out and back again on the way in, and only a pronoun is sent about them. Names can't be found reliably, so the app has to ask people not to write them.
 
-When the parent picks a step, the moment is saved with their first feeling, the other angle and the step.
+## Teens, moments, goals and Home
 
-Not built: the open first chat, screens for moments and goals, putting a new subject aside for later, the check-in a few days after, and adapting to feedback.
+- A teen is the parent's own description (a nickname, an age span, how they identify), not an account. Chats, moments and goals carry `teenIds`: one, several or none. Removing a teen deletes what is only about them.
+- A moment or goal leads to a follow-up chat, and its answers are saved as a `FollowUp`: what happened, and what helped, what they noticed or what was hardest. Patterns and advice are to be built on these.
+- `home_get` decides what Home shows and in which order: chats to go on with, at most two follow-ups that are due (a moment is due after three days, for a month), then the step they are trying. It writes every word, so changing it needs no new version of the app. Nobody is asked again about something that ended with help.
+
+Not built: the open first chat, patterns and advice, reminders, how the parent wants Camic to talk, and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
 
@@ -59,7 +67,7 @@ Not built: the open first chat, screens for moments and goals, putting a new sub
 
 - `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and nothing else talks to a server.
 - `Look.swift` has every colour, font and size.
-- The server decides the chat's questions and when it stops; the app shows what it gets.
+- The server decides the chat's questions, when it stops and what Home shows; the app shows what it gets.
 - "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.

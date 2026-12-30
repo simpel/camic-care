@@ -4,6 +4,8 @@ struct ChatScreen: View {
     @State private var session: ChatSession
     @State private var draft = ""
     @State private var day = Date.now
+    @State private var about: Set<String> = []
+    @Environment(Account.self) private var account
     @State private var source: Chat.Source?
     @State private var isShowingSteps = false
     @Environment(\.dismiss) private var dismiss
@@ -28,7 +30,7 @@ struct ChatScreen: View {
         .defaultScrollAnchor(session.help == nil && !session.isNew ? .bottom : .top)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if session.help == nil, let chat = session.chat, chat.status == .open {
+            if session.help == nil, let chat = session.chat, chat.status == .open, chat.steps.count > 1 {
                 StepsBar(chat: chat) { isShowingSteps = true }
             }
         }
@@ -38,10 +40,16 @@ struct ChatScreen: View {
         .tint(Look.tint)
         .navigationTitle(session.chat?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { GetHelpButton() }
+        .toolbar {
+            if account.teens.count > 1, let chat = session.chat, !chat.teenIds.isEmpty { ToolbarItem { TeenTags(ids: chat.teenIds) }.sharedBackgroundVisibility(.hidden) }
+            ToolbarItem { GetHelpButton() }
+        }
         .sheet(item: $source) { SourceSheet(source: $0) }
         .sheet(isPresented: $isShowingSteps) { if let chat = session.chat { StepsSheet(chat: chat) } }
-        .task { await session.load() }
+        .task {
+            if let only = account.teens.first, account.teens.count == 1 { about = [only.id] }
+            await session.load()
+        }
     }
 
     @ViewBuilder private func stopped(_ help: Help) -> some View {
@@ -62,6 +70,7 @@ struct ChatScreen: View {
         if session.help == nil {
             VStack(spacing: 6) {
                 if session.isNew {
+                    if account.teens.count > 1 { TeenChoice(chosen: $about) }
                     DatePicker("When was it?", selection: $day, in: ...Date.now, displayedComponents: .date).padding(.horizontal, 6)
                 }
                 if session.showHelp {
@@ -92,7 +101,7 @@ struct ChatScreen: View {
         guard session.canWrite, !text.isEmpty else { return }
         let written = draft
         draft = ""
-        Task { if await !session.send(text, happenedOn: day) { draft = written } }
+        Task { if await !session.send(text, happenedOn: day, about: about) { draft = written } }
     }
 }
 

@@ -26,7 +26,7 @@ private struct Root: View {
             case .loading: LoadingScreen()
             case .signedOut: WelcomeScreen()
             case .signedIn(let profile):
-                if account.hasSeenBefore { HomeScreen() } else { BeforeScreen(agreed: profile.aiAgreed) }
+                if account.hasSeenBefore { MainScreen() } else { BeforeScreen(agreed: profile.aiAgreed) }
             }
         }
         .task { await account.load() }
