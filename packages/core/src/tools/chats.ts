@@ -5,10 +5,11 @@ import { type History, findDanger } from "../chat/check.ts";
 import type { About, Answers, Question } from "../chat/script.ts";
 import { SCRIPTS, type ScriptName, keyAfter, questionIn, scriptOf } from "../chat/scripts/index.ts";
 import { SOURCES, Source } from "../chat/sources.ts";
-import { type Mask, maskFor } from "../chat/teens.ts";
+import { type Mask, maskFor, maskOf } from "../chat/teens.ts";
 import { write } from "../chat/write.ts";
 import type { DangerKind } from "../safety/detect.ts";
 import { type Access, type Caller, DangerFound, ToolError, defineTool } from "../tool.ts";
+import { sortMoments } from "../patterns.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
 
 const access: Access = { channels: ["app"], roles: ["parent"], markets: "all" };
@@ -90,8 +91,6 @@ async function lookForDanger(aiAgreed: boolean, happened: string, history: Histo
 
 const sourceVersion = ({ source }: Question) => source && SOURCES[source].version;
 
-/** What the AI mustn't see is every nickname, also of the teens that this chat isn't about. */
-const maskOf = async (profileId: string): Promise<Mask> => maskFor(await prisma.teen.findMany({ where: { profileId }, orderBy: { createdAt: "asc" } }));
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHATS_A_DAY = 20;
@@ -213,6 +212,7 @@ export const chatsAnswer = defineTool({
       await questionIn(script, turn.key).save?.(tx, chat, answers);
       await tx.chat.update({ where: { id: chatId }, data: { status: keyAfter(script, next) ? "open" : "done" } });
     });
+    if (checked && turn.key === "step") await sortMoments(profileId, mask);
     return { chat: toOut(await find(chatId, profileId)), showHelp: !checked };
   },
 });

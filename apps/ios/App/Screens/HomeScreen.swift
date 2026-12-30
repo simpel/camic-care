@@ -63,8 +63,8 @@ private struct FeedCard: View {
             }
             Text(card.title).font(Look.subtitle)
             if let text = card.text { Text(text) }
-            if let action = card.action {
-                NavigationLink(value: Place.chat(card.about == "chat" ? .goOn(id: card.id) : .followUp(about: card.about, id: card.id))) {
+            if let action = card.action, let place {
+                NavigationLink(value: place) {
                     Text(action).font(.headline).frame(minHeight: 30)
                 }
                 .buttonStyle(.bordered)
@@ -73,5 +73,15 @@ private struct FeedCard: View {
             }
         }
         .card()
+    }
+
+    /// Nil for a kind of card that this version of the app doesn't know.
+    private var place: Place? {
+        switch card.about {
+        case "chat": .chat(.goOn(id: card.id))
+        case "moment", "goal": .chat(.followUp(about: card.about, id: card.id))
+        case "pattern": .patterns
+        default: nil
+        }
     }
 }

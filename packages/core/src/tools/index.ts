@@ -7,13 +7,14 @@ import { crisisClose, crisisStatus } from "./crisis.ts";
 import { goalsCreate, goalsList, goalsRate, goalsTick } from "./goals.ts";
 import { homeGet } from "./home.ts";
 import { momentsAdd, momentsList } from "./moments.ts";
+import { patternsAnswer, patternsList } from "./patterns.ts";
 import { profileGet, profileUpdate } from "./profile.ts";
 import { teensAdd, teensList, teensRemove, teensUpdate } from "./teens.ts";
 
 /** Every tool there is. The API and the MCP service are both built from this list, so they can't drift apart. */
 export const tools: readonly Tool[] = [
   ...[profileGet, profileUpdate, teensList, teensAdd, teensUpdate, teensRemove, homeGet],
-  ...[momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, goalsTick],
+  ...[momentsList, momentsAdd, goalsList, goalsCreate, goalsRate, goalsTick, patternsList, patternsAnswer],
   ...[chatsStart, chatsFollowUp, chatsAnswer, chatsGet, crisisStatus, crisisClose],
 ];
 

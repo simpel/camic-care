@@ -1,10 +1,11 @@
 import { prisma } from "@camic/db";
 import { z } from "zod";
+import { findPatterns } from "../patterns.ts";
 import { defineTool } from "../tool.ts";
 import { TeenIds, idsOf } from "./teens.ts";
 
 const Card = z.object({
-  about: z.enum(["chat", "moment", "goal"]).describe("What id belongs to. A moment or goal opens with chats_follow_up"),
+  about: z.enum(["chat", "moment", "goal", "pattern"]).describe("What id belongs to. A moment or goal opens with chats_follow_up, and a pattern is its key"),
   id: z.string(),
   label: z.string(),
   title: z.string(),
@@ -23,7 +24,7 @@ const MOST_QUESTIONS = 2;
 
 export const homeGet = defineTool({
   name: "home_get",
-  description: "What to show the parent first right now, the most important first: chats to go on with, follow-ups that are due and the step they are trying.",
+  description: "What to show the parent first right now, the most important first: chats to go on with, follow-ups that are due, the step they are trying and a pattern they haven't seen.",
   access: { channels: ["app"], roles: ["parent"], markets: "all" },
   readOnly: true,
   input: z.object({}),
@@ -35,7 +36,7 @@ export const homeGet = defineTool({
     const teens = { select: { id: true } };
     // One still open is shown as itself, and nobody is asked again about something that ended with help.
     const noChatLeft = { chats: { none: { status: { not: "done" } } } } as const;
-    const [open, goals, moments] = await Promise.all([
+    const [open, goals, moments, patterns] = await Promise.all([
       prisma.chat.findMany({ where: { profileId, status: "open" }, orderBy: { updatedAt: "desc" }, take: 3, include: { teens } }),
       prisma.goal.findMany({ where: { profileId, doneAt: { not: null }, closedAt: null, ...noChatLeft }, orderBy: { doneAt: "desc" }, take: MOST_QUESTIONS, include: { teens } }),
       prisma.moment.findMany({
@@ -43,6 +44,7 @@ export const homeGet = defineTool({
         orderBy: { createdAt: "desc" },
         include: { teens },
       }),
+      findPatterns(profileId),
     ]);
 
     const isDue = (moment: { createdAt: Date }) => moment.createdAt.getTime() < now - ASK_AFTER;
@@ -58,6 +60,8 @@ export const homeGet = defineTool({
     if (trying?.step) {
       cards.push({ about: "moment", id: trying.id, label: "Your step this week", title: trying.step, text: "In a few days I'll ask how it went.", action: null, teenIds: idsOf(trying.teens) });
     }
+    const unseen = patterns.find((p) => p.answer === null);
+    if (unseen) cards.push({ about: "pattern", id: unseen.key, label: "Do you recognise this?", title: unseen.title, text: unseen.text, action: "Tell me what you think", teenIds: unseen.teenIds });
     return { paused: false, cards };
   },
 });

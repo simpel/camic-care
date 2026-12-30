@@ -1,4 +1,4 @@
-import type { Teen } from "@camic/db";
+import { type Teen, prisma } from "@camic/db";
 
 const PRONOUNS: Record<string, string> = { Girl: "she", Boy: "he" };
 
@@ -19,3 +19,6 @@ export function maskFor(teens: Pick<Teen, "nickname" | "identity">[]) {
   };
 }
 export type Mask = ReturnType<typeof maskFor>;
+
+/** What the AI mustn't see is every nickname, also of the teens that this isn't about. */
+export const maskOf = async (profileId: string): Promise<Mask> => maskFor(await prisma.teen.findMany({ where: { profileId }, orderBy: { createdAt: "asc" } }));

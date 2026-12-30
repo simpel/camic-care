@@ -17,6 +17,7 @@
             case "tabs": return AnyView(MainScreen().environment(family))
             case "moments": return inStack(MomentsContent(moments: moments, only: .constant(nil), hasLoaded: true, problem: nil, more: nil).toolbar { GetHelpButton() })
             case "moment": return inStack(MomentScreen(moment: moments[1]))
+            case "patterns": return inStack(PatternsContent(patterns: patterns, problem: nil, answer: { _, _ in }).toolbar { GetHelpButton() })
             case "goals": return inStack(GoalsContent(goals: goals, problem: nil, tick: { _ in }, add: {}).toolbar { GetHelpButton() })
             case "add-goal": return AnyView(AddGoalSheet().environment(family))
             case "follow-up": return chat(followUp)
@@ -65,6 +66,11 @@
                 step: "Knock, leave something warm to drink, and go", happenedOn: "2026-12-1\(id)", teenIds: teenIds, followUp: followUp, chatIds: ["1"]
             )
         }
+
+        private static let patterns: [Pattern] = [
+            .init(key: "1", title: "It often starts right after school", text: "5 of 9 moments about Bear began when school had just ended.", teenIds: ["b"], answer: .yes),
+            .init(key: "2", title: "It is often about a screen", text: "3 of 7 moments about Sparrow were about a phone or another screen. Three is few, so it may be chance.", teenIds: ["s"], answer: nil),
+        ]
 
         private static let goals: [Goal] = [
             .init(id: "1", title: "Wait until after dinner before I ask about the day", done: true, teenIds: ["b"], followUp: nil),

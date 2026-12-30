@@ -1,5 +1,7 @@
 import { type Prisma, prisma } from "@camic/db";
 import { z } from "zod";
+import { maskOf } from "../chat/teens.ts";
+import { sortMoments } from "../patterns.ts";
 import { defineTool } from "../tool.ts";
 import { FollowUpOut, latestFollowUp } from "./followUp.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
@@ -61,9 +63,10 @@ export const momentsAdd = defineTool({
     teenIds: TeenIds.default([]),
   }),
   output: z.object({ moment: MomentOut }),
-  async run({ teenIds, ...input }, { profileId }) {
+  async run({ teenIds, ...input }, { profileId, aiAgreed }) {
     const teens = await ownTeens(teenIds, profileId);
     const moment = await prisma.moment.create({ data: { ...input, happenedOn: new Date(input.happenedOn), profileId, teens }, include: withAll });
+    if (aiAgreed) await sortMoments(profileId, await maskOf(profileId));
     return { moment: toOut(moment) };
   },
 });

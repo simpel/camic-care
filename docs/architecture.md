@@ -56,10 +56,11 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 ## Teens, moments, goals and Home
 
 - A teen is the parent's own description (a nickname, an age span, how they identify), not an account. Chats, moments and goals carry `teenIds`: one, several or none. Removing a teen deletes what is only about them.
-- A moment or goal leads to a follow-up chat, and its answers are saved as a `FollowUp`: what happened, and what helped, what they noticed or what was hardest. Patterns and advice are to be built on these.
-- `home_get` decides what Home shows and in which order: chats to go on with, at most two follow-ups that are due (a moment is due after three days, for a month), then the step they are trying. It writes every word, so changing it needs no new version of the app. Nobody is asked again about something that ended with help.
+- A moment or goal leads to a follow-up chat, and its answers are saved as a `FollowUp`: what happened, and what helped, what they noticed or what was hardest. Advice is to be built on these.
+- Patterns (`packages/core/src/patterns.ts`) are counted from the moments each time and never saved, per teen, over 90 days. AI only sorts each new moment into a fixed list of situations, after the parent has agreed. At least three moments and a third of them have to share one. How strong a feeling was needs no AI. The parent says whether they recognise it, and a no hides it until three more moments are behind it.
+- `home_get` decides what Home shows and in which order: chats to go on with, at most two follow-ups that are due (a moment is due after three days, for a month), then the step they are trying and a pattern they haven't answered. It writes every word, so changing it needs no new version of the app. Nobody is asked again about something that ended with help.
 
-Not built: the open first chat, patterns and advice, reminders, how the parent wants Camic to talk, and anything shared between a parent's and a teen's account.
+Not built: the open first chat, advice from patterns (each piece needs a source first), reminders, how the parent wants Camic to talk, and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
 

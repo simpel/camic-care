@@ -2,6 +2,8 @@ import { type Answers, type Script, say } from "../script.ts";
 
 export const NONE = "None of these";
 
+const STRONG = ["It's fading", "Quite strong", "Very strong"];
+
 /** The angle the parent landed on: the one they picked, or their own when none of ours fitted. */
 const reading = ({ angle, reason }: Answers) => (angle === NONE ? reason : angle);
 
@@ -77,8 +79,9 @@ export const event: Script = {
       async save(tx, { id, profileId, title, whatHappened, happenedOn, teens }, answers) {
         if (whatHappened === null || happenedOn === null) throw new Error("A chat about a moment had no moment.");
         const { feeling: firstFeeling, step } = answers;
+        const strength = STRONG.indexOf(answers.strength ?? "");
         await tx.moment.create({
-          data: { profileId, title, whatHappened, happenedOn, firstFeeling, otherAngle: reading(answers), step, teens: { connect: teens.map((t) => ({ id: t.id })) }, chats: { connect: { id } } },
+          data: { profileId, title, whatHappened, happenedOn, firstFeeling, otherAngle: reading(answers), step, strength: strength < 0 ? null : strength, teens: { connect: teens.map((t) => ({ id: t.id })) }, chats: { connect: { id } } },
         });
       },
     },

@@ -5,6 +5,7 @@ struct MainScreen: View {
         TabView {
             Tab("Home", systemImage: "house") { TabStack { _ in HomeScreen() } }
             Tab("Moments", systemImage: "book.closed") { TabStack { _ in MomentsScreen() } }
+            Tab("Patterns", systemImage: "repeat") { TabStack { _ in PatternsScreen() } }
             Tab("Goals", systemImage: "flag") { TabStack { path in GoalsScreen(path: path) } }
         }
         .tint(Look.tint)
@@ -15,6 +16,7 @@ struct MainScreen: View {
 enum Place: Hashable {
     case chat(ChatSession.Start)
     case moment(Moment)
+    case patterns
 }
 
 /// What every tab has: a way to settings and to help, the screens it leads to, and fresh content each time it is shown.
@@ -37,6 +39,7 @@ struct TabStack<Content: View>: View {
                     // Writing takes the whole screen, and the keyboard is over the tabs anyway.
                     case .chat(let start): ChatScreen(ChatSession(account: account, start: start)).toolbarVisibility(.hidden, for: .tabBar)
                     case .moment(let moment): MomentScreen(moment: moment)
+                    case .patterns: PatternsScreen().toolbar { GetHelpButton() }
                     }
                 }
         }

@@ -31,6 +31,7 @@ model Profile {
   chats     Chat[]
   goals     Goal[]
   followUps FollowUp[]
+  patterns  PatternAnswer[]
   crises    Crisis[]
 
   @@map("profile")
@@ -56,9 +57,10 @@ model Teen {
   color     Int
   createdAt DateTime @default(now())
 
-  moments Moment[]
-  chats   Chat[]
-  goals   Goal[]
+  moments  Moment[]
+  chats    Chat[]
+  goals    Goal[]
+  patterns PatternAnswer[]
 
   @@index([profileId])
   @@map("teen")
@@ -66,18 +68,23 @@ model Teen {
 
 /// A situation the parent has talked through or written down.
 model Moment {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   profileId    String
-  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title        String
   whatHappened String
   firstFeeling String?
   otherAngle   String?
   /// What the parent chose to do about it.
   step         String?
-  happenedOn   DateTime @db.Date
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /// How strong the feeling was: 0 fading, 1 quite strong, 2 very strong. Null when they put it in their own words.
+  strength     Int?
+  /// Which of the situations in packages/core/src/patterns.ts it was. Null until the AI has sorted it.
+  situations   String[]
+  sortedAt     DateTime?
+  happenedOn   DateTime  @db.Date
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   teens     Teen[]
   chats     Chat[]
@@ -124,9 +131,9 @@ model Chat {
 }
 
 model ChatTurn {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   chatId        String
-  chat          Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chat          Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
   index         Int
   /// Which of the script's questions this is.
   key           String
@@ -136,7 +143,7 @@ model ChatTurn {
   byAi          Boolean
   sourceVersion String?
   answer        String?
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime @default(now())
 
   @@unique([chatId, index])
   @@map("chat_turn")
@@ -144,11 +151,11 @@ model ChatTurn {
 
 /// Something the parent wants to do. Never about how the teen should behave.
 model Goal {
-  id        String       @id @default(cuid())
+  id        String    @id @default(cuid())
   profileId String
-  profile   Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile   Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title     String
-  createdAt DateTime     @default(now())
+  createdAt DateTime  @default(now())
   /// Ticked off, but not talked through yet.
   doneAt    DateTime?
   closedAt  DateTime?
@@ -199,6 +206,30 @@ model FollowUp {
   @@index([momentId])
   @@index([goalId])
   @@map("follow_up")
+}
+
+enum Recognised {
+  yes
+  partly
+  no
+}
+
+/// Whether the parent recognises a pattern. The pattern itself is counted from the moments each time, and never saved.
+model PatternAnswer {
+  id        String     @id @default(cuid())
+  profileId String
+  profile   Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  teenId    String?
+  teen      Teen?      @relation(fields: [teenId], references: [id], onDelete: Cascade)
+  /// Which pattern, from packages/core/src/patterns.ts.
+  key       String
+  answer    Recognised
+  /// How many moments it built on then. After a no, more of them are needed before we ask again.
+  count     Int
+  updatedAt DateTime   @updatedAt
+
+  @@unique([profileId, key])
+  @@map("pattern_answer")
 }
 
 /// Belongs to the account, so a new chat doesn't clear it. Never holds what the person wrote.

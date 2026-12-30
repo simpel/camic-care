@@ -131,6 +131,36 @@ nonisolated struct Goal: Decodable, Identifiable, Sendable {
     let followUp: FollowUp?
 }
 
+/// Something that keeps coming back, counted from the moments by the server.
+nonisolated struct Pattern: Decodable, Identifiable, Sendable {
+    let key: String
+    let title: String
+    let text: String
+    let teenIds: [String]
+    let answer: Answer?
+    var id: String { key }
+
+    enum Answer: String, Decodable, CaseIterable, Sendable {
+        case yes, partly, no
+
+        var name: String {
+            switch self {
+            case .yes: "Yes"
+            case .partly: "Partly"
+            case .no: "No"
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .yes: "You recognised this"
+            case .partly: "You partly recognised this"
+            case .no: "You didn't recognise this"
+            }
+        }
+    }
+}
+
 /// What Home shows. The server decides what matters most right now, and every word of it.
 nonisolated struct HomeFeed: Decodable, Sendable {
     let paused: Bool
