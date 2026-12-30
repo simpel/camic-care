@@ -19,6 +19,7 @@
             case "home": return home(feed)
             case "home-new": return home(HomeFeed(paused: false))
             case "home-early": return home(early)
+            case "home-evening": return home(evening)
             case "tabs": return AnyView(MainScreen().environment(family))
             case "moments": return tab(MomentsContent(moments: moments, only: .constant(nil), hasLoaded: true, problem: nil, more: nil))
             case "moment": return inStack(MomentScreen(moment: moments[1]))
@@ -74,12 +75,26 @@
                 about: "moment", id: "2", label: "The cancelled weekend", title: "How did your small step go?", text: "Ask what would have made it better, and just listen",
                 action: "Tell me what you noticed", notYet: "I didn't get to it", teenIds: ["b"]
             ),
-            goals: goals, laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], patterns: found.patterns.reversed(), learned: learned
+            goals: goals, laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], patterns: found.patterns.reversed(), learned: learned,
+            header: header("You planned a small step with Bear", "It's been a few days, so I'm asking.", on: "chair")
         )
+
+        private static let evening = HomeFeed(
+            paused: false, goals: goals, patterns: found.patterns,
+            header: header("Late evening is when it often happens", "You've told me that you recognise this.", on: "night-kitchen", isDark: true)
+        )
+
+        private static func header(_ title: String, _ text: String, on scene: String, isDark: Bool = false) -> HomeFeed.Header {
+            .init(title: title, text: text, picture: picture("scenes", scene), isDark: isDark)
+        }
+
+        private static func picture(_ kind: String, _ name: String) -> URL? { URL(string: "https://api.camic.app/pictures/\(kind)/\(name)") }
 
         private static let early = HomeFeed(
             paused: false, step: .init(momentId: "1", title: "Sit in the same room for ten minutes, without bringing it up", text: "I'll ask how it went in a few days.", teenIds: ["b"]),
-            moments: [moments[1]], laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], lookingFor: .init(count: 1, needed: 3, teenIds: ["b"]), remindAt: "2027-01-08T19:00:00.000Z"
+            moments: [moments[1]], laters: [.init(id: "l", title: "Fighting since summer", chatId: nil, teenIds: ["b"])], lookingFor: .init(count: 1, needed: 3, teenIds: ["b"]),
+            remindAt: "2027-01-08T19:00:00.000Z",
+            header: header("Your small step with Bear", "Sit in the same room for ten minutes, without bringing it up", on: "living-room")
         )
 
         /// Dated back from today, so that weeks and the timeline always have something in them.
@@ -91,20 +106,22 @@
             moment("5", 27, "Phone at midnight", "Something with a friend", ["b"], strength: 2, FollowUp(happened: "It's been calmer", lead: .helped, note: "We agreed on a time together")),
         ]
 
+        private static let things: [String: String] = ["1": "bag", "2": "book", "3": "tent", "4": "stairs", "5": "phone"]
+
         private static func moment(_ id: String, _ daysAgo: Int, _ title: String, _ angle: String, _ teenIds: [String], strength: Int = 1, _ followUp: FollowUp?) -> Moment {
             let day = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now) ?? .now
             return Moment(
                 id: id, title: title, whatHappened: "The light was still on at midnight, and it ended in shouting.", firstFeeling: "Mostly worried", otherAngle: angle,
-                step: "Knock, leave something warm to drink, and go", strength: strength, happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"]
+                step: "Knock, leave something warm to drink, and go", strength: strength, happenedOn: day.formatted(.day), teenIds: teenIds, followUp: followUp, chatIds: ["1"], picture: picture("things", things[id] ?? "mug")
             )
         }
 
         private static let found = Found(
             patterns: [
-                .init(key: "1", title: "It often starts right after school", text: "5 of 9 moments about Bear began when school had just ended.", teenIds: ["b"], momentIds: ["1", "3", "4", "5", "6"], answer: .yes),
+                .init(key: "1", title: "It often starts right after school", text: "5 of 9 moments about Bear began when school had just ended.", teenIds: ["b"], momentIds: ["1", "3", "4", "5", "6"], picture: picture("things", "bag"), answer: .yes),
                 .init(
                     key: "2", title: "It is often about a screen", text: "3 of 7 moments about Sparrow were about a phone or another screen. Three is few, so it may be chance.", teenIds: ["s"],
-                    momentIds: ["1", "3", "4"], answer: nil
+                    momentIds: ["1", "3", "4"], picture: picture("things", "phone"), answer: nil
                 ),
             ],
             underneath: [

@@ -2,6 +2,7 @@ import { type Prisma, prisma } from "@camic/db";
 import { z } from "zod";
 import { maskOf } from "../chat/teens.ts";
 import { sortMoments } from "../patterns.ts";
+import { PictureOut, makePicturesSoon, pictureOf } from "../pictures/index.ts";
 import { ToolError, defineTool } from "../tool.ts";
 import { FollowUpOut, latestFollowUp } from "./followUp.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
@@ -16,6 +17,7 @@ export const MomentOut = z.object({
   strength: z.int().min(0).max(2).nullable().describe("How strong the feeling was: 0 fading, 1 quite strong, 2 very strong"),
   happenedOn: z.iso.date(),
   teenIds: TeenIds,
+  picture: PictureOut,
   followUp: FollowUpOut.nullable().describe("How things have been since, when the parent has said"),
   chatIds: z.array(z.string()).describe("The chats about it, oldest first"),
 });
@@ -27,6 +29,7 @@ export const momentToOut = ({ teens, followUps, chats, ...m }: Full) => ({
   ...m,
   happenedOn: m.happenedOn.toISOString().slice(0, 10),
   teenIds: idsOf(teens),
+  picture: pictureOf(m.thing, m.title, m.whatHappened),
   followUp: followUps[0] ?? null,
   chatIds: idsOf(chats),
 });
@@ -67,7 +70,11 @@ export const momentsAdd = defineTool({
   async run({ teenIds, ...input }, { profileId, aiAgreed }) {
     const teens = await ownTeens(teenIds, profileId);
     const moment = await prisma.moment.create({ data: { ...input, happenedOn: new Date(input.happenedOn), profileId, teens }, include: momentWithAll });
-    if (aiAgreed) await sortMoments(profileId, await maskOf(profileId));
+    if (aiAgreed) {
+      const mask = await maskOf(profileId);
+      await sortMoments(profileId, mask);
+      makePicturesSoon(profileId, mask);
+    }
     return { moment: momentToOut(moment) };
   },
 });

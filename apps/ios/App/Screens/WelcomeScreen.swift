@@ -2,15 +2,15 @@ import SwiftUI
 
 struct WelcomeScreen: View {
     @State private var isAdult = false
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Discs().frame(height: 220).frame(maxWidth: .infinity)
                 Text("See what's behind your teen's behaviour").font(Look.title).accessibilityAddTraits(.isHeader)
                 Text("Talk through a moment that stayed with you, and leave with a new angle and one small step.")
             }
-            .page {
+            .page(door) {
                 Toggle("I'm a parent or carer, and I'm 18 or older", isOn: $isAdult).card()
                 NavigationLink {
                     EmailScreen()
@@ -23,20 +23,15 @@ struct WelcomeScreen: View {
                     DevPeopleButton()
                 #endif
             }
-            .navigationTitle("Camic Care")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { GetHelpButton() }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Text("Camic Care").font(Look.subtitle).foregroundStyle(.white).fixedSize() }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) { GetHelpButton() }
+            }
         }
     }
-}
 
-/// The two discs of the Camic symbol. They hold the place of a drawing until the look is settled.
-private struct Discs: View {
-    var body: some View {
-        ZStack {
-            Circle().fill(Look.night).frame(width: 120).offset(x: -58, y: 44)
-            Circle().fill(Look.yellow).stroke(Look.background, lineWidth: 6).frame(width: 164).offset(x: 24, y: -16)
-        }
-        .accessibilityHidden(true)
+    @ViewBuilder private var door: some View {
+        if let picture = Drawing.scene("open-door") { Color.clear.frame(height: 270).background { Backdrop(picture: picture, barHeight: barHeight) } }
     }
 }

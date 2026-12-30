@@ -1,4 +1,4 @@
-import { type Caller, ToolError, callTool, callerFor, resultSchema, toolsFor } from "@camic/core";
+import { type Caller, ToolError, callTool, callerFor, pictureFile, resultSchema, toolsFor } from "@camic/core";
 import { prisma } from "@camic/db";
 import { clientIp, createApp, required } from "@camic/server";
 import { createMiddleware } from "hono/factory";
@@ -59,6 +59,14 @@ app.post("/v1/tools/:name", signedIn, async (c) => {
     if (error instanceof ToolError) return c.json({ error: error.code, message: error.message }, STATUS[error.code]);
     throw error;
   }
+});
+
+// Drawings of things such as a door or a tent, without a word about whose moment they are shown with. Open, so that the
+// app can load them as any other picture.
+app.get("/pictures/:kind/:name", async (c) => {
+  const picture = await pictureFile(c.req.param("kind"), c.req.param("name"));
+  if (!picture) return c.notFound();
+  return c.body(picture.bytes, 200, { "Content-Type": picture.type, "Cache-Control": "public, max-age=604800" });
 });
 
 app.route("/admin", admin);

@@ -73,10 +73,11 @@ struct LinkRow: View {
     let title: String
     let note: String
     var teenIds: [String] = []
+    var picture: URL?
 
     var body: some View {
         HStack(spacing: 12) {
-            // The drawing of a moment stands here.
+            Drawing(url: picture, size: 44)
             TeenTags(ids: teenIds)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Look.rowTitle)
@@ -129,7 +130,7 @@ struct Problem: View {
 
 extension View {
     /// A screen of text on the app's background, under a header when it has one.
-    func page(_ header: PageHeader? = nil) -> some View {
+    func page(_ header: some View = EmptyView()) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 header
@@ -143,7 +144,7 @@ extension View {
     }
 
     /// The same, with buttons that stay at the bottom.
-    func page(_ header: PageHeader? = nil, @ViewBuilder bottom: () -> some View) -> some View {
+    func page(_ header: some View = EmptyView(), @ViewBuilder bottom: () -> some View) -> some View {
         page(header).safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 12, content: bottom)
                 .padding(.horizontal, Look.margin)

@@ -176,6 +176,7 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
     let teenIds: [String]
     let followUp: FollowUp?
     let chatIds: [String]
+    var picture: URL?
 
     var day: Date? { try? Date(happenedOn, strategy: .day) }
 }
@@ -183,6 +184,8 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
 extension FormatStyle where Self == Date.ISO8601FormatStyle {
     /// YYYY-MM-DD where the parent is, not in Greenwich.
     nonisolated static var day: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day() }
+    /// The date and time where the parent is, and how far that is from Greenwich.
+    nonisolated static var withOffset: Self { Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .colon) }
 }
 
 extension ParseStrategy where Self == Date.ISO8601FormatStyle {
@@ -206,6 +209,7 @@ nonisolated struct Pattern: Decodable, Identifiable, Hashable, Sendable {
     let teenIds: [String]
     /// Newest first.
     let momentIds: [String]
+    var picture: URL?
     var answer: Answer?
     var id: String { key }
 
@@ -267,8 +271,17 @@ nonisolated struct HomeFeed: Decodable, Sendable {
     var learned: [Learned] = []
     /// When there will be something new to ask, as an ISO date and time.
     var remindAt: String?
+    var header: Header?
 
     var nextQuestion: Date? { remindAt.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) } }
+
+    struct Header: Decodable, Sendable {
+        let title: String
+        let text: String
+        let picture: URL?
+        /// Whether the text on the picture has to be light.
+        let isDark: Bool
+    }
 
     struct Question: Decodable, Sendable {
         let about: String

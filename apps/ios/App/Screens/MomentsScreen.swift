@@ -77,7 +77,7 @@ struct MomentsContent: View {
     }
 
     private func ask(_ moment: Moment) -> some View {
-        AskCard(label: moment.shortDay, title: moment.title, text: moment.step, teenIds: moment.teenIds) {
+        AskCard(label: moment.shortDay, title: moment.title, text: moment.step, teenIds: moment.teenIds, picture: moment.picture) {
             NavigationLink(value: Place.chat(.followUp(about: "moment", id: moment.id))) { Text("Tell me how it went").mainLabel() }.mainStyle()
         }
     }
@@ -114,7 +114,7 @@ struct MomentRows: View {
         VStack(spacing: 0) {
             ForEach(moments) { moment in
                 NavigationLink(value: Place.moment(moment)) {
-                    LinkRow(title: title(moment), note: note(moment), teenIds: moment.teenIds).padding(.vertical, 10)
+                    LinkRow(title: title(moment), note: note(moment), teenIds: moment.teenIds, picture: moment.picture).padding(.vertical, 10)
                 }
                 if moment.id != moments.last?.id { Divider().overlay(Look.line) }
             }
@@ -160,7 +160,7 @@ struct MomentScreen: View {
             NavigationLink(value: Place.chat(.followUp(about: "moment", id: moment.id))) { Text("Tell me how it's been since").softLabel() }
             if let chat = moment.chatIds.first { NavigationLink(value: Place.chat(.goOn(id: chat))) { Text("Read the chat").softLabel() } }
         }
-        .page(PageHeader(title: moment.title, text: moment.day?.formatted(.dateTime.weekday(.wide).day().month(.wide)), color: Look.blue, object: "door", teenIds: moment.teenIds))
+        .page(PageHeader(title: moment.title, text: moment.day?.formatted(.dateTime.weekday(.wide).day().month(.wide)), color: Look.blue, picture: moment.picture, teenIds: moment.teenIds))
         .toolbar { GetHelpButton() }
     }
 }

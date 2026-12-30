@@ -21,7 +21,7 @@ async function use<T = { id: string }>(name: string, input: object = {}, as = ca
   if (result.status !== "ok") throw new Error("Expected the tool to run.");
   return Object.values(result.data).at(0) as T;
 }
-type Home = { paused: boolean; question: { about: string; id: string } | null; step: { momentId: string } | null; laters: { id: string; title: string; chatId: string | null }[]; lookingFor: object | null; remindAt: string | null };
+type Home = { paused: boolean; header: { title: string; text: string; picture: string } | null; question: { about: string; id: string } | null; step: { momentId: string } | null; laters: { id: string; title: string; chatId: string | null }[]; lookingFor: object | null; remindAt: string | null };
 const home = async () => {
   const result = await callTool("home_get", {}, caller);
   if (result.status !== "ok") throw new Error("Expected home to open.");
@@ -72,7 +72,7 @@ describe("after a moment", () => {
   it("home shows the step, then asks how it went, and stops once it is told", async () => {
     const { id } = await moment();
     await age(id, 1);
-    expect(await home()).toMatchObject({ step: { momentId: id }, question: null });
+    expect(await home()).toMatchObject({ header: { title: "Your small step", text: "Knock and go" }, step: { momentId: id }, question: null });
     await age(id, 4);
     expect(await home()).toMatchObject({ step: null, question: { about: "moment", id } });
 
@@ -90,7 +90,7 @@ describe("after a moment", () => {
     await age(id, 4);
     const chat = await use<Chat>("chats_follow_up", { about: "moment", id });
     expect(await callTool("chats_answer", { chatId: chat.id, index: 0, answer: "she said she wants to kill herself" }, caller)).toMatchObject({ status: "help" });
-    expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { paused: true, question: null } });
+    expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { paused: true, header: null, question: null } });
     for (const crisis of await prisma.crisis.findMany({ where: { profileId: caller.profileId } })) await callTool("crisis_close", { id: crisis.id }, caller);
     expect(await home()).toMatchObject({ step: null, question: null });
   });

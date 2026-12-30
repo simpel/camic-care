@@ -6,6 +6,8 @@ const PRICES: Record<string, { input: number; cached: number; output: number }> 
   "gpt-6-luna": { input: 0.1, cached: 0.01, output: 0.5 },
   "gpt-6.1-terra": { input: 1, cached: 0.05, output: 5 },
   "gpt-6.2-sol": { input: 2, cached: 0.1, output: 10 },
+  // Its input is mostly pictures. The few words cost less, $5, so the sum is a little high.
+  "gpt-image-2.6-flare": { input: 8, cached: 2, output: 30 },
 };
 
 type Row = { isEval: boolean; day: string; prompt: string; model: string; outcome: AiOutcome; calls: number; input: number; cached: number; output: number };

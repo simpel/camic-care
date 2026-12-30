@@ -1,5 +1,7 @@
 import { type GoalRating, type Prisma, prisma } from "@camic/db";
 import { z } from "zod";
+import { maskOf } from "../chat/teens.ts";
+import { PictureOut, makePicturesSoon, pictureOf } from "../pictures/index.ts";
 import { ToolError, defineTool } from "../tool.ts";
 import { FollowUpOut, latestFollowUp } from "./followUp.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
@@ -13,6 +15,7 @@ export const GoalOut = z.object({
   done: z.boolean().describe("Ticked off, and waiting for the parent to say how it went"),
   ratings: z.array(Rating).describe("Oldest first"),
   teenIds: TeenIds,
+  picture: PictureOut,
   followUp: FollowUpOut.nullable().describe("How it went the last time they talked it through"),
 });
 
@@ -20,7 +23,7 @@ export const goalWithAll = { ratings: { orderBy: { ratedAt: "asc" } }, teens: tr
 type Full = Prisma.GoalGetPayload<{ include: typeof goalWithAll }>;
 
 const toRating = (r: GoalRating) => ({ value: r.value, ratedAt: r.ratedAt.toISOString() });
-export const goalToOut = ({ id, title, step, createdAt, doneAt, ratings, teens, followUps }: Full) => ({
+export const goalToOut = ({ id, title, step, thing, createdAt, doneAt, ratings, teens, followUps }: Full) => ({
   id,
   title,
   step,
@@ -28,6 +31,7 @@ export const goalToOut = ({ id, title, step, createdAt, doneAt, ratings, teens, 
   done: doneAt !== null,
   ratings: ratings.map(toRating),
   teenIds: idsOf(teens),
+  picture: pictureOf(thing, title),
   followUp: followUps[0] ?? null,
 });
 
@@ -51,9 +55,11 @@ export const goalsCreate = defineTool({
   readOnly: false,
   input: z.object({ title: z.string().trim().min(1).max(200), teenIds: TeenIds.default([]) }),
   output: z.object({ goal: GoalOut }),
-  async run({ title, teenIds }, { profileId }) {
+  async run({ title, teenIds }, { profileId, aiAgreed }) {
     const teens = await ownTeens(teenIds, profileId);
-    return { goal: goalToOut(await prisma.goal.create({ data: { profileId, title, teens }, include: goalWithAll })) };
+    const goal = await prisma.goal.create({ data: { profileId, title, teens }, include: goalWithAll });
+    if (aiAgreed) makePicturesSoon(profileId, await maskOf(profileId));
+    return { goal: goalToOut(goal) };
   },
 });
 

@@ -14,6 +14,9 @@ export const PROMPTS = {
   name: "Name a moment",
   moments: "Sort moments",
   helped: "Sort what helped",
+  picture: "Choose a drawing",
+  draw: "Make a drawing",
+  look: "Check a drawing",
 } as const;
 export type Prompt = keyof typeof PROMPTS;
 

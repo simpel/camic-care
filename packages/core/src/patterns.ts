@@ -3,6 +3,8 @@ import { z } from "zod";
 import { NoAnswer, ask } from "./ai/ask.ts";
 import { CHECKING, HURT, WORN_OUT } from "./chat/scripts/event.ts";
 import type { Mask } from "./chat/teens.ts";
+import type { Thing } from "./pictures/drawn.ts";
+import { pictureUrl } from "./pictures/index.ts";
 
 /** What a moment can be sorted as. The AI only picks from these. Counting, and every word shown, is code. */
 const SITUATIONS = {
@@ -57,13 +59,16 @@ export async function sortMoments(profileId: string, { hide }: Mask): Promise<vo
   );
 }
 
-export type Pattern = { key: string; title: string; text: string; teenIds: string[]; /** Newest first. */ momentIds: string[]; count: number; answer: Recognised | null };
+export type Pattern = { key: string; title: string; text: string; teenIds: string[]; /** Newest first. */ momentIds: string[]; count: number; picture: string; answer: Recognised | null };
 
 const DAY = 24 * 60 * 60 * 1000;
 const LOOKS_BACK = 90 * DAY;
 const RECENT = 21 * DAY;
 /** Fewer than this is a coincidence and not a pattern. */
 const FEWEST = 3;
+
+/** What is drawn next to each. Anything else gets a mug. */
+const THING_FOR: Record<string, Thing> = { after_school: "bag", evening: "clock", meal: "plate", screen: "phone", school: "book", plans: "tent" } satisfies Record<Situation, Thing>;
 
 type Counted = { id: string; happenedOn: Date; strength: number | null; situations: string[]; sortedAt: Date | null };
 
@@ -116,7 +121,7 @@ export async function findPatterns(profileId: string): Promise<Pattern[]> {
       // A no is taken seriously: it is gone until there is clearly more to it.
       const isAskedAgain = said?.answer === "no" && count >= said.count + FEWEST;
       if (said?.answer === "no" && !isAskedAgain) return [];
-      return [{ key, title, text, count, momentIds, teenIds: group.id ? [group.id] : [], answer: isAskedAgain ? null : (said?.answer ?? null) }];
+      return [{ key, title, text, count, momentIds, teenIds: group.id ? [group.id] : [], picture: pictureUrl("thing", THING_FOR[name] ?? "mug"), answer: isAskedAgain ? null : (said?.answer ?? null) }];
     }),
   );
 }

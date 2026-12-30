@@ -48,6 +48,7 @@ struct HomeContent: View {
     let reload: () async -> Void
     @State private var failure: String?
     @Environment(Account.self) private var account
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -62,8 +63,8 @@ struct HomeContent: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        // The drawing of what they have in focus goes here instead.
-        .page(PageHeader(title: "Hi", text: "I'm here when something comes up.", color: Look.yellow, object: "mug"))
+        .page(top)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             NavigationLink(value: Place.chat(.open(.talk))) { StartLabel() }
                 .padding(.horizontal, Look.margin)
@@ -71,9 +72,18 @@ struct HomeContent: View {
         }
     }
 
+    @ViewBuilder private var top: some View {
+        if let header = feed?.header {
+            HomeHeader(header: header, barHeight: barHeight)
+        } else {
+            PageHeader(title: "Hi", text: "I'm here when something comes up.", color: Look.yellow, object: feed?.paused == true ? nil : "mug")
+        }
+    }
+
     @ViewBuilder private func sections(_ feed: HomeFeed) -> some View {
         if let question = feed.question { ask(question) }
-        if let step = feed.step {
+        // Not twice, when it is what the header is about.
+        if let step = feed.step, step.title != feed.header?.text {
             Part(title: "Your step this week") { CardText(title: step.title, text: step.text, teenIds: step.teenIds).card() }
         }
         if feed.nextQuestion != nil, account.reminders.isOn == nil { ReminderOffer(reminders: account.reminders) }
@@ -111,7 +121,7 @@ struct HomeContent: View {
         VStack(alignment: .leading, spacing: 14) {
             switch told {
             case .moment(let moment):
-                CardText(label: "Where you got to", title: moment.title, text: moment.otherAngle ?? moment.whatHappened, teenIds: moment.teenIds).lineLimit(4)
+                CardText(label: "Where you got to", title: moment.title, text: moment.otherAngle ?? moment.whatHappened, teenIds: moment.teenIds, picture: moment.picture).lineLimit(4)
                 Spacer(minLength: 0)
                 NavigationLink(value: Place.moment(moment)) { Text("Look at it again").softLabel() }
             case .later(let later):

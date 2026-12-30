@@ -1,7 +1,7 @@
 import { prisma } from "@camic/db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { NoAnswer, ask, notUsed } from "./ask.ts";
+import { NoAnswer, ask, draw, notUsed } from "./ask.ts";
 import { aiUse, dangerCheckHealth } from "./use.ts";
 
 const question = { rules: "Answer yes or no.", data: { told: "a secret about the door" }, schema: z.object({ yes: z.boolean() }), timeout: 200 };
@@ -46,6 +46,13 @@ it("counts each call with what it cost and how it ended, and nothing anyone wrot
   expect(use).toMatchObject({ total: { calls: 4, notUsed: 1, failed: 2 }, withoutPrice: [] });
   // 600 new tokens, 400 cached and 100 written.
   expect(use.prompts.find((prompt) => prompt.name === "name")?.dollars).toBeCloseTo((600 * 0.1 + 400 * 0.01 + 100 * 0.5) / 1_000_000, 10);
+});
+
+it("counts a drawing with the price for pictures", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ created: 0, data: [{ b64_json: "AQID" }], usage: { input_tokens: 2000, output_tokens: 1449, total_tokens: 3449, input_tokens_details: { image_tokens: 1800, text_tokens: 200 } } }));
+  await notUsed(await draw({ what: "Draw a guitar", style: "In ink", like: [new Uint8Array([1])], size: "1024x1024", background: "transparent" }), "stopped");
+  expect(await prisma.aiCall.findMany()).toMatchObject([{ prompt: "draw", outcome: "stopped", inputTokens: 2000, outputTokens: 1449 }]);
+  expect((await aiUse(7)).total.dollars).toBeCloseTo((2000 * 8 + 1449 * 30) / 1_000_000, 10);
 });
 
 it("notices when the look for danger keeps failing, but not a single slow one", async () => {

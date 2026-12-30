@@ -72,13 +72,13 @@ struct PatternCard: View {
     var body: some View {
         if let answer = pattern.answer {
             VStack(alignment: .leading, spacing: 14) {
-                CardText(label: answer.label, title: pattern.title, text: pattern.text, teenIds: pattern.teenIds)
+                CardText(label: answer.label, title: pattern.title, text: pattern.text, teenIds: pattern.teenIds, picture: pattern.picture)
                 Spacer(minLength: 0)
                 NavigationLink(value: Place.pattern(pattern)) { Text("See the moments behind this").softLabel() }
             }
             .card(fills: true)
         } else {
-            AskCard(label: "I'm still wondering", title: pattern.title, text: pattern.text, teenIds: pattern.teenIds) {
+            AskCard(label: "I'm still wondering", title: pattern.title, text: pattern.text, teenIds: pattern.teenIds, picture: pattern.picture) {
                 NavigationLink(value: Place.pattern(pattern)) { Text("Tell me what you think").mainLabel() }.mainStyle()
             }
         }
@@ -133,7 +133,7 @@ struct PatternScreen: View {
             }
             Problem(text: problem)
         }
-        .page(PageHeader(title: pattern.title, color: Look.blue, object: "bag", teenIds: pattern.teenIds))
+        .page(PageHeader(title: pattern.title, color: Look.blue, picture: pattern.picture, teenIds: pattern.teenIds))
         .toolbar { GetHelpButton() }
         .task {
             guard moments.isEmpty else { return }

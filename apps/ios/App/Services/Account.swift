@@ -121,7 +121,7 @@ final class Account {
 
     /// What Home shows, which also decides when the next reminder comes.
     func home() async throws -> HomeFeed {
-        let feed = try await ask("home_get", as: HomeFeed.self)
+        let feed = try await ask("home_get", ["localTime": .string(Date.now.formatted(.withOffset))], as: HomeFeed.self)
         await reminders.check()
         reminders.plan(for: feed.nextQuestion)
         return feed

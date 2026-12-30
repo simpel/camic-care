@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SOURCES, Source } from "../chat/sources.ts";
 import { findLearned } from "../learned.ts";
 import { findPatterns, findUnderneath } from "../patterns.ts";
+import { PictureOut } from "../pictures/index.ts";
 import { type Access, ToolError, defineTool } from "../tool.ts";
 import { TeenIds } from "./teens.ts";
 
@@ -18,6 +19,7 @@ export const PatternOut = z.object({
   text: z.string(),
   teenIds: TeenIds,
   momentIds: MomentIds,
+  picture: PictureOut,
   answer: Answer.nullable().describe("Whether the parent recognises it. Null when they haven't said"),
 });
 

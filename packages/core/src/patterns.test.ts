@@ -34,7 +34,7 @@ it("counts three as a pattern, says how few that is, and keeps teens apart", asy
   expect(await patterns()).toEqual([]);
   await add([bear.id, sparrow.id]);
   expect(await patterns()).toEqual([
-    { key: `after_school:${bear.id}`, title: "It often starts right after school", text: "3 of 3 moments about Bear began when school had just ended. Three is few, so it may be chance.", teenIds: [bear.id], answer: null, momentIds: expect.any(Array) as string[] },
+    { key: `after_school:${bear.id}`, title: "It often starts right after school", text: "3 of 3 moments about Bear began when school had just ended. Three is few, so it may be chance.", teenIds: [bear.id], picture: "http://localhost:3900/pictures/things/bag", answer: null, momentIds: expect.any(Array) as string[] },
   ]);
   expect(JSON.stringify(vi.mocked(ask).mock.calls.map(([{ data }]) => data))).not.toContain("Bear");
   expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { patterns: [{ key: `after_school:${bear.id}` }], moments: [], lookingFor: null } });

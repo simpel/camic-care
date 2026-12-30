@@ -1,6 +1,8 @@
 import { prisma } from "@camic/db";
 import { z } from "zod";
 import { findPatterns } from "../patterns.ts";
+import { headerFor } from "../pictures/header.ts";
+import { PictureOut } from "../pictures/index.ts";
 import { defineTool } from "../tool.ts";
 import { GoalOut, goalToOut, goalWithAll } from "./goals.ts";
 import { MomentOut, momentToOut, momentWithAll } from "./moments.ts";
@@ -32,9 +34,13 @@ export const homeGet = defineTool({
   description: "What to show the parent right now, in sections: one question for them, the step they are trying, goals, moments, patterns, and what has helped.",
   access: { channels: ["app"], roles: ["parent"], markets: "all" },
   readOnly: true,
-  input: z.object({}),
+  input: z.object({ localTime: z.iso.datetime({ offset: true }).optional().describe("The time where the parent is, such as 2026-12-30T15:10:00+01:00") }),
   output: z.object({
     paused: z.boolean().describe("A crisis is open, so no chat goes on until the parent has seen the help"),
+    header: z
+      .object({ title: z.string(), text: z.string(), picture: PictureOut, isDark: z.boolean().describe("The text on the picture has to be light") })
+      .nullable()
+      .describe("What they have in focus right now, on a picture of a place"),
     question: Question.nullable().describe("The one thing to answer now"),
     step: z.object({ momentId: z.string(), title: z.string(), text: z.string(), teenIds: TeenIds }).nullable().describe("What they are trying this week"),
     goals: z.array(GoalOut),
@@ -45,12 +51,12 @@ export const homeGet = defineTool({
     learned: z.array(LearnedOut),
     remindAt: z.iso.datetime().nullable().describe("When there will be something new to ask. The app plans its reminder from this, if they want one"),
   }),
-  async run(_input, { profileId }) {
-    const nothing = { paused: false, question: null, step: null, goals: [], moments: [], laters: [], lookingFor: null, patterns: [], learned: [], remindAt: null };
+  async run({ localTime }, { profileId }) {
+    const nothing = { paused: false, header: null, question: null, step: null, goals: [], moments: [], laters: [], lookingFor: null, patterns: [], learned: [], remindAt: null };
     if (await prisma.crisis.count({ where: { profileId, closedAt: null } })) return { ...nothing, paused: true };
 
     const now = Date.now();
-    const teens = { select: { id: true } };
+    const teens = { select: { id: true, nickname: true } };
     // One still open is shown as itself, and nobody is asked again about something that ended with help.
     const noChatLeft = { chats: { none: { status: { not: "done" } } } } as const;
     const [open, goals, doneGoal, waiting, moments, laters, patterns, learned, first, lastLookBack] = await Promise.all([
@@ -88,9 +94,11 @@ export const homeGet = defineTool({
     for (const m of moments) for (const id of m.teens.length ? idsOf(m.teens) : [""]) counts.set(id, (counts.get(id) ?? 0) + 1);
     const [closest] = [...counts].sort((a, b) => b[1] - a[1]);
 
+    const question = questions[0] ?? null;
     return {
       ...nothing,
-      question: questions[0] ?? null,
+      header: headerFor({ localTime, due: question?.about === "moment" ? due : undefined, trying, patterns, learned, hasQuestion: question !== null, isNew: !moments.length }),
+      question,
       step: trying?.step ? { momentId: trying.id, title: trying.step, text: "I'll ask how it went in a few days.", teenIds: idsOf(trying.teens) } : null,
       goals: goals.map(goalToOut),
       moments: patterns.length ? [] : moments.map(momentToOut),

@@ -60,8 +60,18 @@ struct CardText: View {
     var text: String?
     var teenIds: [String] = []
     var isOnYellow = false
+    var picture: URL?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            words
+            // Large text needs the whole width.
+            if !textSize.isAccessibilitySize { Drawing(url: picture, size: 64) }
+        }
+    }
+
+    private var words: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let label {
                 HStack(spacing: 8) {
@@ -88,11 +98,12 @@ struct AskCard<Answers: View>: View {
     let title: String
     var text: String?
     var teenIds: [String] = []
+    var picture: URL?
     @ViewBuilder let answers: Answers
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CardText(label: label, title: title, text: text, teenIds: teenIds, isOnYellow: true)
+            CardText(label: label, title: title, text: text, teenIds: teenIds, isOnYellow: true, picture: picture)
             Spacer(minLength: 0)
             answers
         }

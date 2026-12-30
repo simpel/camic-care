@@ -13,6 +13,7 @@ import type { DangerKind } from "../safety/detect.ts";
 import { type Access, type Caller, DangerFound, ToolError, defineTool } from "../tool.ts";
 import { sortFollowUps } from "../learned.ts";
 import { sortMoments } from "../patterns.ts";
+import { makePicturesSoon } from "../pictures/index.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
 
 const access: Access = { channels: ["app"], roles: ["parent"], markets: "all" };
@@ -259,6 +260,7 @@ export const chatsAnswer = defineTool({
       if (chat.script === "talk" && turn.key === "tell") await pickOut(chatId, mask);
       if (chat.whatHappened !== null && turn.key === "step") await sortMoments(profileId, mask);
       if (turn.key === "note") await sortFollowUps(profileId, mask);
+      if (turn.key === "step" || isLast(script, next)) makePicturesSoon(profileId, mask);
     }
     return { chat: toOut(await find(chatId, profileId)), showHelp: !checked };
   },

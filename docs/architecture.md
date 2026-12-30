@@ -68,6 +68,18 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 - What they found underneath the moments is counted the same way, and shown under Patterns.
 - `home_get` decides what Home shows, in sections: one question for now (a chat to go on with, a goal that is done, a step that is due after three days, or looking back), the step they are trying, goals, moments, patterns and what has helped. A parent who hasn't got to their step can have the question later. Nobody is asked again about something that ended with help.
 
+## Pictures
+
+`packages/core/src/pictures`: a small drawing next to a moment, a goal or a pattern, and a scene at the top of Home.
+
+- `drawn/` holds our own drawings, which the iPhone app carries a copy of. `drawn.ts` names them.
+- When the parent has agreed to AI, it picks one of them in the background, or names a new one when none fits. Only that short name goes on to the image model, never what the parent wrote. Our own drawings go along, so that the style stays the same.
+- A new name is checked against a list of things that are never drawn, and a finished drawing is looked at by AI before it is used. A failed one is remembered and not tried again.
+- A drawing belongs to no one: `Picture` keeps one per name, and the next parent it fits gets the same one. At most 100 new ones are made a day.
+- Without AI, a word in the text picks one of ours, or there is none. Nothing is drawn next to something dangerous.
+- `header.ts` decides what the top of Home says and shows: a step it is time to ask about, then a pattern the parent recognises at the time of day it often starts (from the phone's `localTime`), then the step they are trying. It gives no advice other than what the parent has said helps.
+- To see what the image model makes: `OPENAI_API_KEY=… node packages/core/src/pictures/try.ts thing guitar`.
+
 Not built: the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
@@ -93,7 +105,7 @@ Steps, sources, help texts and country settings are files in the repo. No CMS.
 - The waiting list form works without JavaScript. The site passes it on to the API's `POST /waitlist`.
 - `/admin` is for the accounts in `ADMIN_EMAILS`. They sign in with the same emailed code as in the app. The session token is kept in a cookie that scripts can't read, and works for a week. The API checks it, and the list, on every call.
 - Admin actions are endpoints under `/admin` in `apps/api/src/admin.ts`. They aren't tools, so neither the app nor a third party can get to them.
-- `/admin/ai` shows how AI is used. `ask` saves one row per call in `ai_call`: which prompt and a fingerprint of its text, the model, the time, the tokens and how it ended. Never what anyone wrote, what the AI answered or whose call it was. Prices are in `packages/core/src/ai/use.ts`.
+- `/admin/ai` shows how AI is used. `ask`, and `draw` for pictures, save one row per call in `ai_call`: which prompt and a fingerprint of its text, the model, the time, the tokens and how it ended. Never what anyone wrote, what the AI answered or whose call it was. Prices are in `packages/core/src/ai/use.ts`.
 - `/admin/evals` tries the prompts against made-up cases (`packages/core/src/evals/cases.ts`), one set per prompt. A run is saved with each case's result and compared with the run before. Its AI calls are counted apart from the parents'. The set for the replies only shows that they get past our own rules and check, so read them as well.
 - `/admin/prompts` shows what the AI is told and changes it (`packages/core/src/prompts.ts`). Every save is a new version, with its model. It can be used once every case in its evals has passed, and one that has been in use can be used again at once. `ask` looks up what is live on each call and uses the text in the code when there is none, or when the database doesn't answer. The look for danger, the check of each reply, the help texts and the fixed rules are changed only in the code.
 - The API emails the admins when the AI's look for danger keeps failing (`apps/api/src/alarm.ts`), since the chats carry on with fixed texts and nobody would notice.

@@ -7,6 +7,8 @@ struct PageHeader: View {
     let color: Color
     /// The name of the drawing that stands on the table.
     var object: String?
+    /// Or the one that a tool answered with.
+    var picture: URL?
     var teenIds: [String] = []
     @Environment(Account.self) private var account
     @Environment(\.dynamicTypeSize) private var textSize
@@ -29,9 +31,8 @@ struct PageHeader: View {
                 .padding(.bottom, 20)
                 Spacer(minLength: 0)
                 // Large text needs the whole width.
-                if object != nil, !textSize.isAccessibilitySize {
-                    // The drawing stands here.
-                    Color.clear.frame(width: 88, height: 88)
+                if !textSize.isAccessibilitySize {
+                    if let object { Drawing(name: object, size: 88) } else { Drawing(url: picture, size: 88) }
                 }
             }
             .padding(.horizontal, Look.margin)
