@@ -15,8 +15,8 @@ const tried = (draftId: string, failed: number, startedAt = new Date()) =>
   });
 
 beforeEach(async () => {
-  await prisma.evalRun.deleteMany();
-  await prisma.promptVersion.deleteMany();
+  // Their evals go with them. Other tests run at the same time, so only what is used here.
+  await prisma.promptVersion.deleteMany({ where: { prompt: { in: ["name", "danger", "review"] } } });
 });
 afterEach(() => vi.restoreAllMocks());
 

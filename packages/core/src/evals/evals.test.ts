@@ -9,7 +9,8 @@ import { EVALS, evalResults, startEval } from "./index.ts";
 vi.mock(import("../ai/ask.ts"), async (original) => ({ ...(await original()), ask: vi.fn() }));
 
 beforeEach(async () => {
-  await prisma.evalRun.deleteMany();
+  // The tests of the prompts run at the same time, and theirs all try a draft.
+  await prisma.evalRun.deleteMany({ where: { draftId: null } });
   vi.stubEnv("OPENAI_API_KEY", "not-a-real-key");
 });
 afterEach(() => vi.unstubAllEnvs());
