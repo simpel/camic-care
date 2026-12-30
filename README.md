@@ -29,3 +29,4 @@ The iPhone app needs Xcode 27: open `apps/ios/CamicCare.xcodeproj` and run it in
 
 - [How it fits together](docs/architecture.md)
 - [Deploying, and moving over from Camic Health](docs/deployment.md)
+- [Sending the iPhone app to TestFlight](docs/testflight.md)
