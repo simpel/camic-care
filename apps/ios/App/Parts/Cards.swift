@@ -63,11 +63,18 @@ struct CardText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                TeenTags(ids: teenIds, isOnYellow: isOnYellow)
-                if let label { Text(label).font(.subheadline).foregroundStyle(isOnYellow ? Look.text : Look.quietText) }
+            if let label {
+                HStack(spacing: 8) {
+                    TeenTags(ids: teenIds, isOnYellow: isOnYellow)
+                    Text(label).font(.subheadline).foregroundStyle(isOnYellow ? Look.text : Look.quietText)
+                }
+                Text(title).font(Look.subtitle)
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    TeenTags(ids: teenIds, isOnYellow: isOnYellow)
+                    Text(title).font(Look.subtitle)
+                }
             }
-            Text(title).font(Look.subtitle)
             if let text { Text(text) }
         }
         .multilineTextAlignment(.leading)

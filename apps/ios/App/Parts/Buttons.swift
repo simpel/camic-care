@@ -63,6 +63,7 @@ struct GetHelpButton: View {
 
     var body: some View {
         Button("Get help") { isOpen = true }
+            .tint(Look.text)
             .sheet(isPresented: $isOpen) { GetHelpScreen() }
     }
 }

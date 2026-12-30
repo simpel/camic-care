@@ -80,8 +80,8 @@ struct HomeContent: View {
             .card()
         }
         Part(title: "Your goals", all: feed.goals.isEmpty ? nil : .goals) {
-            // The question at the top asks about the one that was ticked off.
-            GoalList(goals: feed.goals, asks: feed.question?.about != "goal") { goal in Task { await run { try await tick(goal) } } }
+            // The question at the top asks about one that was ticked off.
+            GoalList(goals: feed.goals, asks: false) { goal in Task { await run { try await tick(goal) } } }
         }
         if !feed.moments.isEmpty || !feed.laters.isEmpty {
             Part(title: "Your moments", all: .moments) { Carousel(items: feed.told) { told($0) } }
