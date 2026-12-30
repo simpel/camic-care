@@ -16,7 +16,7 @@
 .find, .bar, .admin nav { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 1.25rem 0; }
 .find input { flex: 0 1 20rem; }
 .bar p { margin: 0; }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 0.8rem; }
 th, td { text-align: left; padding: 0.6rem 0.9rem; border-bottom: 1px solid #f0e2de; white-space: nowrap; }
 .actions { text-align: right; }
@@ -32,4 +32,12 @@ blockquote { margin: 0; padding: 1rem; background: var(--paper); border-radius: 
 .cases td { white-space: pre-line; vertical-align: top; min-width: 9rem; }
 .cases td:nth-child(2), .cases td:nth-child(4) { min-width: 16rem; }
 .cases .note { display: block; font-size: 0.9rem; }
+.text { padding: 1rem; background: #fff; border-radius: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit { display: grid; gap: 0.4rem; justify-items: start; }
+.edit input, .edit textarea { width: 100%; }
+.edit label { margin-top: 0.75rem; font-weight: 600; }
+.edit button { margin-top: 1rem; }
+.versions td { vertical-align: top; }
+.versions td:nth-child(2) { white-space: normal; min-width: 14rem; }
+.versions form { display: inline-block; margin-left: 0.75rem; }
 .failed { color: #a3220d; }

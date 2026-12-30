@@ -260,8 +260,9 @@ describe("the admin", () => {
     for (const [bearer, status] of [[{}, 401], [parent.bearer, 403]] as const) {
       expect((await admin("", bearer)).status).toBe(status);
       expect((await admin("/everyone", bearer)).status).toBe(status);
-      for (const page of ["ai", "evals", "evals/some-id"]) expect((await fetch(`${API_URL}/admin/${page}`, { headers: bearer })).status).toBe(status);
-      expect((await fetch(`${API_URL}/admin/evals`, json({ set: "danger" }, bearer))).status).toBe(status);
+      for (const page of ["ai", "evals", "evals/some-id", "prompts", "prompts/reply"]) expect((await fetch(`${API_URL}/admin/${page}`, { headers: bearer })).status).toBe(status);
+      for (const [path, body] of [["evals", { set: "danger" }], ["prompts/reply", { rules: "x".repeat(60), model: "gpt-6-luna", note: "Sneaky" }], ["prompts/reply/live", { versionId: null }]] as const)
+        expect((await fetch(`${API_URL}/admin/${path}`, json(body, bearer))).status).toBe(status);
       expect((await admin("/some-id", bearer, { method: "DELETE" })).status).toBe(status);
       expect((await post("", bearer, { emails: ["sneaky@example.com"] })).status).toBe(status);
       expect((await post("/invite", bearer, { ids: ["some-id"] })).status).toBe(status);
@@ -295,6 +296,16 @@ describe("the admin", () => {
 
     expect(await (await admin(`/${entry!.id}`, bearer, { method: "DELETE" })).json()).toEqual({ removed: 1 });
     expect(await find("?search=listed")).toEqual([]);
+  });
+
+  it("says why a prompt can't be changed", async () => {
+    const { bearer } = await signIn("admin@example.com");
+    const save = (name: string) => fetch(`${API_URL}/admin/prompts/${name}`, json({ rules: "Ask one short question. ".repeat(4), model: "gpt-6-luna", note: "Shorter" }, bearer));
+    expect((await save("danger")).status).toBe(409);
+    expect((await save("nothing")).status).toBe(400);
+    const { id: versionId } = (await (await save("reply")).json()) as { id: string };
+    const live = await fetch(`${API_URL}/admin/prompts/reply/live`, json({ versionId }, bearer));
+    expect([live.status, await live.json()]).toEqual([409, { error: "not_passed" }]);
   });
 
   it("invites nobody while there is nowhere to send them", async () => {

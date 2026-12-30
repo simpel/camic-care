@@ -23,7 +23,7 @@ pnpm dev
 - **Never save, log or report what someone wrote** outside the table it belongs in. Not in errors, Sentry or crises.
 - **Every call to an AI model goes through `ask`** (`packages/core/src/ai/ask.ts`), with a name from `PROMPTS`, only after the person has agreed, and never with a name, nickname, email or id we know (`chat/teens.ts` hides nicknames).
 - **Colours, fonts and sizes in the iPhone app** come from `apps/ios/App/Look.swift` only.
-- **Try a changed prompt against its evals** in the admin before it is merged. Cases are made up by hand, in `packages/core/src/evals/cases.ts`, and never taken from a real person.
+- **Try a changed prompt against its evals** in the admin before it is merged. A text put live in the admin wins over the one in the code. The look for danger and the check of each reply can never be changed there (`EDITABLE` in `packages/core/src/ai/live.ts`). Cases are made up by hand, in `packages/core/src/evals/cases.ts`, and never taken from a real person.
 - **No question without a source** in `packages/core/src/chat/sources.ts`, and no AI text without a fixed one to fall back on. A chat is a script in `packages/core/src/chat/scripts`: bump its `version` when you change it.
 - **Never call the app therapy**, and never claim that it treats, diagnoses or is clinically approved.
 - **What a person saves belongs to `Profile`** and is deleted with it. `User` is only the sign-in.

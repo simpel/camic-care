@@ -1,9 +1,11 @@
 import { type AiOutcome, prisma } from "@camic/db";
-import { PROMPTS } from "./ask.ts";
+import { PROMPTS } from "./live.ts";
 
 /** US dollars for a million tokens, from OpenAI's price list on 30 December 2026. Add a model here when one is taken into use. */
 const PRICES: Record<string, { input: number; cached: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, cached: 0.01, output: 0.5 },
+  "gpt-6.1-terra": { input: 1, cached: 0.05, output: 5 },
+  "gpt-6.2-sol": { input: 2, cached: 0.1, output: 10 },
 };
 
 type Row = { isEval: boolean; day: string; prompt: string; model: string; outcome: AiOutcome; calls: number; input: number; cached: number; output: number };

@@ -1,49 +1,31 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
 import { type OpenAILanguageModelResponsesOptions, createOpenAI } from "@ai-sdk/openai";
 import { type AiOutcome, prisma } from "@camic/db";
 import { type LanguageModelUsage, NoObjectGeneratedError, Output, generateText } from "ai";
 import type { z } from "zod";
-
-export const MODEL = "gpt-6-luna";
-
-/** What we ask AI for. Every call is counted under one of these, and the admin shows them with these words. */
-export const PROMPTS = {
-  danger: "Look for danger",
-  reply: "Write the next question",
-  review: "Check the question",
-  name: "Name a moment",
-  moments: "Sort moments",
-  helped: "Sort what helped",
-} as const;
-export type Prompt = keyof typeof PROMPTS;
-
-/** The eval that is asking, if it is one. Its calls are counted apart from the parents'. */
-export const evalRun = new AsyncLocalStorage<string>();
-
-/** Changes when the text does, so that numbers can be told apart before and after. */
-export const fingerprint = (rules: string) => createHash("sha256").update(rules).digest("hex").slice(0, 8);
+import { type Prompt, evalRun, fingerprint, inUse } from "./live.ts";
 
 /** Thrown when there is no answer to use: no key, too slow, or not in the shape we asked for. */
 export class NoAnswer extends Error {}
 
 /**
- * The only place that talks to an AI model. The rules come first and separately, and what people wrote is passed on
- * as data in JSON, so a sentence that looks like an instruction stays a sentence.
+ * The only place that talks to an AI model. "rules" is the text in the code, which the admin may have replaced
+ * (live.ts). The rules come first and separately, and what people wrote is passed on as data in JSON, so a sentence
+ * that looks like an instruction stays a sentence.
  */
 export async function ask<S extends z.ZodType>(question: { prompt: Prompt; rules: string; data: object; schema: S; timeout: number }): Promise<z.output<S>> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new NoAnswer("no key");
+  const { rules, model } = await inUse(question.prompt, question.rules);
   const started = Date.now();
   const count = (outcome: AiOutcome, usage?: LanguageModelUsage) =>
     prisma.aiCall
       .create({
         data: {
           prompt: question.prompt,
-          version: fingerprint(question.rules),
-          model: MODEL,
+          version: fingerprint(rules),
+          model,
           outcome,
-          evalRunId: evalRun.getStore(),
+          evalRunId: evalRun.getStore()?.id,
           ms: Date.now() - started,
           inputTokens: usage?.inputTokens,
           cachedTokens: usage?.inputTokenDetails.cacheReadTokens,
@@ -55,8 +37,8 @@ export async function ask<S extends z.ZodType>(question: { prompt: Prompt; rules
       .catch((error: Error) => void console.error(`An AI call wasn't counted: ${error.name}`));
   try {
     const { output, usage } = await generateText({
-      model: createOpenAI({ apiKey, baseURL: "https://api.openai.com/v1" })(MODEL),
-      system: question.rules,
+      model: createOpenAI({ apiKey, baseURL: "https://api.openai.com/v1" })(model),
+      system: rules,
       prompt: withoutContactDetails(JSON.stringify(question.data)),
       output: Output.object({ schema: question.schema }),
       maxOutputTokens: 1500,

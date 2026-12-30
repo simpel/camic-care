@@ -38,7 +38,7 @@ it("scores each case, puts what failed first and shows what changed", async () =
 
 it("doesn't blame the prompt when the AI gave no answer", async () => {
   vi.mocked(ask).mockRejectedValue(new NoAnswer("slow"));
-  for (const set of ["danger", "review", "reply", "moments", "helped"] as const) expect(await run(set)).toMatchObject({ passed: 0, failed: 0, noAnswer: EVALS[set].cases.length });
+  for (const set of ["danger", "review", "reply", "name", "moments", "helped"] as const) expect(await run(set)).toMatchObject({ passed: 0, failed: 0, noAnswer: EVALS[set].cases.length });
 });
 
 it("runs one set at a time, and none without a key", async () => {

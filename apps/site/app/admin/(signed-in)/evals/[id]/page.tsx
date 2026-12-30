@@ -25,7 +25,8 @@ export default async function EvalRunPage({ params }: { params: Promise<{ id: st
         {STATES[run.state]}.
       </p>
       <p className="note">
-        {time(run.startedAt)}, prompt {run.version}, {run.model}
+        {time(run.startedAt)}, <a href={`/admin/prompts/${run.name}`}>prompt {run.version}</a>
+        {run.isDraft && " (tried from the prompt's page)"}, {run.model}
       </p>
       {run.state === "running" && <Watch />}
       <div className="scroll">

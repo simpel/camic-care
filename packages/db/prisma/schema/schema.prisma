@@ -303,7 +303,7 @@ enum AiOutcome {
 model AiCall {
   id           String    @id @default(cuid())
   at           DateTime  @default(now())
-  /// One of PROMPTS in packages/core/src/ai/ask.ts, and a fingerprint of its text, which changes when the text does.
+  /// One of PROMPTS in packages/core/src/ai/live.ts, and a fingerprint of its text, which changes when the text does.
   prompt       String
   version      String
   model        String
@@ -334,11 +334,45 @@ model EvalRun {
   /// Null while it runs, and for good when the server stopped in the middle.
   finishedAt DateTime?
 
+  /// The draft it tried. Null when it tried what was live.
+  draftId    String?
+  draft      PromptVersion? @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
   results EvalResult[]
   calls   AiCall[]
 
   @@index([set, startedAt])
   @@map("eval_run")
+}
+
+/// A system prompt that was written in the admin. Never changed once saved: an edit is a new version.
+model PromptVersion {
+  id          String    @id @default(cuid())
+  /// One of EDITABLE in packages/core/src/ai/live.ts.
+  prompt      String
+  rules       String
+  model       String
+  note        String
+  /// A fingerprint of the text in the code then, to see when the code has moved on.
+  codeVersion String
+  createdAt   DateTime  @default(now())
+  /// The last time it was made live. Null for a draft.
+  publishedAt DateTime?
+
+  runs EvalRun[]
+  live LivePrompt?
+
+  @@index([prompt, createdAt])
+  @@map("prompt_version")
+}
+
+/// Which version is in use. A prompt without a row here uses the text in the code.
+model LivePrompt {
+  prompt    String        @id
+  versionId String        @unique
+  version   PromptVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("live_prompt")
 }
 
 /// How one case went. The texts are ours and made up: never put anything from a real person in a case.

@@ -10,6 +10,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <nav aria-label="Admin">
           <a href="/admin/waiting-list">Waiting list</a>
           <a href="/admin/ai">AI use</a>
+          <a href="/admin/prompts">Prompts</a>
           <a href="/admin/evals">Evals</a>
         </nav>
         <form action={signOut}>

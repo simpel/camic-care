@@ -1,4 +1,4 @@
-import { EVAL_NAMES, aiUse, evalResults, evalSets, startEval } from "@camic/core";
+import { EVAL_NAMES, PromptError, SaveDraft, aiUse, evalResults, evalSets, goLive, promptIn, promptList, saveDraft, startEval } from "@camic/core";
 import { prisma } from "@camic/db";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -36,6 +36,7 @@ const Find = z.object({
   show: z.enum(["all", "waiting", "invited"]).default("all"),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
 });
+const Name = z.object({ name: z.enum(EVAL_NAMES) });
 const COLUMNS = { id: true, email: true, createdAt: true, invitedAt: true } as const;
 const OLDEST_FIRST = [{ createdAt: "asc" }, { id: "asc" }] as const;
 
@@ -44,6 +45,10 @@ const OLDEST_FIRST = [{ createdAt: "asc" }, { id: "asc" }] as const;
  * hold nothing that people have written in the app.
  */
 export const admin = new Hono()
+  .onError((error, c) => {
+    if (error instanceof PromptError) return c.json({ error: error.code }, error.code === "not_found" ? 404 : 409);
+    throw error;
+  })
   .use(adminsOnly)
   .get("/waitlist", checked("query", Find), async (c) => {
     const { search, show, page } = c.req.valid("query");
@@ -98,11 +103,20 @@ export const admin = new Hono()
     return run ? c.json(run) : c.json({ error: "not_found" }, 404);
   })
   // Answers right away. A run takes up to a few minutes, and the admin looks again while it does.
-  .post("/evals", checked("json", z.object({ set: z.enum(EVAL_NAMES) })), async (c) => {
-    const run = await startEval(c.req.valid("json").set);
+  .post("/evals", checked("json", z.object({ set: z.enum(EVAL_NAMES), versionId: z.string().optional() })), async (c) => {
+    const { set, versionId } = c.req.valid("json");
+    const run = await startEval(set, versionId);
     if (typeof run === "string") return c.json({ error: run }, 409);
     run.done.catch((error: Error) => console.error("eval:", error.name));
     return c.json({ id: run.id }, 201);
+  })
+  .get("/prompts", async (c) => c.json({ prompts: await promptList() }))
+  .get("/prompts/:name", checked("param", Name), async (c) => c.json(await promptIn(c.req.valid("param").name)))
+  .post("/prompts/:name", checked("param", Name), checked("json", SaveDraft), async (c) => c.json(await saveDraft(c.req.valid("param").name, c.req.valid("json")), 201))
+  // null puts the text in the code back.
+  .post("/prompts/:name/live", checked("param", Name), checked("json", z.object({ versionId: z.string().nullable() })), async (c) => {
+    await goLive(c.req.valid("param").name, c.req.valid("json").versionId);
+    return c.json({ done: true });
   })
   // One at a time on purpose: nothing here can empty the list.
   .delete("/waitlist/:id", checked("param", z.object({ id: z.string() })), async (c) => {

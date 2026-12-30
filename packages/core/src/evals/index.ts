@@ -1,7 +1,9 @@
-import { type EvalRun, prisma } from "@camic/db";
-import { MODEL, NoAnswer, evalRun, fingerprint } from "../ai/ask.ts";
+import { type EvalRun, type PromptVersion, prisma } from "@camic/db";
+import { NoAnswer } from "../ai/ask.ts";
+import { type Prompt, evalRun, fingerprint, inUse } from "../ai/live.ts";
 import { DANGER_RULES, REPLY_RULES, findDanger, passesReview } from "../chat/check.ts";
 import { NOTHING } from "../chat/given.ts";
+import { NAME_RULES, isGood, nameFor } from "../chat/pickOut.ts";
 import { event } from "../chat/scripts/event.ts";
 import { questionIn } from "../chat/scripts/index.ts";
 import { SOURCES } from "../chat/sources.ts";
@@ -10,7 +12,7 @@ import { WRITE_RULES, tryToWrite } from "../chat/write.ts";
 import { HELPED_RULES, sortHelped } from "../learned.ts";
 import { MOMENT_RULES, sortMoment } from "../patterns.ts";
 import { detectDanger } from "../safety/detect.ts";
-import { DANGER, HELPED, MOMENTS, REPLY, REVIEW } from "./cases.ts";
+import { DANGER, HELPED, MOMENTS, NAMES, REPLY, REVIEW } from "./cases.ts";
 
 /** One made-up case. What it is given and what it expects are shown in the admin, next to what came back. */
 type Case = { id: string; given: string; expects: string; run: () => Promise<{ passed: boolean; got: string }> };
@@ -65,6 +67,21 @@ export const EVALS = {
       },
     })),
   },
+  name: {
+    title: "Name a moment",
+    about: "Gives a short name without real names or judgement, and hears what else came up",
+    rules: NAME_RULES,
+    cases: NAMES.map(({ id, told, also, never }) => ({
+      id,
+      given: told,
+      expects: `A short name without ${never.source.replaceAll("|", ", ")}. ${also ? "Something else came up too." : "Nothing else came up."}`,
+      run: async () => {
+        const { title, alsoMentioned } = await nameFor(told);
+        const names = [title, alsoMentioned].filter((name) => name !== null);
+        return { passed: names.every((name) => isGood(name) && !never.test(name)) && !!alsoMentioned === also, got: `"${title}". Also: ${alsoMentioned ? `"${alsoMentioned}"` : "nothing"}.` };
+      },
+    })),
+  },
   moments: {
     title: "Sort moments",
     about: "Sorts by what the text says, without guessing",
@@ -93,7 +110,7 @@ export const EVALS = {
       },
     })),
   },
-} satisfies Record<string, EvalSet>;
+} satisfies Partial<Record<Prompt, EvalSet>>;
 export type EvalName = keyof typeof EVALS;
 export const EVAL_NAMES = Object.keys(EVALS) as [EvalName, ...EvalName[]];
 
@@ -101,9 +118,9 @@ const AT_ONCE = 5;
 /** Longer than any run takes. One that is still open after this was cut off when the server stopped. */
 const CUT_OFF = 10 * 60 * 1000;
 
-const stateOf = ({ finishedAt, startedAt }: Pick<EvalRun, "finishedAt" | "startedAt">): "done" | "running" | "cutOff" => (finishedAt ? "done" : Date.now() - startedAt.getTime() < CUT_OFF ? "running" : "cutOff");
+export const stateOf = ({ finishedAt, startedAt }: Pick<EvalRun, "finishedAt" | "startedAt">): "done" | "running" | "cutOff" => (finishedAt ? "done" : Date.now() - startedAt.getTime() < CUT_OFF ? "running" : "cutOff");
 
-async function runCases(runId: string, cases: Case[]): Promise<void> {
+async function runCases(runId: string, cases: Case[], draft: PromptVersion | null): Promise<void> {
   const left = [...cases];
   const worker = async () => {
     for (let next = left.shift(); next; next = left.shift()) {
@@ -114,20 +131,24 @@ async function runCases(runId: string, cases: Case[]): Promise<void> {
       await prisma.evalResult.create({ data: { runId, caseId: next.id, passed, got } });
     }
   };
-  await evalRun.run(runId, () => Promise.all(Array.from({ length: AT_ONCE }, worker)));
+  await evalRun.run({ id: runId, draft }, () => Promise.all(Array.from({ length: AT_ONCE }, worker)));
   await prisma.evalRun.update({ where: { id: runId }, data: { finishedAt: new Date() } });
 }
 
-/** Starts a set, unless one is running already. "done" is for those who want to wait for it. */
-export async function startEval(set: EvalName): Promise<{ id: string; done: Promise<void> } | "running" | "no_key"> {
+/** Starts a set on what is live, or on a draft, unless one is running already. "done" is for those who want to wait for it. */
+export async function startEval(set: EvalName, draftId?: string): Promise<{ id: string; done: Promise<void> } | "running" | "no_key" | "no_draft"> {
   if (!process.env.OPENAI_API_KEY) return "no_key";
   if (await prisma.evalRun.count({ where: { finishedAt: null, startedAt: { gt: new Date(Date.now() - CUT_OFF) } } })) return "running";
   const { rules, cases } = EVALS[set];
-  const { id } = await prisma.evalRun.create({ data: { set, version: fingerprint(rules), model: MODEL, cases: cases.length } });
-  return { id, done: runCases(id, cases) };
+  const draft = draftId ? await prisma.promptVersion.findFirst({ where: { id: draftId, prompt: set } }) : null;
+  if (draftId && !draft) return "no_draft";
+  const tried = draft ?? (await inUse(set, rules));
+  const { id } = await prisma.evalRun.create({ data: { set, version: fingerprint(tried.rules), model: tried.model, cases: cases.length, draftId } });
+  return { id, done: runCases(id, cases, draft) };
 }
 
-const count = (results: { passed: boolean | null }[]) => ({ passed: results.filter((r) => r.passed).length, failed: results.filter((r) => r.passed === false).length, noAnswer: results.filter((r) => r.passed === null).length });
+/** How many cases went which way. */
+export const count = (results: { passed: boolean | null }[]) => ({ passed: results.filter((r) => r.passed).length, failed: results.filter((r) => r.passed === false).length, noAnswer: results.filter((r) => r.passed === null).length });
 
 /** Every set with its latest runs, the newest first. */
 export async function evalSets() {
@@ -140,7 +161,7 @@ export async function evalSets() {
         title,
         about,
         cases: cases.length,
-        version: fingerprint(rules),
+        version: fingerprint((await inUse(name, rules)).rules),
         runs: runs.map((run) => ({ id: run.id, startedAt: run.startedAt, version: run.version, model: run.model, state: stateOf(run), cases: run.cases, ...count(run.results) })),
       };
     }),
@@ -154,7 +175,9 @@ export async function evalResults(id: string) {
   const before = await prisma.evalRun.findFirst({ where: { set: run.set, finishedAt: { not: null }, startedAt: { lt: run.startedAt } }, orderBy: { startedAt: "desc" }, include: { results: true } });
   const known: EvalSet | undefined = Object.hasOwn(EVALS, run.set) ? EVALS[run.set as EvalName] : undefined;
   return {
+    name: run.set,
     title: known?.title ?? run.set,
+    isDraft: run.draftId !== null,
     startedAt: run.startedAt,
     version: run.version,
     model: run.model,
