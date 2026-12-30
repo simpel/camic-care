@@ -47,6 +47,9 @@ struct YouScreen: View {
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             }
+            #if DEBUG
+                DevPeopleButton()
+            #endif
         }
         .page(PageHeader(title: "You", color: Look.yellow, object: "mug"))
         .toolbar { GetHelpButton() }
