@@ -43,6 +43,22 @@ nonisolated struct Profile: Decodable, Sendable {
     }
 }
 
+extension Profile {
+    private enum CodingKeys: String, CodingKey { case market, aiAgreed, hopes, hopeNote, tone, startsWith, questions }
+
+    /// How Camic talks is null until they have chosen, as it is for every new account.
+    nonisolated init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        market = try values.decodeIfPresent(Market.self, forKey: .market)
+        aiAgreed = try values.decode(Bool.self, forKey: .aiAgreed)
+        hopes = try values.decode([Hope].self, forKey: .hopes)
+        hopeNote = try values.decodeIfPresent(String.self, forKey: .hopeNote)
+        tone = try values.decodeIfPresent(Tone.self, forKey: .tone) ?? .gentle
+        startsWith = try values.decodeIfPresent(StartsWith.self, forKey: .startsWith) ?? .listening
+        questions = try values.decodeIfPresent(Questions.self, forKey: .questions) ?? .few
+    }
+}
+
 nonisolated enum Market: String, Codable, CaseIterable, Sendable {
     case GB, US, SE
 
@@ -253,7 +269,11 @@ nonisolated struct HomeFeed: Decodable, Sendable {
     var lookingFor: LookingFor?
     var patterns: [Pattern] = []
     var learned: [Learned] = []
+    /// When there will be something new to ask, as an ISO date and time.
+    var remindAt: String?
     var header: Header?
+
+    var nextQuestion: Date? { remindAt.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) } }
 
     struct Header: Decodable, Sendable {
         let title: String

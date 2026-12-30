@@ -19,6 +19,9 @@ struct WelcomeScreen: View {
                 }
                 .mainStyle()
                 .disabled(!isAdult)
+                #if DEBUG
+                    DevPeopleButton()
+                #endif
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
             .toolbar {

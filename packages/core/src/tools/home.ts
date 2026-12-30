@@ -49,9 +49,10 @@ export const homeGet = defineTool({
     lookingFor: z.object({ count: z.int(), needed: z.int(), teenIds: TeenIds }).nullable().describe("How far it is to a first pattern"),
     patterns: z.array(PatternOut),
     learned: z.array(LearnedOut),
+    remindAt: z.iso.datetime().nullable().describe("When there will be something new to ask. The app plans its reminder from this, if they want one"),
   }),
   async run({ localTime }, { profileId }) {
-    const nothing = { paused: false, header: null, question: null, step: null, goals: [], moments: [], laters: [], lookingFor: null, patterns: [], learned: [] };
+    const nothing = { paused: false, header: null, question: null, step: null, goals: [], moments: [], laters: [], lookingFor: null, patterns: [], learned: [], remindAt: null };
     if (await prisma.crisis.count({ where: { profileId, closedAt: null } })) return { ...nothing, paused: true };
 
     const now = Date.now();
@@ -71,7 +72,8 @@ export const homeGet = defineTool({
       prisma.chat.findFirst({ where: { profileId, script: "lookBack", turns: { some: { answer: { not: null } } } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     ]);
 
-    const isDue = (m: (typeof waiting)[number]) => now >= (m.askAt?.getTime() ?? m.createdAt.getTime() + ASK_AFTER);
+    const asksAt = (m: (typeof waiting)[number]) => m.askAt?.getTime() ?? m.createdAt.getTime() + ASK_AFTER;
+    const isDue = (m: (typeof waiting)[number]) => now >= asksAt(m);
     const due = waiting.find(isDue);
     const trying = waiting.find((m) => !isDue(m));
     const lookedBack = (lastLookBack ?? first)?.createdAt.getTime() ?? now;
@@ -82,6 +84,10 @@ export const homeGet = defineTool({
     if (due) questions.push({ about: "moment", id: due.id, label: due.title, title: "How did your small step go?", text: due.step, action: "Tell me what you noticed", notYet: "I didn't get to it", teenIds: idsOf(due.teens) });
     if (moments.length >= ENOUGH && now - lookedBack > LOOK_BACK_EVERY)
       questions.push({ about: "look_back", id: "look_back", label: "Four weeks have gone by", title: "Shall we look back together?", text: "See what has changed, and choose which goals to keep.", action: "Look back with me", notYet: null, teenIds: [] });
+
+    // A reminder comes at the time of day they chose, up to a day later, and the question has to be there still.
+    const steps = waiting.filter((m) => asksAt(m) + DAY < m.createdAt.getTime() + STOP_ASKING_AFTER).map(asksAt);
+    const coming = [...steps, ...(moments.length >= ENOUGH ? [lookedBack + LOOK_BACK_EVERY] : [])].filter((at) => at > now);
 
     // Counted for one teen at a time, like the patterns: the one with the most so far.
     const counts = new Map<string, number>();
@@ -101,6 +107,7 @@ export const homeGet = defineTool({
       // The ones they haven't answered first.
       patterns: patterns.toSorted((a, b) => Number(a.answer !== null) - Number(b.answer !== null)).slice(0, 5),
       learned,
+      remindAt: coming.length ? new Date(Math.min(...coming)).toISOString() : null,
     };
   },
 });

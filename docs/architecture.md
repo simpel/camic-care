@@ -24,6 +24,8 @@ Third parties can list and add moments, and list and rate goals. They can't use 
 - A third-party client goes through OAuth on the API (`/sign-in`, `/consent`). Its token lacks the claim, so it is a third party. Only accounts in `THIRD_PARTY_EMAILS` may do this; when that is empty, clients can't even register.
 - The account is looked up on every call, so deleting it, or taking it off the list, works at once.
 
+- While developing, `pnpm dev` starts `apps/api/src/dev-server.ts`, which adds `/dev/sign-in`: a session without a code, for the made-up people in `packages/core/src/dev` and the local admin. Production starts `server.ts`, which never loads it.
+
 ## Danger check
 
 `callTool` is the only way to run a tool. Before the input is validated it checks every text in it for signs of danger (`packages/core/src/safety`).
@@ -78,20 +80,21 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 - `header.ts` decides what the top of Home says and shows: a step it is time to ask about, then a pattern the parent recognises at the time of day it often starts (from the phone's `localTime`), then the step they are trying. It gives no advice other than what the parent has said helps.
 - To see what the image model makes: `OPENAI_API_KEY=… node packages/core/src/pictures/try.ts thing guitar`.
 
-Not built: reminders, the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
+Not built: the back-and-forth drawn out for a pattern ("when you ask, when you wait"), and anything shared between a parent's and a teen's account.
 
 ## The iPhone app
 
 `apps/ios/App`, SwiftUI for iOS 26, with one dependency: the official MCP client for Swift.
 
 - `Services/Tools.swift` calls the tools over MCP, `Services/API.swift` does signing in and out, and `Services/Statistics.swift` counts how the app is used, only after a yes. Nothing else talks to a server.
+- `Services/Reminders.swift` plans one notification on the phone itself, for `remindAt` in `home_get`, at the time of day the parent chose. No push service is involved, and the server doesn't know who has reminders on. It is off until they say yes, never says who or what it is about, and is taken back when a chat stops for danger or they sign out. It is planned again each time Home loads and when a chat is done, so nothing more comes until they have opened the app.
 - `Look.swift` has every colour, font and size.
 - The server decides the chat's questions, when it stops and what Home shows; the app shows what it gets.
 - "Get help" works without a connection or an account, from a copy of the help texts (`Help/help.json`). A test fails when it differs from `packages/core`.
 - The session is in the keychain, on this phone only.
 - `Sample.swift` holds made-up content for the pictures CI takes.
 
-A debug build talks to `localhost:3000` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
+A debug build talks to `localhost:3020` and counts nothing, a release build talks to `api.camic.app` and to Umami on `stats.joelsanden.se`.
 
 Steps, sources, help texts and country settings are files in the repo. No CMS.
 

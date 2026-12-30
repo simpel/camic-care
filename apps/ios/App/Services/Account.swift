@@ -21,6 +21,7 @@ final class Account {
     private(set) var teens: [Teen] = []
 
     let statistics = Statistics()
+    let reminders = Reminders()
     @ObservationIgnored let api: API
     @ObservationIgnored private var tools: Tools?
 
@@ -41,6 +42,15 @@ final class Account {
         convenience init(teens: [Teen]) {
             self.init()
             self.teens = teens
+        }
+
+        /// Signs out, and in again as one of the made-up people.
+        func become(_ person: DevPerson) async throws {
+            let session = try await api.devSignIn(as: person)
+            await signOut()
+            Keychain.session = session
+            if !person.isNew { finishBefore(startChat: false) }
+            await load()
         }
     #endif
 
@@ -109,6 +119,14 @@ final class Account {
         }
     }
 
+    /// What Home shows, which also decides when the next reminder comes.
+    func home() async throws -> HomeFeed {
+        let feed = try await ask("home_get", ["localTime": .string(Date.now.formatted(.withOffset))], as: HomeFeed.self)
+        await reminders.check()
+        reminders.plan(for: feed.nextQuestion)
+        return feed
+    }
+
     /// Ticks a goal off, or takes that back.
     func tick(_ goal: Goal) async throws {
         _ = try await ask("goals_tick", ["goalId": .string(goal.id), "done": .bool(!goal.done)], as: Done.self)
@@ -142,7 +160,10 @@ final class Account {
     func call<Answer: Decodable & Sendable>(_ tool: String, _ input: [String: Value] = [:]) async throws -> Outcome<Answer> {
         guard let tools else { throw API.Problem.notSignedIn }
         do {
-            return try await tools.call(tool, input)
+            let outcome: Outcome<Answer> = try await tools.call(tool, input)
+            // Nobody is reminded of a small step while there is something serious going on.
+            if case .stopped = outcome { reminders.plan(for: nil) }
+            return outcome
         } catch API.Problem.notSignedIn {
             await forget()
             throw API.Problem.notSignedIn
@@ -166,6 +187,7 @@ final class Account {
         hasSeenBefore = false
         startsWithChat = false
         statistics.isOn = false
+        reminders.forget()
         teens = []
         state = .signedOut
         await tools?.disconnect()

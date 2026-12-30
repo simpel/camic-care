@@ -46,6 +46,19 @@ nonisolated struct API: Sendable {
         _ = try await send("DELETE", "v1/account", session: session)
     }
 
+    #if DEBUG
+        func devPeople() async throws -> [DevPerson] {
+            struct Answer: Decodable { let people: [DevPerson] }
+            return try JSONDecoder().decode(Answer.self, from: try await send("GET", "dev/people").0).people
+        }
+
+        func devSignIn(as person: DevPerson) async throws -> String {
+            let (_, response) = try await send("POST", "dev/sign-in", body: ["email": person.email])
+            guard let session = response.value(forHTTPHeaderField: "set-auth-token") else { throw Problem.failed }
+            return session
+        }
+    #endif
+
     private func send(_ method: String, _ path: String, session: String? = nil, body: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url.appending(path: path))
         request.httpMethod = method

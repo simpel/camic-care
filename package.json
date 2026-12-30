@@ -10,18 +10,23 @@
     "test": "vitest run",
     "postinstall": "pnpm --filter @camic/db generate",
     "dev": "pnpm --parallel --filter './apps/*' dev",
+    "ios": "nodemon --quiet --watch apps/ios/App --ext swift --exec 'pnpm --silent ios:run'",
+    "ios:run": "XCODEBUILDMCP_SENTRY_DISABLED=true xcodebuildmcp simulator build-and-run --project-path apps/ios/CamicCare.xcodeproj --scheme CamicCare --simulator-id $(xcrun simctl list devices booted | grep -oEm1 '[0-9A-F-]{36}') --derived-data-path apps/ios/build",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @camic/db migrate",
-    "db:deploy": "pnpm --filter @camic/db deploy:migrations"
+    "db:deploy": "pnpm --filter @camic/db deploy:migrations",
+    "db:seed": "pnpm --filter @camic/core seed"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/node": "^24.19.5",
     "eslint": "^9.39.5",
+    "nodemon": "^3.1.15",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "xcodebuildmcp": "2.7.0"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {

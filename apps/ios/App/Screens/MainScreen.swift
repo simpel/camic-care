@@ -14,6 +14,7 @@ struct MainScreen: View {
         }
         .tint(Look.tint)
         .environment(\.tab, $tab)
+        .onChange(of: account.reminders.timesOpened) { tab = .home }
         .onChange(of: tab, initial: true) { account.statistics.count(.opened(tab)) }
     }
 }

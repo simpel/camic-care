@@ -21,7 +21,7 @@ async function use<T = { id: string }>(name: string, input: object = {}, as = ca
   if (result.status !== "ok") throw new Error("Expected the tool to run.");
   return Object.values(result.data).at(0) as T;
 }
-type Home = { paused: boolean; header: { title: string; text: string; picture: string } | null; question: { about: string; id: string } | null; step: { momentId: string } | null; laters: { id: string; title: string; chatId: string | null }[]; lookingFor: object | null };
+type Home = { paused: boolean; header: { title: string; text: string; picture: string } | null; question: { about: string; id: string } | null; step: { momentId: string } | null; laters: { id: string; title: string; chatId: string | null }[]; lookingFor: object | null; remindAt: string | null };
 const home = async () => {
   const result = await callTool("home_get", {}, caller);
   if (result.status !== "ok") throw new Error("Expected home to open.");
@@ -108,6 +108,38 @@ it("a parent who hasn't got to their step is asked again later", async () => {
 
 type Offering = Chat & { teenIds: string[]; offer: { laterId: string; title: string; whatHappened: string } | null; leadsTo: string | null };
 const open = (kind: string, laterId?: string) => use<Offering>("chats_open", { kind, laterId });
+
+describe("the reminder", () => {
+  const made = async (id: string) => (await prisma.moment.findUniqueOrThrow({ where: { id } })).createdAt.getTime();
+
+  it("is for the first question to come, and not for one they already see", async () => {
+    expect((await home()).remindAt).toBeNull();
+    const [first, second] = [await moment(), await moment()];
+    await age(first.id, 2);
+    await age(second.id, 1);
+    expect(Date.parse((await home()).remindAt!)).toBe((await made(first.id)) + 3 * DAY);
+    await age(first.id, 4);
+    expect(Date.parse((await home()).remindAt!)).toBe((await made(second.id)) + 3 * DAY);
+  });
+
+  it("is not planned for a question that will be gone by then", async () => {
+    const { id } = await moment();
+    await age(id, 29);
+    await use("moments_ask_later", { momentId: id });
+    expect((await home()).remindAt).toBeNull();
+  });
+
+  it("comes for looking back, when no step is waiting", async () => {
+    const ids = [(await moment()).id, (await moment()).id, (await moment()).id];
+    expect(Date.parse((await home()).remindAt!)).toBe((await made(ids[0]!)) + 28 * DAY);
+  });
+
+  it("is not planned while a crisis is open", async () => {
+    await age((await moment()).id, 1);
+    await callTool("chats_start", { whatHappened: "she said she wants to kill herself", happenedOn: "2026-12-20" }, caller);
+    expect(await home()).toMatchObject({ paused: true, remindAt: null });
+  });
+});
 
 describe("the open start", () => {
   it("offers what they told a chat of its own, and keeps it on Home until they take it", async () => {
