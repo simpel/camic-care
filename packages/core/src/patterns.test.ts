@@ -1,6 +1,7 @@
 import { prisma } from "@camic/db";
 import { beforeEach, expect, it, vi } from "vitest";
 import { NoAnswer, ask } from "./ai/ask.ts";
+import { WORN_OUT } from "./chat/scripts/event.ts";
 import type { Caller } from "./tool.ts";
 import { callTool } from "./tools/index.ts";
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
   await prisma.user.deleteMany({ where: { id: profileId } });
   await prisma.user.create({ data: { id: profileId, name: "", email: `${profileId}@core.example.com`, profile: { create: { role: "parent" } } } });
   vi.mocked(ask).mockReset();
-  vi.mocked(ask).mockImplementation(async ({ schema }) => schema.parse({ situations: ["after_school"] }));
+  vi.mocked(ask).mockImplementation(async ({ schema }) => schema.parse({ situations: ["after_school"], reasons: ["worn_out"] }));
 });
 
 const add = (teenIds: string[] = [], as = caller) => callTool("moments_add", { title: "A door", whatHappened: "Bear slammed the door", happenedOn: day(2), teenIds }, as);
@@ -33,10 +34,10 @@ it("counts three as a pattern, says how few that is, and keeps teens apart", asy
   expect(await patterns()).toEqual([]);
   await add([bear.id, sparrow.id]);
   expect(await patterns()).toEqual([
-    { key: `after_school:${bear.id}`, title: "It often starts right after school", text: "3 of 3 moments about Bear began when school had just ended. Three is few, so it may be chance.", teenIds: [bear.id], answer: null },
+    { key: `after_school:${bear.id}`, title: "It often starts right after school", text: "3 of 3 moments about Bear began when school had just ended. Three is few, so it may be chance.", teenIds: [bear.id], picture: "http://localhost:3900/pictures/things/bag", answer: null, momentIds: expect.any(Array) as string[] },
   ]);
   expect(JSON.stringify(vi.mocked(ask).mock.calls.map(([{ data }]) => data))).not.toContain("Bear");
-  expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { cards: [{ about: "pattern", id: `after_school:${bear.id}` }] } });
+  expect(await callTool("home_get", {}, caller)).toMatchObject({ data: { patterns: [{ key: `after_school:${bear.id}` }], moments: [], lookingFor: null } });
 });
 
 it("a no makes it go away until there is clearly more to it", async () => {
@@ -55,6 +56,15 @@ it("a moment the AI couldn't sort is saved anyway, and sorted with the next one"
   expect(await add()).toMatchObject({ status: "ok" });
   await add();
   expect(await prisma.moment.count({ where: { profileId, sortedAt: null } })).toBe(0);
+});
+
+it("gathers what the parent has found underneath, once there are three", async () => {
+  const found = (otherAngle: string, reasons: string[]) => prisma.moment.create({ data: { profileId, title: "One", whatHappened: "Two", happenedOn: new Date(day(2)), otherAngle, reasons } });
+  await found(WORN_OUT, []);
+  await found("She had slept badly", ["worn_out"]);
+  expect(await callTool("patterns_list", {}, caller)).toMatchObject({ data: { underneath: [] } });
+  await found("A friend had left her out", ["friends"]);
+  expect(await callTool("patterns_list", {}, caller)).toMatchObject({ data: { underneath: [{ count: 3, reasons: [{ title: "They were worn out", count: 2 }, { title: "Something with a friend", count: 1 }] }] } });
 });
 
 it("nothing is sorted by AI for someone who hasn't agreed", async () => {

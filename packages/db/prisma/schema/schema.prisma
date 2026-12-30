@@ -23,6 +23,13 @@ model Profile {
   market     String?
   /// When they agreed that what they write is sent to an AI provider. Null: nothing is sent.
   aiAgreedAt DateTime?
+  /// What they would like help with (HOPES in packages/core/src/preferences.ts), and in their own words.
+  hopes      String[]
+  hopeNote   String?
+  /// How they want Camic to talk with them, from the same file. Null until chosen.
+  tone       String?
+  startsWith String?
+  questions  String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -33,6 +40,7 @@ model Profile {
   followUps FollowUp[]
   patterns  PatternAnswer[]
   crises    Crisis[]
+  laters    Later[]
 
   @@map("profile")
 }
@@ -61,6 +69,7 @@ model Teen {
   chats    Chat[]
   goals    Goal[]
   patterns PatternAnswer[]
+  laters   Later[]
 
   @@index([profileId])
   @@map("teen")
@@ -87,6 +96,10 @@ model Moment {
   scene        String?
   /// When the AI chose. Null until then: a word in the text decides.
   picturedAt   DateTime?
+  /// What the parent found underneath, as one of REASONS in the same file. Sorted together with the situations.
+  reasons      String[]
+  /// They hadn't got to the step yet. Not asked about before this.
+  askAt        DateTime?
   happenedOn   DateTime  @db.Date
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -126,8 +139,9 @@ model Chat {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  turns ChatTurn[]
-  teens Teen[]
+  turns  ChatTurn[]
+  teens  Teen[]
+  laters Later[]
 
   @@index([profileId, updatedAt])
   @@index([momentId])
@@ -160,6 +174,8 @@ model Goal {
   profileId String
   profile   Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
   title     String
+  /// What one step closer looks like, when they have said.
+  step      String?
   createdAt DateTime  @default(now())
   /// Ticked off, but not talked through yet.
   doneAt    DateTime?
@@ -208,12 +224,35 @@ model FollowUp {
   /// What "note" is about.
   lead      FollowUpLead
   note      String
+  /// Which of WAYS in packages/core/src/learned.ts the note is about, when AI has sorted it.
+  ways      String[]
+  sortedAt  DateTime?
   createdAt DateTime     @default(now())
 
   @@index([profileId, createdAt])
   @@index([momentId])
   @@index([goalId])
   @@map("follow_up")
+}
+
+/// Something the parent told or mentioned, that hasn't had a chat of its own yet. Gone once it has one.
+model Later {
+  id           String   @id @default(cuid())
+  profileId    String
+  profile      Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The chat it came up in.
+  chatId       String
+  chat         Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  title        String
+  /// What they wrote, when they told it. Null when they only mentioned it.
+  whatHappened String?
+  createdAt    DateTime @default(now())
+
+  teens Teen[]
+
+  @@index([profileId, createdAt])
+  @@index([chatId])
+  @@map("later")
 }
 
 enum Recognised {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const Source = z.object({
-  id: z.enum(["notice", "separate", "need", "support"]),
+  id: z.enum(["notice", "separate", "need", "support", "goal", "wait", "calm", "listen", "ask"]),
   version: z.string(),
   method: z.string(),
   comesFrom: z.string(),
@@ -14,7 +14,11 @@ export type Source = z.infer<typeof Source>;
 
 const version = "2026-12-29";
 
-/** Where each question comes from, shown behind "Why I'm asking this". A step without one can't ask anything. */
+/** General advice, and never more than that: it says so in "testedOn". */
+const general = { version: "2026-12-30", testedOn: "General advice to parents, not one method that was tested", reviewedByClinician: false } as const;
+const COPING = "https://www.nhs.uk/mental-health/children-and-young-adults/advice-for-parents/cope-with-your-teenager/";
+
+/** Where each question and piece of advice comes from, shown behind "Why I'm asking this". Nothing is asked or advised without one. */
 export const SOURCES = {
   notice: {
     id: "notice",
@@ -55,5 +59,47 @@ export const SOURCES = {
     whatCamicChanged: "Only the supportive part is used here",
     reviewedByClinician: false,
     url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6732048",
+  },
+  goal: {
+    id: "goal",
+    version: "2026-12-30",
+    method: "Rate how close you are to your own goal",
+    comesFrom: "Goal Based Outcomes, used in youth mental health care in the UK",
+    testedOn: "Young people, parents and professionals in youth services. It is a way to follow a goal, not a method that helps in itself",
+    whatCamicChanged: "You rate it on your own, not together with a professional",
+    reviewedByClinician: false,
+    url: "https://www.corc.uk.net/outcome-experience-measures/goal-based-outcomes/",
+  },
+  wait: {
+    ...general,
+    id: "wait",
+    method: "Don't force the conversation",
+    comesFrom: "UNICEF, tips for communicating with your teen",
+    whatCamicChanged: "Camic suggests it because you said that giving it time helped",
+    url: "https://www.unicef.org/georgia/stories/11-tips-communicating-your-teen",
+  },
+  calm: {
+    ...general,
+    id: "calm",
+    method: "Be a calm, steady presence, and step back when you need to",
+    comesFrom: "The NHS, advice on coping with your teenager",
+    whatCamicChanged: "Camic suggests it because you said that your own calm helped",
+    url: COPING,
+  },
+  listen: {
+    ...general,
+    id: "listen",
+    method: "Listen when they want to talk, and let them finish",
+    comesFrom: "The NHS, advice on coping with your teenager",
+    whatCamicChanged: "Camic suggests it because you said that saying less helped",
+    url: COPING,
+  },
+  ask: {
+    ...general,
+    id: "ask",
+    method: "Help them think for themselves",
+    comesFrom: "The NHS, advice on talking to your teenager",
+    whatCamicChanged: "Camic suggests it because you said that it helped when they had a say",
+    url: "https://www.nhs.uk/mental-health/children-and-young-adults/advice-for-parents/talk-to-your-teenager/",
   },
 } as const satisfies Record<string, Source>;
