@@ -14,6 +14,7 @@
             case "teens": return inStack(TeensScreen { MainButton("Continue") {} })
             case "teen": return AnyView(TeenSheet(teen: teens[0]).environment(family))
             case "home": return inStack(HomeContent(feed: feed, problem: nil).toolbar { GetHelpButton() })
+            case "home-evening": return inStack(HomeContent(feed: evening, problem: nil).toolbar { GetHelpButton() })
             case "tabs": return AnyView(MainScreen().environment(family))
             case "moments": return inStack(MomentsContent(moments: moments, only: .constant(nil), hasLoaded: true, problem: nil, more: nil).toolbar { GetHelpButton() })
             case "moment": return inStack(MomentScreen(moment: moments[1]))
@@ -51,7 +52,19 @@
                 .init(about: "chat", id: "1", label: "Go on where you were", title: "The slammed door", text: nil, action: "Go on", teenIds: ["b"]),
                 .init(about: "moment", id: "2", label: "How did this go?", title: "Phone at midnight", text: "Knock, leave something warm to drink, and go", action: "Tell me how it went", teenIds: ["b"]),
                 .init(about: "moment", id: "3", label: "Your step this week", title: "Do something ordinary together, and let it be quiet", text: "In a few days I'll ask how it went.", action: nil, teenIds: ["b", "s"]),
-            ]
+            ],
+            header: .init(
+                title: "Your step with Bear this week", text: "Do something ordinary together, and let it be quiet",
+                picture: URL(string: "https://api.camic.app/pictures/scenes/living-room"), isDark: false
+            )
+        )
+
+        private static let evening = HomeFeed(
+            paused: false, cards: [],
+            header: .init(
+                title: "How did it go with Bear?", text: "Knock, leave something warm to drink, and go",
+                picture: URL(string: "https://api.camic.app/pictures/scenes/night-kitchen"), isDark: true
+            )
         )
 
         private static let moments = [

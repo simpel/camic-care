@@ -60,6 +60,17 @@ Nothing goes to the AI provider until the parent has agreed (`profile_update` wi
 - Patterns (`packages/core/src/patterns.ts`) are counted from the moments each time and never saved, per teen, over 90 days. AI only sorts each new moment into a fixed list of situations, after the parent has agreed. At least three moments and a third of them have to share one. How strong a feeling was needs no AI. The parent says whether they recognise it, and a no hides it until three more moments are behind it.
 - `home_get` decides what Home shows and in which order: chats to go on with, at most two follow-ups that are due (a moment is due after three days, for a month), then the step they are trying and a pattern they haven't answered. It writes every word, so changing it needs no new version of the app. Nobody is asked again about something that ended with help.
 
+## Pictures
+
+`packages/core/src/pictures`: a small drawing next to a moment or a goal, and a scene for a step.
+
+- `drawn/` holds our own drawings, which the iPhone app carries a copy of. `drawn.ts` names them.
+- When the parent has agreed to AI, it picks one of them in the background, or names a new one when none fits. Only that short name goes on to the image model, never what the parent wrote. Our own drawings go along, so that the style stays the same.
+- A new name is checked against a list of things that are never drawn, and a finished drawing is looked at by AI before it is used. A failed one is remembered and not tried again.
+- A drawing belongs to no one: `Picture` keeps one per name, and the next parent it fits gets the same one. At most 100 new ones are made a day.
+- Without AI, a word in the text picks one of ours, or there is none. Nothing is drawn next to something dangerous.
+- To see what the image model makes: `OPENAI_API_KEY=… node packages/core/src/pictures/try.ts thing guitar`.
+
 Not built: the open first chat, advice from patterns (each piece needs a source first), reminders, how the parent wants Camic to talk, and anything shared between a parent's and a teen's account.
 
 ## The iPhone app

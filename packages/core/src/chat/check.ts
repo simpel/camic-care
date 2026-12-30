@@ -37,6 +37,8 @@ const NEVER = [
   /https?:|www\.|@|\[|\d{4,}/i,
 ];
 
+export const neverIn = (text: string) => NEVER.some((rule) => rule.test(text));
+
 export function breaksRules({ lines, choices }: Said): boolean {
   const all = [...lines, ...choices];
   return (
@@ -44,7 +46,7 @@ export function breaksRules({ lines, choices }: Said): boolean {
     lines.length > 3 ||
     choices.length > 3 ||
     new Set(choices).size !== choices.length ||
-    all.some((text) => text.trim() === "" || text.length > 220 || detectDanger(text).length > 0 || NEVER.some((rule) => rule.test(text))) ||
+    all.some((text) => text.trim() === "" || text.length > 220 || detectDanger(text).length > 0 || neverIn(text)) ||
     // One question at a time, and always one.
     lines.join(" ").split("?").length !== 2
   );

@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		CA0000000000000000000001 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = CA0000000000000000000002 /* MCP */; };
+		CA0000000000000000000021 /* drawn in Resources */ = {isa = PBXBuildFile; fileRef = CA0000000000000000000020 /* drawn */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		CA0000000000000000000003 /* CamicCare.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CamicCare.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA0000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CA0000000000000000000020 /* drawn */ = {isa = PBXFileReference; lastKnownFileType = folder; name = drawn; path = ../../packages/core/src/pictures/drawn; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,6 +42,7 @@
 			children = (
 				CA0000000000000000000005 /* App */,
 				CA0000000000000000000004 /* Info.plist */,
+				CA0000000000000000000020 /* drawn */,
 				CA0000000000000000000008 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -115,6 +118,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA0000000000000000000021 /* drawn in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

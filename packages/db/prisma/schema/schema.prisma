@@ -82,6 +82,11 @@ model Moment {
   /// Which of the situations in packages/core/src/patterns.ts it was. Null until the AI has sorted it.
   situations   String[]
   sortedAt     DateTime?
+  /// The drawing the AI chose for it, and the one behind its step on Home. Names from packages/core/src/pictures.
+  thing        String?
+  scene        String?
+  /// When the AI chose. Null until then: a word in the text decides.
+  picturedAt   DateTime?
   happenedOn   DateTime  @db.Date
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -159,6 +164,9 @@ model Goal {
   /// Ticked off, but not talked through yet.
   doneAt    DateTime?
   closedAt  DateTime?
+  /// As on a moment.
+  thing      String?
+  picturedAt DateTime?
 
   ratings   GoalRating[]
   followUps FollowUp[]
@@ -230,6 +238,26 @@ model PatternAnswer {
 
   @@unique([profileId, key])
   @@map("pattern_answer")
+}
+
+enum PictureKind {
+  thing
+  scene
+}
+
+/// A drawing made by AI, for anyone it fits. Says nothing about who it was first made for.
+model Picture {
+  id        String      @id @default(cuid())
+  kind      PictureKind
+  /// What it shows, in a few plain words.
+  name      String
+  /// WebP. Null when what came out didn't pass the checks, so that it isn't tried again.
+  image     Bytes?
+  createdAt DateTime    @default(now())
+
+  @@unique([kind, name])
+  @@index([createdAt])
+  @@map("picture")
 }
 
 /// Belongs to the account, so a new chat doesn't clear it. Never holds what the person wrote.

@@ -27,9 +27,15 @@ struct HomeScreen: View {
 struct HomeContent: View {
     let feed: HomeFeed?
     let problem: String?
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if let header = feed?.header {
+                HomeHeader(header: header, barHeight: barHeight)
+                    .padding(.horizontal, -Look.margin)
+                    .padding(.top, -Look.margin)
+            }
             Text("What's on your mind?").font(Look.bigTitle).accessibilityAddTraits(.isHeader)
             if feed?.paused == true {
                 NavigationLink(value: Place.chat(.newMoment)) { LinkRow(title: "Your chats are paused", note: "See the help, and go on when you're ready").card() }
@@ -48,6 +54,7 @@ struct HomeContent: View {
             }
         }
         .page()
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
     }
 }
 

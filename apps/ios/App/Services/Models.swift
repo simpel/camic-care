@@ -110,6 +110,7 @@ nonisolated struct Moment: Decodable, Identifiable, Hashable, Sendable {
     let teenIds: [String]
     let followUp: FollowUp?
     let chatIds: [String]
+    var picture: URL?
 
     var day: Date? { try? Date(happenedOn, strategy: .day) }
 }
@@ -165,6 +166,15 @@ nonisolated struct Pattern: Decodable, Identifiable, Sendable {
 nonisolated struct HomeFeed: Decodable, Sendable {
     let paused: Bool
     let cards: [Card]
+    var header: Header?
+
+    struct Header: Decodable, Sendable {
+        let title: String
+        let text: String
+        let picture: URL?
+        /// Whether the text on the picture has to be light.
+        let isDark: Bool
+    }
 
     struct Card: Decodable, Identifiable, Sendable {
         let about: String

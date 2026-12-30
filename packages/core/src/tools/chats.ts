@@ -10,6 +10,7 @@ import { write } from "../chat/write.ts";
 import type { DangerKind } from "../safety/detect.ts";
 import { type Access, type Caller, DangerFound, ToolError, defineTool } from "../tool.ts";
 import { sortMoments } from "../patterns.ts";
+import { makePicturesSoon } from "../pictures/index.ts";
 import { TeenIds, idsOf, ownTeens } from "./teens.ts";
 
 const access: Access = { channels: ["app"], roles: ["parent"], markets: "all" };
@@ -212,7 +213,10 @@ export const chatsAnswer = defineTool({
       await questionIn(script, turn.key).save?.(tx, chat, answers);
       await tx.chat.update({ where: { id: chatId }, data: { status: keyAfter(script, next) ? "open" : "done" } });
     });
-    if (checked && turn.key === "step") await sortMoments(profileId, mask);
+    if (checked && turn.key === "step") {
+      await sortMoments(profileId, mask);
+      makePicturesSoon(profileId, mask);
+    }
     return { chat: toOut(await find(chatId, profileId)), showHelp: !checked };
   },
 });
